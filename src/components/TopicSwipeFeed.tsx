@@ -14,6 +14,7 @@ interface TopicSwipeFeedProps {
   isJournalActive?: boolean;
   onActiveTopicChange?: (topic: string | null) => void;
   onUserTopicInteract?: (topic: string) => void;
+  topicChipsSlot?: React.ReactNode;
 }
 
 export const TopicSwipeFeed: React.FC<TopicSwipeFeedProps> = ({
@@ -26,6 +27,7 @@ export const TopicSwipeFeed: React.FC<TopicSwipeFeedProps> = ({
   isJournalActive = true,
   onActiveTopicChange,
   onUserTopicInteract,
+  topicChipsSlot,
 }) => {
   const [activeTopicIdx, setActiveTopicIdx] = useState(0);
 
@@ -77,8 +79,8 @@ export const TopicSwipeFeed: React.FC<TopicSwipeFeedProps> = ({
   }, [groups.length, isJournalActive]);
 
   return (
-    <div className="space-y-8">
-      {isFilteredToSingleCategory && (
+    <div className="space-y-6">
+      {isFilteredToSingleCategory && !topicChipsSlot && (
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs text-stone-700">
           <span>
             目前僅顯示單一主題，切換回全部主題即可瀏覽所有領域社群文章。
@@ -86,14 +88,14 @@ export const TopicSwipeFeed: React.FC<TopicSwipeFeedProps> = ({
           <button
             type="button"
             onClick={onResetCategoryFilter}
-            className="font-semibold text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
+            className="font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
           >
             顯示全部主題
           </button>
         </div>
       )}
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         {groups.map((group, topicIndex) => {
           const theme = getNestedTopicTheme(group.topic);
           return (
@@ -110,6 +112,7 @@ export const TopicSwipeFeed: React.FC<TopicSwipeFeedProps> = ({
               itemCount={group.posts.length}
               itemUnitLabel="篇文章"
               quickSwipeLabel="滑動快覽"
+              footerSlot={topicIndex === 0 ? topicChipsSlot : undefined}
               onUserInteract={() => {
                 setActiveTopicIdx(topicIndex);
                 onUserTopicInteract?.(group.topic);
