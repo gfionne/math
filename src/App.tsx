@@ -2720,9 +2720,9 @@ function MainKnowledgeBaseApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-x-clip">
+    <div className="h-[100dvh] flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-hidden">
       {/* Strictly Single-Row Responsive Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
+      <header className="shrink-0 sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="h-14 lg:h-16 flex items-center justify-between gap-3 min-w-0">
             {/* Zone 1: Single-line Brand Wordmark */}
@@ -2730,11 +2730,12 @@ function MainKnowledgeBaseApp() {
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
-                setActivePortalChannel('all');
                 setSelectedYear('全部年度');
                 setSelectedCategory('全部分類');
                 setViewMode('swipe');
-                window.scrollTo({top: 0, behavior: 'smooth'});
+                selectPortalChannel(
+                  featuredSpotlightPosts.length > 0 ? 'all' : 'journal',
+                );
               }}
               className="font-editorial text-base sm:text-xl font-bold tracking-tight text-stone-950 truncate min-w-0"
             >
@@ -2970,7 +2971,7 @@ function MainKnowledgeBaseApp() {
       {!isSchoolAuthorized && unauthedNotice && (
         <aside
           aria-label="校內會議簽到快訊"
-          className={`border-b transition-colors px-4 sm:px-6 py-2.5 sm:py-3 shadow-2xs ${
+          className={`shrink-0 border-b transition-colors px-4 sm:px-6 py-2 sm:py-2.5 shadow-2xs ${
             unauthedNotice.status === 'urgent'
               ? 'bg-red-600 text-white border-red-700'
               : unauthedNotice.status === 'open'
@@ -3095,7 +3096,7 @@ function MainKnowledgeBaseApp() {
       {syncError && !isDrawerOpen && (
         <div
           role="alert"
-          className="bg-red-50 border-b border-red-200 text-red-900 px-6 py-3"
+          className="shrink-0 bg-red-50 border-b border-red-200 text-red-900 px-6 py-3"
         >
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs leading-relaxed">
             <div className="space-y-1">
@@ -3126,16 +3127,35 @@ function MainKnowledgeBaseApp() {
         </div>
       )}
 
-      <main id="top" className="flex-1">
-        {/* Top Priority Teacher Meeting Check-In Notification Card (First card inside Knowledge Base when logged in & open) */}
-        {isSchoolAuthorized && activeOpenTeacherSessions.length > 0 && (
-          <section
-            aria-label="教師社群會議簽名通知"
-            className="bg-[#FBF9F5] border-b border-stone-200 px-4 sm:px-6 pt-4 pb-4"
-          >
-            <div className="max-w-7xl mx-auto">
-              {uncheckedOpenTeacherSessions.length > 0
-                ? (() => {
+      <main id="top" className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <PortalChannelShowcase
+          activeChannel={activePortalChannel}
+          onSelectChannel={setActivePortalChannel}
+          channelJumpRequest={channelJumpRequest}
+          isInteractionPaused={
+            Boolean(activePost) ||
+            immersiveSwipe.isOpen ||
+            interactiveStage.isOpen ||
+            isDrawerOpen ||
+            isResourcesHubOpen ||
+            isAssessmentBankOpen ||
+            isPresentationModeOpen ||
+            schoolAccessPrompt.isOpen ||
+            meetingCheckinState.isOpen ||
+            Boolean(viewingEnlargedQrMeeting) ||
+            siteQrMode === 'modal' ||
+            Boolean(confirmState?.isOpen) ||
+            Boolean(deckModalPost) ||
+            Boolean(minutesModalPost)
+          }
+          topHeroSlot={
+            <>
+              {/* Top Priority Teacher Meeting Check-In Notification Card */}
+              {isSchoolAuthorized && activeOpenTeacherSessions.length > 0 && (
+                <section aria-label="教師社群會議簽名通知">
+                  <div className="w-full">
+                    {uncheckedOpenTeacherSessions.length > 0
+                      ? (() => {
                     const targetMeeting = uncheckedOpenTeacherSessions[0];
                     const countdown = getMeetingCheckinCountdown(
                       targetMeeting,
@@ -3386,55 +3406,146 @@ function MainKnowledgeBaseApp() {
                       </div>
                     );
                   })()}
-            </div>
-          </section>
-        )}
+                  </div>
+                </section>
+              )}
 
-        {/* Compact Editorial Masthead + Desktop Featured Spotlight */}
-        <section className="border-b border-stone-200 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 lg:py-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-              {/* Left Column: Brand Masthead */}
-              <div
-                className={`${
-                  featuredSpotlightPosts.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
-                } min-w-0 flex flex-col justify-center gap-2`}
-              >
-                {siteSettings.siteSubtitle.trim() && (
-                  <p className="text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
-                    {siteSettings.siteSubtitle}
-                  </p>
-                )}
-                <h1 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-semibold text-stone-950 leading-[1.2] text-balance break-words">
-                  {siteSettings.heroHeading}
-                </h1>
-                {siteSettings.heroDescription.trim() && (
-                  <p className="text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl break-words">
-                    {siteSettings.heroDescription}
-                  </p>
+              {/* Compact Editorial Masthead + Desktop Featured Spotlight */}
+              <section className="rounded-2xl border border-stone-200/90 bg-white px-4 sm:px-6 py-3 sm:py-4">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+                  {/* Left Column: Brand Masthead */}
+                  <div
+                    className={`${
+                      featuredSpotlightPosts.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+                    } min-w-0 flex flex-col justify-center gap-1.5`}
+                  >
+                    {siteSettings.siteSubtitle.trim() && (
+                      <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
+                        {siteSettings.siteSubtitle}
+                      </p>
+                    )}
+                    <h1 className="font-editorial text-xl sm:text-3xl lg:text-[36px] font-semibold text-stone-950 leading-[1.2] text-balance break-words">
+                      {siteSettings.heroHeading}
+                    </h1>
+                    {siteSettings.heroDescription.trim() && (
+                      <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-2xl break-words">
+                        {siteSettings.heroDescription}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Right Column: Curated Featured Spotlight Showcase (Desktop lg+ only) */}
+                  {featuredSpotlightPosts.length > 0 ? (
+                    <div className="hidden lg:flex lg:col-span-5 min-w-0">
+                      <FeaturedSpotlight
+                        posts={featuredSpotlightPosts}
+                        onSelectPost={(post) => setActivePost(post)}
+                        checkPostLocked={checkPostLocked}
+                        onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            </>
+          }
+          bottomFooterSlot={
+            <footer className="rounded-2xl border border-stone-200 bg-white px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-stone-500">
+              <div className="space-y-1">
+                <div className="font-editorial text-sm font-semibold text-stone-900">
+                  {siteSettings.siteTitle} | {siteSettings.siteSubtitle}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
+                  <span className="text-stone-300" aria-hidden="true">|</span>
+                  <span>
+                    聯絡信箱：
+                    <a
+                      href="mailto:pes@hmes.tp.edu.tw"
+                      className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
+                    >
+                      pes@hmes.tp.edu.tw
+                    </a>
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                {isTeacherAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                    }
+                    className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                    <span>管理會議與 QR Code</span>
+                  </button>
+                ) : isSchoolAuthorized ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                    }
+                    className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                    <span>我的會議簽到紀錄</span>
+                  </button>
+                ) : null}
+                {user && hasAccessToken ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDrawer('sheets')}
+                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                    >
+                      <Sheet className="w-3.5 h-3.5" />
+                      <span>管理後台與連線設定</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-stone-500 hover:text-stone-900"
+                    >
+                      登出
+                    </button>
+                  </>
+                ) : isSchoolAuthorized ? (
+                  <>
+                    {isTeacherAdmin && (
+                      <button
+                        type="button"
+                        onClick={handleSignIn}
+                        disabled={isSigningIn}
+                        className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                      >
+                        <Sheet className="w-3.5 h-3.5" />
+                        <span>管理後台授權</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-stone-500 hover:text-stone-900"
+                    >
+                      登出（{user?.email}）
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openSchoolAccessModal()}
+                    disabled={isSigningIn}
+                    className="inline-flex items-center gap-1.5 text-stone-600 hover:text-[var(--site-primary)] font-medium transition-colors"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{isSigningIn ? '登入中...' : '社群教師登入'}</span>
+                  </button>
                 )}
               </div>
-
-              {/* Right Column: Curated Featured Spotlight Showcase (Desktop lg+ only to keep mobile channel bar above the fold) */}
-              {featuredSpotlightPosts.length > 0 ? (
-                <div className="hidden lg:flex lg:col-span-5 min-w-0">
-                  <FeaturedSpotlight
-                    posts={featuredSpotlightPosts}
-                    onSelectPost={(post) => setActivePost(post)}
-                    checkPostLocked={checkPostLocked}
-                    onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
-                  />
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </section>
-
-        {/* Top Major Channel Bar + Vertical Sections × Horizontal Swipeable Card Trays */}
-        <PortalChannelShowcase
-          activeChannel={activePortalChannel}
-          onSelectChannel={setActivePortalChannel}
-          channelJumpRequest={channelJumpRequest}
+            </footer>
+          }
             posts={posts}
             filteredPosts={filteredPosts}
             featuredPosts={featuredSpotlightPosts}
@@ -3489,105 +3600,6 @@ function MainKnowledgeBaseApp() {
             onOpenClass403Stage={(tab) => openClass403Stage(tab)}
           />
       </main>
-
-      {/* Clean Institutional Footer */}
-      <footer className="border-t border-stone-200 bg-white mt-12">
-        <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-stone-500">
-          <div className="space-y-1">
-            <div className="font-editorial text-sm font-semibold text-stone-900">
-              {siteSettings.siteTitle} | {siteSettings.siteSubtitle}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
-              <span className="text-stone-300" aria-hidden="true">|</span>
-                <span>
-                  聯絡信箱：
-                  <a
-                    href="mailto:pes@hmes.tp.edu.tw"
-                    className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
-                  >
-                    pes@hmes.tp.edu.tw
-                  </a>
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              {isTeacherAdmin ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                  }
-                  className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
-                >
-                  <CalendarCheck className="w-3.5 h-3.5" />
-                  <span>管理會議與 QR Code</span>
-                </button>
-              ) : isSchoolAuthorized ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                  }
-                  className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
-                >
-                  <CalendarCheck className="w-3.5 h-3.5" />
-                  <span>我的會議簽到紀錄</span>
-                </button>
-              ) : null}
-              {user && hasAccessToken ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openDrawer('sheets')}
-                    className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
-                  >
-                    <Sheet className="w-3.5 h-3.5" />
-                    <span>管理後台與連線設定</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="text-stone-500 hover:text-stone-900"
-                  >
-                    登出
-                  </button>
-                </>
-              ) : isSchoolAuthorized ? (
-                <>
-                  {isTeacherAdmin && (
-                    <button
-                      type="button"
-                      onClick={handleSignIn}
-                      disabled={isSigningIn}
-                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
-                    >
-                      <Sheet className="w-3.5 h-3.5" />
-                      <span>管理後台授權</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="text-stone-500 hover:text-stone-900"
-                  >
-                    登出（{user?.email}）
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openSchoolAccessModal()}
-                  disabled={isSigningIn}
-                  className="inline-flex items-center gap-1.5 text-stone-600 hover:text-[var(--site-primary)] font-medium transition-colors"
-                >
-                <Lock className="w-3.5 h-3.5" />
-                <span>{isSigningIn ? '登入中...' : '社群教師登入'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </footer>
 
       {/* 2D Topic & Card Swipe Reader Deck */}
       <TopicSwipeDeckModal

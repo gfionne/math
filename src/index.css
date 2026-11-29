@@ -139,6 +139,28 @@
   }
 }
 
+@keyframes deckCardNextIn {
+  from {
+    opacity: 0.28;
+    transform: translate3d(0, 64px, 0) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes deckCardPrevIn {
+  from {
+    opacity: 0.28;
+    transform: translate3d(0, -64px, 0) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .animate-topic-slide-up {
   animation: topicSlideUpIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -153,6 +175,14 @@
 
 .animate-channel-slide-prev {
   animation: channelSlidePrevIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-deck-card-next {
+  animation: deckCardNextIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-deck-card-prev {
+  animation: deckCardPrevIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-book-flip-next {
@@ -173,6 +203,8 @@
   .animate-topic-slide-down,
   .animate-channel-slide-next,
   .animate-channel-slide-prev,
+  .animate-deck-card-next,
+  .animate-deck-card-prev,
   .animate-book-flip-next,
   .animate-book-flip-prev {
     animation: none;

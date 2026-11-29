@@ -4,8 +4,8 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   ExternalLink,
   FileText,
@@ -107,6 +107,10 @@ interface PortalChannelShowcaseProps {
   isClass403Locked: boolean;
   onOpenXimenStage: (tab: XimenTabId) => void;
   onOpenClass403Stage: (tab: Class403TabId) => void;
+  // Vertical Card-Deck Homepage Slots
+  topHeroSlot?: React.ReactNode;
+  bottomFooterSlot?: React.ReactNode;
+  isInteractionPaused?: boolean;
 }
 
 const RESOURCE_GRADE_OPTIONS: Array<'全部年段' | ResourceGradeBand> = [
@@ -184,35 +188,53 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   isClass403Locked,
   onOpenXimenStage,
   onOpenClass403Stage,
+  topHeroSlot,
+  bottomFooterSlot,
+  isInteractionPaused = false,
 }) => {
   const stickyBarRef = useRef<HTMLDivElement | null>(null);
   const channelListRef = useRef<HTMLDivElement | null>(null);
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const sectionsContainerRef = useRef<HTMLDivElement | null>(null);
+  const stageViewportRef = useRef<HTMLDivElement | null>(null);
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const cardFrameRef = useRef<HTMLDivElement | null>(null);
   const [isJournalSearchOpen, setIsJournalSearchOpen] = useState(false);
   const [channelTransition, setChannelTransition] = useState<{
     channel: PortalMajorChannel;
     dir: 'next' | 'prev';
     nonce: number;
   } | null>(null);
+  const [dragEdgeHint, setDragEdgeHint] = useState<
+    'next' | 'next-ready' | 'prev' | 'prev-ready' | null
+  >(null);
   const activeChannelRef = useRef<PortalMajorChannel>(activeChannel);
-  const programmaticScrollLockUntilRef = useRef<number>(0);
   const lastHandledJumpNonceRef = useRef<number>(0);
-  const touchSwipeRef = useRef<{
+  const wheelAccumRef = useRef<number>(0);
+  const wheelResetTimerRef = useRef<number | null>(null);
+  const lastWheelSwitchRef = useRef<number>(0);
+  const touchDeckRef = useRef<{
     startX: number;
     startY: number;
-    atStartEdge: boolean;
-    atEndEdge: boolean;
+    startTime: number;
+    axis: 'x' | 'y' | null;
+    startedAtTop: boolean;
+    startedAtBottom: boolean;
+    hasDragged: boolean;
     ignored: boolean;
   } | null>(null);
 
-  activeChannelRef.current = activeChannel;
+  const safeActiveChannel: PortalMajorChannel =
+    activeChannel === 'all' && featuredPosts.length === 0
+      ? 'journal'
+      : activeChannel;
+
+  activeChannelRef.current = safeActiveChannel;
 
   const activeChannelIndex = Math.max(
     0,
-    PORTAL_MAJOR_CHANNELS.findIndex((c) => c.id === activeChannel),
+    PORTAL_MAJOR_CHANNELS.findIndex((c) => c.id === safeActiveChannel),
   );
 
   const visibleResources = useMemo(() => {
@@ -339,56 +361,59 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     return list;
   }, [featuredPosts.length]);
 
+  const activeDeckIdx = Math.max(
+    0,
+    sectionDescriptors.findIndex((s) => s.channel === safeActiveChannel),
+  );
+
+  const prevChannelMeta = useMemo(() => {
+    if (activeDeckIdx <= 0) return null;
+    const targetId = sectionDescriptors[activeDeckIdx - 1].channel;
+    return PORTAL_MAJOR_CHANNELS.find((c) => c.id === targetId) || null;
+  }, [activeDeckIdx, sectionDescriptors]);
+
+  const nextChannelMeta = useMemo(() => {
+    if (activeDeckIdx >= sectionDescriptors.length - 1) return null;
+    const targetId = sectionDescriptors[activeDeckIdx + 1].channel;
+    return PORTAL_MAJOR_CHANNELS.find((c) => c.id === targetId) || null;
+  }, [activeDeckIdx, sectionDescriptors]);
+
   const scrollToChannel = useCallback(
     (channel: PortalMajorChannel) => {
-      const prevIdx = PORTAL_MAJOR_CHANNELS.findIndex(
-        (c) => c.id === activeChannelRef.current,
+      const resolvedChannel: PortalMajorChannel =
+        channel === 'all' && featuredPosts.length === 0 ? 'journal' : channel;
+      const prevIdx = sectionDescriptors.findIndex(
+        (c) => c.channel === activeChannelRef.current,
       );
-      const nextIdx = PORTAL_MAJOR_CHANNELS.findIndex((c) => c.id === channel);
+      const nextIdx = sectionDescriptors.findIndex(
+        (c) => c.channel === resolvedChannel,
+      );
       if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
         setChannelTransition({
-          channel,
+          channel: resolvedChannel,
           dir: nextIdx > prevIdx ? 'next' : 'prev',
           nonce: Date.now(),
         });
       }
 
-      programmaticScrollLockUntilRef.current = Date.now() + 750;
-      onSelectChannel(channel);
+      if (cardFrameRef.current) {
+        cardFrameRef.current.style.transition = '';
+        cardFrameRef.current.style.transform = '';
+        cardFrameRef.current.style.opacity = '';
+      }
+      setDragEdgeHint(null);
+      onSelectChannel(resolvedChannel);
 
-      const fallbackId =
-        channel === 'all' && featuredPosts.length === 0
-          ? 'sec-journal'
-          : `sec-${channel}`;
-      const targetEl =
-        document.getElementById(fallbackId) ||
-        document.getElementById('portal-showcase');
-      if (!targetEl) return;
-
-      const showcaseEl = document.getElementById('portal-showcase');
-      const isLg = window.matchMedia('(min-width: 1024px)').matches;
-      const headerHeight = isLg ? 64 : 56;
-      const stickyBarHeight = stickyBarRef.current?.offsetHeight ?? 45;
-      const dockTop = headerHeight + stickyBarHeight + 16;
-
-      const targetY =
-        targetEl.getBoundingClientRect().top + window.scrollY - dockTop;
-      const showcaseDockY = showcaseEl
-        ? showcaseEl.getBoundingClientRect().top + window.scrollY - headerHeight
-        : 0;
-
-      const finalY = Math.max(0, Math.max(showcaseDockY, targetY));
-      window.scrollTo({
-        top: finalY,
-        behavior: 'smooth',
+      window.requestAnimationFrame(() => {
+        stageScrollRef.current?.scrollTo({top: 0});
       });
     },
-    [featuredPosts.length, onSelectChannel],
+    [featuredPosts.length, sectionDescriptors, onSelectChannel],
   );
 
   useEffect(() => {
     if (!channelTransition) return;
-    const t = window.setTimeout(() => setChannelTransition(null), 260);
+    const t = window.setTimeout(() => setChannelTransition(null), 310);
     return () => window.clearTimeout(t);
   }, [channelTransition]);
 
@@ -396,8 +421,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     (channel: PortalMajorChannel): string => {
       if (channelTransition?.channel !== channel) return '';
       return channelTransition.dir === 'next'
-        ? 'animate-channel-slide-next'
-        : 'animate-channel-slide-prev';
+        ? 'animate-deck-card-next'
+        : 'animate-deck-card-prev';
     },
     [channelTransition],
   );
@@ -405,7 +430,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const activateChannelFromInteract = useCallback(
     (channel: PortalMajorChannel) => {
       if (activeChannelRef.current === channel) return;
-      programmaticScrollLockUntilRef.current = Date.now() + 350;
       onSelectChannel(channel);
     },
     [onSelectChannel],
@@ -413,70 +437,260 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const stepChannelBy = useCallback(
     (delta: -1 | 1) => {
-      const curIdx = PORTAL_MAJOR_CHANNELS.findIndex(
-        (c) => c.id === activeChannelRef.current,
+      const curIdx = sectionDescriptors.findIndex(
+        (c) => c.channel === activeChannelRef.current,
       );
       const baseIdx = curIdx === -1 ? 0 : curIdx;
-      let nextIdx = baseIdx + delta;
+      const nextIdx = baseIdx + delta;
+      if (nextIdx < 0 || nextIdx >= sectionDescriptors.length) return;
+      scrollToChannel(sectionDescriptors[nextIdx].channel);
+    },
+    [sectionDescriptors, scrollToChannel],
+  );
+
+  // Native touch gesture tracking with vertical-axis lock & live finger rubber-band card drag
+  useEffect(() => {
+    const viewportEl = stageViewportRef.current;
+    if (!viewportEl) return;
+
+    const resetDragTransform = (animate: boolean) => {
+      const frame = cardFrameRef.current;
+      if (!frame) return;
+      if (animate) {
+        frame.style.transition =
+          'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease';
+        frame.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        frame.style.opacity = '1';
+      } else {
+        frame.style.transition = '';
+        frame.style.transform = '';
+        frame.style.opacity = '';
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (isInteractionPaused || e.touches.length !== 1) {
+        touchDeckRef.current = null;
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isInteractiveChild = Boolean(
+        target?.closest('input, select, textarea, [data-no-swipe="true"]'),
+      );
+      const scrollEl = stageScrollRef.current;
+      const canScrollUp = scrollEl ? scrollEl.scrollTop > 2 : false;
+      const canScrollDown = scrollEl
+        ? scrollEl.scrollTop + scrollEl.clientHeight < scrollEl.scrollHeight - 2
+        : false;
+
+      if (cardFrameRef.current) {
+        cardFrameRef.current.style.transition = 'none';
+      }
+
+      touchDeckRef.current = {
+        startX: e.touches[0].clientX,
+        startY: e.touches[0].clientY,
+        startTime: Date.now(),
+        axis: null,
+        startedAtTop: !canScrollUp,
+        startedAtBottom: !canScrollDown,
+        hasDragged: false,
+        ignored: isInteractiveChild,
+      };
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const st = touchDeckRef.current;
+      if (!st || st.ignored || e.touches.length !== 1) return;
+
+      const dx = e.touches[0].clientX - st.startX;
+      const dy = e.touches[0].clientY - st.startY;
+
+      if (st.axis === null) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        st.axis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      }
+
+      if (st.axis === 'x') return;
+
+      const canPullNext = dy < 0 && st.startedAtBottom && Boolean(nextChannelMeta);
+      const canPullPrev = dy > 0 && st.startedAtTop && Boolean(prevChannelMeta);
+      const atBoundaryWall =
+        (dy < 0 && st.startedAtBottom && !nextChannelMeta) ||
+        (dy > 0 && st.startedAtTop && !prevChannelMeta);
+
+      if (canPullNext || canPullPrev) {
+        if (e.cancelable) e.preventDefault();
+        st.hasDragged = true;
+
+        const damped = Math.max(-116, Math.min(116, dy * 0.48));
+        const scale = 1 - Math.min(0.032, Math.abs(damped) / 3500);
+        const opacity = 1 - Math.min(0.22, Math.abs(damped) / 500);
+        const frame = cardFrameRef.current;
+        if (frame) {
+          frame.style.transition = 'none';
+          frame.style.transform = `translate3d(0, ${damped}px, 0) scale(${scale})`;
+          frame.style.opacity = String(opacity);
+        }
+
+        const nextHint =
+          dy < 0
+            ? Math.abs(dy) >= 48
+              ? 'next-ready'
+              : 'next'
+            : Math.abs(dy) >= 48
+              ? 'prev-ready'
+              : 'prev';
+        setDragEdgeHint((prev) => (prev === nextHint ? prev : nextHint));
+      } else if (atBoundaryWall) {
+        st.hasDragged = true;
+        const gentleWall = Math.max(-22, Math.min(22, dy * 0.16));
+        const frame = cardFrameRef.current;
+        if (frame) {
+          frame.style.transition = 'none';
+          frame.style.transform = `translate3d(0, ${gentleWall}px, 0)`;
+        }
+      }
+    };
+
+    const onTouchEndOrCancel = (e: TouchEvent) => {
+      const st = touchDeckRef.current;
+      touchDeckRef.current = null;
+      setDragEdgeHint(null);
+      if (!st || st.ignored || !st.hasDragged) return;
+
+      const touch = e.changedTouches[0];
+      if (!touch) {
+        resetDragTransform(true);
+        return;
+      }
+
+      const dy = touch.clientY - st.startY;
+      const elapsed = Date.now() - st.startTime;
+      const passedThreshold =
+        Math.abs(dy) >= 48 || (Math.abs(dy) >= 24 && elapsed < 220);
+
+      if (passedThreshold && dy < 0 && st.startedAtBottom && nextChannelMeta) {
+        resetDragTransform(false);
+        stepChannelBy(1);
+      } else if (
+        passedThreshold &&
+        dy > 0 &&
+        st.startedAtTop &&
+        prevChannelMeta
+      ) {
+        resetDragTransform(false);
+        stepChannelBy(-1);
+      } else {
+        resetDragTransform(true);
+      }
+    };
+
+    viewportEl.addEventListener('touchstart', onTouchStart, {passive: true});
+    viewportEl.addEventListener('touchmove', onTouchMove, {passive: false});
+    viewportEl.addEventListener('touchend', onTouchEndOrCancel, {passive: true});
+    viewportEl.addEventListener('touchcancel', onTouchEndOrCancel, {
+      passive: true,
+    });
+
+    return () => {
+      viewportEl.removeEventListener('touchstart', onTouchStart);
+      viewportEl.removeEventListener('touchmove', onTouchMove);
+      viewportEl.removeEventListener('touchend', onTouchEndOrCancel);
+      viewportEl.removeEventListener('touchcancel', onTouchEndOrCancel);
+    };
+  }, [isInteractionPaused, nextChannelMeta, prevChannelMeta, stepChannelBy]);
+
+  // Desktop mouse wheel / trackpad card flipping
+  const handleStageWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (isInteractionPaused) return;
       if (
-        nextIdx === 0 &&
-        featuredPosts.length === 0 &&
-        delta === -1
+        Math.abs(e.deltaY) < 12 ||
+        Math.abs(e.deltaY) <= Math.abs(e.deltaX) * 1.15
       ) {
         return;
       }
-      if (nextIdx < 0 || nextIdx >= PORTAL_MAJOR_CHANNELS.length) return;
-      scrollToChannel(PORTAL_MAJOR_CHANNELS[nextIdx].id);
+
+      const scrollEl = stageScrollRef.current;
+      const canScrollUp = scrollEl ? scrollEl.scrollTop > 2 : false;
+      const canScrollDown = scrollEl
+        ? scrollEl.scrollTop + scrollEl.clientHeight < scrollEl.scrollHeight - 2
+        : false;
+
+      if ((e.deltaY > 0 && canScrollDown) || (e.deltaY < 0 && canScrollUp)) {
+        wheelAccumRef.current = 0;
+        return;
+      }
+
+      wheelAccumRef.current += e.deltaY;
+      if (wheelResetTimerRef.current) {
+        window.clearTimeout(wheelResetTimerRef.current);
+      }
+      wheelResetTimerRef.current = window.setTimeout(() => {
+        wheelAccumRef.current = 0;
+      }, 170);
+
+      const now = Date.now();
+      if (
+        Math.abs(wheelAccumRef.current) >= 34 &&
+        now - lastWheelSwitchRef.current > 460
+      ) {
+        const dir: -1 | 1 = wheelAccumRef.current > 0 ? 1 : -1;
+        wheelAccumRef.current = 0;
+        lastWheelSwitchRef.current = now;
+        stepChannelBy(dir);
+      }
     },
-    [featuredPosts.length, scrollToChannel],
+    [isInteractionPaused, stepChannelBy],
   );
 
-  const handleSectionsTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
-    const target = e.target as HTMLElement | null;
-    const isInteractiveChild = Boolean(
-      target?.closest('input, select, textarea, [data-no-swipe="true"]'),
-    );
-    const scrollableX = target?.closest(
-      '[data-card-rail="true"], .journal-table-wrap, .overflow-x-auto',
-    ) as HTMLElement | null;
-    const hasScrollableX =
-      Boolean(scrollableX) &&
-      (scrollableX?.scrollWidth ?? 0) > (scrollableX?.clientWidth ?? 0) + 6;
-    const atStartEdge =
-      !hasScrollableX || (scrollableX ? scrollableX.scrollLeft <= 6 : true);
-    const atEndEdge =
-      !hasScrollableX ||
-      (scrollableX
-        ? scrollableX.scrollLeft >=
-          scrollableX.scrollWidth - scrollableX.clientWidth - 6
-        : true);
+  // Keyboard ArrowUp / ArrowDown / PageUp / PageDown card flipping
+  useEffect(() => {
+    if (isInteractionPaused) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'ArrowDown' &&
+        e.key !== 'ArrowUp' &&
+        e.key !== 'PageDown' &&
+        e.key !== 'PageUp'
+      ) {
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+      ) {
+        return;
+      }
 
-    touchSwipeRef.current = {
-      startX: e.touches[0].clientX,
-      startY: e.touches[0].clientY,
-      atStartEdge,
-      atEndEdge,
-      ignored: isInteractiveChild,
+      const scrollEl = stageScrollRef.current;
+      const canScrollUp = scrollEl ? scrollEl.scrollTop > 2 : false;
+      const canScrollDown = scrollEl
+        ? scrollEl.scrollTop + scrollEl.clientHeight < scrollEl.scrollHeight - 2
+        : false;
+
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        if (!canScrollDown && nextChannelMeta) {
+          e.preventDefault();
+          stepChannelBy(1);
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (!canScrollUp && prevChannelMeta) {
+          e.preventDefault();
+          stepChannelBy(-1);
+        }
+      }
     };
-  };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isInteractionPaused, nextChannelMeta, prevChannelMeta, stepChannelBy]);
 
-  const handleSectionsTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const st = touchSwipeRef.current;
-    touchSwipeRef.current = null;
-    if (!st || st.ignored || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - st.startX;
-    const dy = e.changedTouches[0].clientY - st.startY;
-    if (Math.abs(dx) < 58 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
-
-    if (dx < 0 && st.atEndEdge) {
-      stepChannelBy(1);
-    } else if (dx > 0 && st.atStartEdge) {
-      stepChannelBy(-1);
-    }
-  };
-
-  // Sync desktop header channel clicks through the exact same smooth docking scroll
+  // Sync desktop header channel clicks through the exact same smooth card deck transition
   useEffect(() => {
     if (
       !channelJumpRequest ||
@@ -491,7 +705,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   // Keep the active tab cleanly centered inside the horizontal tab bar ONLY (never touching vertical scroll)
   useEffect(() => {
     const list = channelListRef.current;
-    const activeTabEl = channelTabRefs.current[activeChannel];
+    const activeTabEl = channelTabRefs.current[safeActiveChannel];
     if (!list || !activeTabEl) return;
 
     const targetLeft =
@@ -500,7 +714,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       left: Math.max(0, targetLeft),
       behavior: 'smooth',
     });
-  }, [activeChannel]);
+  }, [safeActiveChannel]);
 
   // Keep selected topic chip comfortably scrolled into view inside the topic filter strip
   useEffect(() => {
@@ -521,116 +735,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       left: Math.max(0, targetLeft),
       behavior: 'smooth',
     });
-  }, [selectedCategory, viewMode]);
-
-  const updateActiveFromScroll = useCallback(() => {
-    if (sectionDescriptors.length === 0) return;
-    if (Date.now() < programmaticScrollLockUntilRef.current) return;
-
-    const scrollBottom = window.innerHeight + window.scrollY;
-    const docHeight = document.documentElement.scrollHeight;
-    if (docHeight > window.innerHeight && scrollBottom >= docHeight - 36) {
-      const lastChannel =
-        sectionDescriptors[sectionDescriptors.length - 1].channel;
-      if (activeChannelRef.current !== lastChannel) {
-        onSelectChannel(lastChannel);
-      }
-      return;
-    }
-
-    const stickyBottom =
-      stickyBarRef.current?.getBoundingClientRect().bottom ?? 110;
-    const triggerLine =
-      stickyBottom +
-      Math.min(210, Math.max(80, (window.innerHeight - stickyBottom) * 0.34));
-
-    let matchedChannel: PortalMajorChannel = sectionDescriptors[0].channel;
-    for (let i = 0; i < sectionDescriptors.length; i++) {
-      const el = document.getElementById(sectionDescriptors[i].domId);
-      if (!el) continue;
-      if (el.getBoundingClientRect().top <= triggerLine) {
-        matchedChannel = sectionDescriptors[i].channel;
-      }
-    }
-
-    if (matchedChannel !== activeChannelRef.current) {
-      onSelectChannel(matchedChannel);
-    }
-  }, [sectionDescriptors, onSelectChannel]);
-
-  // Bi-directional scroll-spy: vertical scrolling, momentum scrollend, and DOM height shifts keep activeChannel in sync
-  useEffect(() => {
-    if (sectionDescriptors.length === 0) return;
-
-    let rafId = 0;
-    const scheduleSync = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        updateActiveFromScroll();
-      });
-    };
-
-    const cancelProgrammaticLock = () => {
-      programmaticScrollLockUntilRef.current = 0;
-    };
-
-    const onScrollEnd = () => {
-      programmaticScrollLockUntilRef.current = 0;
-      scheduleSync();
-    };
-
-    window.addEventListener('scroll', scheduleSync, {passive: true});
-    window.addEventListener('scrollend', onScrollEnd, {passive: true});
-    window.addEventListener('touchstart', cancelProgrammaticLock, {passive: true});
-    window.addEventListener('touchmove', cancelProgrammaticLock, {passive: true});
-    window.addEventListener('wheel', cancelProgrammaticLock, {passive: true});
-
-    const container = sectionsContainerRef.current;
-    const resizeObserver =
-      container && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            scheduleSync();
-          })
-        : null;
-    if (container && resizeObserver) {
-      resizeObserver.observe(container);
-    }
-
-    return () => {
-      window.removeEventListener('scroll', scheduleSync);
-      window.removeEventListener('scrollend', onScrollEnd);
-      window.removeEventListener('touchstart', cancelProgrammaticLock);
-      window.removeEventListener('touchmove', cancelProgrammaticLock);
-      window.removeEventListener('wheel', cancelProgrammaticLock);
-      resizeObserver?.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [sectionDescriptors, updateActiveFromScroll]);
-
-  // Re-evaluate activeChannel when filter state shrinks/expands any section without firing a scroll event
-  useEffect(() => {
-    const rafId = window.requestAnimationFrame(() => {
-      updateActiveFromScroll();
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [
-    updateActiveFromScroll,
-    filteredPosts.length,
-    selectedCategory,
-    viewMode,
-    resourceGradeFilter,
-    assessmentGradeFilter,
-    selectedYear,
-    searchQuery,
-  ]);
-
-  const prevChannelMeta =
-    activeChannelIndex > 0 ? PORTAL_MAJOR_CHANNELS[activeChannelIndex - 1] : null;
-  const nextChannelMeta =
-    activeChannelIndex < PORTAL_MAJOR_CHANNELS.length - 1
-      ? PORTAL_MAJOR_CHANNELS[activeChannelIndex + 1]
-      : null;
+  }, [selectedCategory, viewMode, safeActiveChannel]);
 
   const renderResourceCard = (res: TeachingResource) => {
     const isEbook =
@@ -796,13 +901,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   return (
     <section
       id="portal-showcase"
-      aria-label="分區知識頻道與卡片展示"
-      className="max-w-7xl mx-auto px-4 sm:px-6 pt-0 pb-8 space-y-5 sm:space-y-6 min-w-0 scroll-mt-[56px] lg:scroll-mt-[64px]"
+      aria-label="分區知識頻道卡片舞台"
+      className="flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto px-4 sm:px-6 overflow-hidden"
     >
-      {/* Sleek Single-Row Sticky Major Channel Bar — docks flush under <header> when scrolling up */}
+      {/* Sleek Single-Row Major Channel Bar — stays rock-solid under <header> */}
       <div
         ref={stickyBarRef}
-        className="sticky top-[56px] lg:top-[64px] -mt-px z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-1.5 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200"
+        className="shrink-0 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-1.5 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200"
       >
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div
@@ -812,7 +917,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             className="relative flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 py-1 px-0.5"
           >
             {PORTAL_MAJOR_CHANNELS.map((tab) => {
-              const isActive = activeChannel === tab.id;
+              if (tab.id === 'all' && featuredPosts.length === 0) return null;
+              const isActive = safeActiveChannel === tab.id;
               const tabCount =
                 tab.id === 'journal'
                   ? filteredPosts.length
@@ -841,7 +947,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       stepChannelBy(-1);
                     }
                   }}
-                  className={`relative min-h-[38px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 active:scale-[0.97] ${
+                  className={`relative min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 active:scale-[0.97] ${
                     isActive
                       ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-bold shadow-sm ring-2 ring-[var(--site-primary-ring)]'
                       : 'text-stone-600 bg-white/60 border border-stone-200/75 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] hover:bg-white font-medium'
@@ -904,61 +1010,96 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         </div>
       </div>
 
-      {/* Unified Vertical Sections in exact PORTAL_MAJOR_CHANNELS order */}
+      {/* Vertical Card-Deck Interactive Stage */}
       <div
-        ref={sectionsContainerRef}
-        onTouchStart={handleSectionsTouchStart}
-        onTouchEnd={handleSectionsTouchEnd}
-        className="space-y-10 sm:space-y-12 overflow-x-clip [overflow-anchor:none]"
+        ref={stageViewportRef}
+        onWheel={handleStageWheel}
+        className="flex-1 min-h-0 flex flex-col justify-between pt-2 pb-2 sm:pt-3 sm:pb-3 relative overflow-hidden"
       >
-        {/* 01: 全部精選 — Featured Spotlight Exhibition Showcase */}
-        {featuredPosts.length > 0 && (
-          <div
-            id="sec-all"
-            className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('all')}`}
-          >
-            <HorizontalCardTray
-              sectionIndex={1}
-              title="本期焦點精選"
-              subtitle="左右滑動或自動輪播"
-              variant="spotlight"
-              isActiveSection={activeChannel === 'all'}
-              autoAdvanceMs={4000}
-              onUserInteract={() => activateChannelFromInteract('all')}
-              itemCount={featuredPosts.length}
-              itemUnitLabel="篇焦點"
-              headerActions={
-                <button
-                  type="button"
-                  onClick={onOpenPresentationMode}
-                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white/90 border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
-                >
-                  <Presentation className="w-3.5 h-3.5 shrink-0" />
-                  <span>簡報模式</span>
-                </button>
-              }
+        {/* Top Prev-Card Swipe Cue (appears cleanly when past Card 01 or dragging down) */}
+        {prevChannelMeta && (
+          <div className="shrink-0 pb-1.5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => stepChannelBy(-1)}
+              className={`px-3 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                dragEdgeHint === 'prev-ready'
+                  ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold shadow-sm scale-[1.03]'
+                  : dragEdgeHint === 'prev'
+                    ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)]'
+                    : 'text-stone-500 hover:text-[var(--site-primary)] hover:bg-white/80'
+              }`}
             >
-              {featuredPosts.map((post, idx) => (
-                <div
-                  key={`spotlight-${post.slug}-${post.rowIndex ?? idx}`}
-                  className="w-[82vw] sm:w-[340px] lg:w-[375px] snap-start shrink-0 flex"
-                >
-                  <div className="w-full flex flex-col">
-                    <ArticleCard
-                      post={post}
-                      onSelect={onSelectPost}
-                      isLocked={checkPostLocked(post)}
-                      spotlightMode
-                    />
-                  </div>
-                </div>
-              ))}
-            </HorizontalCardTray>
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {dragEdgeHint === 'prev-ready'
+                  ? `放開返回：${prevChannelMeta.label}`
+                  : `上一張卡片：${prevChannelMeta.label}`}
+              </span>
+            </button>
           </div>
         )}
 
+        {/* Active Foreground Card Viewport (allows internal scroll only if content exceeds height) */}
+        <div
+          ref={stageScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar overscroll-contain px-0.5 py-0.5"
+        >
+          <div
+            ref={cardFrameRef}
+            className="will-change-transform"
+          >
+            <div
+              key={safeActiveChannel}
+              className={`space-y-3 ${getChannelSlideClass(safeActiveChannel)}`}
+            >
+              {activeDeckIdx === 0 && topHeroSlot}
+
+              {/* 01: 全部精選 — Featured Spotlight Exhibition Showcase */}
+              {safeActiveChannel === 'all' && featuredPosts.length > 0 && (
+                <div id="sec-all">
+                  <HorizontalCardTray
+                    sectionIndex={1}
+                    title="本期焦點精選"
+                    subtitle="左右滑動或自動輪播"
+                    variant="spotlight"
+                    isActiveSection
+                    autoAdvanceMs={4000}
+                    onUserInteract={() => activateChannelFromInteract('all')}
+                    itemCount={featuredPosts.length}
+                    itemUnitLabel="篇焦點"
+                    headerActions={
+                      <button
+                        type="button"
+                        onClick={onOpenPresentationMode}
+                        className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white/90 border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Presentation className="w-3.5 h-3.5 shrink-0" />
+                        <span>簡報模式</span>
+                      </button>
+                    }
+                  >
+                    {featuredPosts.map((post, idx) => (
+                      <div
+                        key={`spotlight-${post.slug}-${post.rowIndex ?? idx}`}
+                        className="w-[82vw] sm:w-[340px] lg:w-[375px] snap-start shrink-0 flex"
+                      >
+                        <div className="w-full flex flex-col">
+                          <ArticleCard
+                            post={post}
+                            onSelect={onSelectPost}
+                            isLocked={checkPostLocked(post)}
+                            spotlightMode
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </HorizontalCardTray>
+                </div>
+              )}
+
         {/* 02: 領域社群 — Unified HorizontalCardTray matching 01/03/04/05/06 */}
-        {(() => {
+        {safeActiveChannel === 'journal' && (() => {
           const hasSearchOrYearFilter =
             searchQuery.trim() !== '' || selectedYear !== '全部年度';
           const hasAnyJournalFilter =
@@ -1150,16 +1291,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           };
 
           return (
-            <section
-              id="sec-journal"
-              className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('journal')}`}
-            >
+            <div id="sec-journal">
               {filteredPosts.length > 0 && viewMode !== 'list' ? (
                 <HorizontalCardTray
                   sectionIndex={2}
                   title="領域社群"
                   subtitle={journalSubtitle}
-                  isActiveSection={activeChannel === 'journal'}
+                  isActiveSection
                   onUserInteract={() => activateChannelFromInteract('journal')}
                   itemCount={filteredPosts.length}
                   itemUnitLabel="篇文章"
@@ -1370,21 +1508,19 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   {journalFooterSlot}
                 </div>
               )}
-            </section>
+            </div>
           );
         })()}
 
         {/* 03: 教學資源 — Teaching Resources & Ebooks */}
-        <section
-          id="sec-resources"
-          className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('resources')}`}
-        >
+        {safeActiveChannel === 'resources' && (
+        <div id="sec-resources">
           {visibleResources.length > 0 ? (
             <HorizontalCardTray
               sectionIndex={3}
               title="教學資源與電子書"
               subtitle="教案、學習單與全本電子書"
-              isActiveSection={activeChannel === 'resources'}
+              isActiveSection
               onUserInteract={() => activateChannelFromInteract('resources')}
               accentTextClass="text-amber-800"
               accentBarClass="bg-amber-700"
@@ -1493,12 +1629,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </div>
             </div>
           )}
-        </section>
+        </div>
+        )}
 
         {/* 04: 檢測題庫 — Elementary Math Assessment Bank */}
-        <section
+        {safeActiveChannel === 'assessment' && (
+        <div
           id="sec-assessment"
-          className={`scroll-mt-[114px] lg:scroll-mt-[122px] space-y-4 ${getChannelSlideClass('assessment')}`}
+          className="space-y-4"
         >
           {publishedAssessmentQuestions.length === 0 ? (
             <div
@@ -1539,7 +1677,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               sectionIndex={4}
               title="學力檢測互動題庫"
               subtitle={`同步分頁：${assessmentTabName}`}
-              isActiveSection={activeChannel === 'assessment'}
+              isActiveSection
               onUserInteract={() => activateChannelFromInteract('assessment')}
               accentTextClass="text-emerald-800"
               accentBarClass="bg-emerald-700"
@@ -1767,18 +1905,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </div>
             </div>
           )}
-        </section>
+        </div>
+        )}
 
         {/* 05: 互動專題 — Ximen Scratch Interactive Topics */}
-        <section
-          id="sec-ximen"
-          className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('ximen')}`}
-        >
+        {safeActiveChannel === 'ximen' && (
+        <div id="sec-ximen">
           <HorizontalCardTray
             sectionIndex={5}
             title="百年西門 Scratch 舞台秀互動學習網"
             subtitle="401–404 年段實作資源"
-            isActiveSection={activeChannel === 'ximen'}
+            isActiveSection
             onUserInteract={() => activateChannelFromInteract('ximen')}
             accentTextClass="text-sky-800"
             accentBarClass="bg-sky-700"
@@ -1829,18 +1966,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               ),
             )}
           </HorizontalCardTray>
-        </section>
+        </div>
+        )}
 
         {/* 06: 403 班網 — Class 403 Website */}
-        <section
-          id="sec-class403"
-          className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('class403')}`}
-        >
+        {safeActiveChannel === 'class403' && (
+        <div id="sec-class403">
           <HorizontalCardTray
             sectionIndex={6}
             title="403 班級網站與互動聯絡簿"
             subtitle="Pes Class 115 · 分機 5207"
-            isActiveSection={activeChannel === 'class403'}
+            isActiveSection
             onUserInteract={() => activateChannelFromInteract('class403')}
             itemCount={CLASS403_CARDS.length}
             itemUnitLabel="項班務系統"
@@ -1889,50 +2025,109 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               ),
             )}
           </HorizontalCardTray>
-        </section>
-      </div>
-
-      {/* Bottom Theme Navigation Bar */}
-      <div className="border-t border-stone-200 pt-5 flex items-center justify-between gap-3">
-        {prevChannelMeta ? (
-          <button
-            type="button"
-            onClick={() => scrollToChannel(prevChannelMeta.id)}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-all"
-          >
-            <ChevronLeft className="w-4 h-4 shrink-0" />
-            <span>上一主題：{prevChannelMeta.label}</span>
-          </button>
-        ) : (
-          <span className="text-xs text-stone-400">
-            {PORTAL_MAJOR_CHANNELS[0].label}
-          </span>
+        </div>
         )}
 
-        <span className="text-xs font-mono-tabular text-stone-500">
-          {String(activeChannelIndex + 1).padStart(2, '0')} /{' '}
-          {String(PORTAL_MAJOR_CHANNELS.length).padStart(2, '0')}
-        </span>
+              {/* Subtle Institutional Footer at bottom of final card (or scroll tail) */}
+              {!nextChannelMeta && bottomFooterSlot}
+            </div>
+          </div>
+        </div>
 
-        {nextChannelMeta ? (
-          <button
-            type="button"
-            onClick={() => scrollToChannel(nextChannelMeta.id)}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all"
-          >
-            <span>下一主題：{nextChannelMeta.label}</span>
-            <ChevronRight className="w-4 h-4 shrink-0" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => scrollToChannel('all')}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-all"
-          >
-            <ArrowUp className="w-4 h-4 shrink-0" />
-            <span>回到全部精選</span>
-          </button>
-        )}
+        {/* Physical Card-Stack Backing Layers + Bottom Card-Deck Switcher */}
+        <div className="shrink-0 pt-1">
+          {nextChannelMeta && (
+            <div aria-hidden="true" className="pointer-events-none select-none mb-1.5">
+              <div className="h-2 mx-3 sm:mx-6 rounded-b-xl border-x border-b border-stone-300/80 bg-[#F4EFE6]" />
+              <div className="h-1.5 mx-6 sm:mx-12 rounded-b-xl border-x border-b border-stone-200/80 bg-[#EAE3D5]/75" />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            {prevChannelMeta ? (
+              <button
+                type="button"
+                onClick={() => stepChannelBy(-1)}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+              >
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">上一張：{prevChannelMeta.label}</span>
+                <span className="sm:hidden">上一張</span>
+              </button>
+            ) : (
+              <span className="text-[11px] font-medium text-stone-400 px-1 whitespace-nowrap">
+                第 1 張
+              </span>
+            )}
+
+            {/* Center Vertical-Card Progress Dots & Live Position */}
+            <div className="flex items-center gap-2 min-w-0">
+              <div
+                className="flex items-center gap-1.5"
+                role="tablist"
+                aria-label="主頁卡片進度切換"
+              >
+                {sectionDescriptors.map((sec, idx) => {
+                  const meta = PORTAL_MAJOR_CHANNELS.find((c) => c.id === sec.channel);
+                  const isAct = idx === activeDeckIdx;
+                  return (
+                    <button
+                      key={`deck-dot-${sec.channel}`}
+                      type="button"
+                      onClick={() => scrollToChannel(sec.channel)}
+                      aria-label={`跳至第 ${idx + 1} 張：${meta?.label || sec.channel}`}
+                      aria-selected={isAct}
+                      title={`${String(idx + 1).padStart(2, '0')} · ${meta?.label || ''}`}
+                      className="py-1.5 px-0.5 flex items-center focus-visible:outline-none"
+                    >
+                      <span
+                        className={`block h-2 rounded-full transition-all duration-200 ${
+                          isAct
+                            ? 'w-7 bg-[var(--site-primary)]'
+                            : 'w-2 bg-stone-300 hover:bg-stone-400'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
+                {String(activeDeckIdx + 1).padStart(2, '0')}/
+                {String(sectionDescriptors.length).padStart(2, '0')}
+              </span>
+            </div>
+
+            {nextChannelMeta ? (
+              <button
+                type="button"
+                onClick={() => stepChannelBy(1)}
+                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97] ${
+                  dragEdgeHint === 'next-ready'
+                    ? 'bg-[var(--site-primary-hover)] text-[var(--site-primary-contrast)] ring-2 ring-[var(--site-primary-ring)] scale-[1.03] shadow-sm'
+                    : dragEdgeHint === 'next'
+                      ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-xs'
+                      : 'text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
+                }`}
+              >
+                <span>
+                  {dragEdgeHint === 'next-ready'
+                    ? `放開切換：${nextChannelMeta.label}`
+                    : `下一張：${nextChannelMeta.label}`}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => scrollToChannel(sectionDescriptors[0]?.channel || 'journal')}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+              >
+                <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+                <span>回到第 1 張</span>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );
