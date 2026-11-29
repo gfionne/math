@@ -290,7 +290,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
           ? isActiveSection
             ? 'bg-gradient-to-br from-[#EEF3FA] via-[#F7F9FD] to-[#E7EFF9] text-stone-900 border-2 border-[var(--site-primary)]/55 ring-4 ring-[var(--site-primary-ring)] shadow-[0_14px_34px_-12px_rgba(30,58,138,0.16)] opacity-100'
             : 'bg-gradient-to-br from-[#F2F5FB] via-[#F9FAFD] to-[#ECF1F9] text-stone-900 border border-[#C2D0E8] shadow-[0_8px_22px_-12px_rgba(30,58,138,0.1)] opacity-90 hover:opacity-100'
-          : `px-3.5 sm:px-5 py-5 space-y-4 ${
+          : `px-3.5 sm:px-5 py-3.5 sm:py-4.5 space-y-3 sm:space-y-3.5 ${
               isActiveSection
                 ? nestedTheme
                   ? `${nestedTheme.cardFrame} opacity-100`
@@ -311,7 +311,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
         className={
           isSpotlight
             ? 'px-3.5 sm:px-5 pt-3.5 pb-4 sm:py-5 space-y-3.5 sm:space-y-4'
-            : 'space-y-4'
+            : 'space-y-3 sm:space-y-3.5'
         }
       >
         {/* Editorial Section Header */}
@@ -373,8 +373,8 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
             )}
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <span
                 className={`font-mono-tabular text-sm font-bold transition-all ${
                   isActiveSection
@@ -386,7 +386,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               >
                 {sectionNumber}
               </span>
-              <h3 className="font-editorial font-bold break-words text-xl sm:text-2xl text-stone-950">
+              <h3 className="font-editorial font-bold break-words text-lg sm:text-2xl text-stone-950">
                 {title}
               </h3>
               {isActiveSection && (
@@ -407,28 +407,24 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                       <strong className={`font-bold ${accentTextClass}`}>
                         第 {activeCardIdx + 1}/{itemCount} 張
                       </strong>
-                      {' · '}
+                      {subtitle ? ` · ${subtitle}` : ''}
                     </>
                   ) : (
                     <>
                       共 {itemCount} {itemUnitLabel}
+                      {subtitle ? ` · ${subtitle}` : ''}
                     </>
                   )}
-                  {itemCount > 1 && subtitle
-                    ? subtitle
-                    : itemCount === 1 && subtitle
-                      ? ` · ${subtitle}`
-                      : ''}
                 </span>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               {onOpenQuickSwipe && itemCount > 0 && (
                 <button
                   type="button"
                   onClick={() => onOpenQuickSwipe(activeCardIdx)}
-                  className="min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 text-[var(--site-primary)] bg-white border border-stone-300/80 hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] hover:shadow-xs"
+                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 text-[var(--site-primary)] bg-white border border-stone-300/80 hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] hover:shadow-xs"
                 >
                   <GalleryHorizontalEnd className="w-3.5 h-3.5" />
                   <span>{quickSwipeLabel}</span>
@@ -443,7 +439,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     onClick={() => scrollToCard(activeCardIdx - 1, true)}
                     disabled={!canGoPrev}
                     aria-label={`上一張 ${title}`}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
+                    className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -452,7 +448,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     onClick={() => scrollToCard(activeCardIdx + 1, true)}
                     disabled={!canGoNext}
                     aria-label={`下一張 ${title}`}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
+                    className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>

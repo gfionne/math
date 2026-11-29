@@ -967,9 +967,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
           const journalSubtitle = [
             selectedYear !== '全部年度' ? selectedYear : null,
-            selectedCategory !== '全部分類'
-              ? selectedCategory
-              : '會議紀錄、社群計畫與共備資源',
+            selectedCategory !== '全部分類' ? selectedCategory : null,
           ]
             .filter(Boolean)
             .join(' · ');
@@ -1069,7 +1067,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     onResetFilters();
                     setIsJournalSearchOpen(false);
                   }}
-                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300/80 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-stone-600 bg-white border border-stone-300/80 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] transition-colors whitespace-nowrap shrink-0"
                 >
                   重設
                 </button>
@@ -1078,15 +1076,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 type="button"
                 onClick={() => setIsJournalSearchOpen((prev) => !prev)}
                 aria-expanded={showSearchRow}
-                className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                aria-label="搜尋與篩選年度"
+                title="搜尋與篩選年度"
+                className={`min-h-[34px] min-w-[34px] px-2 sm:px-2.5 py-1 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                   showSearchRow || hasSearchOrYearFilter
                     ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
                     : 'bg-white text-stone-700 border-stone-300/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                 }`}
               >
                 <Search className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {selectedYear !== '全部年度' ? selectedYear : '搜尋・年度'}
+                <span className="hidden sm:inline">
+                  {selectedYear !== '全部年度' ? selectedYear : '搜尋'}
                 </span>
               </button>
               <button
@@ -1094,14 +1094,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 onClick={() =>
                   onChangeViewMode(viewMode === 'list' ? 'swipe' : 'list')
                 }
-                className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                aria-label={viewMode === 'list' ? '返回卡片檢視' : '切換目錄清單'}
+                className={`min-h-[34px] px-2.5 py-1 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                   viewMode === 'list'
                     ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
                     : 'bg-white text-stone-700 border-stone-300/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                 }`}
               >
                 <List className="w-3.5 h-3.5 shrink-0" />
-                <span>{viewMode === 'list' ? '返回卡片' : '目錄清單'}</span>
+                <span>{viewMode === 'list' ? '卡片' : '目錄'}</span>
               </button>
             </>
           );
