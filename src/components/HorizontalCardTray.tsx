@@ -288,13 +288,13 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
       className={`scroll-mt-32 rounded-2xl overflow-hidden min-w-0 max-w-full transition-all duration-300 ${
         isSpotlight
           ? isActiveSection
-            ? 'bg-gradient-to-br from-[#EEF3FA] via-[#F7F9FD] to-[#E7EFF9] text-stone-900 border-2 border-[#4A6FB5]/60 ring-4 ring-[#1E3A8A]/8 shadow-[0_14px_34px_-12px_rgba(30,58,138,0.16)] opacity-100'
+            ? 'bg-gradient-to-br from-[#EEF3FA] via-[#F7F9FD] to-[#E7EFF9] text-stone-900 border-2 border-[var(--site-primary)]/55 ring-4 ring-[var(--site-primary-ring)] shadow-[0_14px_34px_-12px_rgba(30,58,138,0.16)] opacity-100'
             : 'bg-gradient-to-br from-[#F2F5FB] via-[#F9FAFD] to-[#ECF1F9] text-stone-900 border border-[#C2D0E8] shadow-[0_8px_22px_-12px_rgba(30,58,138,0.1)] opacity-90 hover:opacity-100'
           : `px-3.5 sm:px-5 py-5 space-y-4 ${
               isActiveSection
                 ? nestedTheme
                   ? `${nestedTheme.cardFrame} opacity-100`
-                  : 'bg-white border-2 border-[#1E3A8A] ring-4 ring-[#1E3A8A]/10 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
+                  : 'bg-white border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
                 : dimInactive
                   ? layer === 'nested'
                     ? 'bg-white/80 border border-stone-200/90 opacity-75 hover:opacity-100'
@@ -304,7 +304,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
       }`}
     >
       {isSpotlight && (
-        <div className="h-1 w-full bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[var(--site-primary)] via-[#7E9FD9] to-[#D4A373]" />
       )}
 
       <div
@@ -319,7 +319,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md bg-[#1E3A8A] text-white shadow-2xs shrink-0">
+                <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-2xs shrink-0">
                   {sectionNumber}
                 </span>
                 <h3 className="font-editorial font-bold text-lg sm:text-2xl text-stone-950 tracking-tight truncate">
@@ -336,7 +336,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                       onClick={() => scrollToCard(activeCardIdx - 1, true)}
                       disabled={!canGoPrev}
                       aria-label={`上一張 ${title}`}
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[#4A6FB5] hover:text-[#1E3A8A] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[var(--site-primary)] hover:text-[var(--site-primary)] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -345,7 +345,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                       onClick={() => scrollToCard(activeCardIdx + 1, true)}
                       disabled={!canGoNext}
                       aria-label={`下一張 ${title}`}
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[#4A6FB5] hover:text-[#1E3A8A] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[var(--site-primary)] hover:text-[var(--site-primary)] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -358,7 +358,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               <p className="text-xs font-mono-tabular text-stone-600 truncate">
                 {itemCount > 1 ? (
                   <>
-                    <strong className="font-semibold text-[#1E3A8A]">
+                    <strong className="font-semibold text-[var(--site-primary)]">
                       第 {activeCardIdx + 1}/{itemCount} 張
                     </strong>
                     {subtitle ? ` · ${subtitle}` : ''}
@@ -394,7 +394,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                   className={`text-[11px] font-bold tracking-wide px-2 py-0.5 rounded ${
                     nestedTheme
                       ? nestedTheme.statusTag
-                      : `bg-[#1E3A8A]/10 ${accentTextClass}`
+                      : `bg-[var(--site-primary-soft)] ${accentTextClass}`
                   }`}
                 >
                   目前顯示
@@ -428,7 +428,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenQuickSwipe(activeCardIdx)}
-                  className="min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 text-[#1E3A8A] bg-white border border-stone-300/80 hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] hover:shadow-xs"
+                  className="min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 text-[var(--site-primary)] bg-white border border-stone-300/80 hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] hover:shadow-xs"
                 >
                   <GalleryHorizontalEnd className="w-3.5 h-3.5" />
                   <span>{quickSwipeLabel}</span>
@@ -443,7 +443,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     onClick={() => scrollToCard(activeCardIdx - 1, true)}
                     disabled={!canGoPrev}
                     aria-label={`上一張 ${title}`}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -452,7 +452,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     onClick={() => scrollToCard(activeCardIdx + 1, true)}
                     disabled={!canGoNext}
                     aria-label={`下一張 ${title}`}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -481,7 +481,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               : isActiveSection
                 ? nestedTheme
                   ? nestedTheme.traySurface
-                  : 'bg-[#EBF0FA]/80 border-[#1E3A8A]/25'
+                  : 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)]'
                 : 'bg-[#EFECE4]/90 border-stone-200/90'
           }`}
         >
@@ -544,8 +544,8 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               aria-label={`往左滑動下一張 ${title}`}
               className={`hidden md:flex absolute right-3 top-1/2 -translate-y-1/2 min-h-[42px] min-w-[42px] items-center justify-center rounded-full border shadow-md opacity-95 hover:opacity-100 hover:scale-110 active:scale-95 transition-all z-10 ${
                 isSpotlight
-                  ? 'bg-white/95 border-[#C2D0E8] text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A]'
-                  : 'bg-white border-stone-300 text-stone-900 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                  ? 'bg-white/95 border-[#C2D0E8] text-[var(--site-primary)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)]'
+                  : 'bg-white border-stone-300 text-stone-900 hover:border-[var(--site-primary)] hover:text-[var(--site-primary)]'
               }`}
             >
               <ChevronRight className="w-5 h-5" />
@@ -558,8 +558,8 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               aria-label={`往右滑動上一張 ${title}`}
               className={`hidden md:flex absolute left-3 top-1/2 -translate-y-1/2 min-h-[42px] min-w-[42px] items-center justify-center rounded-full border shadow-md opacity-95 hover:opacity-100 hover:scale-110 active:scale-95 transition-all z-10 ${
                 isSpotlight
-                  ? 'bg-white/95 border-[#C2D0E8] text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A]'
-                  : 'bg-white border-stone-300 text-stone-900 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                  ? 'bg-white/95 border-[#C2D0E8] text-[var(--site-primary)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)]'
+                  : 'bg-white border-stone-300 text-stone-900 hover:border-[var(--site-primary)] hover:text-[var(--site-primary)]'
               }`}
             >
               <ChevronLeft className="w-5 h-5" />
@@ -583,7 +583,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     className={`block h-2 rounded-full transition-all duration-200 ${
                       idx === activeCardIdx
                         ? isSpotlight
-                          ? 'w-8 bg-[#3B5BA5]'
+                          ? 'w-8 bg-[var(--site-primary)]'
                           : `w-9 ${accentBarClass}`
                         : isSpotlight
                           ? 'w-2.5 bg-[#C2D0E8] hover:bg-[#8FA9D4]'
@@ -601,7 +601,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               第{' '}
               <strong
                 className={`font-bold ${
-                  isSpotlight ? 'text-[#1E3A8A]' : accentTextClass
+                  isSpotlight ? 'text-[var(--site-primary)]' : accentTextClass
                 }`}
               >
                 {activeCardIdx + 1}

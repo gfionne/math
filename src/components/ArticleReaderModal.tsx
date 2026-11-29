@@ -370,7 +370,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     onClick={() => setReadingMode('scroll')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                       readingMode === 'scroll'
-                        ? 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                        ? 'bg-white text-[var(--site-primary)] font-semibold shadow-2xs'
                         : 'text-stone-600 hover:text-stone-950'
                     }`}
                   >
@@ -382,7 +382,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     onClick={() => setReadingMode('flipbook')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                       readingMode === 'flipbook'
-                        ? 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                        ? 'bg-white text-[var(--site-primary)] font-semibold shadow-2xs'
                         : 'text-stone-600 hover:text-stone-950'
                     }`}
                   >
@@ -415,7 +415,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   type="button"
                   onClick={() => onGenerateDeck(post)}
                   title="開啟精選簡報或利用 AI 整理此篇期刊重點生成投影簡報"
-                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] border border-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
                 >
                   <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
                   <span>AI 簡報</span>
@@ -427,7 +427,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   type="button"
                   onClick={() => onExportMeetingMinutes(post)}
                   title="將此篇期刊匯出為正式會議記錄格式（含核章欄與連動簽到表）"
-                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#EBE6DF] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-[#F7F4EE] border border-[var(--site-primary-border)] rounded-lg hover:bg-[#EBE6DF] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
                   <span>輸出會議記錄</span>
@@ -439,7 +439,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   type="button"
                   onClick={onOpenShareQr}
                   title="產生此文章的 QR Code（可投影放大或釘選於畫面角落）"
-                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#1E3A8A]/5 border border-[#1E3A8A]/25 rounded-lg hover:bg-[#1E3A8A]/10 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft-strong)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                 >
                   <QrCode className="w-3.5 h-3.5 shrink-0" />
                   <span>QR Code</span>
@@ -450,7 +450,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onEditPost(post)}
-                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Edit3 className="w-3.5 h-3.5 shrink-0" />
                   <span>編輯文章</span>
@@ -476,11 +476,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             {onOpenMeetingCheckin && post.category.includes('領域會議') && (
             <section
               aria-label="領域共備會議線上簽到"
-              className="px-4 sm:px-12 py-3.5 sm:py-4 bg-[#F7F4EE] border-b border-[#1E3A8A]/20 min-w-0 shrink-0"
+              className="px-4 sm:px-12 py-3.5 sm:py-4 bg-[#F7F4EE] border-b border-[var(--site-primary-border)] min-w-0 shrink-0"
             >
-              <div className="bg-white border border-[#1E3A8A]/25 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="bg-white border border-[var(--site-primary-border)] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                 <div className="space-y-1 min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
+                  <div className="text-xs sm:text-sm font-bold text-[var(--site-primary)] inline-flex items-center gap-1.5">
                     <CalendarCheck className="w-4 h-4 shrink-0" />
                     <span>領域共備會議線上簽到</span>
                   </div>
@@ -493,7 +493,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenMeetingCheckin(post.slug)}
-                  className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>前往會議簽到</span>
@@ -512,7 +512,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 {post.title}
               </h1>
               <div className="flex items-center gap-2 text-xs text-stone-500 shrink-0">
-                <span className="font-mono-tabular font-medium text-[#1E3A8A]">
+                <span className="font-mono-tabular font-medium text-[var(--site-primary)]">
                   {post.academicYear}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -524,7 +524,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           ) : (
             <header className="px-4 sm:px-12 pt-6 sm:pt-12 pb-6 sm:pb-8 bg-white border-b border-stone-200 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-500 mb-4">
-                <span className="font-mono-tabular font-medium text-[#1E3A8A]">
+                <span className="font-mono-tabular font-medium text-[var(--site-primary)]">
                   {post.academicYear}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -621,7 +621,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <button
                       type="button"
                       onClick={onRequestSchoolSignIn}
-                      className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center justify-center gap-2 transition-colors"
+                      className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-2 transition-colors"
                     >
                       <ShieldCheck className="w-4 h-4 shrink-0" />
                       <span>請登入教師帳號解鎖</span>
@@ -700,7 +700,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                           <button
                             type="button"
                             onClick={onRequestSchoolSignIn}
-                            className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                             <span>請登入教師帳號觀看</span>
@@ -713,9 +713,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                           <div className="flex items-start gap-3 min-w-0">
                             <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
                               {embedMeta.provider === '站內互動網頁' ? (
-                                <MonitorPlay className="w-5 h-5 text-[#1E3A8A]" />
+                                <MonitorPlay className="w-5 h-5 text-[var(--site-primary)]" />
                               ) : (
-                                <FileText className="w-5 h-5 text-[#1E3A8A]" />
+                                <FileText className="w-5 h-5 text-[var(--site-primary)]" />
                               )}
                             </div>
                             <div className="min-w-0">
@@ -756,7 +756,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                                       post.embedLabel || post.title,
                                     )
                                   }
-                                  className="px-3.5 py-2 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                  className="px-3.5 py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                                 >
                                   <Maximize2 className="w-3.5 h-3.5" />
                                   <span>全螢幕舞台</span>
@@ -766,7 +766,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                               href={post.embedUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                              className="px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                             >
                               <span>
                                 {embedMeta.provider === '站內互動網頁'
@@ -823,7 +823,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <ArrowLeft className="w-3 h-3" />
                     <span>上一篇文章</span>
                   </div>
-                  <div className="text-sm font-medium text-stone-900 group-hover:text-[#1E3A8A] line-clamp-1">
+                  <div className="text-sm font-medium text-stone-900 group-hover:text-[var(--site-primary)] line-clamp-1">
                     {prevPost.title}
                   </div>
                 </button>
@@ -843,7 +843,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <span>下一篇文章</span>
                     <ArrowRight className="w-3 h-3" />
                   </div>
-                  <div className="text-sm font-medium text-stone-900 group-hover:text-[#1E3A8A] line-clamp-1">
+                  <div className="text-sm font-medium text-stone-900 group-hover:text-[var(--site-primary)] line-clamp-1">
                     {nextPost.title}
                   </div>
                 </button>

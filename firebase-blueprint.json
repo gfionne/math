@@ -37,6 +37,13 @@
           "description": "Homepage introduction and meta description.",
           "maxLength": 1000
         },
+        "sitePrimaryColor": {
+          "type": "string",
+          "description": "Primary brand theme hex color (#RRGGBB).",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
         "autoDynamicTitle": {
           "type": "boolean",
           "description": "Whether browser <title> automatically updates for active article or filters."

@@ -67,8 +67,11 @@ import {
 import {
   DEFAULT_PUBLIC_SHEET_ID,
   DEFAULT_PUBLIC_SHEET_TAB,
+  DEFAULT_SITE_PRIMARY_COLOR,
   DEFAULT_SITE_SETTINGS,
+  deriveSiteThemeTokens,
   INITIAL_SITE_SETTINGS,
+  normalizeHexColor,
   saveSiteConfig,
 } from './config/siteConfig';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -233,6 +236,32 @@ function MainKnowledgeBaseApp() {
     }
     return INITIAL_SITE_SETTINGS;
   });
+  const activeThemeTokens = useMemo(
+    () => deriveSiteThemeTokens(siteSettings.sitePrimaryColor),
+    [siteSettings.sitePrimaryColor],
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--site-primary', activeThemeTokens.primary);
+    root.style.setProperty('--site-primary-hover', activeThemeTokens.hover);
+    root.style.setProperty('--site-primary-deep', activeThemeTokens.deep);
+    root.style.setProperty(
+      '--site-primary-contrast',
+      activeThemeTokens.contrastText,
+    );
+    root.style.setProperty('--site-primary-soft', activeThemeTokens.soft);
+    root.style.setProperty(
+      '--site-primary-soft-strong',
+      activeThemeTokens.softStrong,
+    );
+    root.style.setProperty('--site-primary-tint', activeThemeTokens.softTintBg);
+    root.style.setProperty('--site-primary-border', activeThemeTokens.border);
+    root.style.setProperty('--site-primary-ring', activeThemeTokens.ring);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', activeThemeTokens.primary);
+    }
+  }, [activeThemeTokens]);
   const lastCloudSheetKeyRef = useRef<string>('');
   const lastFocusRefreshRef = useRef<number>(0);
 
@@ -551,6 +580,8 @@ function MainKnowledgeBaseApp() {
     return getUnauthedMeetingNotice(liveTeacherSessions, checkinClockMs);
   }, [isSchoolAuthorized, liveTeacherSessions, checkinClockMs]);
 
+  const lastMeetingQrColorRef = useRef<string>(activeThemeTokens.primary);
+
   // Automatically generate QR codes for active and upcoming notice meetings
   useEffect(() => {
     const targetSessions = [...activeOpenTeacherSessions];
@@ -561,14 +592,21 @@ function MainKnowledgeBaseApp() {
       targetSessions.push(unauthedNotice.meeting);
     }
     if (targetSessions.length === 0) return;
+
+    const colorChanged =
+      lastMeetingQrColorRef.current !== activeThemeTokens.primary;
+    if (colorChanged) {
+      lastMeetingQrColorRef.current = activeThemeTokens.primary;
+    }
+
     targetSessions.forEach((session) => {
-      if (meetingQrDataUrls[session.id]) return;
+      if (!colorChanged && meetingQrDataUrls[session.id]) return;
       const directUrl = buildDirectCheckinUrl('teacher', session.id);
       void QRCode.toDataURL(directUrl, {
         margin: 1,
         width: 220,
         errorCorrectionLevel: 'M',
-        color: {dark: '#1E3A8A', light: '#FFFFFF'},
+        color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
       })
         .then((dataUrl) => {
           setMeetingQrDataUrls((prev) => ({...prev, [session.id]: dataUrl}));
@@ -577,7 +615,12 @@ function MainKnowledgeBaseApp() {
           console.error('Failed to generate teacher meeting QR code:', err);
         });
     });
-  }, [activeOpenTeacherSessions, unauthedNotice?.meeting, meetingQrDataUrls]);
+  }, [
+    activeOpenTeacherSessions,
+    unauthedNotice?.meeting,
+    meetingQrDataUrls,
+    activeThemeTokens.primary,
+  ]);
 
   const handleCopyTeacherLink = useCallback((meetingId: string) => {
     const url = buildDirectCheckinUrl('teacher', meetingId);
@@ -659,7 +702,7 @@ function MainKnowledgeBaseApp() {
       margin: 2,
       width: 360,
       errorCorrectionLevel: 'M',
-      color: {dark: '#1E3A8A', light: '#FFFFFF'},
+      color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
     })
       .then((dataUrl) => {
         if (!cancelled) {
@@ -672,7 +715,7 @@ function MainKnowledgeBaseApp() {
     return () => {
       cancelled = true;
     };
-  }, [siteQrMode, activeSiteShareUrl]);
+  }, [siteQrMode, activeSiteShareUrl, activeThemeTokens.primary]);
 
   const handleCopySiteUrl = useCallback(() => {
     if (!activeSiteShareUrl) return;
@@ -905,6 +948,14 @@ function MainKnowledgeBaseApp() {
           heroDescription: isLegacyCloudDesc
             ? INITIAL_SITE_SETTINGS.heroDescription
             : cloudCfg.heroDescription,
+          sitePrimaryColor: cloudCfg.sitePrimaryColor
+            ? normalizeHexColor(
+                cloudCfg.sitePrimaryColor,
+                INITIAL_SITE_SETTINGS.sitePrimaryColor ||
+                  DEFAULT_SITE_PRIMARY_COLOR,
+              )
+            : INITIAL_SITE_SETTINGS.sitePrimaryColor ||
+              DEFAULT_SITE_PRIMARY_COLOR,
           autoDynamicTitle: cloudCfg.autoDynamicTitle,
           autoTitleFromSheet: cloudCfg.autoTitleFromSheet,
           lockedCategories: cloudCfg.lockedCategories ?? [],
@@ -1755,7 +1806,14 @@ function MainKnowledgeBaseApp() {
   const handleSaveSiteSettings = async (
     nextSettings: SiteSettings,
   ): Promise<{success: boolean; message: string}> => {
-    setSiteSettings(nextSettings);
+    const normalizedSettings: SiteSettings = {
+      ...nextSettings,
+      sitePrimaryColor: normalizeHexColor(
+        nextSettings.sitePrimaryColor,
+        DEFAULT_SITE_PRIMARY_COLOR,
+      ),
+    };
+    setSiteSettings(normalizedSettings);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -1766,7 +1824,7 @@ function MainKnowledgeBaseApp() {
         await saveSharedSiteConfig({
           spreadsheetId: activeId,
           tabName: activeTab,
-          ...nextSettings,
+          ...normalizedSettings,
           hiddenOfficialAssetIds,
         });
         cloudSynced = true;
@@ -1778,7 +1836,7 @@ function MainKnowledgeBaseApp() {
     const localRes = await saveSiteConfig({
       spreadsheetId: activeId || undefined,
       tabName: activeTab,
-      ...nextSettings,
+      ...normalizedSettings,
     });
 
     if (cloudSynced) {
@@ -1871,6 +1929,7 @@ function MainKnowledgeBaseApp() {
         `網站標題：${nextSettings.siteTitle}`,
         `社群副標題：${nextSettings.siteSubtitle}`,
         `首頁主標語：${nextSettings.heroHeading}`,
+        `品牌主題主色：${normalizeHexColor(nextSettings.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR)}`,
       ],
       confirmLabel: '確認寫入並同步兩端',
       isDestructive: false,
@@ -2699,7 +2758,7 @@ function MainKnowledgeBaseApp() {
                     onClick={() => selectPortalChannel(ch.id)}
                     className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'bg-[#1E3A8A] text-white font-semibold shadow-xs'
+                        ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold shadow-xs'
                         : 'text-stone-700 hover:bg-stone-200/60 hover:text-stone-950'
                     }`}
                   >
@@ -2726,13 +2785,13 @@ function MainKnowledgeBaseApp() {
                   });
                 }}
                 title="針對目前架構分區開啟滑動快覽：左右滑看同組內容、上下滑切換分組"
-                className={`ml-0.5 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[#1E3A8A]/8 hover:text-[#1E3A8A] active:scale-[0.97] transition-all whitespace-nowrap shrink-0 ${
+                className={`ml-0.5 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0 ${
                   immersiveSwipe.isOpen
-                    ? 'text-[#1E3A8A] bg-[#1E3A8A]/8 font-semibold'
+                    ? 'text-[var(--site-primary)] bg-[var(--site-primary-soft)] font-semibold'
                     : 'text-stone-800 font-medium'
                 }`}
               >
-                <GalleryHorizontalEnd className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                <GalleryHorizontalEnd className="w-3.5 h-3.5 text-[var(--site-primary)]" />
                 <span>滑動快覽</span>
               </button>
             </nav>
@@ -2751,8 +2810,8 @@ function MainKnowledgeBaseApp() {
                 aria-label="顯示本網頁 QR Code"
                 className={`px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                   siteQrMode !== 'closed'
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs'
-                    : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] hover:bg-[#F7F4EE]'
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
+                    : 'bg-white text-stone-700 border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
                 }`}
               >
                 <QrCode className="w-3.5 h-3.5 shrink-0" />
@@ -2783,7 +2842,7 @@ function MainKnowledgeBaseApp() {
                 }
                 className={`px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                   isTeacherAdmin
-                    ? 'bg-[#EEF3FA] border-[#C2D0E8] text-[#1E3A8A] hover:bg-[#E2EAF7]'
+                    ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)] hover:bg-[var(--site-primary-soft-strong)]'
                     : isSchoolAuthorized
                       ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
                       : user && hasAccessToken
@@ -2829,7 +2888,7 @@ function MainKnowledgeBaseApp() {
                           audienceMode: 'teacher',
                         })
                       }
-                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#1E3A8A]/8 border border-[#1E3A8A]/25 rounded-lg hover:bg-[#1E3A8A] hover:text-white inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                     >
                       <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                       <span className="hidden sm:inline">會議／QR管理</span>
@@ -2839,7 +2898,7 @@ function MainKnowledgeBaseApp() {
                   <button
                     type="button"
                     onClick={() => openDrawer('editor')}
-                    className="px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] hover:shadow-sm active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] hover:shadow-sm active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
                   >
                     管理後台
                   </button>
@@ -2863,7 +2922,7 @@ function MainKnowledgeBaseApp() {
                             audienceMode: 'teacher',
                           })
                         }
-                        className="px-2.5 py-1.5 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/8 inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
                       >
                         <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                         <span>會議／QR</span>
@@ -2872,7 +2931,7 @@ function MainKnowledgeBaseApp() {
                         type="button"
                         onClick={handleSignIn}
                         disabled={isSigningIn}
-                        className="px-2.5 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-all whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-all whitespace-nowrap shrink-0"
                       >
                         後台授權
                       </button>
@@ -2891,9 +2950,9 @@ function MainKnowledgeBaseApp() {
                   type="button"
                   onClick={() => openSchoolAccessModal()}
                   disabled={isSigningIn}
-                  className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
-                  <Lock className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                  <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
                   <span className="hidden sm:inline">
                     {isSigningIn ? '登入中...' : '教師／管理員登入'}
                   </span>
@@ -2915,7 +2974,7 @@ function MainKnowledgeBaseApp() {
             unauthedNotice.status === 'urgent'
               ? 'bg-red-600 text-white border-red-700'
               : unauthedNotice.status === 'open'
-                ? 'bg-[#1E3A8A] text-white border-[#172554]'
+                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary-hover)]'
                 : 'bg-amber-50 text-amber-950 border-amber-200'
           }`}
         >
@@ -2926,7 +2985,7 @@ function MainKnowledgeBaseApp() {
                   unauthedNotice.status === 'urgent'
                     ? 'bg-white text-red-600'
                     : unauthedNotice.status === 'open'
-                      ? 'bg-white text-[#1E3A8A]'
+                      ? 'bg-white text-[var(--site-primary)]'
                       : 'bg-amber-200 text-amber-900'
                 }`}
               >
@@ -3021,7 +3080,7 @@ function MainKnowledgeBaseApp() {
                   className={`px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shadow-2xs ${
                     unauthedNotice.status === 'urgent'
                       ? 'bg-white text-red-600 hover:bg-stone-100'
-                      : 'bg-white text-[#1E3A8A] hover:bg-stone-100'
+                      : 'bg-white text-[var(--site-primary)] hover:bg-stone-100'
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
@@ -3048,7 +3107,7 @@ function MainKnowledgeBaseApp() {
                     href={`https://console.cloud.google.com/auth/audience?project=${encodeURIComponent(firebaseConfig.projectId)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#1E3A8A] underline underline-offset-2"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--site-primary)] underline underline-offset-2"
                   >
                     <span>前往 Google Cloud Console 新增測試人員（Test users）</span>
                     <ExternalLink className="w-3 h-3" />
@@ -3087,13 +3146,15 @@ function MainKnowledgeBaseApp() {
                     return (
                       <div
                         className={`bg-white border-2 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 ${
-                          isUrgent ? 'border-red-600' : 'border-[#1E3A8A]'
+                          isUrgent ? 'border-red-600' : 'border-[var(--site-primary)]'
                         }`}
                       >
                         <div className="flex items-start gap-3.5 min-w-0 flex-1">
                           <div
-                            className={`w-11 h-11 rounded-xl text-white flex items-center justify-center shrink-0 ${
-                              isUrgent ? 'bg-red-600' : 'bg-[#1E3A8A]'
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                              isUrgent
+                                ? 'bg-red-600 text-white'
+                                : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)]'
                             }`}
                           >
                             {isUrgent ? (
@@ -3105,8 +3166,10 @@ function MainKnowledgeBaseApp() {
                           <div className="space-y-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span
-                                className={`px-2 py-0.5 rounded-md text-white font-semibold whitespace-nowrap ${
-                                  isUrgent ? 'bg-red-600' : 'bg-[#1E3A8A]'
+                                className={`px-2 py-0.5 rounded-md font-semibold whitespace-nowrap ${
+                                  isUrgent
+                                    ? 'bg-red-600 text-white'
+                                    : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)]'
                                 }`}
                               >
                                 {isUrgent
@@ -3117,7 +3180,7 @@ function MainKnowledgeBaseApp() {
                                 className={`font-medium ${
                                   isUrgent
                                     ? 'text-red-600 font-semibold'
-                                    : 'text-[#1E3A8A]'
+                                    : 'text-[var(--site-primary)]'
                                 }`}
                               >
                                 目前有 {uncheckedOpenTeacherSessions.length}{' '}
@@ -3158,13 +3221,13 @@ function MainKnowledgeBaseApp() {
                                 className={`pt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular ${
                                   countdown.isUrgent
                                     ? 'text-sm sm:text-base font-bold text-red-600'
-                                    : 'text-xs sm:text-sm font-semibold text-[#1E3A8A]'
+                                    : 'text-xs sm:text-sm font-semibold text-[var(--site-primary)]'
                                 }`}
                               >
                                 {countdown.isUrgent ? (
                                   <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
                                 ) : (
-                                  <Clock className="w-3.5 h-3.5 shrink-0 text-[#1E3A8A]" />
+                                  <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--site-primary)]" />
                                 )}
                                 <span>
                                   倒數計時：{countdown.formattedText}
@@ -3194,7 +3257,7 @@ function MainKnowledgeBaseApp() {
                               )}
                             </div>
                             <div className="space-y-1 text-left min-w-[110px]">
-                              <div className="text-xs font-semibold text-[#1E3A8A] flex items-center gap-1">
+                              <div className="text-xs font-semibold text-[var(--site-primary)] flex items-center gap-1">
                                 <QrCode className="w-3.5 h-3.5 shrink-0" />
                                 <span>手機掃碼簽名</span>
                               </div>
@@ -3207,7 +3270,7 @@ function MainKnowledgeBaseApp() {
                                   onClick={() =>
                                     setViewingEnlargedQrMeeting(targetMeeting)
                                   }
-                                  className="text-[11px] font-semibold text-[#1E3A8A] hover:underline"
+                                  className="text-[11px] font-semibold text-[var(--site-primary)] hover:underline"
                                 >
                                   點擊放大
                                 </button>
@@ -3237,10 +3300,10 @@ function MainKnowledgeBaseApp() {
                                 meetingId: targetMeeting.id,
                               })
                             }
-                            className={`min-h-[46px] px-5 py-2.5 text-sm font-semibold text-white rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${
+                            className={`min-h-[46px] px-5 py-2.5 text-sm font-semibold rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${
                               isUrgent
-                                ? 'bg-red-600 hover:bg-red-700'
-                                : 'bg-[#1E3A8A] hover:bg-[#172554]'
+                                ? 'bg-red-600 text-white hover:bg-red-700'
+                                : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)]'
                             }`}
                           >
                             <PenTool className="w-4 h-4 shrink-0" />
@@ -3300,7 +3363,7 @@ function MainKnowledgeBaseApp() {
                             onClick={() =>
                               setViewingEnlargedQrMeeting(signedMeeting)
                             }
-                            className="min-h-[38px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-xl hover:bg-[#1E3A8A]/8 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                            className="min-h-[38px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary-soft)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
                           >
                             <QrCode className="w-3.5 h-3.5 shrink-0" />
                             <span>查看簽到 QR 碼</span>
@@ -3437,87 +3500,87 @@ function MainKnowledgeBaseApp() {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
               <span className="text-stone-300" aria-hidden="true">|</span>
-              <span>
-                聯絡信箱：
-                <a
-                  href="mailto:pes@hmes.tp.edu.tw"
-                  className="text-stone-700 hover:text-[#1E3A8A] underline decoration-stone-300 hover:decoration-[#1E3A8A] underline-offset-2 transition-colors"
-                >
-                  pes@hmes.tp.edu.tw
-                </a>
-              </span>
+                <span>
+                  聯絡信箱：
+                  <a
+                    href="mailto:pes@hmes.tp.edu.tw"
+                    className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
+                  >
+                    pes@hmes.tp.edu.tw
+                  </a>
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            {isTeacherAdmin ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                }
-                className="inline-flex items-center gap-1.5 text-[#1E3A8A] hover:underline font-medium"
-              >
-                <CalendarCheck className="w-3.5 h-3.5" />
-                <span>管理會議與 QR Code</span>
-              </button>
-            ) : isSchoolAuthorized ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                }
-                className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[#1E3A8A] font-medium"
-              >
-                <CalendarCheck className="w-3.5 h-3.5" />
-                <span>我的會議簽到紀錄</span>
-              </button>
-            ) : null}
-            {user && hasAccessToken ? (
-              <>
+            <div className="flex flex-wrap items-center gap-4">
+              {isTeacherAdmin ? (
                 <button
                   type="button"
-                  onClick={() => openDrawer('sheets')}
-                  className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[#1E3A8A] font-medium"
+                  onClick={() =>
+                    setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                  }
+                  className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
                 >
-                  <Sheet className="w-3.5 h-3.5" />
-                  <span>管理後台與連線設定</span>
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                  <span>管理會議與 QR Code</span>
                 </button>
+              ) : isSchoolAuthorized ? (
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  className="text-stone-500 hover:text-stone-900"
+                  onClick={() =>
+                    setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                  }
+                  className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
                 >
-                  登出
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                  <span>我的會議簽到紀錄</span>
                 </button>
-              </>
-            ) : isSchoolAuthorized ? (
-              <>
-                {isTeacherAdmin && (
+              ) : null}
+              {user && hasAccessToken ? (
+                <>
                   <button
                     type="button"
-                    onClick={handleSignIn}
-                    disabled={isSigningIn}
-                    className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[#1E3A8A] font-medium"
+                    onClick={() => openDrawer('sheets')}
+                    className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
                   >
                     <Sheet className="w-3.5 h-3.5" />
-                    <span>管理後台授權</span>
+                    <span>管理後台與連線設定</span>
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="text-stone-500 hover:text-stone-900"
+                  >
+                    登出
+                  </button>
+                </>
+              ) : isSchoolAuthorized ? (
+                <>
+                  {isTeacherAdmin && (
+                    <button
+                      type="button"
+                      onClick={handleSignIn}
+                      disabled={isSigningIn}
+                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                    >
+                      <Sheet className="w-3.5 h-3.5" />
+                      <span>管理後台授權</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="text-stone-500 hover:text-stone-900"
+                  >
+                    登出（{user?.email}）
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  className="text-stone-500 hover:text-stone-900"
+                  onClick={() => openSchoolAccessModal()}
+                  disabled={isSigningIn}
+                  className="inline-flex items-center gap-1.5 text-stone-600 hover:text-[var(--site-primary)] font-medium transition-colors"
                 >
-                  登出（{user?.email}）
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openSchoolAccessModal()}
-                disabled={isSigningIn}
-                className="inline-flex items-center gap-1.5 text-stone-600 hover:text-[#1E3A8A] font-medium transition-colors"
-              >
                 <Lock className="w-3.5 h-3.5" />
                 <span>{isSigningIn ? '登入中...' : '社群教師登入'}</span>
               </button>
@@ -3920,7 +3983,7 @@ function MainKnowledgeBaseApp() {
         >
           <div className="bg-white rounded-2xl shadow-xl border border-stone-200 max-w-sm w-full p-6 space-y-4 text-center animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-stone-100">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E3A8A]">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--site-primary)]">
                 <QrCode className="w-4 h-4 shrink-0" />
                 <span id="qr-enlarge-title">手機掃碼簽到 QR Code</span>
               </div>
@@ -3973,7 +4036,7 @@ function MainKnowledgeBaseApp() {
                 onClick={() =>
                   handleCopyTeacherLink(viewingEnlargedQrMeeting.id)
                 }
-                className="flex-1 py-2 px-3 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/8 hover:bg-[#1E3A8A]/15 border border-[#1E3A8A]/20 rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 py-2 px-3 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 {copiedTeacherLinkMeetingId ===
                 viewingEnlargedQrMeeting.id ? (
@@ -4014,7 +4077,7 @@ function MainKnowledgeBaseApp() {
             className="bg-white rounded-2xl shadow-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 space-y-4 text-center"
           >
             <div className="flex items-center justify-between pb-2.5 border-b border-stone-100">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#1E3A8A]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--site-primary)]">
                 <QrCode className="w-4 h-4 shrink-0" />
                 <span id="site-qr-modal-title">
                   {siteQrTargetMode === 'current' && activePost
@@ -4058,7 +4121,7 @@ function MainKnowledgeBaseApp() {
                   onClick={() => setSiteQrTargetMode('home')}
                   className={`px-3 py-1 rounded-lg font-medium transition-colors ${
                     siteQrTargetMode === 'home'
-                      ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
@@ -4069,7 +4132,7 @@ function MainKnowledgeBaseApp() {
                   onClick={() => setSiteQrTargetMode('current')}
                   className={`px-3 py-1 rounded-lg font-medium transition-colors ${
                     siteQrTargetMode === 'current'
-                      ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
@@ -4098,7 +4161,7 @@ function MainKnowledgeBaseApp() {
               <button
                 type="button"
                 onClick={() => setSiteQrMode('pinned')}
-                className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                className="w-full py-2.5 px-4 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors shadow-xs"
               >
                 <Pin className="w-3.5 h-3.5 shrink-0" />
                 <span>釘選於畫面角落（邊講解操作邊展示 QR 碼）</span>
@@ -4108,7 +4171,7 @@ function MainKnowledgeBaseApp() {
                 <button
                   type="button"
                   onClick={handleCopySiteUrl}
-                  className="flex-1 py-2 px-3 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/8 hover:bg-[#1E3A8A]/15 border border-[#1E3A8A]/20 rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="flex-1 py-2 px-3 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   {copiedSiteUrl ? (
                     <>
@@ -4145,10 +4208,10 @@ function MainKnowledgeBaseApp() {
             interactiveStage.isOpen && interactiveStage.url.includes('class-403.html')
               ? 'left-4'
               : 'right-4'
-          } z-[60] w-44 sm:w-48 bg-white/95 backdrop-blur-md border border-[#1E3A8A]/30 rounded-2xl shadow-2xl p-3 space-y-2 print:hidden`}
+          } z-[60] w-44 sm:w-48 bg-white/95 backdrop-blur-md border border-[var(--site-primary-border)] rounded-2xl shadow-2xl p-3 space-y-2 print:hidden`}
         >
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] font-bold text-[#1E3A8A] inline-flex items-center gap-1 truncate">
+            <span className="text-[11px] font-bold text-[var(--site-primary)] inline-flex items-center gap-1 truncate">
               <QrCode className="w-3 h-3 shrink-0" />
               <span>
                 {siteQrTargetMode === 'current' && activePost
@@ -4162,7 +4225,7 @@ function MainKnowledgeBaseApp() {
               <button
                 type="button"
                 onClick={() => setSiteQrMode('modal')}
-                className="p-1 rounded-md text-stone-500 hover:text-[#1E3A8A] hover:bg-stone-100 transition-colors"
+                className="p-1 rounded-md text-stone-500 hover:text-[var(--site-primary)] hover:bg-stone-100 transition-colors"
                 title="放大 QR Code"
                 aria-label="放大 QR Code"
               >
@@ -4183,7 +4246,7 @@ function MainKnowledgeBaseApp() {
           <button
             type="button"
             onClick={() => setSiteQrMode('modal')}
-            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto bg-white border border-stone-200 rounded-xl p-1.5 flex items-center justify-center hover:border-[#1E3A8A]/50 transition-colors"
+            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto bg-white border border-stone-200 rounded-xl p-1.5 flex items-center justify-center hover:border-[var(--site-primary-border)] transition-colors"
             title="點擊放大顯示"
           >
             {siteQrDataUrl ? (
@@ -4240,10 +4303,10 @@ function MainKnowledgeBaseApp() {
             )
               ? 'right-52 sm:right-56'
               : 'right-4 sm:right-6'
-          } z-40 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-lg active:scale-95 inline-flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-offset-2 print:hidden ${
+          } z-40 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-lg active:scale-95 inline-flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--site-primary)] focus-visible:ring-offset-2 print:hidden ${
             uncheckedOpenTeacherSessions.length > 0
-              ? 'border-[#1E3A8A]/35 text-[#1E3A8A] hover:border-[#1E3A8A]'
-              : 'border-stone-200/90 text-stone-600 hover:text-[#1E3A8A] hover:border-[#1E3A8A]/40'
+              ? 'border-[var(--site-primary-border)] text-[var(--site-primary)] hover:border-[var(--site-primary)]'
+              : 'border-stone-200/90 text-stone-600 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)]'
           }`}
         >
           <Bell className="w-5 h-5" />

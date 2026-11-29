@@ -69,6 +69,7 @@ service cloud.firestore {
         'autoTitleFromSheet',
         'updatedAt',
         'updatedByUid',
+        'sitePrimaryColor',
         'hiddenOfficialAssetIds',
         'lockedCategories',
         'lockedNavOptions'
@@ -79,6 +80,11 @@ service cloud.firestore {
       data.siteSubtitle is string && data.siteSubtitle.size() <= 200 &&
       data.heroHeading is string && data.heroHeading.size() <= 200 &&
       data.heroDescription is string && data.heroDescription.size() <= 1000 &&
+      (!('sitePrimaryColor' in data) || (
+        data.sitePrimaryColor is string &&
+        data.sitePrimaryColor.size() == 7 &&
+        data.sitePrimaryColor.matches('^#[0-9a-fA-F]{6}$')
+      )) &&
       data.autoDynamicTitle is bool &&
       data.autoTitleFromSheet is bool &&
       data.updatedAt is timestamp &&
@@ -340,6 +346,7 @@ service cloud.firestore {
           'siteSubtitle',
           'heroHeading',
           'heroDescription',
+          'sitePrimaryColor',
           'autoDynamicTitle',
           'autoTitleFromSheet',
           'updatedAt',

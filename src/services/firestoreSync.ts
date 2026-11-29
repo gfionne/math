@@ -8,6 +8,10 @@ import {
 } from 'firebase/firestore';
 import {auth, db} from './googleAuth';
 import {SiteSettings} from '../types/journal';
+import {
+  DEFAULT_SITE_PRIMARY_COLOR,
+  normalizeHexColor,
+} from '../config/siteConfig';
 
 export enum OperationType {
   CREATE = 'create',
@@ -210,6 +214,14 @@ export function subscribeSharedSiteConfig(
         siteSubtitle: String(d.siteSubtitle ?? ''),
         heroHeading: String(d.heroHeading ?? ''),
         heroDescription: String(d.heroDescription ?? ''),
+        ...(typeof d.sitePrimaryColor === 'string' && d.sitePrimaryColor.trim()
+          ? {
+              sitePrimaryColor: normalizeHexColor(
+                d.sitePrimaryColor,
+                DEFAULT_SITE_PRIMARY_COLOR,
+              ),
+            }
+          : {}),
         autoDynamicTitle: Boolean(d.autoDynamicTitle ?? true),
         autoTitleFromSheet: Boolean(d.autoTitleFromSheet ?? true),
         ...(hiddenIds !== undefined ? {hiddenOfficialAssetIds: hiddenIds} : {}),
@@ -278,6 +290,10 @@ export async function saveSharedSiteConfig(
     siteSubtitle: config.siteSubtitle.trim().slice(0, 200),
     heroHeading: config.heroHeading.trim().slice(0, 200),
     heroDescription: config.heroDescription.trim().slice(0, 1000),
+    sitePrimaryColor: normalizeHexColor(
+      config.sitePrimaryColor,
+      DEFAULT_SITE_PRIMARY_COLOR,
+    ),
     autoDynamicTitle: Boolean(config.autoDynamicTitle),
     autoTitleFromSheet: Boolean(config.autoTitleFromSheet),
     updatedAt: serverTimestamp(),

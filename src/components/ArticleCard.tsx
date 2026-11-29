@@ -48,17 +48,17 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   const accent = getCategoryAccent(post.category);
 
   const renderEmbedIcon = () => {
-    if (!embedMeta) return <FileText className="w-4 h-4 text-[#1E3A8A]" />;
+    if (!embedMeta) return <FileText className="w-4 h-4 text-[var(--site-primary)]" />;
     if (embedMeta.provider === '站內互動網頁') {
-      return <MonitorPlay className="w-4 h-4 text-[#1E3A8A]" />;
+      return <MonitorPlay className="w-4 h-4 text-[var(--site-primary)]" />;
     }
     if (embedMeta.provider === 'Google Meet') {
-      return <Video className="w-4 h-4 text-[#1E3A8A]" />;
+      return <Video className="w-4 h-4 text-[var(--site-primary)]" />;
     }
     if (embedMeta.provider === 'Google Sheets') {
-      return <Table2 className="w-4 h-4 text-[#1E3A8A]" />;
+      return <Table2 className="w-4 h-4 text-[var(--site-primary)]" />;
     }
-    return <FileText className="w-4 h-4 text-[#1E3A8A]" />;
+    return <FileText className="w-4 h-4 text-[var(--site-primary)]" />;
   };
 
   return (
@@ -66,8 +66,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onClick={() => onSelect(post)}
       className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] ${
         spotlightMode
-          ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[#4A6FB5] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
-          : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)]'
+          ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
+          : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)]'
       }`}
     >
       {/* Top Category / Soft Curatorial Accent Rule */}
@@ -113,18 +113,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         </div>
       ) : post.embedUrl && embedMeta ? (
         <div className="w-full shrink-0 bg-[#F7F4EE] border-b border-stone-200 px-5 py-4 flex items-center gap-3 group-hover:bg-[#EFEAE0] transition-colors">
-          <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 group-hover:border-[#1E3A8A]/35 flex items-center justify-center shrink-0 transition-colors">
+          <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 group-hover:border-[var(--site-primary-border)] flex items-center justify-center shrink-0 transition-colors">
             {renderEmbedIcon()}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
               {embedMeta.provider}
             </div>
-            <div className="text-sm font-semibold text-stone-900 group-hover:text-[#1E3A8A] truncate mt-0.5 transition-colors">
+            <div className="text-sm font-semibold text-stone-900 group-hover:text-[var(--site-primary)] truncate mt-0.5 transition-colors">
               {post.embedLabel || '檢視雲端教案與附件'}
             </div>
           </div>
-          <ExternalLink className="w-4 h-4 text-stone-400 group-hover:text-[#1E3A8A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
+          <ExternalLink className="w-4 h-4 text-stone-400 group-hover:text-[var(--site-primary)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
         </div>
       ) : null}
 
@@ -148,7 +148,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               )}
               {post.isFeatured && (
                 <>
-                  <span className="font-sans font-semibold text-[#1E3A8A]">精選</span>
+                  <span className="font-sans font-semibold text-[var(--site-primary)]">精選</span>
                   <span aria-hidden="true">·</span>
                 </>
               )}
@@ -179,7 +179,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
                 e.stopPropagation();
                 onSelect(post);
               }}
-              className="text-left group-hover:text-[#1E3A8A] transition-colors focus-visible:outline-none focus-visible:underline"
+              className="text-left group-hover:text-[var(--site-primary)] transition-colors focus-visible:outline-none focus-visible:underline"
             >
               {post.title}
             </button>
@@ -205,8 +205,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           <span
             className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ${
               spotlightMode
-                ? 'px-3 py-1 rounded-lg bg-[#EEF3FA] text-[#1E3A8A] border border-[#C2D0E8] group-hover:bg-[#1E3A8A] group-hover:text-white group-hover:border-[#1E3A8A]'
-                : 'text-[#1E3A8A] px-2 py-1 -mr-2 rounded-md group-hover:bg-[#1E3A8A] group-hover:text-white'
+                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                : 'text-[var(--site-primary)] px-2 py-1 -mr-2 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)]'
             }`}
           >
             {isLocked ? (

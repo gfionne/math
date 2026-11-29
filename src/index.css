@@ -5,6 +5,15 @@
     --font-display: 'Fraunces', 'Noto Serif TC', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --site-primary: #1E3A8A;
+    --site-primary-hover: #172554;
+    --site-primary-deep: #0C1D47;
+    --site-primary-contrast: #FFFFFF;
+    --site-primary-soft: rgba(30, 58, 138, 0.08);
+    --site-primary-soft-strong: rgba(30, 58, 138, 0.15);
+    --site-primary-tint: #EDF2FA;
+    --site-primary-border: rgba(30, 58, 138, 0.25);
+    --site-primary-ring: rgba(30, 58, 138, 0.22);
   }
 
   body {
@@ -336,7 +345,7 @@
 }
 
 .journal-prose a:not([class*="bg-"]):not(.text-white) {
-  color: #1E3A8A;
+  color: var(--site-primary, #1E3A8A);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

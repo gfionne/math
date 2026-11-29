@@ -10,6 +10,10 @@ import {
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {isAssessmentTabName} from './assessmentDb';
+import {
+  DEFAULT_SITE_PRIMARY_COLOR,
+  normalizeHexColor,
+} from '../config/siteConfig';
 
 export const SETTINGS_TAB_NAME = 'Settings';
 
@@ -688,6 +692,21 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
         parsed.heroDescription = rawVal;
         hasAny = true;
       }
+    } else if (
+      rawKey === 'siteprimarycolor' ||
+      rawKey === 'primarycolor' ||
+      rawKey === 'themecolor' ||
+      rawKey === '主題色' ||
+      rawKey === '品牌主色' ||
+      rawKey === '網站主色'
+    ) {
+      if (rawVal) {
+        const normalized = normalizeHexColor(rawVal, '');
+        if (normalized) {
+          parsed.sitePrimaryColor = normalized;
+          hasAny = true;
+        }
+      }
     } else if (rawKey === 'autodynamictitle') {
       parsed.autoDynamicTitle = parseBool(rawVal);
       hasAny = true;
@@ -849,6 +868,10 @@ export async function saveSiteSettingsToSheet(
     ['siteSubtitle', settings.siteSubtitle],
     ['heroHeading', settings.heroHeading],
     ['heroDescription', settings.heroDescription],
+    [
+      'sitePrimaryColor',
+      normalizeHexColor(settings.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR),
+    ],
     ['autoDynamicTitle', settings.autoDynamicTitle ? 'TRUE' : 'FALSE'],
     ['autoTitleFromSheet', settings.autoTitleFromSheet ? 'TRUE' : 'FALSE'],
   ];

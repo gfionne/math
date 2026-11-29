@@ -1,12 +1,120 @@
 import siteConfig from '../../site-config.json';
 import {SiteSettings} from '../types/journal';
 
+export const DEFAULT_SITE_PRIMARY_COLOR = '#1E3A8A';
+
+export const SITE_PRIMARY_COLOR_PRESETS: ReadonlyArray<{
+  name: string;
+  hex: string;
+}> = [
+  {name: '學院深藍', hex: '#1E3A8A'},
+  {name: '森林墨綠', hex: '#14532D'},
+  {name: '青瓷深青', hex: '#115E59'},
+  {name: '赭石赤陶', hex: '#9A3412'},
+  {name: '紫羅蘭墨', hex: '#4C1D95'},
+  {name: '炭墨石硯', hex: '#292524'},
+];
+
+export function normalizeHexColor(
+  value: unknown,
+  fallback: string = DEFAULT_SITE_PRIMARY_COLOR,
+): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  const shortMatch = trimmed.match(/^#([0-9a-fA-F]{3})$/);
+  if (shortMatch) {
+    const [r, g, b] = shortMatch[1].split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return fallback;
+}
+
+function hexToRgb(hex: string): {r: number; g: number; b: number} {
+  const clean = normalizeHexColor(hex).slice(1);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  );
+}
+
+function mixRgb(
+  base: {r: number; g: number; b: number},
+  target: {r: number; g: number; b: number},
+  weight: number,
+): string {
+  return rgbToHex(
+    base.r * (1 - weight) + target.r * weight,
+    base.g * (1 - weight) + target.g * weight,
+    base.b * (1 - weight) + target.b * weight,
+  );
+}
+
+export interface SiteThemeTokens {
+  primary: string;
+  hover: string;
+  deep: string;
+  contrastText: string;
+  soft: string;
+  softStrong: string;
+  softTintBg: string;
+  border: string;
+  ring: string;
+}
+
+export function deriveSiteThemeTokens(hexColor?: string): SiteThemeTokens {
+  const primary = normalizeHexColor(hexColor, DEFAULT_SITE_PRIMARY_COLOR);
+  const rgb = hexToRgb(primary);
+  const black = {r: 0, g: 0, b: 0};
+  const white = {r: 255, g: 255, b: 255};
+
+  // Relative luminance (WCAG) to guarantee button/tab text remains legible even for lighter swatches
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const luminance =
+    0.2126 * toLinear(rgb.r) +
+    0.7152 * toLinear(rgb.g) +
+    0.0722 * toLinear(rgb.b);
+
+  const isLightPrimary = luminance > 0.44;
+  return {
+    primary,
+    hover: isLightPrimary
+      ? mixRgb(rgb, black, 0.16)
+      : mixRgb(rgb, black, 0.28),
+    deep: mixRgb(rgb, black, 0.48),
+    contrastText: isLightPrimary ? '#1C1917' : '#FFFFFF',
+    soft: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.08)`,
+    softStrong: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`,
+    softTintBg: mixRgb(rgb, white, 0.92),
+    border: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`,
+    ring: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
+  };
+}
+
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   siteTitle: 'PesMath 數學期刊',
   siteSubtitle: 'PesMath 數學教學社群 · 期刊與知識專欄',
   heroHeading: 'AI領航 徜徉酷數',
   heroDescription:
     '網站彙整pes在數學教育上的設計、開發與研究，結合數位學習工具、ＡＩ模組規劃而建立雲端教案資源；供西門社群教師及班級親師生使用為主。',
+  sitePrimaryColor: DEFAULT_SITE_PRIMARY_COLOR,
   autoDynamicTitle: true,
   autoTitleFromSheet: true,
   lockedCategories: [],
@@ -20,6 +128,7 @@ const rawConfig = siteConfig as Partial<{
   siteSubtitle: string;
   heroHeading: string;
   heroDescription: string;
+  sitePrimaryColor: string;
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories: string[];
@@ -44,6 +153,10 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   heroHeading: rawConfig.heroHeading || DEFAULT_SITE_SETTINGS.heroHeading,
   heroDescription:
     rawConfig.heroDescription || DEFAULT_SITE_SETTINGS.heroDescription,
+  sitePrimaryColor: normalizeHexColor(
+    rawConfig.sitePrimaryColor,
+    DEFAULT_SITE_PRIMARY_COLOR,
+  ),
   autoDynamicTitle:
     rawConfig.autoDynamicTitle ?? DEFAULT_SITE_SETTINGS.autoDynamicTitle,
   autoTitleFromSheet:
@@ -69,6 +182,7 @@ export interface SaveSiteConfigPayload {
   siteSubtitle?: string;
   heroHeading?: string;
   heroDescription?: string;
+  sitePrimaryColor?: string;
   autoDynamicTitle?: boolean;
   autoTitleFromSheet?: boolean;
   lockedCategories?: string[];
@@ -99,6 +213,10 @@ export async function saveSiteConfig(
       (
         payload.heroDescription ?? INITIAL_SITE_SETTINGS.heroDescription
       ).trim() || DEFAULT_SITE_SETTINGS.heroDescription,
+    sitePrimaryColor: normalizeHexColor(
+      payload.sitePrimaryColor,
+      INITIAL_SITE_SETTINGS.sitePrimaryColor || DEFAULT_SITE_PRIMARY_COLOR,
+    ),
     autoDynamicTitle:
       payload.autoDynamicTitle ?? INITIAL_SITE_SETTINGS.autoDynamicTitle,
     autoTitleFromSheet:

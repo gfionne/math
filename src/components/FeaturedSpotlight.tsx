@@ -107,7 +107,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
       onMouseLeave={() => setIsPaused(false)}
       onFocusCapture={() => setIsPaused(true)}
       onBlurCapture={() => setIsPaused(false)}
-      className="group relative w-full h-full min-w-0 cursor-pointer rounded-2xl overflow-hidden flex flex-col justify-between bg-[linear-gradient(155deg,#0C1D47_0%,#152F6E_54%,#1E3A8A_100%)] text-[#FBF9F5] border border-[#2B4B9E] shadow-[0_18px_40px_-14px_rgba(15,35,84,0.45)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#FDE68A]/65 hover:shadow-[0_24px_48px_-12px_rgba(15,35,84,0.58)] active:translate-y-0 active:scale-[0.995]"
+      className="group relative w-full h-full min-w-0 cursor-pointer rounded-2xl overflow-hidden flex flex-col justify-between bg-[linear-gradient(155deg,var(--site-primary-deep)_0%,var(--site-primary-hover)_54%,var(--site-primary)_100%)] text-[#FBF9F5] border border-[var(--site-primary-border)] shadow-[0_18px_40px_-14px_rgba(15,35,84,0.45)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#FDE68A]/65 hover:shadow-[0_24px_48px_-12px_rgba(15,35,84,0.58)] active:translate-y-0 active:scale-[0.995]"
     >
       {/* Top Curatorial Brass-Gold Hairline Accent */}
       <div className="h-1 w-full shrink-0 bg-gradient-to-r from-[#F59E0B] via-[#FDE68A] to-[#93C5FD]" />

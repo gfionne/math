@@ -177,6 +177,19 @@ export default defineConfig(() => {
                       ? String(parsed.heroDescription).trim()
                       : existing.heroDescription) ||
                     '網站彙整pes在數學教育上的設計、開發與研究，結合數位學習工具、ＡＩ模組規劃而建立雲端教案資源；供西門社群教師及班級親師生使用為主。',
+                  sitePrimaryColor: (() => {
+                    const candidate =
+                      parsed.sitePrimaryColor !== undefined
+                        ? String(parsed.sitePrimaryColor).trim()
+                        : String(existing.sitePrimaryColor || '');
+                    return /^#[0-9a-fA-F]{6}$/.test(candidate)
+                      ? candidate.toUpperCase()
+                      : /^#[0-9a-fA-F]{6}$/.test(
+                            String(existing.sitePrimaryColor || ''),
+                          )
+                        ? String(existing.sitePrimaryColor).toUpperCase()
+                        : '#1E3A8A';
+                  })(),
                   autoDynamicTitle:
                     typeof parsed.autoDynamicTitle === 'boolean'
                       ? parsed.autoDynamicTitle

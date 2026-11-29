@@ -54,6 +54,7 @@ export interface SiteSettings {
   siteSubtitle: string;
   heroHeading: string;
   heroDescription: string;
+  sitePrimaryColor?: string;
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories?: string[];

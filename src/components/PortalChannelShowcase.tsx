@@ -126,21 +126,21 @@ function renderInteractiveIcon(
 ): React.ReactNode {
   switch (iconKey) {
     case 'map':
-      return <MapIcon className="w-4 h-4 text-[#1E3A8A]" />;
+      return <MapIcon className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'sparkles':
-      return <Sparkles className="w-4 h-4 text-[#1E3A8A]" />;
+      return <Sparkles className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'puzzle':
-      return <Puzzle className="w-4 h-4 text-[#1E3A8A]" />;
+      return <Puzzle className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'clipboard':
-      return <ClipboardCheck className="w-4 h-4 text-[#1E3A8A]" />;
+      return <ClipboardCheck className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'book':
-      return <BookOpen className="w-4 h-4 text-[#1E3A8A]" />;
+      return <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'calendar':
-      return <CalendarDays className="w-4 h-4 text-[#1E3A8A]" />;
+      return <CalendarDays className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'folder':
-      return <FolderOpen className="w-4 h-4 text-[#1E3A8A]" />;
+      return <FolderOpen className="w-4 h-4 text-[var(--site-primary)]" />;
     case 'message':
-      return <MessageSquare className="w-4 h-4 text-[#1E3A8A]" />;
+      return <MessageSquare className="w-4 h-4 text-[var(--site-primary)]" />;
   }
 }
 
@@ -705,15 +705,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       >
         <article
           onClick={() => onOpenResourcesHub(res)}
-          className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
+          className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
         >
           <div>
             <div
-              className={`h-1 w-full ${isEbook ? 'bg-[#1E3A8A]' : 'bg-amber-700'}`}
+              className={`h-1 w-full ${isEbook ? 'bg-[var(--site-primary)]' : 'bg-amber-700'}`}
             />
             <div className="p-5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
-                <span className="font-bold text-[#1E3A8A] truncate">
+                <span className="font-bold text-[var(--site-primary)] truncate">
                   {res.resourceType}
                 </span>
                 <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
@@ -722,7 +722,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 </span>
               </div>
 
-              <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[#1E3A8A] transition-colors">
+              <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
                 {res.title}
               </h4>
 
@@ -746,7 +746,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </span>
               <span className="font-mono-tabular">{res.publishedAt}</span>
             </span>
-            <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
               <span>{isEbook ? '閱讀電子書' : '開啟資源'}</span>
               <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </span>
@@ -768,13 +768,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     >
       <article
         onClick={onOpen}
-        className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
+        className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
       >
         <div>
-          <div className="h-1 w-full bg-[#1E3A8A]" />
+          <div className="h-1 w-full bg-[var(--site-primary)]" />
           <div className="p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
-              <span className="font-mono-tabular font-bold text-[#1E3A8A] truncate">
+              <span className="font-mono-tabular font-bold text-[var(--site-primary)] truncate">
                 {item.indexLabel}
               </span>
               <span className="text-stone-500 whitespace-nowrap shrink-0 inline-flex items-center gap-1">
@@ -791,7 +791,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <div className="text-xs text-stone-500 truncate">
                   {item.kicker}
                 </div>
-                <h4 className="font-editorial text-[18px] font-bold text-stone-950 leading-[1.35] group-hover:text-[#1E3A8A] transition-colors">
+                <h4 className="font-editorial text-[18px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
                   {item.title}
                 </h4>
               </div>
@@ -805,7 +805,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
         <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between gap-3 text-xs">
           <span className="text-stone-500 truncate">{systemLabel}</span>
-          <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+          <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
             {isLocked && <Lock className="w-3 h-3" />}
             <span>{isLocked ? '請登入觀看' : item.actionLabel}</span>
             <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -822,7 +822,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     >
       <article
         onClick={() => onOpenAssessmentBank(q.grade, q.id)}
-        className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
+        className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
       >
         <div>
           <div className="h-1 w-full bg-emerald-700" />
@@ -839,14 +839,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               {q.unitTitle || '數學素養評量'} ·{' '}
               {q.questionType === 'single-choice' ? '單選題' : '建構反應題'}
             </div>
-            <h4 className="font-editorial text-[17px] font-bold text-stone-950 leading-[1.45] line-clamp-4 group-hover:text-[#1E3A8A] transition-colors">
+            <h4 className="font-editorial text-[17px] font-bold text-stone-950 leading-[1.45] line-clamp-4 group-hover:text-[var(--site-primary)] transition-colors">
               {q.stem}
             </h4>
           </div>
         </div>
         <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
           <span className="text-stone-500">難度：{q.difficulty}</span>
-          <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1">
+          <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1">
             <span>前往作答</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </span>
@@ -905,8 +905,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   }}
                   className={`relative min-h-[38px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 active:scale-[0.97] ${
                     isActive
-                      ? 'bg-[#1E3A8A] text-white font-bold shadow-sm ring-2 ring-[#1E3A8A]/25'
-                      : 'text-stone-600 bg-white/60 border border-stone-200/75 hover:text-[#1E3A8A] hover:border-[#1E3A8A]/35 hover:bg-white font-medium'
+                      ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-bold shadow-sm ring-2 ring-[var(--site-primary-ring)]'
+                      : 'text-stone-600 bg-white/60 border border-stone-200/75 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] hover:bg-white font-medium'
                   }`}
                 >
                   {tab.id === 'ximen' && isXimenLocked && (
@@ -927,7 +927,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   {tabCount !== null && (
                     <span
                       className={`font-mono-tabular text-[11px] ${
-                        isActive ? 'text-blue-100 font-semibold' : 'text-stone-400'
+                        isActive
+                          ? 'text-[var(--site-primary-contrast)]/85 font-semibold'
+                          : 'text-stone-400'
                       }`}
                     >
                       {tabCount}
@@ -936,7 +938,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] rounded-full bg-white/80"
+                      className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] rounded-full bg-[var(--site-primary-contrast)]/80"
                     />
                   )}
                 </button>
@@ -956,7 +958,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
             disabled={currentChannelDeck.groups.length === 0}
             title={`開啟「${currentChannelDeck.scopeLabel}」大卡片滑動瀏覽`}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-stone-200 rounded-lg hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] disabled:opacity-40 transition-all whitespace-nowrap shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-stone-200 rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] disabled:opacity-40 transition-all whitespace-nowrap shrink-0"
           >
             <GalleryHorizontalEnd className="w-3.5 h-3.5 shrink-0" />
             <span>滑動快覽</span>
@@ -991,7 +993,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPresentationMode}
-                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white/90 border border-[#C2D0E8] rounded-lg hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white/90 border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <Presentation className="w-3.5 h-3.5 shrink-0" />
                   <span>簡報模式</span>
@@ -1022,7 +1024,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           id="sec-journal"
           className={`scroll-mt-[114px] lg:scroll-mt-[122px] rounded-2xl px-3.5 sm:px-5 py-5 space-y-5 transition-all duration-300 ${getChannelSlideClass('journal')} ${
             activeChannel === 'journal'
-              ? 'bg-[#EDF2FA] border-2 border-[#1E3A8A] ring-4 ring-[#1E3A8A]/10 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
+              ? 'bg-[var(--site-primary-tint)] border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(28,25,23,0.18)] opacity-100'
               : 'bg-[#F5F2EB]/65 border border-stone-200/80 opacity-65 hover:opacity-95'
           }`}
         >
@@ -1031,8 +1033,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <span
                 className={`font-mono-tabular text-sm font-bold transition-all ${
                   activeChannel === 'journal'
-                    ? 'px-2.5 py-0.5 rounded-md bg-[#1E3A8A] text-white shadow-2xs'
-                    : 'text-[#1E3A8A]'
+                    ? 'px-2.5 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-2xs'
+                    : 'text-[var(--site-primary)]'
                 }`}
               >
                 02
@@ -1041,7 +1043,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 領域社群
               </h2>
               {activeChannel === 'journal' && (
-                <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[#1E3A8A]/10 text-[#1E3A8A]">
+                <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-[var(--site-primary)]">
                   目前顯示
                 </span>
               )}
@@ -1061,7 +1063,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     0,
                   )
                 }
-                className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <GalleryHorizontalEnd className="w-3.5 h-3.5" />
                 <span>開啟大卡片滑動模式</span>
@@ -1073,7 +1075,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <div className="bg-white border border-stone-200 rounded-2xl p-2.5 sm:p-3 shadow-2xs">
             <form
               onSubmit={(e) => e.preventDefault()}
-              className="bg-[#FBF9F5] border border-stone-300 rounded-xl p-1.5 flex flex-col sm:flex-row sm:items-center gap-2 focus-within:ring-2 focus-within:ring-[#1E3A8A] focus-within:border-[#1E3A8A] focus-within:bg-white transition-all min-w-0"
+              className="bg-[#FBF9F5] border border-stone-300 rounded-xl p-1.5 flex flex-col sm:flex-row sm:items-center gap-2 focus-within:ring-2 focus-within:ring-[var(--site-primary)] focus-within:border-[var(--site-primary)] focus-within:bg-white transition-all min-w-0"
             >
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1093,7 +1095,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   aria-label="篩選領域社群學年度"
                   value={selectedYear}
                   onChange={(e) => onSelectYear(e.target.value)}
-                  className="flex-1 sm:flex-initial min-w-0 h-10 pl-2.5 pr-7 text-xs font-medium text-stone-800 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] cursor-pointer"
+                  className="flex-1 sm:flex-initial min-w-0 h-10 pl-2.5 pr-7 text-xs font-medium text-stone-800 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer"
                 >
                   {availableYears.map((yr) => (
                     <option key={yr} value={yr}>
@@ -1108,7 +1110,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   <button
                     type="button"
                     onClick={onResetFilters}
-                    className="h-10 px-3 text-xs font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[#1E3A8A] hover:border-[#1E3A8A]/40 transition-colors whitespace-nowrap shrink-0"
+                    className="h-10 px-3 text-xs font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] transition-colors whitespace-nowrap shrink-0"
                   >
                     清除條件
                   </button>
@@ -1116,7 +1118,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
                 <button
                   type="submit"
-                  className="h-10 px-4 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors whitespace-nowrap shrink-0"
+                  className="h-10 px-4 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors whitespace-nowrap shrink-0"
                 >
                   搜尋文章
                 </button>
@@ -1129,7 +1131,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             ref={journalSubBarRef}
             className={`sticky top-[110px] lg:top-[118px] z-10 -mx-3.5 sm:-mx-5 px-3.5 sm:px-5 pt-2 pb-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b backdrop-blur-md transition-colors min-w-0 ${
               activeChannel === 'journal'
-                ? 'bg-[#EDF2FA]/95 border-[#1E3A8A]/20 shadow-[0_6px_16px_-10px_rgba(30,58,138,0.16)]'
+                ? 'bg-[var(--site-primary-tint)]/95 border-[var(--site-primary-border)] shadow-[0_6px_16px_-10px_rgba(28,25,23,0.14)]'
                 : 'bg-[#F5F2EB]/95 border-stone-200 shadow-[0_6px_16px_-10px_rgba(28,25,23,0.10)]'
             }`}
           >
@@ -1185,20 +1187,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         isAllTab
                           ? `sticky left-0 z-10 pr-3 mr-1 border-r border-r-stone-300/60 ${
                               isAllPrimarySelected
-                                ? 'bg-[#1E3A8A] text-white border-b-transparent rounded-lg font-bold shadow-xs'
+                                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-b-transparent rounded-lg font-bold shadow-xs'
                                 : `${
                                     activeChannel === 'journal'
-                                      ? 'bg-[#EDF2FA]'
+                                      ? 'bg-[var(--site-primary-tint)]'
                                       : 'bg-[#F5F2EB]'
                                   } rounded-t-md ${
                                     isSelected
-                                      ? 'border-b-[#1E3A8A] text-[#1E3A8A] font-bold'
-                                      : 'border-b-transparent text-stone-600 hover:text-[#1E3A8A] font-medium'
+                                      ? 'border-b-[var(--site-primary)] text-[var(--site-primary)] font-bold'
+                                      : 'border-b-transparent text-stone-600 hover:text-[var(--site-primary)] font-medium'
                                   }`
                             }`
                           : (isSelected || isScrollPaired) && topicTheme
                             ? `rounded-t-md ring-1 ring-current/25 ${topicTheme.tabActiveClass}`
-                            : 'rounded-t-md border-transparent text-stone-600 hover:text-[#1E3A8A] hover:bg-stone-200/50 hover:border-stone-300 font-medium'
+                            : 'rounded-t-md border-transparent text-stone-600 hover:text-[var(--site-primary)] hover:bg-stone-200/50 hover:border-stone-300 font-medium'
                       }`}
                     >
                       {(isSelected || isScrollPaired) && topicTheme && (
@@ -1212,9 +1214,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         className={`font-mono-tabular text-xs ${
                           isAllTab
                             ? isAllPrimarySelected
-                              ? 'text-blue-100 font-semibold'
+                              ? 'text-[var(--site-primary-contrast)]/85 font-semibold'
                               : isSelected
-                                ? 'text-[#1E3A8A]/80 font-semibold'
+                                ? 'text-[var(--site-primary)]/80 font-semibold'
                                 : 'text-stone-400'
                             : (isSelected || isScrollPaired) && topicTheme
                               ? topicTheme.tabCountClass
@@ -1247,7 +1249,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     type="checkbox"
                     checked={includeDrafts}
                     onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
-                    className="rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                    className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
                   />
                   <span>顯示草稿</span>
                 </label>
@@ -1262,7 +1264,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   }}
                   className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
                     viewMode === 'swipe'
-                      ? 'bg-white text-[#1E3A8A] font-semibold shadow-xs'
+                      ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
                       : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
                   }`}
                 >
@@ -1277,7 +1279,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   }}
                   className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
                     viewMode === 'grid'
-                      ? 'bg-white text-[#1E3A8A] font-semibold shadow-xs'
+                      ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
                       : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
                   }`}
                 >
@@ -1292,7 +1294,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   }}
                   className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
                     viewMode === 'list'
-                      ? 'bg-white text-[#1E3A8A] font-semibold shadow-xs'
+                      ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
                       : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
                   }`}
                 >
@@ -1308,7 +1310,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           {selectedCategory === '學力檢測' && (
             <div className="bg-white border border-stone-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="text-xs font-semibold text-[#1E3A8A]">
+                <div className="text-xs font-semibold text-[var(--site-primary)]">
                   學力檢測線上互動練習
                 </div>
                 <p className="text-sm text-stone-700">
@@ -1318,7 +1320,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAssessmentBank(null)}
-                className="min-h-[38px] px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 <span>開啟學力檢測互動題庫</span>
@@ -1330,7 +1332,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           {filteredPosts.length === 0 ? (
             posts.length === 0 ? (
               <div className="bg-white border border-stone-200 rounded-xl p-12 text-center space-y-4">
-                <BookOpen className="w-8 h-8 text-[#1E3A8A] mx-auto" />
+                <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
                 <h3 className="font-editorial text-lg font-medium text-stone-900">
                   此資料庫目前尚未建立文章
                 </h3>
@@ -1341,7 +1343,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   <button
                     type="button"
                     onClick={onOpenEditor}
-                    className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+                    className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
                   >
                     立即新增第一篇文章
                   </button>
@@ -1366,7 +1368,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={onResetFilters}
-                  className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+                  className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
                 >
                   重設所有篩選條件
                 </button>
@@ -1446,7 +1448,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                 e.stopPropagation();
                                 onSelectPost(post);
                               }}
-                              className="text-left font-medium text-stone-900 group-hover:text-[#1E3A8A] inline-flex items-center gap-1.5 transition-colors"
+                              className="text-left font-medium text-stone-900 group-hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors"
                             >
                               {locked && (
                                 <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
@@ -1466,7 +1468,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-[#1E3A8A] hover:underline"
+                                className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 <span>開啟附件</span>
@@ -1482,7 +1484,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                 e.stopPropagation();
                                 onSelectPost(post);
                               }}
-                              className="text-xs font-semibold text-[#1E3A8A] px-2.5 py-1 rounded-md group-hover:bg-[#1E3A8A] group-hover:text-white inline-flex items-center gap-1 transition-all"
+                              className="text-xs font-semibold text-[var(--site-primary)] px-2.5 py-1 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all"
                             >
                               {locked && <Lock className="w-3 h-3" />}
                               <span>{locked ? '請登入觀看' : '閱讀全文'}</span>
@@ -1527,7 +1529,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenResourcesHub()}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>開啟資源庫與電子書索引</span>
@@ -1544,8 +1546,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         onClick={() => onChangeResourceGradeFilter(opt)}
                         className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                           active
-                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                            : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                            ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                            : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                         }`}
                       >
                         {opt}
@@ -1561,7 +1563,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <div
               className={`rounded-2xl px-3.5 sm:px-5 py-5 space-y-4 transition-all duration-300 ${
                 activeChannel === 'resources'
-                  ? 'bg-white border-2 border-[#1E3A8A] ring-4 ring-[#1E3A8A]/10 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
+                  ? 'bg-white border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(28,25,23,0.16)] opacity-100'
                   : 'bg-[#F5F2EB]/65 border border-stone-200/80 opacity-65 hover:opacity-95'
               }`}
             >
@@ -1579,7 +1581,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   教學資源與電子書
                 </h3>
                 {activeChannel === 'resources' && (
-                  <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[#1E3A8A]/10 text-amber-800">
+                  <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-amber-800">
                     目前顯示
                   </span>
                 )}
@@ -1592,7 +1594,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeResourceGradeFilter('全部年段')}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)]"
                 >
                   顯示全部教學資源
                 </button>
@@ -1607,8 +1609,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       onClick={() => onChangeResourceGradeFilter(opt)}
                       className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                          : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                       }`}
                     >
                       {opt}
@@ -1629,7 +1631,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <div
               className={`rounded-2xl px-3.5 sm:px-5 py-5 space-y-4 transition-all duration-300 ${
                 activeChannel === 'assessment'
-                  ? 'bg-white border-2 border-[#1E3A8A] ring-4 ring-[#1E3A8A]/10 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
+                  ? 'bg-white border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(28,25,23,0.16)] opacity-100'
                   : 'bg-[#F5F2EB]/65 border border-stone-200/80 opacity-65 hover:opacity-95'
               }`}
             >
@@ -1647,7 +1649,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   學力檢測互動題庫
                 </h3>
                 {activeChannel === 'assessment' && (
-                  <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[#1E3A8A]/10 text-emerald-800">
+                  <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-emerald-800">
                     目前顯示
                   </span>
                 )}
@@ -1682,7 +1684,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAssessmentBank(null)}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <ClipboardCheck className="w-3.5 h-3.5" />
                   <span>進入互動題庫開始練習</span>
@@ -1695,8 +1697,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     onClick={() => onChangeAssessmentGradeFilter('全部年級')}
                     className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                       assessmentGradeFilter === '全部年級'
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                        ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                        : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                     }`}
                   >
                     全部年級 ({publishedAssessmentQuestions.length})
@@ -1708,8 +1710,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       onClick={() => onChangeAssessmentGradeFilter(grade)}
                       className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                         assessmentGradeFilter === grade
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                          : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                       }`}
                     >
                       {grade} ({items.length})
@@ -1721,7 +1723,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <div className="w-[78vw] sm:w-[305px] lg:w-[325px] snap-start shrink-0 flex">
                 <article
                   onClick={() => onOpenAssessmentBank(null)}
-                  className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
+                  className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
                 >
                   <div>
                     <div className="h-1 w-full bg-emerald-700" />
@@ -1734,7 +1736,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           共 {publishedAssessmentQuestions.length} 題
                         </span>
                       </div>
-                      <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[#1E3A8A] transition-colors">
+                      <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
                         國小學力檢測跨年級互動挑戰
                       </h4>
                       <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
@@ -1744,7 +1746,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   </div>
                   <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
                     <span className="text-stone-500">概念理解 · 情境應用</span>
-                    <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1">
+                    <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1">
                       <span>立即練習</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </span>
@@ -1763,20 +1765,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   >
                     <article
                       onClick={() => onOpenAssessmentBank(grade)}
-                      className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
+                      className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
                     >
                       <div>
-                        <div className="h-1 w-full bg-[#1E3A8A]" />
+                        <div className="h-1 w-full bg-[var(--site-primary)]" />
                         <div className="p-5 space-y-2.5">
                           <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
-                            <span className="font-bold text-[#1E3A8A]">
+                            <span className="font-bold text-[var(--site-primary)]">
                               {grade}專區
                             </span>
                             <span className="font-mono-tabular text-stone-500">
                               {items.length} 題精選
                             </span>
                           </div>
-                          <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[#1E3A8A] transition-colors">
+                          <h4 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
                             {grade}數學學力檢測題庫
                           </h4>
                           <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
@@ -1788,7 +1790,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       </div>
                       <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
                         <span className="text-stone-500">即時回饋 · 錯題複習</span>
-                        <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1">
+                        <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1">
                           <span>練習 {grade}</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </span>
@@ -1850,7 +1852,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenAssessmentBank(assessmentGradeFilter)}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" />
                         <span>練習 {assessmentGradeFilter}</span>
@@ -1869,8 +1871,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   onClick={() => onChangeAssessmentGradeFilter('全部年級')}
                   className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                     assessmentGradeFilter === '全部年級'
-                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                      : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                      ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                      : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                   }`}
                 >
                   全部年級 ({publishedAssessmentQuestions.length})
@@ -1882,8 +1884,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     onClick={() => onChangeAssessmentGradeFilter(grade)}
                     className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                       assessmentGradeFilter === grade
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A]'
+                        ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                        : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
                     }`}
                   >
                     {grade} ({items.length})
@@ -1922,7 +1924,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenXimenStage('map')}
-                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   {isXimenLocked ? (
                     <Lock className="w-3.5 h-3.5" />
@@ -1982,7 +1984,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenClass403Stage('agenda')}
-                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   {isClass403Locked ? (
                     <Lock className="w-3.5 h-3.5" />
@@ -2023,7 +2025,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <button
             type="button"
             onClick={() => scrollToChannel(prevChannelMeta.id)}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-xl hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center gap-1.5 transition-all"
+            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-all"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" />
             <span>上一主題：{prevChannelMeta.label}</span>
@@ -2043,7 +2045,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <button
             type="button"
             onClick={() => scrollToChannel(nextChannelMeta.id)}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-xl hover:bg-[#172554] inline-flex items-center gap-1.5 transition-all"
+            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all"
           >
             <span>下一主題：{nextChannelMeta.label}</span>
             <ChevronRight className="w-4 h-4 shrink-0" />
@@ -2052,7 +2054,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <button
             type="button"
             onClick={() => scrollToChannel('all')}
-            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-xl hover:bg-[#1E3A8A] hover:text-white inline-flex items-center gap-1.5 transition-all"
+            className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-all"
           >
             <ArrowUp className="w-4 h-4 shrink-0" />
             <span>回到全部精選</span>

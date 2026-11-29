@@ -14,8 +14,10 @@ import {
   FolderGit2,
   Lock,
   LogOut,
+  Palette,
   RefreshCw,
   Image,
+  RotateCcw,
   Rss,
   Save,
   Sheet,
@@ -26,7 +28,11 @@ import {
 } from 'lucide-react';
 import {
   BUNDLED_SITE_CONFIG,
+  DEFAULT_SITE_PRIMARY_COLOR,
+  deriveSiteThemeTokens,
+  normalizeHexColor,
   saveSiteConfig,
+  SITE_PRIMARY_COLOR_PRESETS,
 } from '../config/siteConfig';
 import {getAccessToken} from '../services/googleAuth';
 import {isAssessmentTabName} from '../services/assessmentDb';
@@ -219,21 +225,54 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [saveStatusMsg, setSaveStatusMsg] = useState<string | null>(null);
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>({
     ...siteSettings,
+    sitePrimaryColor: normalizeHexColor(
+      siteSettings.sitePrimaryColor,
+      DEFAULT_SITE_PRIMARY_COLOR,
+    ),
     lockedCategories: siteSettings.lockedCategories ?? [],
     lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
   });
+  const [colorHexInput, setColorHexInput] = useState<string>(() =>
+    normalizeHexColor(
+      siteSettings.sitePrimaryColor,
+      DEFAULT_SITE_PRIMARY_COLOR,
+    ),
+  );
+  const previewContainerRef = React.useRef<HTMLDivElement>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
     null,
   );
 
   useEffect(() => {
+    const normalizedColor = normalizeHexColor(
+      siteSettings.sitePrimaryColor,
+      DEFAULT_SITE_PRIMARY_COLOR,
+    );
     setSettingsDraft({
       ...siteSettings,
+      sitePrimaryColor: normalizedColor,
       lockedCategories: siteSettings.lockedCategories ?? [],
       lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
     });
+    setColorHexInput(normalizedColor);
   }, [siteSettings]);
+
+  const draftPrimaryColor = normalizeHexColor(
+    settingsDraft.sitePrimaryColor,
+    DEFAULT_SITE_PRIMARY_COLOR,
+  );
+
+  useEffect(() => {
+    const el = previewContainerRef.current;
+    if (!el) return;
+    const tokens = deriveSiteThemeTokens(draftPrimaryColor);
+    el.style.setProperty('--preview-primary', tokens.primary);
+    el.style.setProperty('--preview-primary-hover', tokens.hover);
+    el.style.setProperty('--preview-primary-contrast', tokens.contrastText);
+    el.style.setProperty('--preview-primary-soft', tokens.soft);
+    el.style.setProperty('--preview-primary-border', tokens.border);
+  }, [draftPrimaryColor]);
 
   // Cover image upload to Google Drive & URL normalization
   const coverFileInputRef = React.useRef<HTMLInputElement>(null);
@@ -441,8 +480,24 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     const targetTab =
       sheetMeta?.activeTab || publicTabInput.trim() || currentConfigTab || 'Posts';
     const jsonStr =
-      JSON.stringify({spreadsheetId: targetId, tabName: targetTab}, null, 2) +
-      '\n';
+      JSON.stringify(
+        {
+          spreadsheetId: targetId,
+          tabName: targetTab,
+          siteTitle: settingsDraft.siteTitle,
+          siteSubtitle: settingsDraft.siteSubtitle,
+          heroHeading: settingsDraft.heroHeading,
+          heroDescription: settingsDraft.heroDescription,
+          sitePrimaryColor: normalizeHexColor(
+            settingsDraft.sitePrimaryColor,
+            DEFAULT_SITE_PRIMARY_COLOR,
+          ),
+          autoDynamicTitle: settingsDraft.autoDynamicTitle,
+          autoTitleFromSheet: settingsDraft.autoTitleFromSheet,
+        },
+        null,
+        2,
+      ) + '\n';
     downloadFile(jsonStr, 'site-config.json', 'application/json');
   };
 
@@ -1900,8 +1955,151 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           heroDescription: e.target.value,
                         })
                       }
-                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
+                  </div>
+
+                  {/* Site Primary Brand Color Picker & Presets */}
+                  <div className="pt-3 border-t border-stone-100 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <label
+                          htmlFor="site-primary-color-hex"
+                          className="text-xs font-semibold text-stone-900 flex items-center gap-1.5"
+                        >
+                          <Palette className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                          <span>品牌主題主色（sitePrimaryColor）</span>
+                        </label>
+                        <p className="text-[11px] text-stone-500 mt-0.5">
+                          調整全站導覽欄高亮色、主要按鈕底色與重點連結色調，支援預置色票與自訂 Hex 色碼。
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            sitePrimaryColor: DEFAULT_SITE_PRIMARY_COLOR,
+                          }));
+                          setColorHexInput(DEFAULT_SITE_PRIMARY_COLOR);
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium text-stone-600 bg-[#F7F4EE] border border-stone-200 rounded-md hover:text-stone-900 hover:border-stone-300 inline-flex items-center gap-1 transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>重設預設 ({DEFAULT_SITE_PRIMARY_COLOR})</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {SITE_PRIMARY_COLOR_PRESETS.map((preset) => {
+                        const isSelected = draftPrimaryColor === preset.hex;
+                        return (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => {
+                              setSettingsDraft((prev) => ({
+                                ...prev,
+                                sitePrimaryColor: preset.hex,
+                              }));
+                              setColorHexInput(preset.hex);
+                            }}
+                            className={`px-2.5 py-2 rounded-lg border text-left flex items-center gap-2 transition-all ${
+                              isSelected
+                                ? 'bg-[#F7F4EE] border-stone-900 ring-1 ring-stone-900/20 font-semibold text-stone-950'
+                                : 'bg-white border-stone-200 hover:border-stone-400 text-stone-700'
+                            }`}
+                          >
+                            <span
+                              className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center text-white"
+                              style={{backgroundColor: preset.hex}}
+                            >
+                              {isSelected && <Check className="w-3 h-3" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs truncate">
+                                {preset.name}
+                              </span>
+                              <span className="block text-[10px] font-mono-tabular text-stone-500">
+                                {preset.hex}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg cursor-pointer hover:border-stone-400">
+                        <input
+                          type="color"
+                          aria-label="選擇品牌主題主色"
+                          value={draftPrimaryColor}
+                          onChange={(e) => {
+                            const nextHex = normalizeHexColor(
+                              e.target.value,
+                              DEFAULT_SITE_PRIMARY_COLOR,
+                            );
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              sitePrimaryColor: nextHex,
+                            }));
+                            setColorHexInput(nextHex);
+                          }}
+                          className="w-7 h-7 p-0 border-0 bg-transparent cursor-pointer rounded"
+                        />
+                        <span className="text-xs font-medium text-stone-700">
+                          自訂調色盤
+                        </span>
+                      </label>
+
+                      <input
+                        id="site-primary-color-hex"
+                        type="text"
+                        value={colorHexInput}
+                        maxLength={7}
+                        placeholder="#1E3A8A"
+                        onChange={(e) => {
+                          const raw = e.target.value.toUpperCase();
+                          setColorHexInput(raw);
+                          if (/^#[0-9A-F]{6}$/.test(raw.trim())) {
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              sitePrimaryColor: raw.trim(),
+                            }));
+                          }
+                        }}
+                        onBlur={() => {
+                          const normalized = normalizeHexColor(
+                            colorHexInput,
+                            draftPrimaryColor,
+                          );
+                          setColorHexInput(normalized);
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            sitePrimaryColor: normalized,
+                          }));
+                        }}
+                        className="w-28 px-3 py-1.5 text-xs font-mono-tabular font-semibold text-stone-900 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                      />
+
+                      <div
+                        ref={previewContainerRef}
+                        className="flex-1 min-w-[200px] px-3 py-2 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-1 rounded-md font-semibold bg-[var(--preview-primary)] text-[var(--preview-primary-contrast)]">
+                            導覽欄選中項目
+                          </span>
+                          <span className="px-2 py-1 rounded-md font-medium bg-[var(--preview-primary-soft)] text-[var(--preview-primary)] border border-[var(--preview-primary-border)]">
+                            次要標籤
+                          </span>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[var(--preview-primary)] text-[var(--preview-primary-contrast)]">
+                          主要按鈕預覽
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -2087,7 +2285,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   <button
                     type="submit"
                     disabled={isSavingSettings}
-                    className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                    className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                   >
                     <Save className="w-3.5 h-3.5 shrink-0" />
                     <span>
@@ -2102,7 +2300,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       type="button"
                       onClick={() => onSyncSettingsToSheet(settingsDraft)}
                       disabled={isSyncing}
-                      className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                      className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                     >
                       <Sheet className="w-3.5 h-3.5 shrink-0" />
                       <span>同時寫入 Google Sheet（Settings 分頁）</span>

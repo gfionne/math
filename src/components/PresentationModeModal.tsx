@@ -243,17 +243,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
   const renderEmbedIcon = () => {
     if (!embedMeta)
-      return <FileText className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
+      return <FileText className="w-4 h-4 text-[var(--site-primary)] shrink-0" />;
     if (embedMeta.provider === '站內互動網頁') {
-      return <MonitorPlay className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
+      return <MonitorPlay className="w-4 h-4 text-[var(--site-primary)] shrink-0" />;
     }
     if (embedMeta.provider === 'Google Meet') {
-      return <Video className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
+      return <Video className="w-4 h-4 text-[var(--site-primary)] shrink-0" />;
     }
     if (embedMeta.provider === 'Google Sheets') {
-      return <Table2 className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
+      return <Table2 className="w-4 h-4 text-[var(--site-primary)] shrink-0" />;
     }
-    return <FileText className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
+    return <FileText className="w-4 h-4 text-[var(--site-primary)] shrink-0" />;
   };
 
   return (
@@ -534,7 +534,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           {/* Slide Text Content */}
           <div className="p-6 sm:p-8 lg:p-10 flex-1 min-h-0 flex flex-col justify-between gap-5">
             <div className="space-y-4 min-w-0">
-              <h1 className="font-editorial text-2xl sm:text-3xl lg:text-[34px] font-bold text-stone-950 leading-[1.28] text-balance line-clamp-3 group-hover:text-[#1E3A8A] transition-colors">
+              <h1 className="font-editorial text-2xl sm:text-3xl lg:text-[34px] font-bold text-stone-950 leading-[1.28] text-balance line-clamp-3 group-hover:text-[var(--site-primary)] transition-colors">
                 {currentPost.title}
               </h1>
 
@@ -557,7 +557,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                       <div className="px-4 py-3 rounded-xl bg-[#F2EDE4] border border-stone-200/90 flex items-center justify-between gap-3 text-sm text-stone-800">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {renderEmbedIcon()}
-                          <span className="font-semibold text-[#1E3A8A] whitespace-nowrap">
+                          <span className="font-semibold text-[var(--site-primary)] whitespace-nowrap">
                             {embedMeta.provider}
                           </span>
                           <span aria-hidden="true" className="text-stone-400">
@@ -594,7 +594,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 </span>
               </div>
 
-              <span className="px-4 py-2 rounded-lg bg-[#1E3A8A] text-white font-semibold group-hover:bg-[#172554] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
+              <span className="px-4 py-2 rounded-lg bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold group-hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
                 <span>開啟此篇文章</span>
                 <ArrowRight className="w-4 h-4" />
               </span>
