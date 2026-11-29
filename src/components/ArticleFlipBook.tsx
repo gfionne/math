@@ -555,6 +555,26 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
                 e.stopPropagation();
               }
             }}
+            onPointerDown={(e) => {
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('a, button')) {
+                e.stopPropagation();
+              }
+            }}
+            onTouchStart={(e) => {
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('a, button')) {
+                e.stopPropagation();
+              }
+            }}
+            onClick={(e) => {
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('[data-school-signin-btn="true"]')) {
+                e.preventDefault();
+                e.stopPropagation();
+                onRequestSchoolSignIn?.();
+              }
+            }}
             className="relative z-10 flex-1 min-h-0 overflow-y-auto pr-1"
           >
             <div
@@ -649,10 +669,10 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
                     <button
                       type="button"
                       onClick={onRequestSchoolSignIn}
-                      className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
+                      className="px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>請登入教師帳號解鎖</span>
+                      <span>登入教師帳號</span>
                     </button>
                   )}
                 </div>

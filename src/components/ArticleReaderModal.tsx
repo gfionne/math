@@ -64,7 +64,11 @@ function isGoogleCloudHost(urlStr: string): boolean {
   }
 }
 
-function sanitizeHtml(html: string, allowGoogleCloudEmbeds = true): string {
+function sanitizeHtml(
+  html: string,
+  allowGoogleCloudEmbeds = true,
+  allowSignInButton = true,
+): string {
   const basicClean = html
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/\son\w+="[^"]*"/gi, '')
@@ -96,16 +100,64 @@ function sanitizeHtml(html: string, allowGoogleCloudEmbeds = true): string {
         const notice = doc.createElement('div');
         notice.setAttribute(
           'class',
-          'my-4 rounded-xl border border-amber-200 bg-[#FBF6EE] px-4 py-3 text-xs sm:text-sm text-stone-700',
+          'my-4 rounded-xl border border-amber-200 bg-[#FBF6EE] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-stone-700',
         );
+
+        const infoWrap = doc.createElement('div');
+        infoWrap.setAttribute('class', 'min-w-0 space-y-1');
+
         const titleEl = doc.createElement('div');
-        titleEl.setAttribute('class', 'font-semibold text-amber-900');
+        titleEl.setAttribute(
+          'class',
+          'font-semibold text-amber-900 text-xs sm:text-sm leading-snug',
+        );
         titleEl.textContent = '已鎖定 · 限校內教師觀看';
-        const descEl = doc.createElement('p');
-        descEl.setAttribute('class', 'mt-1 text-xs text-stone-600');
+
+        const descEl = doc.createElement('div');
+        descEl.setAttribute('class', 'text-xs text-stone-600 leading-relaxed');
         descEl.textContent = `此內嵌雲端內容需登入本校教師帳號（@${SCHOOL_DOMAIN}）才能觀看，請先登入。`;
-        notice.appendChild(titleEl);
-        notice.appendChild(descEl);
+
+        infoWrap.appendChild(titleEl);
+        infoWrap.appendChild(descEl);
+        notice.appendChild(infoWrap);
+
+        if (allowSignInButton) {
+          const signInBtn = doc.createElement('button');
+          signInBtn.setAttribute('type', 'button');
+          signInBtn.setAttribute('data-school-signin-btn', 'true');
+          signInBtn.setAttribute(
+            'class',
+            'px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+          );
+          const svgNs = 'http://www.w3.org/2000/svg';
+          const iconSvg = doc.createElementNS(svgNs, 'svg');
+          iconSvg.setAttribute('viewBox', '0 0 24 24');
+          iconSvg.setAttribute('fill', 'none');
+          iconSvg.setAttribute('stroke', 'currentColor');
+          iconSvg.setAttribute('stroke-width', '2');
+          iconSvg.setAttribute('stroke-linecap', 'round');
+          iconSvg.setAttribute('stroke-linejoin', 'round');
+          iconSvg.setAttribute('class', 'w-3.5 h-3.5 shrink-0');
+          iconSvg.setAttribute('aria-hidden', 'true');
+          const rect = doc.createElementNS(svgNs, 'rect');
+          rect.setAttribute('width', '18');
+          rect.setAttribute('height', '11');
+          rect.setAttribute('x', '3');
+          rect.setAttribute('y', '11');
+          rect.setAttribute('rx', '2');
+          rect.setAttribute('ry', '2');
+          const path = doc.createElementNS(svgNs, 'path');
+          path.setAttribute('d', 'M7 11V7a5 5 0 0 1 10 0v4');
+          iconSvg.appendChild(rect);
+          iconSvg.appendChild(path);
+
+          const btnLabel = doc.createElement('span');
+          btnLabel.textContent = '登入教師帳號';
+          signInBtn.appendChild(iconSvg);
+          signInBtn.appendChild(btnLabel);
+          notice.appendChild(signInBtn);
+        }
+
         el.parentNode?.replaceChild(notice, el);
         return;
       }
@@ -244,6 +296,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     scrollBodyRef.current?.scrollTo({top: 0});
   }, [post?.slug, post?.title, post?.category]);
 
+  const hasSchoolSignInHandler = Boolean(onRequestSchoolSignIn);
+
   const renderedHtml = useMemo(() => {
     if (!post || isLocked) return '';
     const rawContent = normalizeMarkdownDriveImages(post.content || post.summary || '');
@@ -252,8 +306,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       gfm: true,
       breaks: true,
     }) as string;
-    return sanitizeHtml(raw, isSchoolAuthorized);
-  }, [post, isLocked, isSchoolAuthorized]);
+    return sanitizeHtml(raw, isSchoolAuthorized, hasSchoolSignInHandler);
+  }, [post, isLocked, isSchoolAuthorized, hasSchoolSignInHandler]);
 
   React.useEffect(() => {
     if (!post || disableEscapeClose) return;
@@ -662,6 +716,14 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               <div className="px-4 sm:px-12 py-6 sm:py-10 bg-white min-w-0">
                 <div
                   className="journal-prose max-w-2xl w-full min-w-0 mx-auto"
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest('[data-school-signin-btn="true"]')) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onRequestSchoolSignIn?.();
+                    }
+                  }}
                   dangerouslySetInnerHTML={{__html: renderedHtml}}
                 />
 
