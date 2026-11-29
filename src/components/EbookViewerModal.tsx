@@ -16,6 +16,7 @@ import {
   FileText,
   List,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
   Moon,
@@ -25,6 +26,7 @@ import {
   RotateCcw,
   Rows3,
   Search,
+  ShieldCheck,
   Square,
   StickyNote,
   Sun,
@@ -68,6 +70,7 @@ interface EbookViewerModalProps {
   onClose: () => void;
   onOpenShareQr?: (url: string, title: string) => void;
   hubShareUrl?: string;
+  onRequestSchoolSignIn?: () => void;
   renderNotes?: (content: string) => React.ReactNode;
 }
 
@@ -987,6 +990,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   onClose,
   onOpenShareQr,
   hubShareUrl = '',
+  onRequestSchoolSignIn,
   renderNotes,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1027,6 +1031,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   } | null>(null);
   const [queuedTargetPage, setQueuedTargetPage] = useState<number | null>(null);
   const [pdfCorsFallback, setPdfCorsFallback] = useState(false);
+  const [isPermissionLocked, setIsPermissionLocked] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [zoomFactor, setZoomFactor] = useState(1);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -1238,6 +1243,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setPdfLoadProgress(null);
     setZoomFactor(1);
     setPdfCorsFallback(false);
+    setIsPermissionLocked(false);
     setPdfError(null);
     setPdfOutline([]);
     setThumbs({});
@@ -1404,12 +1410,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         );
         const errStatus = (lastErr as {status?: number})?.status;
         const errName = (lastErr as {name?: string})?.name || '';
+        const isExplicitAuthError = errStatus === 401 || errStatus === 403;
         const isPermissionOrHtmlError =
-          errStatus === 401 ||
-          errStatus === 403 ||
-          errName === 'InvalidPDFException';
+          isExplicitAuthError || errName === 'InvalidPDFException';
         setPdfLoading(false);
         setPdfLoadProgress(null);
+        if (source.driveFileId && isExplicitAuthError && !getAccessToken()) {
+          setIsPermissionLocked(true);
+          setPdfCorsFallback(false);
+          setPdfError(
+            '此雲端文件已鎖定，限校內教師觀看，請先登入教師帳號後再開啟閱讀。',
+          );
+          return;
+        }
         setPdfCorsFallback(true);
         setPdfError(
           source.driveFileId
@@ -3462,6 +3475,47 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
+                </div>
+              ) : isPermissionLocked ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                  <div className="max-w-md bg-white border border-amber-200/80 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm">
+                    <div className="w-12 h-12 rounded-xl bg-[#FBF6EE] border border-amber-200 flex items-center justify-center mx-auto text-amber-800">
+                      <Lock className="w-6 h-6" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-mono-tabular font-semibold text-amber-800">
+                        已鎖定 · 限校內教師觀看
+                      </div>
+                      <h3 className="font-editorial text-lg font-bold text-stone-950">
+                        此雲端電子書／文件已鎖定
+                      </h3>
+                      <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                        此內容限校內教師觀看，請先登入您的學校教師 Google 帳號（@hmes.tp.edu.tw）後即可檢視完整內容。
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      {onRequestSchoolSignIn && (
+                        <button
+                          type="button"
+                          onClick={onRequestSchoolSignIn}
+                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
+                        >
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                          <span>請登入教師帳號解鎖</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPermissionLocked(false);
+                          setPdfCorsFallback(true);
+                        }}
+                        className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70"
+                      >
+                        嘗試雲端預覽框
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : null}
             </div>

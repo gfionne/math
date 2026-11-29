@@ -779,7 +779,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </span>
               <span className="text-stone-500 whitespace-nowrap shrink-0 inline-flex items-center gap-1">
                 {isLocked && <Lock className="w-3 h-3 text-amber-700" />}
-                <span>{isLocked ? '限 @hmes' : systemLabel}</span>
+                <span>{isLocked ? '已鎖定' : systemLabel}</span>
               </span>
             </div>
 
@@ -807,7 +807,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <span className="text-stone-500 truncate">{systemLabel}</span>
           <span className="font-semibold text-[#1E3A8A] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
             {isLocked && <Lock className="w-3 h-3" />}
-            <span>{isLocked ? '登入解鎖' : item.actionLabel}</span>
+            <span>{isLocked ? '請登入觀看' : item.actionLabel}</span>
             <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>
@@ -1458,7 +1458,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                             {locked ? (
                               <span className="inline-flex items-center gap-1 text-amber-800 font-medium">
                                 <Lock className="w-3 h-3" />
-                                <span>校內限定</span>
+                                <span>已鎖定 · 限校內教師</span>
                               </span>
                             ) : post.embedUrl ? (
                               <a
@@ -1485,7 +1485,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                               className="text-xs font-semibold text-[#1E3A8A] px-2.5 py-1 rounded-md group-hover:bg-[#1E3A8A] group-hover:text-white inline-flex items-center gap-1 transition-all"
                             >
                               {locked && <Lock className="w-3 h-3" />}
-                              <span>{locked ? '登入解鎖' : '閱讀全文'}</span>
+                              <span>{locked ? '請登入觀看' : '閱讀全文'}</span>
                               <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                             </button>
                           </td>
@@ -1929,7 +1929,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   ) : (
                     <MonitorPlay className="w-3.5 h-3.5" />
                   )}
-                  <span>{isXimenLocked ? '登入解鎖' : '開啟學習網'}</span>
+                  <span>{isXimenLocked ? '已鎖定・請登入' : '開啟學習網'}</span>
                 </button>
                 {!isXimenLocked && (
                   <a
@@ -1989,7 +1989,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   ) : (
                     <GraduationCap className="w-3.5 h-3.5" />
                   )}
-                  <span>{isClass403Locked ? '登入解鎖' : '開啟 403 班網'}</span>
+                  <span>{isClass403Locked ? '已鎖定・請登入' : '開啟 403 班網'}</span>
                 </button>
                 {!isClass403Locked && (
                   <a

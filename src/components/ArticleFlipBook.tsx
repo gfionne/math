@@ -8,8 +8,10 @@ import {
   ChevronsRight,
   ExternalLink,
   FileText,
+  Lock,
   Maximize2,
   MonitorPlay,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
@@ -59,6 +61,8 @@ interface ArticleFlipBookProps {
   post: JournalPost;
   sanitizedHtml: string;
   embedMeta?: {provider: string; domain?: string} | null;
+  isSchoolAuthorized?: boolean;
+  onRequestSchoolSignIn?: () => void;
   onOpenFullEmbed?: (url: string, title: string, initialTab?: 'map' | 'gallery') => void;
 }
 
@@ -256,6 +260,8 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
   post,
   sanitizedHtml,
   embedMeta,
+  isSchoolAuthorized = false,
+  onRequestSchoolSignIn,
   onOpenFullEmbed,
 }) => {
   const flipBookRef = useRef<FlipBookComponentRef | null>(null);
@@ -617,50 +623,87 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
               onMouseDown={(e) => e.stopPropagation()}
               className="mt-4 bg-white border border-stone-200 rounded-xl p-4 space-y-3 shadow-2xs"
             >
-              <div className="flex items-start gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[#F7F4EE] border border-stone-200 flex items-center justify-center shrink-0">
-                  {embedMeta.provider === '站內互動網頁' ? (
-                    <MonitorPlay className="w-4 h-4 text-[#1E3A8A]" />
-                  ) : (
-                    <FileText className="w-4 h-4 text-[#1E3A8A]" />
+              {!isSchoolAuthorized &&
+              (embedMeta.provider === 'Google Drive' ||
+                embedMeta.provider === 'Google Sheets' ||
+                embedMeta.provider === 'Google Forms' ||
+                embedMeta.provider === 'Google Meet') ? (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-[#FBF6EE] border border-amber-200 flex items-center justify-center shrink-0">
+                      <Lock className="w-4 h-4 text-amber-800" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-amber-800">
+                        已鎖定 · 限校內教師觀看
+                      </div>
+                      <div className="text-xs font-semibold text-stone-900 break-words mt-0.5">
+                        {post.embedLabel || post.title}
+                      </div>
+                      <p className="text-[11px] text-stone-600 mt-1 leading-relaxed">
+                        此雲端內容需登入本校教師帳號才能觀看，請先登入。
+                      </p>
+                    </div>
+                  </div>
+                  {onRequestSchoolSignIn && (
+                    <button
+                      type="button"
+                      onClick={onRequestSchoolSignIn}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>請登入教師帳號解鎖</span>
+                    </button>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <div className="text-[11px] font-mono-tabular text-stone-500">
-                    {embedMeta.provider}
+              ) : (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-[#F7F4EE] border border-stone-200 flex items-center justify-center shrink-0">
+                      {embedMeta.provider === '站內互動網頁' ? (
+                        <MonitorPlay className="w-4 h-4 text-[#1E3A8A]" />
+                      ) : (
+                        <FileText className="w-4 h-4 text-[#1E3A8A]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-mono-tabular text-stone-500">
+                        {embedMeta.provider}
+                      </div>
+                      <div className="text-xs font-semibold text-stone-900 break-words">
+                        {post.embedLabel || post.title}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs font-semibold text-stone-900 break-words">
-                    {post.embedLabel || post.title}
-                  </div>
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {embedMeta.provider === '站內互動網頁' && onOpenFullEmbed && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenFullEmbed(
-                        post.embedUrl!,
-                        post.embedLabel || post.title,
-                      )
-                    }
-                    className="px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#EBE6DF] inline-flex items-center gap-1.5"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>全螢幕舞台</span>
-                  </button>
-                )}
-                <a
-                  href={post.embedUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
-                >
-                  <span>開啟資源連結</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {embedMeta.provider === '站內互動網頁' && onOpenFullEmbed && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenFullEmbed(
+                            post.embedUrl!,
+                            post.embedLabel || post.title,
+                          )
+                        }
+                        className="px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#EBE6DF] inline-flex items-center gap-1.5"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>全螢幕舞台</span>
+                      </button>
+                    )}
+                    <a
+                      href={post.embedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
+                    >
+                      <span>開啟資源連結</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -700,6 +743,8 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
     paperSurfaceClass,
     isSepia,
     embedMeta,
+    isSchoolAuthorized,
+    onRequestSchoolSignIn,
     onOpenFullEmbed,
     flipToPage,
   ]);

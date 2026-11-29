@@ -49,7 +49,22 @@ interface ArticleReaderModalProps {
   disableEscapeClose?: boolean;
 }
 
-function sanitizeHtml(html: string): string {
+function isGoogleCloudHost(urlStr: string): boolean {
+  try {
+    const base =
+      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const parsed = new URL(urlStr.trim(), base);
+    return (
+      parsed.hostname.includes('drive.google.com') ||
+      parsed.hostname.includes('docs.google.com') ||
+      parsed.hostname.includes('meet.google.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeHtml(html: string, allowGoogleCloudEmbeds = true): string {
   const basicClean = html
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/\son\w+="[^"]*"/gi, '')
@@ -72,6 +87,29 @@ function sanitizeHtml(html: string): string {
     });
 
     doc.querySelectorAll('iframe, video, embed, object').forEach((el) => {
+      const iframeSrc = el.getAttribute('src') || '';
+      if (
+        el.tagName.toLowerCase() === 'iframe' &&
+        !allowGoogleCloudEmbeds &&
+        isGoogleCloudHost(iframeSrc)
+      ) {
+        const notice = doc.createElement('div');
+        notice.setAttribute(
+          'class',
+          'my-4 rounded-xl border border-amber-200 bg-[#FBF6EE] px-4 py-3 text-xs sm:text-sm text-stone-700',
+        );
+        const titleEl = doc.createElement('div');
+        titleEl.setAttribute('class', 'font-semibold text-amber-900');
+        titleEl.textContent = '已鎖定 · 限校內教師觀看';
+        const descEl = doc.createElement('p');
+        descEl.setAttribute('class', 'mt-1 text-xs text-stone-600');
+        descEl.textContent = `此內嵌雲端內容需登入本校教師帳號（@${SCHOOL_DOMAIN}）才能觀看，請先登入。`;
+        notice.appendChild(titleEl);
+        notice.appendChild(descEl);
+        el.parentNode?.replaceChild(notice, el);
+        return;
+      }
+
       el.removeAttribute('width');
       el.removeAttribute('height');
       el.removeAttribute('style');
@@ -214,8 +252,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       gfm: true,
       breaks: true,
     }) as string;
-    return sanitizeHtml(raw);
-  }, [post, isLocked]);
+    return sanitizeHtml(raw, isSchoolAuthorized);
+  }, [post, isLocked, isSchoolAuthorized]);
 
   React.useEffect(() => {
     if (!post || disableEscapeClose) return;
@@ -256,6 +294,14 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   const embedMeta = post.embedUrl ? inferEmbedProvider(post.embedUrl) : null;
   const inlineEmbedUrl = post.embedUrl ? toEmbeddableUrl(post.embedUrl) : null;
+  const isGoogleCloudEmbed = Boolean(
+    embedMeta &&
+      (embedMeta.provider === 'Google Drive' ||
+        embedMeta.provider === 'Google Sheets' ||
+        embedMeta.provider === 'Google Forms' ||
+        embedMeta.provider === 'Google Meet'),
+  );
+  const isEmbedLocked = Boolean(!isSchoolAuthorized && isGoogleCloudEmbed);
 
   const handleCopyPermalink = async () => {
     const url = new URL(window.location.href);
@@ -500,9 +546,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 {(post.status === 'Restricted' || isLocked) && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                       <Lock className="w-3 h-3" />
-                      <span>校內限定（@{SCHOOL_DOMAIN}）</span>
+                      <span>已鎖定 · 限校內教師觀看</span>
                     </span>
                   </>
                 )}
@@ -551,22 +597,22 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           {isLocked ? (
             <div className="px-4 sm:px-12 py-10 sm:py-14 bg-white min-w-0">
               <div className="max-w-xl mx-auto bg-[#F7F4EE] border border-stone-200 rounded-2xl p-6 sm:p-8 text-center space-y-4">
-                <div className="w-12 h-12 rounded-xl bg-white border border-stone-200 flex items-center justify-center mx-auto text-[#1E3A8A] shadow-2xs">
+                <div className="w-12 h-12 rounded-xl bg-white border border-amber-200 flex items-center justify-center mx-auto text-amber-800 shadow-2xs">
                   <Lock className="w-6 h-6" />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-xs font-mono-tabular font-semibold text-[#1E3A8A]">
-                    校內社群權限保護 · @{SCHOOL_DOMAIN}
+                  <div className="text-xs font-mono-tabular font-semibold text-amber-800">
+                    已鎖定 · 限校內教師觀看
                   </div>
                   <h2 className="font-editorial text-xl font-bold text-stone-950">
-                    此文章已鎖定，限本校社群教師登入觀看
+                    此內容已鎖定，限校內教師才能觀看
                   </h2>
                   <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                    本篇內容可能包含領域共備紀錄、會議議程或校內教學資料，請使用您的{' '}
+                    本篇內容受校內存取權限保護，僅限本校教師觀看，請先登入您的{' '}
                     <span className="font-mono-tabular font-semibold text-stone-900">
                       @{SCHOOL_DOMAIN}
                     </span>{' '}
-                    Google 帳號登入即可立即解鎖閱讀全文與附件。
+                    學校 Google 帳號即可解鎖閱讀。
                   </p>
                 </div>
 
@@ -578,7 +624,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                       className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center justify-center gap-2 transition-colors"
                     >
                       <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>使用 @{SCHOOL_DOMAIN} 帳號登入解鎖</span>
+                      <span>請登入教師帳號解鎖</span>
                     </button>
                   </div>
                 )}
@@ -589,6 +635,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               post={post}
               sanitizedHtml={renderedHtml}
               embedMeta={embedMeta}
+              isSchoolAuthorized={isSchoolAuthorized}
+              onRequestSchoolSignIn={onRequestSchoolSignIn}
               onOpenFullEmbed={onOpenFullEmbed}
             />
           ) : (
@@ -625,98 +673,134 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                         ? '站內互動學習舞台與教學資源'
                         : '相關雲端附件與教學資源'}
                     </h2>
-                    <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                    {isEmbedLocked ? (
+                      <div className="bg-[#F7F4EE] border border-amber-200/80 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
-                            {embedMeta.provider === '站內互動網頁' ? (
-                              <MonitorPlay className="w-5 h-5 text-[#1E3A8A]" />
-                            ) : (
-                              <FileText className="w-5 h-5 text-[#1E3A8A]" />
-                            )}
+                          <div className="w-10 h-10 rounded-lg bg-white border border-amber-200 flex items-center justify-center shrink-0">
+                            <Lock className="w-5 h-5 text-amber-800" />
                           </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-mono-tabular text-stone-500 truncate">
-                              {embedMeta.provider}
-                              {embedMeta.domain ? ` · ${embedMeta.domain}` : ''}
+                          <div className="min-w-0 space-y-1">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                              <span>已鎖定 · 限校內教師觀看</span>
+                              <span className="text-stone-400 font-normal">·</span>
+                              <span className="font-mono-tabular text-stone-500 font-normal">
+                                {embedMeta.provider}
+                              </span>
                             </div>
-                            <div className="text-sm font-semibold text-stone-900 mt-0.5 break-words">
+                            <div className="text-sm font-semibold text-stone-900 break-words">
                               {post.embedLabel || post.title}
                             </div>
+                            <p className="text-xs text-stone-600 leading-relaxed">
+                              此雲端內容需登入本校教師 Google 帳號（@{SCHOOL_DOMAIN}）才能觀看，請先登入後再檢視。
+                            </p>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {inlineEmbedUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setShowInlineEmbed((v) => !v)}
-                              className="px-3.5 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>
-                                {showInlineEmbed
-                                  ? '收合預覽'
-                                  : embedMeta.provider === '站內互動網頁'
-                                  ? '原地展開互動'
-                                  : '內嵌預覽'}
-                              </span>
-                            </button>
-                          )}
-                          {embedMeta.provider === '站內互動網頁' &&
-                            onOpenFullEmbed && (
+                        {onRequestSchoolSignIn && (
+                          <button
+                            type="button"
+                            onClick={onRequestSchoolSignIn}
+                            className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>請登入教師帳號觀看</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
+                              {embedMeta.provider === '站內互動網頁' ? (
+                                <MonitorPlay className="w-5 h-5 text-[#1E3A8A]" />
+                              ) : (
+                                <FileText className="w-5 h-5 text-[#1E3A8A]" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-mono-tabular text-stone-500 truncate">
+                                {embedMeta.provider}
+                                {embedMeta.domain ? ` · ${embedMeta.domain}` : ''}
+                              </div>
+                              <div className="text-sm font-semibold text-stone-900 mt-0.5 break-words">
+                                {post.embedLabel || post.title}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {inlineEmbedUrl && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  onOpenFullEmbed(
-                                    post.embedUrl!,
-                                    post.embedLabel || post.title,
-                                  )
-                                }
-                                className="px-3.5 py-2 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                onClick={() => setShowInlineEmbed((v) => !v)}
+                                className="px-3.5 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                               >
-                                <Maximize2 className="w-3.5 h-3.5" />
-                                <span>全螢幕舞台</span>
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>
+                                  {showInlineEmbed
+                                    ? '收合預覽'
+                                    : embedMeta.provider === '站內互動網頁'
+                                    ? '原地展開互動'
+                                    : '內嵌預覽'}
+                                </span>
                               </button>
                             )}
-                          <a
-                            href={post.embedUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                          >
-                            <span>
-                              {embedMeta.provider === '站內互動網頁'
-                                ? '獨立分頁開啟'
-                                : '開啟原始連結'}
-                            </span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
-                      </div>
-
-                      {showInlineEmbed && inlineEmbedUrl && (
-                        <div className="pt-3 border-t border-stone-200 min-w-0 max-w-full space-y-2">
-                          <div className="w-full max-w-full min-w-0 overflow-x-auto rounded-lg border border-stone-200 bg-white">
-                            <iframe
-                              src={inlineEmbedUrl}
-                              title={post.embedLabel || post.title}
-                              className={`block w-full max-w-full min-w-0 ${
-                                embedMeta.provider === '站內互動網頁'
-                                  ? 'h-[560px]'
-                                  : 'h-[420px] sm:h-[460px]'
-                              } bg-white`}
-                              loading="lazy"
-                            />
+                            {embedMeta.provider === '站內互動網頁' &&
+                              onOpenFullEmbed && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenFullEmbed(
+                                      post.embedUrl!,
+                                      post.embedLabel || post.title,
+                                    )
+                                  }
+                                  className="px-3.5 py-2 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  <Maximize2 className="w-3.5 h-3.5" />
+                                  <span>全螢幕舞台</span>
+                                </button>
+                              )}
+                            <a
+                              href={post.embedUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            >
+                              <span>
+                                {embedMeta.provider === '站內互動網頁'
+                                  ? '獨立分頁開啟'
+                                  : '開啟原始連結'}
+                              </span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
                           </div>
-                          {embedMeta.provider !== '站內互動網頁' && (
-                            <p className="text-[11px] text-stone-500 leading-relaxed">
-                              若手機預覽畫面顯示裁切、「檔案不存在」或需要登入權限，請點擊上方「開啟原始連結」直接於 Google 雲端硬碟開啟檢視。
-                            </p>
-                          )}
                         </div>
-                      )}
-                    </div>
+
+                        {showInlineEmbed && inlineEmbedUrl && (
+                          <div className="pt-3 border-t border-stone-200 min-w-0 max-w-full space-y-2">
+                            <div className="w-full max-w-full min-w-0 overflow-x-auto rounded-lg border border-stone-200 bg-white">
+                              <iframe
+                                src={inlineEmbedUrl}
+                                title={post.embedLabel || post.title}
+                                className={`block w-full max-w-full min-w-0 ${
+                                  embedMeta.provider === '站內互動網頁'
+                                    ? 'h-[560px]'
+                                    : 'h-[420px] sm:h-[460px]'
+                                } bg-white`}
+                                loading="lazy"
+                              />
+                            </div>
+                            {embedMeta.provider !== '站內互動網頁' && (
+                              <p className="text-[11px] text-stone-500 leading-relaxed">
+                                若手機預覽仍受限於瀏覽器 Cookie 權限而無法顯示，請點擊上方「開啟原始連結」直接於 Google 雲端硬碟開啟檢視。
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </section>
                 )}
               </div>

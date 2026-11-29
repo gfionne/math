@@ -1526,7 +1526,7 @@ export const TeachingResourcesHubModal: React.FC<
             {locked && (
               <span className="text-xs font-semibold text-amber-800 inline-flex items-center gap-1 shrink-0">
                 <Lock className="w-3 h-3" />
-                校內限定
+                已鎖定 · 限校內教師
               </span>
             )}
             <button
@@ -1540,7 +1540,7 @@ export const TeachingResourcesHubModal: React.FC<
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
             <span className="line-clamp-1 text-stone-600">
               {locked
-                ? '登入校內帳號後即可檢視完整內容。'
+                ? '此內容已鎖定，限校內教師觀看，請先登入教師帳號。'
                 : post.summary}
             </span>
             <span className="hidden md:inline text-stone-300">|</span>
@@ -1557,8 +1557,12 @@ export const TeachingResourcesHubModal: React.FC<
             onClick={() => onOpenPost(post)}
             className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span>閱讀全文</span>
+            {locked ? (
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{locked ? '請登入觀看' : '閱讀全文'}</span>
           </button>
 
           {!locked &&
@@ -1831,7 +1835,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <span aria-hidden="true">·</span>
                 <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
                   <Lock className="w-3 h-3" />
-                  校內限定
+                  已鎖定 · 限校內教師觀看
                 </span>
               </>
             )}
@@ -1843,7 +1847,7 @@ export const TeachingResourcesHubModal: React.FC<
 
           <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
             {locked
-              ? '此期刊資源已設定為校內帳號限定檢視，登入後即可閱讀完整內容。'
+              ? '此內容已鎖定，限校內教師才能觀看，請先登入教師帳號解鎖。'
               : post.summary}
           </p>
         </div>
@@ -1860,8 +1864,12 @@ export const TeachingResourcesHubModal: React.FC<
               onClick={() => onOpenPost(post)}
               className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
             >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>閱讀期刊全文</span>
+              {locked ? (
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{locked ? '請登入觀看' : '閱讀期刊全文'}</span>
             </button>
 
             {!locked &&
@@ -3045,6 +3053,7 @@ export const TeachingResourcesHubModal: React.FC<
         }}
         onOpenShareQr={onOpenShareQr}
         hubShareUrl={hubShareUrl}
+        onRequestSchoolSignIn={onRequestSheetsAuth}
         renderNotes={(content) => <SafeMarkdownNotes content={content} />}
       />
     </div>

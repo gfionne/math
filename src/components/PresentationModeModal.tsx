@@ -524,7 +524,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-[#FDE68A]">
                     <Lock className="w-3.5 h-3.5" />
-                    <span>校內限定</span>
+                    <span>已鎖定</span>
                   </span>
                 </>
               )}
@@ -541,8 +541,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               {isLocked ? (
                 <div className="space-y-3">
                   <p className="text-base sm:text-lg text-stone-700 leading-[1.65]">
-                    此篇為校內社群限定專題，請掃描右側 QR Code 後登入
-                    @hmes.tp.edu.tw 學校帳號，即可閱讀完整摘要與教學附件。
+                    此內容已鎖定，限校內教師觀看。請掃描右側 QR Code 並登入
+                    @hmes.tp.edu.tw 教師帳號，即可檢視完整內容與教學附件。
                   </p>
                 </div>
               ) : (

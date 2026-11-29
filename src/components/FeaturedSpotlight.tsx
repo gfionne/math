@@ -241,7 +241,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1 font-semibold text-[#FDE68A] whitespace-nowrap shrink-0">
                   <Lock className="w-3 h-3" />
-                  <span>校內限定</span>
+                  <span>已鎖定</span>
                 </span>
               </>
             )}
@@ -332,13 +332,13 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
           {isLocked ? (
             <>
               <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed line-clamp-2 sm:line-clamp-3">
-                此篇為校內社群限定專題，需登入 @hmes.tp.edu.tw 學校帳號後方可檢視完整摘要、內文與雲端教學附件。
+                此內容已鎖定，限校內教師觀看，請登入 @hmes.tp.edu.tw 教師帳號後即可檢視完整內容與附件。
               </p>
               <div className="pt-1">
                 <div className="px-3 py-2 rounded-lg bg-white/10 border border-white/15 flex items-center gap-2 text-xs text-[#FDE68A]">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate font-medium">
-                    @hmes.tp.edu.tw 校內限定閱讀內容
+                    已鎖定 · 限校內教師登入觀看
                   </span>
                 </div>
               </div>
@@ -379,7 +379,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
 
           <span className="px-3.5 py-2 rounded-lg font-semibold text-[#0C1D47] bg-[#FBF9F5] group-hover:bg-[#FDE68A] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all duration-200">
             {isLocked && <Lock className="w-3.5 h-3.5" />}
-            <span>{isLocked ? '登入解鎖' : '點擊閱讀焦點'}</span>
+            <span>{isLocked ? '請登入觀看' : '點擊閱讀焦點'}</span>
             <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>

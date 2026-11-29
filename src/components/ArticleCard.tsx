@@ -87,10 +87,10 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-800 font-semibold">
-              @hmes.tp.edu.tw 校內限定
+              已鎖定 · 限校內教師觀看
             </div>
             <div className="text-sm font-semibold text-stone-900 truncate mt-0.5">
-              需登入社群教師帳號解鎖觀看
+              請登入 @hmes.tp.edu.tw 教師帳號觀看
             </div>
           </div>
         </div>
@@ -191,7 +191,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             }`}
           >
             {isLocked
-              ? '此篇內容已設定為西門社群教師校內限定，需登入 @hmes.tp.edu.tw 學校帳號後方可檢視完整內文與隨附雲端資源。'
+              ? '此內容已鎖定，限校內教師觀看，請登入 @hmes.tp.edu.tw 教師帳號後即可檢視完整內文與雲端資源。'
               : post.summary || '點擊「閱讀全文」檢視完整教案與社群會議紀錄。'}
           </p>
         </div>
@@ -212,7 +212,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             {isLocked ? (
               <>
                 <Lock className="w-3.5 h-3.5" />
-                <span>登入解鎖</span>
+                <span>請登入觀看</span>
               </>
             ) : (
               <>
