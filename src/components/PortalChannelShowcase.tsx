@@ -12,8 +12,6 @@ import {
   FolderOpen,
   GalleryHorizontalEnd,
   GraduationCap,
-  Layers,
-  LayoutGrid,
   List,
   Lock,
   Map as MapIcon,
@@ -49,7 +47,6 @@ import {
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
 import {HorizontalCardTray} from './HorizontalCardTray';
-import {TopicSwipeFeed} from './TopicSwipeFeed';
 
 export {PORTAL_MAJOR_CHANNELS};
 export type {PortalMajorChannel};
@@ -191,12 +188,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const stickyBarRef = useRef<HTMLDivElement | null>(null);
   const channelListRef = useRef<HTMLDivElement | null>(null);
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
-  const journalSubBarRef = useRef<HTMLDivElement | null>(null);
-  const journalFeedTopRef = useRef<HTMLDivElement | null>(null);
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const sectionsContainerRef = useRef<HTMLDivElement | null>(null);
-  const pendingJournalDockRef = useRef(false);
   const [isJournalSearchOpen, setIsJournalSearchOpen] = useState(false);
   const [channelTransition, setChannelTransition] = useState<{
     channel: PortalMajorChannel;
@@ -213,19 +207,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     atEndEdge: boolean;
     ignored: boolean;
   } | null>(null);
-
-  const scheduleJournalDockIfStuck = useCallback(() => {
-    const subBarEl = journalSubBarRef.current;
-    const feedEl = journalFeedTopRef.current;
-    if (!subBarEl || !feedEl) return;
-    const stickyThreshold = window.innerWidth >= 1024 ? 126 : 118;
-    const subBarRect = subBarEl.getBoundingClientRect();
-    const desiredOffset = stickyThreshold + subBarRect.height + 10;
-    const feedRect = feedEl.getBoundingClientRect();
-    if (subBarRect.top <= stickyThreshold || feedRect.top < desiredOffset - 8) {
-      pendingJournalDockRef.current = true;
-    }
-  }, []);
 
   activeChannelRef.current = activeChannel;
 
@@ -576,36 +557,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       onSelectChannel(matchedChannel);
     }
   }, [sectionDescriptors, onSelectChannel]);
-
-  // Execute pending journal dock scroll AFTER React commits category/viewMode height changes
-  useEffect(() => {
-    if (!pendingJournalDockRef.current) return;
-    pendingJournalDockRef.current = false;
-
-    const subBarEl = journalSubBarRef.current;
-    const feedEl = journalFeedTopRef.current;
-    if (!subBarEl || !feedEl) return;
-
-    programmaticScrollLockUntilRef.current = Date.now() + 750;
-    if (activeChannelRef.current !== 'journal') {
-      onSelectChannel('journal');
-    }
-
-    const rafId = window.requestAnimationFrame(() => {
-      const currentSub = journalSubBarRef.current;
-      const currentFeed = journalFeedTopRef.current;
-      if (!currentSub || !currentFeed) return;
-      const stickyThreshold = window.innerWidth >= 1024 ? 126 : 118;
-      const feedTop = currentFeed.getBoundingClientRect().top + window.scrollY;
-      const desiredOffset = stickyThreshold + currentSub.offsetHeight + 10;
-      const targetY = Math.max(0, feedTop - desiredOffset);
-      if (window.scrollY > targetY + 6) {
-        window.scrollTo({top: targetY, behavior: 'smooth'});
-      }
-    });
-
-    return () => window.cancelAnimationFrame(rafId);
-  }, [selectedCategory, viewMode, filteredPosts.length, onSelectChannel]);
 
   // Bi-directional scroll-spy: vertical scrolling, momentum scrollend, and DOM height shifts keep activeChannel in sync
   useEffect(() => {
@@ -1006,13 +957,22 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           </div>
         )}
 
-        {/* 02: 領域社群 — Compact Header + Teaching-Resources-Style Topic Filter Strip */}
+        {/* 02: 領域社群 — Unified HorizontalCardTray matching 01/03/04/05/06 */}
         {(() => {
           const hasSearchOrYearFilter =
             searchQuery.trim() !== '' || selectedYear !== '全部年度';
           const hasAnyJournalFilter =
             hasSearchOrYearFilter || selectedCategory !== '全部分類';
           const showSearchRow = isJournalSearchOpen || hasSearchOrYearFilter;
+
+          const journalSubtitle = [
+            selectedYear !== '全部年度' ? selectedYear : null,
+            selectedCategory !== '全部分類'
+              ? selectedCategory
+              : '會議紀錄、社群計畫與共備資源',
+          ]
+            .filter(Boolean)
+            .join(' · ');
 
           const journalTopicChipsStrip = (
             <div
@@ -1034,10 +994,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => {
-                      scheduleJournalDockIfStuck();
-                      onSelectCategory(cat);
-                    }}
+                    onClick={() => onSelectCategory(cat)}
                     className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 active:scale-[0.98] ${
                       active
                         ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
@@ -1060,370 +1017,358 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </div>
           );
 
+          const journalSearchPanel = showSearchRow ? (
+            <form
+              onSubmit={(e) => e.preventDefault()}
+              className="bg-white border border-stone-200 rounded-xl p-1.5 flex flex-col sm:flex-row sm:items-center gap-1.5 shadow-2xs min-w-0"
+            >
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => onSearchQueryChange(e.target.value)}
+                  placeholder={`搜尋 ${posts.length} 篇文章、教案或作者...`}
+                  aria-label="搜尋領域社群文章"
+                  className="w-full h-9 pl-8 pr-2.5 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 bg-[#FBF9F5] rounded-lg border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] focus:bg-white min-w-0"
+                />
+              </div>
+              <select
+                id="academic-year-select"
+                aria-label="篩選領域社群學年度"
+                value={selectedYear}
+                onChange={(e) => onSelectYear(e.target.value)}
+                className="h-9 pl-2.5 pr-7 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer shrink-0"
+              >
+                {availableYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr} ({yearCounts.get(yr) ?? 0})
+                  </option>
+                ))}
+              </select>
+              {canShowDraftsToggle && (
+                <label className="px-2 h-9 inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 cursor-pointer whitespace-nowrap shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={includeDrafts}
+                    onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
+                    className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
+                  />
+                  <span>顯示草稿</span>
+                </label>
+              )}
+            </form>
+          ) : null;
+
+          const journalHeaderActions = (
+            <>
+              {hasAnyJournalFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetFilters();
+                    setIsJournalSearchOpen(false);
+                  }}
+                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300/80 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] transition-colors whitespace-nowrap shrink-0"
+                >
+                  重設
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsJournalSearchOpen((prev) => !prev)}
+                aria-expanded={showSearchRow}
+                className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  showSearchRow || hasSearchOrYearFilter
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
+                    : 'bg-white text-stone-700 border-stone-300/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {selectedYear !== '全部年度' ? selectedYear : '搜尋・年度'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeViewMode(viewMode === 'list' ? 'swipe' : 'list')
+                }
+                className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  viewMode === 'list'
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                    : 'bg-white text-stone-700 border-stone-300/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
+                }`}
+              >
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span>{viewMode === 'list' ? '返回卡片' : '目錄清單'}</span>
+              </button>
+            </>
+          );
+
+          const journalFooterSlot = (
+            <div className="space-y-2.5">
+              {journalSearchPanel}
+              {journalTopicChipsStrip}
+            </div>
+          );
+
+          const handleOpenJournalQuickSwipe = (cardIdx: number) => {
+            const clickedPost = filteredPosts[cardIdx];
+            const startIdx =
+              fullOverviewDeck.allChannelOffsets.journalStartIdx ?? 0;
+            let matchedGroupIdx = startIdx;
+            let matchedCardIdx = 0;
+
+            if (clickedPost) {
+              const targetId = `post-${clickedPost.slug}-${
+                clickedPost.rowIndex ?? clickedPost.publishedAt
+              }`;
+              for (
+                let gi = startIdx;
+                gi < fullOverviewDeck.groups.length;
+                gi++
+              ) {
+                const g = fullOverviewDeck.groups[gi];
+                if (!g.id.startsWith('all-journal-')) continue;
+                const ci = g.cards.findIndex((c) => c.id === targetId);
+                if (ci !== -1) {
+                  matchedGroupIdx = gi;
+                  matchedCardIdx = ci;
+                  break;
+                }
+              }
+            }
+
+            onOpenQuickSwipeDeck(
+              fullOverviewDeck.scopeLabel,
+              fullOverviewDeck.groups,
+              matchedGroupIdx,
+              matchedCardIdx,
+            );
+          };
+
           return (
             <section
               id="sec-journal"
-              className={`scroll-mt-[114px] lg:scroll-mt-[122px] rounded-2xl px-3.5 sm:px-5 py-4 sm:py-5 space-y-3.5 transition-all duration-300 ${getChannelSlideClass('journal')} ${
-                activeChannel === 'journal'
-                  ? 'bg-[var(--site-primary-tint)] border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(28,25,23,0.18)] opacity-100'
-                  : 'bg-[#F5F2EB]/65 border border-stone-200/80 opacity-65 hover:opacity-95'
-              }`}
+              className={`scroll-mt-[114px] lg:scroll-mt-[122px] ${getChannelSlideClass('journal')}`}
             >
-              {/* Compact Top Header + View Mode Bar */}
-              <div ref={journalSubBarRef} className="space-y-2.5 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span
-                      className={`font-mono-tabular text-sm font-bold transition-all ${
-                        activeChannel === 'journal'
-                          ? 'px-2.5 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-2xs'
-                          : 'text-[var(--site-primary)]'
-                      }`}
+              {filteredPosts.length > 0 && viewMode !== 'list' ? (
+                <HorizontalCardTray
+                  sectionIndex={2}
+                  title="領域社群"
+                  subtitle={journalSubtitle}
+                  isActiveSection={activeChannel === 'journal'}
+                  onUserInteract={() => activateChannelFromInteract('journal')}
+                  itemCount={filteredPosts.length}
+                  itemUnitLabel="篇文章"
+                  onOpenQuickSwipe={handleOpenJournalQuickSwipe}
+                  headerActions={journalHeaderActions}
+                  footerSlot={journalFooterSlot}
+                >
+                  {filteredPosts.map((post, idx) => (
+                    <div
+                      key={`${post.slug}-${post.rowIndex ?? idx}`}
+                      className="w-[78vw] sm:w-[305px] lg:w-[325px] snap-start shrink-0 flex"
                     >
-                      02
-                    </span>
-                    <h2 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
-                      領域社群
-                    </h2>
-                    {activeChannel === 'journal' && (
-                      <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-[var(--site-primary)]">
-                        目前顯示
-                      </span>
-                    )}
-                    <span className="text-xs font-mono-tabular text-stone-500">
-                      {filteredPosts.length} 篇
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {hasAnyJournalFilter && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onResetFilters();
-                          setIsJournalSearchOpen(false);
-                        }}
-                        className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] transition-colors whitespace-nowrap"
+                      <div className="w-full flex flex-col">
+                        <ArticleCard
+                          post={post}
+                          onSelect={onSelectPost}
+                          isLocked={checkPostLocked(post)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </HorizontalCardTray>
+              ) : (
+                <div
+                  className={`rounded-2xl px-3.5 sm:px-5 py-5 space-y-4 transition-all duration-300 ${
+                    activeChannel === 'journal'
+                      ? 'bg-white border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] opacity-100'
+                      : 'bg-[#F5F2EB]/65 border border-stone-200/80 opacity-65 hover:opacity-95'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+                      <span
+                        className={`font-mono-tabular text-sm font-bold ${
+                          activeChannel === 'journal'
+                            ? 'px-2.5 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-2xs'
+                            : 'text-[var(--site-primary)]'
+                        }`}
                       >
-                        重設
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setIsJournalSearchOpen((prev) => !prev)}
-                      aria-expanded={showSearchRow}
-                      className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        showSearchRow || hasSearchOrYearFilter
-                          ? 'bg-white text-[var(--site-primary)] border-[var(--site-primary-border)] font-semibold'
-                          : 'bg-white/85 text-stone-700 border-stone-200 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)]'
-                      }`}
-                    >
-                      <Search className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {selectedYear !== '全部年度'
-                          ? selectedYear
-                          : '搜尋・年度'}
+                        02
                       </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Expandable Compact Search & Year Row */}
-                {showSearchRow && (
-                  <form
-                    onSubmit={(e) => e.preventDefault()}
-                    className="bg-white border border-stone-200 rounded-xl p-1.5 flex flex-col sm:flex-row sm:items-center gap-1.5 shadow-2xs min-w-0"
-                  >
-                    <div className="relative flex-1 min-w-0">
-                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => onSearchQueryChange(e.target.value)}
-                        placeholder={`搜尋 ${posts.length} 篇文章、教案或作者...`}
-                        aria-label="搜尋領域社群文章"
-                        className="w-full h-9 pl-8 pr-2.5 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 bg-[#FBF9F5] rounded-lg border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] focus:bg-white min-w-0"
-                      />
+                      <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
+                        領域社群
+                      </h3>
+                      {activeChannel === 'journal' && (
+                        <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-[var(--site-primary)]">
+                          目前顯示
+                        </span>
+                      )}
+                      <span className="text-xs font-mono-tabular text-stone-500">
+                        共 {filteredPosts.length} 篇文章 · {journalSubtitle}
+                      </span>
                     </div>
-                    <select
-                      id="academic-year-select"
-                      aria-label="篩選領域社群學年度"
-                      value={selectedYear}
-                      onChange={(e) => onSelectYear(e.target.value)}
-                      className="h-9 pl-2.5 pr-7 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer shrink-0"
-                    >
-                      {availableYears.map((yr) => (
-                        <option key={yr} value={yr}>
-                          {yr} ({yearCounts.get(yr) ?? 0})
-                        </option>
-                      ))}
-                    </select>
-                  </form>
-                )}
 
-                {/* Compact View Mode Switcher Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-1 p-1 bg-[#F7F4EE] border border-stone-200 rounded-lg max-w-full overflow-x-auto no-scrollbar">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        scheduleJournalDockIfStuck();
-                        onChangeViewMode('swipe');
-                      }}
-                      className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                        viewMode === 'swipe'
-                          ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
-                          : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>主題滑動</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        scheduleJournalDockIfStuck();
-                        onChangeViewMode('grid');
-                      }}
-                      className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                        viewMode === 'grid'
-                          ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
-                          : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
-                      }`}
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                      <span>卡片排版</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        scheduleJournalDockIfStuck();
-                        onChangeViewMode('list');
-                      }}
-                      className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                        viewMode === 'list'
-                          ? 'bg-white text-[var(--site-primary)] font-semibold shadow-xs'
-                          : 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
-                      }`}
-                    >
-                      <List className="w-3.5 h-3.5" />
-                      <span>目錄清單</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                      {journalHeaderActions}
+                    </div>
                   </div>
 
-                  {canShowDraftsToggle && (
-                    <label className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 cursor-pointer whitespace-nowrap">
-                      <input
-                        type="checkbox"
-                        checked={includeDrafts}
-                        onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
-                        className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
-                      />
-                      <span>顯示草稿</span>
-                    </label>
+                  {filteredPosts.length === 0 ? (
+                    posts.length === 0 ? (
+                      <div className="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-4">
+                        <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
+                        <h4 className="font-editorial text-lg font-medium text-stone-900">
+                          此資料庫目前尚未建立文章
+                        </h4>
+                        <p className="text-sm text-stone-600 max-w-md mx-auto">
+                          您的專屬試算表結構已就緒，現在可以立即撰寫第一篇領域社群文章，或透過管理後台批次匯入既有文章。
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                          <button
+                            type="button"
+                            onClick={onOpenEditor}
+                            className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
+                          >
+                            立即新增第一篇文章
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onOpenRssImport}
+                            className="px-4 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
+                          >
+                            從 RSS / Blogger 匯入
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-3">
+                        <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
+                        <p className="text-sm text-stone-600">
+                          找不到符合條件的領域社群文章。
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetFilters();
+                            setIsJournalSearchOpen(false);
+                          }}
+                          className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)]"
+                        >
+                          重設所有篩選條件
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-[#F7F4EE] border-b border-stone-200 text-xs font-semibold text-stone-700">
+                              <th className="py-3.5 px-5 whitespace-nowrap">
+                                學年度
+                              </th>
+                              <th className="py-3.5 px-4 whitespace-nowrap">
+                                發布日期
+                              </th>
+                              <th className="py-3.5 px-4 whitespace-nowrap">
+                                分類
+                              </th>
+                              <th className="py-3.5 px-4">文章標題</th>
+                              <th className="py-3.5 px-4 whitespace-nowrap">
+                                雲端資源
+                              </th>
+                              <th className="py-3.5 px-5 text-right whitespace-nowrap">
+                                操作
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100 text-sm">
+                            {filteredPosts.map((post, idx) => {
+                              const locked = checkPostLocked(post);
+                              return (
+                                <tr
+                                  key={`${post.slug}-${post.rowIndex ?? idx}`}
+                                  onClick={() => onSelectPost(post)}
+                                  className="group cursor-pointer hover:bg-[#F3EFE6] transition-colors"
+                                >
+                                  <td className="py-3.5 px-5 font-mono-tabular text-xs text-stone-600 whitespace-nowrap">
+                                    {post.academicYear}
+                                  </td>
+                                  <td className="py-3.5 px-4 font-mono-tabular text-xs text-stone-500 whitespace-nowrap">
+                                    {post.publishedAt}
+                                  </td>
+                                  <td className="py-3.5 px-4 text-xs text-stone-700 whitespace-nowrap">
+                                    {formatCategoryDisplay(post.category)}
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onSelectPost(post);
+                                      }}
+                                      className="text-left font-medium text-stone-900 group-hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors"
+                                    >
+                                      {locked && (
+                                        <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                      )}
+                                      <span>{post.title}</span>
+                                    </button>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-xs text-stone-500 whitespace-nowrap">
+                                    {locked ? (
+                                      <span className="inline-flex items-center gap-1 text-amber-800 font-medium">
+                                        <Lock className="w-3 h-3" />
+                                        <span>已鎖定 · 限校內教師</span>
+                                      </span>
+                                    ) : post.embedUrl ? (
+                                      <a
+                                        href={post.embedUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
+                                      >
+                                        <FileText className="w-3.5 h-3.5" />
+                                        <span>開啟附件</span>
+                                      </a>
+                                    ) : (
+                                      <span>—</span>
+                                    )}
+                                  </td>
+                                  <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onSelectPost(post);
+                                      }}
+                                      className="text-xs font-semibold text-[var(--site-primary)] px-2.5 py-1 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all"
+                                    >
+                                      {locked && <Lock className="w-3 h-3" />}
+                                      <span>
+                                        {locked ? '請登入觀看' : '閱讀全文'}
+                                      </span>
+                                      <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   )}
-                </div>
 
-                {(viewMode !== 'swipe' || filteredPosts.length === 0) &&
-                  journalTopicChipsStrip}
-              </div>
-
-              <div ref={journalFeedTopRef} className="h-0" aria-hidden="true" />
-
-              {selectedCategory === '學力檢測' && (
-                <div className="bg-white border border-stone-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-[var(--site-primary)]">
-                      學力檢測線上互動練習
-                    </div>
-                    <p className="text-sm text-stone-700">
-                      除了閱讀學力檢測分析文章，也可讓學生直接開啟「學力檢測互動題庫」進行即時練習與診斷。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenAssessmentBank(null)}
-                    className="min-h-[38px] px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5" />
-                    <span>開啟學力檢測互動題庫</span>
-                  </button>
+                  {journalFooterSlot}
                 </div>
               )}
-
-              {/* Journal Feed Output */}
-              {filteredPosts.length === 0 ? (
-                posts.length === 0 ? (
-                  <div className="bg-white border border-stone-200 rounded-xl p-12 text-center space-y-4">
-                    <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
-                    <h3 className="font-editorial text-lg font-medium text-stone-900">
-                      此資料庫目前尚未建立文章
-                    </h3>
-                    <p className="text-sm text-stone-600 max-w-md mx-auto">
-                      您的專屬試算表結構已就緒，現在可以立即撰寫第一篇領域社群文章，或透過管理後台批次匯入既有文章。
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={onOpenEditor}
-                        className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
-                      >
-                        立即新增第一篇文章
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onOpenRssImport}
-                        className="px-4 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
-                      >
-                        從 RSS / Blogger 匯入
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-white border border-stone-200 rounded-xl p-12 text-center space-y-3">
-                    <BookOpen className="w-8 h-8 text-stone-400 mx-auto" />
-                    <h3 className="font-editorial text-lg font-medium text-stone-900">
-                      找不到符合條件的領域社群文章
-                    </h3>
-                    <p className="text-sm text-stone-600 max-w-md mx-auto">
-                      請嘗試清除關鍵字或切換其他學年度與分類標籤。
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onResetFilters();
-                        setIsJournalSearchOpen(false);
-                      }}
-                      className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
-                    >
-                      重設所有篩選條件
-                    </button>
-                  </div>
-                )
-              ) : viewMode === 'swipe' ? (
-                <TopicSwipeFeed
-                  groups={topicGroups}
-                  onSelectPost={onSelectPost}
-                  onOpenImmersive={(topicIndex, cardIndex) =>
-                    onOpenQuickSwipeDeck(
-                      fullOverviewDeck.scopeLabel,
-                      fullOverviewDeck.groups,
-                      fullOverviewDeck.allChannelOffsets.journalStartIdx + topicIndex,
-                      cardIndex,
-                    )
-                  }
-                  isFilteredToSingleCategory={selectedCategory !== '全部分類'}
-                  onResetCategoryFilter={() => onSelectCategory('全部分類')}
-                  checkPostLocked={checkPostLocked}
-                  isJournalActive={activeChannel === 'journal'}
-                  onUserTopicInteract={() => {
-                    activateChannelFromInteract('journal');
-                  }}
-                  topicChipsSlot={journalTopicChipsStrip}
-                />
-          ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredPosts.map((post, idx) => (
-                <ArticleCard
-                  key={`${post.slug}-${post.rowIndex ?? idx}`}
-                  post={post}
-                  onSelect={onSelectPost}
-                  isLocked={checkPostLocked(post)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F7F4EE] border-b border-stone-200 text-xs font-semibold text-stone-700">
-                      <th className="py-3.5 px-5 whitespace-nowrap">學年度</th>
-                      <th className="py-3.5 px-4 whitespace-nowrap">發布日期</th>
-                      <th className="py-3.5 px-4 whitespace-nowrap">分類</th>
-                      <th className="py-3.5 px-4">文章標題</th>
-                      <th className="py-3.5 px-4 whitespace-nowrap">雲端資源</th>
-                      <th className="py-3.5 px-5 text-right whitespace-nowrap">
-                        操作
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100 text-sm">
-                    {filteredPosts.map((post, idx) => {
-                      const locked = checkPostLocked(post);
-                      return (
-                        <tr
-                          key={`${post.slug}-${post.rowIndex ?? idx}`}
-                          onClick={() => onSelectPost(post)}
-                          className="group cursor-pointer hover:bg-[#F3EFE6] transition-colors"
-                        >
-                          <td className="py-3.5 px-5 font-mono-tabular text-xs text-stone-600 whitespace-nowrap">
-                            {post.academicYear}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono-tabular text-xs text-stone-500 whitespace-nowrap">
-                            {post.publishedAt}
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-stone-700 whitespace-nowrap">
-                            {formatCategoryDisplay(post.category)}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectPost(post);
-                              }}
-                              className="text-left font-medium text-stone-900 group-hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors"
-                            >
-                              {locked && (
-                                <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                              )}
-                              <span>{post.title}</span>
-                            </button>
-                          </td>
-                          <td className="py-3.5 px-4 text-xs text-stone-500 whitespace-nowrap">
-                            {locked ? (
-                              <span className="inline-flex items-center gap-1 text-amber-800 font-medium">
-                                <Lock className="w-3 h-3" />
-                                <span>已鎖定 · 限校內教師</span>
-                              </span>
-                            ) : post.embedUrl ? (
-                              <a
-                                href={post.embedUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span>開啟附件</span>
-                              </a>
-                            ) : (
-                              <span>—</span>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectPost(post);
-                              }}
-                              className="text-xs font-semibold text-[var(--site-primary)] px-2.5 py-1 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all"
-                            >
-                              {locked && <Lock className="w-3 h-3" />}
-                              <span>{locked ? '請登入觀看' : '閱讀全文'}</span>
-                              <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
             </section>
           );
         })()}
