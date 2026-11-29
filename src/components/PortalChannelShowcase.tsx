@@ -980,40 +980,22 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <HorizontalCardTray
               sectionIndex={1}
               title="本期焦點精選"
-              subtitle="每 4 秒自動輪播 · 左右滑動推薦"
+              subtitle="左右滑動或自動輪播"
               variant="spotlight"
               isActiveSection={activeChannel === 'all'}
               autoAdvanceMs={4000}
               onUserInteract={() => activateChannelFromInteract('all')}
               itemCount={featuredPosts.length}
               itemUnitLabel="篇焦點"
-              onOpenQuickSwipe={(cardIdx) =>
-                onOpenQuickSwipeDeck(
-                  fullOverviewDeck.scopeLabel,
-                  fullOverviewDeck.groups,
-                  fullOverviewDeck.allChannelOffsets.featuredIdx ?? 0,
-                  cardIdx,
-                )
-              }
               headerActions={
-                <>
-                  <button
-                    type="button"
-                    onClick={onOpenPresentationMode}
-                    className="min-h-[36px] px-3 py-1.5 text-xs font-bold text-[#0B1B42] bg-[#FDE68A] border border-[#FDE68A] rounded-lg hover:bg-white hover:border-white shadow-xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
-                  >
-                    <Presentation className="w-3.5 h-3.5 shrink-0" />
-                    <span>簡報模式</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollToChannel('journal')}
-                    className="min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-white/10 border border-white/25 rounded-lg hover:bg-white hover:text-[#0B1B42] hover:border-white inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
-                  >
-                    <span>領域社群</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={onOpenPresentationMode}
+                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white/90 border border-[#C2D0E8] rounded-lg hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                  <span>簡報模式</span>
+                </button>
               }
             >
               {featuredPosts.map((post, idx) => (

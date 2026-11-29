@@ -66,15 +66,15 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onClick={() => onSelect(post)}
       className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] ${
         spotlightMode
-          ? 'bg-[#FFFDF9] border border-[#FDE68A]/55 shadow-[0_14px_30px_-8px_rgba(9,21,54,0.38)] hover:border-[#FDE68A] hover:shadow-[0_20px_38px_-8px_rgba(9,21,54,0.52)]'
+          ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[#4A6FB5] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
           : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[#1E3A8A]/50 hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.16)]'
       }`}
     >
-      {/* Top Category / Curatorial Brass-Gold Color Rule */}
+      {/* Top Category / Soft Curatorial Accent Rule */}
       <div
         className={`w-full shrink-0 transition-all duration-200 ${
           spotlightMode
-            ? 'h-1.5 bg-gradient-to-r from-[#D97706] via-[#F59E0B] to-[#1E3A8A]'
+            ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
             : `h-1 group-hover:h-1.5 ${accent.barClass}`
         }`}
       />
@@ -205,7 +205,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           <span
             className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ${
               spotlightMode
-                ? 'px-3 py-1.5 rounded-lg bg-[#1E3A8A] text-white group-hover:bg-[#0B1B42] shadow-2xs'
+                ? 'px-3 py-1 rounded-lg bg-[#EEF3FA] text-[#1E3A8A] border border-[#C2D0E8] group-hover:bg-[#1E3A8A] group-hover:text-white group-hover:border-[#1E3A8A]'
                 : 'text-[#1E3A8A] px-2 py-1 -mr-2 rounded-md group-hover:bg-[#1E3A8A] group-hover:text-white'
             }`}
           >

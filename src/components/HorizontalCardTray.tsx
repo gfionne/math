@@ -288,8 +288,8 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
       className={`scroll-mt-32 rounded-2xl overflow-hidden min-w-0 max-w-full transition-all duration-300 ${
         isSpotlight
           ? isActiveSection
-            ? 'bg-[linear-gradient(155deg,#0B1B42_0%,#132B66_55%,#1E3A8A_100%)] text-[#FBF9F5] border-2 border-[#FDE68A] ring-4 ring-[#FDE68A]/20 shadow-[0_24px_56px_-14px_rgba(11,27,66,0.58)] opacity-100'
-            : 'bg-[linear-gradient(155deg,#0B1B42_0%,#132B66_55%,#1E3A8A_100%)] text-[#FBF9F5] border border-[#2B4B9E] shadow-[0_18px_40px_-14px_rgba(11,27,66,0.42)] opacity-95 hover:opacity-100'
+            ? 'bg-gradient-to-br from-[#EEF3FA] via-[#F7F9FD] to-[#E7EFF9] text-stone-900 border-2 border-[#4A6FB5]/60 ring-4 ring-[#1E3A8A]/8 shadow-[0_14px_34px_-12px_rgba(30,58,138,0.16)] opacity-100'
+            : 'bg-gradient-to-br from-[#F2F5FB] via-[#F9FAFD] to-[#ECF1F9] text-stone-900 border border-[#C2D0E8] shadow-[0_8px_22px_-12px_rgba(30,58,138,0.1)] opacity-90 hover:opacity-100'
           : `px-3.5 sm:px-5 py-5 space-y-4 ${
               isActiveSection
                 ? nestedTheme
@@ -304,134 +304,165 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
       }`}
     >
       {isSpotlight && (
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#D97706] via-[#FDE68A] to-[#93C5FD]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]" />
       )}
 
       <div
         className={
-          isSpotlight ? 'px-3.5 sm:px-6 pt-4 pb-5 sm:py-6 space-y-4 sm:space-y-5' : 'space-y-4'
+          isSpotlight
+            ? 'px-3.5 sm:px-5 pt-3.5 pb-4 sm:py-5 space-y-3.5 sm:space-y-4'
+            : 'space-y-4'
         }
       >
         {/* Editorial Section Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
-            <span
-              className={`font-mono-tabular text-sm font-bold transition-all ${
-                isSpotlight
-                  ? 'px-2.5 py-0.5 rounded-md bg-[#FDE68A] text-[#0B1B42] shadow-xs'
-                  : isActiveSection
-                    ? `px-2.5 py-0.5 rounded-md ${
-                        nestedTheme ? nestedTheme.badgeBg : accentBarClass
-                      } text-white shadow-2xs`
-                    : accentTextClass
-              }`}
-            >
-              {sectionNumber}
-            </span>
-            <h3
-              className={`font-editorial font-bold break-words ${
-                isSpotlight
-                  ? 'text-2xl sm:text-[28px] text-white tracking-tight'
-                  : 'text-xl sm:text-2xl text-stone-950'
-              }`}
-            >
-              {title}
-            </h3>
-            {isActiveSection && (
-              <span
-                className={`text-[11px] font-bold tracking-wide px-2 py-0.5 rounded ${
-                  isSpotlight
-                    ? 'bg-[#FDE68A]/18 text-[#FDE68A] border border-[#FDE68A]/35'
-                    : nestedTheme
-                      ? nestedTheme.statusTag
-                      : `bg-[#1E3A8A]/10 ${accentTextClass}`
-                }`}
-              >
-                目前顯示
-              </span>
-            )}
+        {isSpotlight ? (
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono-tabular text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md bg-[#1E3A8A] text-white shadow-2xs shrink-0">
+                  {sectionNumber}
+                </span>
+                <h3 className="font-editorial font-bold text-lg sm:text-2xl text-stone-950 tracking-tight truncate">
+                  {title}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {headerActions}
+                {itemCount > 1 && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => scrollToCard(activeCardIdx - 1, true)}
+                      disabled={!canGoPrev}
+                      aria-label={`上一張 ${title}`}
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[#4A6FB5] hover:text-[#1E3A8A] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollToCard(activeCardIdx + 1, true)}
+                      disabled={!canGoNext}
+                      aria-label={`下一張 ${title}`}
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#C2D0E8] bg-white/90 text-stone-700 hover:bg-white hover:border-[#4A6FB5] hover:text-[#1E3A8A] active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
             {itemCount > 0 && (
-              <span
-                className={`text-xs font-mono-tabular ${
-                  isSpotlight ? 'text-blue-100/90' : 'text-stone-500'
-                }`}
-              >
+              <p className="text-xs font-mono-tabular text-stone-600 truncate">
                 {itemCount > 1 ? (
                   <>
-                    <strong
-                      className={`font-bold ${
-                        isSpotlight ? 'text-[#FDE68A]' : accentTextClass
-                      }`}
-                    >
+                    <strong className="font-semibold text-[#1E3A8A]">
                       第 {activeCardIdx + 1}/{itemCount} 張
                     </strong>
-                    {' · '}
+                    {subtitle ? ` · ${subtitle}` : ''}
                   </>
                 ) : (
                   <>
                     共 {itemCount} {itemUnitLabel}
+                    {subtitle ? ` · ${subtitle}` : ''}
                   </>
                 )}
-                {itemCount > 1 && subtitle
-                  ? subtitle
-                  : itemCount === 1 && subtitle
-                    ? ` · ${subtitle}`
-                    : ''}
-              </span>
+              </p>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
-            {onOpenQuickSwipe && itemCount > 0 && (
-              <button
-                type="button"
-                onClick={() => onOpenQuickSwipe(activeCardIdx)}
-                className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
-                  isSpotlight
-                    ? 'text-[#FDE68A] bg-[#091536]/80 border border-[#FDE68A]/45 hover:bg-[#FDE68A] hover:text-[#0B1B42]'
-                    : 'text-[#1E3A8A] bg-white border border-stone-300/80 hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] hover:shadow-xs'
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+              <span
+                className={`font-mono-tabular text-sm font-bold transition-all ${
+                  isActiveSection
+                    ? `px-2.5 py-0.5 rounded-md ${
+                        nestedTheme ? nestedTheme.badgeBg : accentBarClass
+                      } text-white shadow-2xs`
+                    : accentTextClass
                 }`}
               >
-                <GalleryHorizontalEnd className="w-3.5 h-3.5" />
-                <span>{quickSwipeLabel}</span>
-              </button>
-            )}
-            {headerActions}
+                {sectionNumber}
+              </span>
+              <h3 className="font-editorial font-bold break-words text-xl sm:text-2xl text-stone-950">
+                {title}
+              </h3>
+              {isActiveSection && (
+                <span
+                  className={`text-[11px] font-bold tracking-wide px-2 py-0.5 rounded ${
+                    nestedTheme
+                      ? nestedTheme.statusTag
+                      : `bg-[#1E3A8A]/10 ${accentTextClass}`
+                  }`}
+                >
+                  目前顯示
+                </span>
+              )}
+              {itemCount > 0 && (
+                <span className="text-xs font-mono-tabular text-stone-500">
+                  {itemCount > 1 ? (
+                    <>
+                      <strong className={`font-bold ${accentTextClass}`}>
+                        第 {activeCardIdx + 1}/{itemCount} 張
+                      </strong>
+                      {' · '}
+                    </>
+                  ) : (
+                    <>
+                      共 {itemCount} {itemUnitLabel}
+                    </>
+                  )}
+                  {itemCount > 1 && subtitle
+                    ? subtitle
+                    : itemCount === 1 && subtitle
+                      ? ` · ${subtitle}`
+                      : ''}
+                </span>
+              )}
+            </div>
 
-            {itemCount > 1 && (
-              <div className="flex items-center gap-1 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
+              {onOpenQuickSwipe && itemCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => scrollToCard(activeCardIdx - 1, true)}
-                  disabled={!canGoPrev}
-                  aria-label={`上一張 ${title}`}
-                  className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all ${
-                    isSpotlight
-                      ? 'border-white/25 bg-[#091536]/75 text-white hover:bg-[#FDE68A] hover:text-[#0B1B42] hover:border-[#FDE68A]'
-                      : 'border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
-                  }`}
+                  onClick={() => onOpenQuickSwipe(activeCardIdx)}
+                  className="min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 text-[#1E3A8A] bg-white border border-stone-300/80 hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A] hover:shadow-xs"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <GalleryHorizontalEnd className="w-3.5 h-3.5" />
+                  <span>{quickSwipeLabel}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToCard(activeCardIdx + 1, true)}
-                  disabled={!canGoNext}
-                  aria-label={`下一張 ${title}`}
-                  className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all ${
-                    isSpotlight
-                      ? 'border-white/25 bg-[#091536]/75 text-white hover:bg-[#FDE68A] hover:text-[#0B1B42] hover:border-[#FDE68A]'
-                      : 'border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
-                  }`}
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+              )}
+              {headerActions}
+
+              {itemCount > 1 && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => scrollToCard(activeCardIdx - 1, true)}
+                    disabled={!canGoPrev}
+                    aria-label={`上一張 ${title}`}
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToCard(activeCardIdx + 1, true)}
+                    disabled={!canGoNext}
+                    aria-label={`下一張 ${title}`}
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border active:scale-[0.96] disabled:opacity-35 disabled:cursor-not-allowed transition-all border-stone-300/80 bg-white text-stone-700 hover:bg-[#F7F4EE] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Warm Limestone / Active Spotlight Swipeable Card Tray */}
+        {/* Warm Limestone / Soft Curatorial Spotlight Swipeable Card Tray */}
         <div
           onMouseEnter={() => setIsHoverOrTouchPaused(true)}
           onMouseLeave={() => setIsHoverOrTouchPaused(false)}
@@ -446,7 +477,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
           }}
           className={`border rounded-2xl p-3 sm:p-5 relative min-w-0 max-w-full overflow-hidden transition-colors duration-300 ${
             isSpotlight
-              ? 'bg-[#091536]/65 border-white/15'
+              ? 'bg-white/65 border-[#C6D5EC]/80'
               : isActiveSection
                 ? nestedTheme
                   ? nestedTheme.traySurface
@@ -478,11 +509,9 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                 itemCount > 1
                   ? isFocus
                     ? isSpotlight
-                      ? 'transition-all duration-300 ease-out scale-100 opacity-100 rounded-xl ring-2 ring-[#FDE68A]/90 shadow-[0_18px_36px_-10px_rgba(0,0,0,0.45)]'
+                      ? 'transition-all duration-300 ease-out scale-100 opacity-100 rounded-xl ring-2 ring-[#4A6FB5]/35 shadow-[0_12px_26px_-10px_rgba(30,58,138,0.16)]'
                       : 'transition-all duration-300 ease-out scale-100 opacity-100'
-                    : isSpotlight
-                      ? 'transition-all duration-300 ease-out scale-[0.96] opacity-80'
-                      : 'transition-all duration-300 ease-out scale-[0.96] opacity-80'
+                    : 'transition-all duration-300 ease-out scale-[0.97] opacity-85'
                   : '';
               return React.cloneElement(child, {
                 className: `${child.props.className || ''} ${focusCls}`.trim(),
@@ -495,7 +524,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r ${
-                isSpotlight ? 'from-[#091536]/90' : 'from-[#EFECE4]/90'
+                isSpotlight ? 'from-[#EEF3FA]/90' : 'from-[#EFECE4]/90'
               } to-transparent`}
             />
           )}
@@ -503,7 +532,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l ${
-                isSpotlight ? 'from-[#091536]/90' : 'from-[#EFECE4]/90'
+                isSpotlight ? 'from-[#EEF3FA]/90' : 'from-[#EFECE4]/90'
               } to-transparent`}
             />
           )}
@@ -515,7 +544,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               aria-label={`往左滑動下一張 ${title}`}
               className={`hidden md:flex absolute right-3 top-1/2 -translate-y-1/2 min-h-[42px] min-w-[42px] items-center justify-center rounded-full border shadow-md opacity-95 hover:opacity-100 hover:scale-110 active:scale-95 transition-all z-10 ${
                 isSpotlight
-                  ? 'bg-[#0B1B42]/95 border-[#FDE68A]/55 text-[#FDE68A] hover:bg-[#FDE68A] hover:text-[#0B1B42]'
+                  ? 'bg-white/95 border-[#C2D0E8] text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A]'
                   : 'bg-white border-stone-300 text-stone-900 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
               }`}
             >
@@ -529,7 +558,7 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
               aria-label={`往右滑動上一張 ${title}`}
               className={`hidden md:flex absolute left-3 top-1/2 -translate-y-1/2 min-h-[42px] min-w-[42px] items-center justify-center rounded-full border shadow-md opacity-95 hover:opacity-100 hover:scale-110 active:scale-95 transition-all z-10 ${
                 isSpotlight
-                  ? 'bg-[#0B1B42]/95 border-[#FDE68A]/55 text-[#FDE68A] hover:bg-[#FDE68A] hover:text-[#0B1B42]'
+                  ? 'bg-white/95 border-[#C2D0E8] text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-white hover:border-[#1E3A8A]'
                   : 'bg-white border-stone-300 text-stone-900 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
               }`}
             >
@@ -554,10 +583,10 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
                     className={`block h-2 rounded-full transition-all duration-200 ${
                       idx === activeCardIdx
                         ? isSpotlight
-                          ? 'w-10 bg-[#FDE68A]'
+                          ? 'w-8 bg-[#3B5BA5]'
                           : `w-9 ${accentBarClass}`
                         : isSpotlight
-                          ? 'w-2.5 bg-white/25 hover:bg-white/50'
+                          ? 'w-2.5 bg-[#C2D0E8] hover:bg-[#8FA9D4]'
                           : 'w-2.5 bg-stone-300 hover:bg-stone-400'
                     }`}
                   />
@@ -566,13 +595,13 @@ export const HorizontalCardTray: React.FC<HorizontalCardTrayProps> = ({
             </div>
             <span
               className={`text-[11px] font-mono-tabular whitespace-nowrap shrink-0 ${
-                isSpotlight ? 'text-blue-100/90' : 'text-stone-500'
+                isSpotlight ? 'text-stone-600' : 'text-stone-500'
               }`}
             >
               第{' '}
               <strong
                 className={`font-bold ${
-                  isSpotlight ? 'text-[#FDE68A]' : accentTextClass
+                  isSpotlight ? 'text-[#1E3A8A]' : accentTextClass
                 }`}
               >
                 {activeCardIdx + 1}
