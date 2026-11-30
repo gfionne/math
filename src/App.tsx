@@ -404,6 +404,7 @@ function MainKnowledgeBaseApp() {
     isOpen: boolean;
     reasonTitle?: string;
     reasonDescription?: string;
+    focusSiteApplication?: boolean;
   }>({isOpen: false});
   const [meetingCheckinState, setMeetingCheckinState] = useState<{
     isOpen: boolean;
@@ -697,12 +698,17 @@ function MainKnowledgeBaseApp() {
   );
 
   const openSchoolAccessModal = useCallback(
-    (reasonTitle?: string, reasonDescription?: string) => {
+    (
+      reasonTitle?: string,
+      reasonDescription?: string,
+      focusSiteApplication = false,
+    ) => {
       setGalleryAuthError(null);
       setSchoolAccessPrompt({
         isOpen: true,
         reasonTitle,
         reasonDescription,
+        focusSiteApplication,
       });
     },
     [],
@@ -3842,18 +3848,73 @@ function MainKnowledgeBaseApp() {
                 </button>
               )}
 
-              {!isPersonalSite && isTeacherAdmin && pendingSiteRequestsCount > 0 && (
+              {!isPersonalSite && isSchoolAuthorized && !mySite && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openSchoolAccessModal(
+                      mySiteRequest?.status === 'pending'
+                        ? '教師個人網站申請審核中'
+                        : mySiteRequest?.status === 'rejected'
+                          ? '重新申請教師專屬個人網站'
+                          : '申請教師專屬個人網站',
+                      mySiteRequest?.status === 'pending'
+                        ? '您的申請資料已同步至 Firebase 網站申請清單，可於下方查看即時審核進度。'
+                        : '請填寫下方網站申請表並送出，系統將即時同步至 Firebase 網站申請清單供管理員審核。',
+                      true,
+                    )
+                  }
+                  title={
+                    mySiteRequest?.status === 'pending'
+                      ? '您的專屬網站申請審核中，點擊查看狀態'
+                      : mySiteRequest?.status === 'rejected'
+                        ? '先前申請需調整，點擊重新送審'
+                        : '校內教師可申請 1 個專屬教學與班級網站'
+                  }
+                  className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                    mySiteRequest?.status === 'pending'
+                      ? 'text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100'
+                      : mySiteRequest?.status === 'rejected'
+                        ? 'text-rose-900 bg-rose-50 border-rose-300 hover:bg-rose-100'
+                        : 'text-[var(--site-primary)] bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">
+                    {mySiteRequest?.status === 'pending'
+                      ? '申請審核中'
+                      : mySiteRequest?.status === 'rejected'
+                        ? '重新申請網站'
+                        : '我要申請網站'}
+                  </span>
+                  <span className="sm:hidden">
+                    {mySiteRequest?.status === 'pending' ? '審核中' : '申請網站'}
+                  </span>
+                </button>
+              )}
+
+              {!isPersonalSite && isTeacherAdmin && (
                 <button
                   type="button"
                   onClick={() => setIsAdminSiteRequestsOpen(true)}
-                  title={`目前有 ${pendingSiteRequestsCount} 件教師個人網站申請待審核`}
-                  className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  title={
+                    pendingSiteRequestsCount > 0
+                      ? `目前有 ${pendingSiteRequestsCount} 件教師個人網站申請待審核`
+                      : '開啟教師個人網站申請清單與管理控制台'
+                  }
+                  className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                    pendingSiteRequestsCount > 0
+                      ? 'text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100'
+                      : 'text-stone-700 bg-white border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
+                  }`}
                 >
                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">網站審核</span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
-                    {pendingSiteRequestsCount}
-                  </span>
+                  {pendingSiteRequestsCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                      {pendingSiteRequestsCount}
+                    </span>
+                  )}
                 </button>
               )}
 
@@ -4714,6 +4775,30 @@ function MainKnowledgeBaseApp() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-4">
+                {!isPersonalSite && isSchoolAuthorized && !mySite && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openSchoolAccessModal(
+                        mySiteRequest?.status === 'pending'
+                          ? '教師個人網站申請審核中'
+                          : '申請教師專屬個人網站',
+                        '送出申請後將同步至 Firebase 網站申請清單供管理員審核。',
+                        true,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {mySiteRequest?.status === 'pending'
+                        ? '查看專屬網站申請進度'
+                        : mySiteRequest?.status === 'rejected'
+                          ? '重新申請專屬網站'
+                          : '我要申請專屬網站'}
+                    </span>
+                  </button>
+                )}
                 {isMeetingsEnabled &&
                   (canManageCurrentSite ? (
                     <button
@@ -5076,6 +5161,15 @@ function MainKnowledgeBaseApp() {
         activeSiteSlug={activeSiteSlug}
         teacherSiteConfig={activeTeacherSite}
         onSaveTeacherSiteChannels={handleSaveTeacherSiteChannels}
+        isSchoolAuthorized={isSchoolAuthorized}
+        mySiteRequest={mySiteRequest}
+        mySite={mySite}
+        onSubmitSiteRequest={submitTeacherSiteRequest}
+        onOpenMySite={navigateToSite}
+        onSchoolSignIn={handleSchoolSignIn}
+        isTeacherAdmin={isTeacherAdmin}
+        pendingSiteRequestsCount={pendingSiteRequestsCount}
+        onOpenAdminSiteRequests={() => setIsAdminSiteRequestsOpen(true)}
       />
 
       {/* @hmes.tp.edu.tw Community Teacher & Admin Access Modal */}
@@ -5108,6 +5202,7 @@ function MainKnowledgeBaseApp() {
           setSchoolAccessPrompt({isOpen: false});
           setIsAdminSiteRequestsOpen(true);
         }}
+        focusSiteApplication={schoolAccessPrompt.focusSiteApplication}
       />
 
       {/* Community Meeting Check-In Hub Modal */}
@@ -5169,6 +5264,13 @@ function MainKnowledgeBaseApp() {
           setIsAdminSiteRequestsOpen(false);
           navigateToSite(slug);
         }}
+        user={user}
+        isSchoolAuthorized={isSchoolAuthorized}
+        isSigningIn={isSigningIn}
+        mySiteRequest={mySiteRequest}
+        mySite={mySite}
+        onSubmitSiteRequest={submitTeacherSiteRequest}
+        onSchoolSignIn={handleSchoolSignIn}
       />
 
       {/* Standalone Elementary Teaching Resources Platform Modal */}

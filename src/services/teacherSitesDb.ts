@@ -408,7 +408,31 @@ export async function submitTeacherSiteRequest(input: {
   const path = `${TEACHER_SITE_REQUESTS_COLLECTION}/${user.uid}`;
 
   try {
-    if (input.isResubmit) {
+    let shouldUpdateRejected = Boolean(input.isResubmit);
+    if (!shouldUpdateRejected) {
+      try {
+        const existingSnap = await getDoc(ref);
+        if (existingSnap.exists()) {
+          const existingStatus = String(existingSnap.data()?.status ?? '');
+          if (existingStatus === 'pending') {
+            throw new Error('您已送出一筆申請，目前正等待管理員審核中。');
+          }
+          if (existingStatus === 'rejected') {
+            shouldUpdateRejected = true;
+          }
+        }
+      } catch (lookupErr) {
+        if (
+          lookupErr instanceof Error &&
+          lookupErr.message.includes('等待管理員審核')
+        ) {
+          throw lookupErr;
+        }
+        // Ignore transient lookup error and proceed with create
+      }
+    }
+
+    if (shouldUpdateRejected) {
       await updateDoc(ref, {
         applicantName,
         requestedSlug: slugCheck.slug,
@@ -439,6 +463,12 @@ export async function submitTeacherSiteRequest(input: {
       });
     }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('等待管理員審核')
+    ) {
+      throw error;
+    }
     handleFirestoreError(
       error,
       input.isResubmit ? OperationType.UPDATE : OperationType.CREATE,
@@ -638,13 +668,32 @@ export async function setTeacherSiteStatus(
 }
 
 export async function deleteTeacherSiteByAdmin(
-  siteSlug: string,
+  siteOrSlug: string | TeacherSiteConfig,
 ): Promise<void> {
   const adminUser = auth.currentUser;
   if (!adminUser) throw new Error('請先以管理員身分登入。');
+  const siteSlug =
+    typeof siteOrSlug === 'string' ? siteOrSlug : siteOrSlug.siteSlug;
+  let ownerUid = typeof siteOrSlug === 'string' ? '' : siteOrSlug.ownerUid;
+  const siteRef = doc(db, TEACHER_SITES_COLLECTION, siteSlug);
   const path = `${TEACHER_SITES_COLLECTION}/${siteSlug}`;
   try {
-    await deleteDoc(doc(db, TEACHER_SITES_COLLECTION, siteSlug));
+    if (!ownerUid) {
+      const siteSnap = await getDoc(siteRef);
+      if (siteSnap.exists()) {
+        ownerUid = String(siteSnap.data()?.ownerUid ?? '');
+      }
+    }
+    const batch = writeBatch(db);
+    batch.delete(siteRef);
+    if (ownerUid) {
+      const reqRef = doc(db, TEACHER_SITE_REQUESTS_COLLECTION, ownerUid);
+      const reqSnap = await getDoc(reqRef);
+      if (reqSnap.exists()) {
+        batch.delete(reqRef);
+      }
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import {User} from 'firebase/auth';
 import {
   AlertCircle,
   Ban,
@@ -9,6 +10,7 @@ import {
   PlayCircle,
   ShieldCheck,
   Sheet,
+  Sparkles,
   Trash2,
   UserCheck,
   X,
@@ -23,11 +25,22 @@ import {
   subscribeAllTeacherSitesForAdmin,
 } from '../services/teacherSitesDb';
 import {TeacherSiteConfig, TeacherSiteRequest} from '../types/journal';
+import {
+  TeacherSiteApplyPanel,
+  TeacherSiteRequestSubmitInput,
+} from './TeacherSiteApplyPanel';
 
 interface AdminSiteRequestsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenSite: (siteSlug: string) => void;
+  user?: User | null;
+  isSchoolAuthorized?: boolean;
+  isSigningIn?: boolean;
+  mySiteRequest?: TeacherSiteRequest | null;
+  mySite?: TeacherSiteConfig | null;
+  onSubmitSiteRequest?: (input: TeacherSiteRequestSubmitInput) => Promise<void>;
+  onSchoolSignIn?: () => void;
 }
 
 type ModalTab = 'requests' | 'sites';
@@ -47,6 +60,13 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
   isOpen,
   onClose,
   onOpenSite,
+  user = null,
+  isSchoolAuthorized = false,
+  isSigningIn = false,
+  mySiteRequest = null,
+  mySite = null,
+  onSubmitSiteRequest,
+  onSchoolSignIn,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('requests');
   const [requests, setRequests] = useState<TeacherSiteRequest[]>([]);
@@ -61,6 +81,7 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showSelfApplyPanel, setShowSelfApplyPanel] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -165,7 +186,7 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      await deleteTeacherSiteByAdmin(site.siteSlug);
+      await deleteTeacherSiteByAdmin(site);
       setConfirmDeleteSlug(null);
       setStatusMessage(`已移除教師網站紀錄「${site.siteTitle}」（${site.siteSlug}）。`);
     } catch (err: any) {
@@ -290,6 +311,58 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
               >
                 關閉
               </button>
+            </div>
+          )}
+
+          {/* Self-service website application guide for signed-in teachers without a site */}
+          {onSubmitSiteRequest && !mySite && (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-white border border-stone-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-bold text-stone-950 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />
+                    <span>
+                      {mySiteRequest?.status === 'pending'
+                        ? '您有一筆個人網站申請已同步至 Firebase 等待審核'
+                        : '尚未持有自己的專屬教師網站？'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    {mySiteRequest?.status === 'pending'
+                      ? `申請代碼 ?site=${mySiteRequest.requestedSlug}，可直接於下方清單核准開通。`
+                      : '可點右側「我要申請網站」填寫建站資料並同步至 Firebase 申請清單。'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSelfApplyPanel((prev) => !prev)}
+                  className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-xl inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {showSelfApplyPanel
+                      ? '收合申請表單'
+                      : mySiteRequest?.status === 'pending'
+                        ? '查看我的申請狀態'
+                        : '我要申請網站'}
+                  </span>
+                </button>
+              </div>
+
+              {showSelfApplyPanel && (
+                <TeacherSiteApplyPanel
+                  user={user}
+                  isSchoolAuthorized={isSchoolAuthorized}
+                  mySiteRequest={mySiteRequest}
+                  mySite={mySite}
+                  onSubmitSiteRequest={onSubmitSiteRequest}
+                  onOpenMySite={onOpenSite}
+                  onSchoolSignIn={onSchoolSignIn}
+                  isSigningIn={isSigningIn}
+                  defaultOpenForm
+                  onAfterNavigate={onClose}
+                />
+              )}
             </div>
           )}
 
