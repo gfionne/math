@@ -281,6 +281,48 @@ service cloud.firestore {
       data.updatedByUid == request.auth.uid;
     }
 
+    function isValidTeacherSiteNotification(data) {
+      return data.keys().hasAll([
+        'recipientUid',
+        'recipientEmail',
+        'applicantName',
+        'requestedSlug',
+        'siteTitle',
+        'previousStatus',
+        'newStatus',
+        'reviewNote',
+        'reviewedByUid',
+        'isRead',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'recipientUid',
+        'recipientEmail',
+        'applicantName',
+        'requestedSlug',
+        'siteTitle',
+        'previousStatus',
+        'newStatus',
+        'reviewNote',
+        'reviewedByUid',
+        'isRead',
+        'createdAt',
+        'readAt'
+      ]) &&
+      data.recipientUid is string && isValidId(data.recipientUid) &&
+      data.recipientEmail is string && data.recipientEmail.size() >= 5 && data.recipientEmail.size() <= 200 &&
+      data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 80 &&
+      isValidSiteSlug(data.requestedSlug) &&
+      data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 120 &&
+      data.previousStatus is string && data.previousStatus == 'pending' &&
+      data.newStatus is string && data.newStatus in ['approved', 'rejected'] &&
+      data.reviewNote is string && data.reviewNote.size() <= 300 &&
+      data.reviewedByUid is string && isValidId(data.reviewedByUid) &&
+      data.isRead is bool &&
+      data.createdAt is timestamp &&
+      (!('readAt' in data) || data.readAt == null || data.readAt is timestamp);
+    }
+
     function isValidAdminUser(data) {
       return data.keys().hasAll(['email', 'addedAt', 'addedByUid']) &&
       data.keys().hasOnly(['email', 'addedAt', 'addedByUid']) &&
@@ -1141,6 +1183,53 @@ service cloud.firestore {
           isValidId(checkinId) &&
           (isAdmin() || isTenantSiteOwner(siteSlug));
       }
+    }
+
+    match /teacherNotifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().recipientUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        resource.data.recipientUid == request.auth.uid
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(notificationId) &&
+        isValidTeacherSiteNotification(incoming()) &&
+        incoming().reviewedByUid == request.auth.uid &&
+        incoming().previousStatus == 'pending' &&
+        incoming().newStatus in ['approved', 'rejected'] &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time &&
+        (!('readAt' in incoming()) || incoming().readAt == null) &&
+        exists(/databases/$(database)/documents/teacherSiteRequests/$(incoming().recipientUid)) &&
+        get(/databases/$(database)/documents/teacherSiteRequests/$(incoming().recipientUid)).data.status == 'pending' &&
+        getAfter(/databases/$(database)/documents/teacherSiteRequests/$(incoming().recipientUid)).data.status == incoming().newStatus;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        existing().recipientUid == request.auth.uid &&
+        isValidTeacherSiteNotification(incoming()) &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().recipientEmail == existing().recipientEmail &&
+        incoming().applicantName == existing().applicantName &&
+        incoming().requestedSlug == existing().requestedSlug &&
+        incoming().siteTitle == existing().siteTitle &&
+        incoming().previousStatus == existing().previousStatus &&
+        incoming().newStatus == existing().newStatus &&
+        incoming().reviewNote == existing().reviewNote &&
+        incoming().reviewedByUid == existing().reviewedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isRead == true &&
+        incoming().readAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readAt']);
+
+      allow delete: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().recipientUid == request.auth.uid)
+      );
     }
   }
 }

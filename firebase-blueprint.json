@@ -730,6 +730,94 @@
         "updatedAt",
         "updatedByUid"
       ]
+    },
+    "TeacherSiteNotification": {
+      "title": "TeacherSiteNotification",
+      "description": "Automated review status notification created atomically when a teacherSiteRequests document transitions from pending to approved or rejected.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the applicant teacher receiving this notification.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientEmail": {
+          "type": "string",
+          "description": "Verified institutional email of the applicant teacher.",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "applicantName": {
+          "type": "string",
+          "description": "Applicant teacher display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "requestedSlug": {
+          "type": "string",
+          "description": "Site URL slug from the reviewed request.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9][a-z0-9\\-]{2,29}$"
+        },
+        "siteTitle": {
+          "type": "string",
+          "description": "Website title from the reviewed request.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "previousStatus": {
+          "type": "string",
+          "description": "Previous request status before transition.",
+          "enum": ["pending"]
+        },
+        "newStatus": {
+          "type": "string",
+          "description": "New request status after admin review.",
+          "enum": ["approved", "rejected"]
+        },
+        "reviewNote": {
+          "type": "string",
+          "description": "Admin review feedback or approval message.",
+          "maxLength": 300
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "description": "Admin UID who performed the status change.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isRead": {
+          "type": "boolean",
+          "description": "Whether the recipient teacher has dismissed or read the notification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the notification was generated."
+        },
+        "readAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when the teacher marked the notification as read."
+        }
+      },
+      "required": [
+        "recipientUid",
+        "recipientEmail",
+        "applicantName",
+        "requestedSlug",
+        "siteTitle",
+        "previousStatus",
+        "newStatus",
+        "reviewNote",
+        "reviewedByUid",
+        "isRead",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -810,6 +898,12 @@
         "$ref": "#/entities/ParentCheckin"
       },
       "description": "Tenant-isolated parent check-in records under {siteSlug}; readable and manageable only by the tenant site owner or root admins."
+    },
+    "/teacherNotifications/{notificationId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherSiteNotification"
+      },
+      "description": "Automated review decision notifications shown on the recipient teacher's homepage banner. Created only by admins alongside a pending -> approved/rejected request transition, readable and markable-as-read only by the recipient teacher or admins."
     }
   }
 }

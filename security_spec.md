@@ -51,3 +51,16 @@
    - Only `isTenantSiteOwner(siteSlug)` or `isAdmin()` may create/update/delete meetings inside that tenant site; other teachers cannot mutate or view PII of another teacher's site.
    - Check-in records inside `/teacherSites/{siteSlug}/meetingCheckins` and `parentCheckins` bind `siteOwnerUid` to `get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid` on `create` so `allow list` enforces strict owner/self filtering without `get()` lookups.
 
+## 4. Teacher Site Review Notifications Invariants (`/teacherNotifications/{notificationId}`)
+1. **Atomic Transition Binding (Pillar 7)**:
+   - `create` is strictly restricted to `isAdmin()` AND MUST verify via `get()` and `getAfter()` that `/teacherSiteRequests/{recipientUid}` was `'pending'` before the batch and transitions to `incoming().newStatus` (`'approved'` or `'rejected'`) in the same atomic commit.
+   - `isRead` MUST start as `false`, `readAt` MUST be absent or `null`, `createdAt == request.time`, and `reviewedByUid == request.auth.uid`.
+2. **PII Isolation (`get` / `list`)**:
+   - Contains `recipientEmail` and admin `reviewNote`. `get` and `list` are strictly restricted to `isAdmin()` or the verified recipient (`resource.data.recipientUid == request.auth.uid`).
+3. **Read-Receipt Only Update**:
+   - Only the verified recipient may `update`, and ONLY to set `isRead: true` and `readAt: request.time` (`affectedKeys().hasOnly(['isRead', 'readAt'])`); all notification content and statuses remain immutable.
+4. **Adversarial Payloads Tested**:
+   - Teacher forging an `approved` notification for themselves -> denied (`!isAdmin()`).
+   - Admin creating a notification without an accompanying `pending -> approved/rejected` request transition -> denied (`get/getAfter` mismatch).
+   - Another teacher reading/listing `/teacherNotifications` without matching `recipientUid` -> denied.
+   - Recipient mutating `newStatus` or `reviewNote` while marking notification read -> denied (`affectedKeys` & immutability).

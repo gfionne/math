@@ -135,7 +135,7 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
         note || '已核准開通個人教學網站與專屬班網空間',
       );
       setStatusMessage(
-        `已核准「${req.applicantName} 老師」開通個人網站（?site=${req.requestedSlug}）！`,
+        `已核准「${req.applicantName} 老師」開通個人網站（?site=${req.requestedSlug}），並已同步發送審核通過通知至教師首頁！`,
       );
     } catch (err: any) {
       setErrorMessage(err?.message || '核准申請失敗，請稍後再試。');
@@ -151,10 +151,12 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
     try {
       const note = (noteByUid[req.ownerUid] || '').trim();
       await rejectTeacherSiteRequest(
-        req.ownerUid,
+        req,
         note || '請調整申請網址代碼或用途說明後重新送出。',
       );
-      setStatusMessage(`已退回「${req.applicantName}」的申請。`);
+      setStatusMessage(
+        `已退回「${req.applicantName}」的申請，並已同步發送審核提醒通知至教師首頁。`,
+      );
     } catch (err: any) {
       setErrorMessage(err?.message || '退回申請失敗，請稍後再試。');
     } finally {

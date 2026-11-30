@@ -148,6 +148,22 @@ export interface TeacherSiteRequest {
   reviewedAtMs: number | null;
 }
 
+export interface TeacherSiteNotification {
+  id: string;
+  recipientUid: string;
+  recipientEmail: string;
+  applicantName: string;
+  requestedSlug: string;
+  siteTitle: string;
+  previousStatus: 'pending';
+  newStatus: 'approved' | 'rejected';
+  reviewNote: string;
+  reviewedByUid: string;
+  isRead: boolean;
+  createdAtMs: number;
+  readAtMs: number | null;
+}
+
 export interface TeacherSiteConfig extends SiteSettings {
   siteSlug: string;
   ownerUid: string;

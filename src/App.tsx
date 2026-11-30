@@ -178,10 +178,13 @@ import {
   updatePostInSheet,
 } from './services/sheetsDb';
 import {
+  buildTeacherSiteUrl,
   DEFAULT_TEACHER_SITE_CHANNELS,
+  markTeacherNotificationRead,
   saveTeacherSiteConfig,
   submitTeacherSiteRequest,
   subscribeAllSiteRequestsForAdmin,
+  subscribeMyTeacherNotifications,
   subscribeMyTeacherSite,
   subscribeMyTeacherSiteRequest,
   subscribeTeacherSiteBySlug,
@@ -198,6 +201,7 @@ import {
   SpreadsheetMeta,
   TeacherSiteConfig,
   TeacherSiteEnabledChannels,
+  TeacherSiteNotification,
   TeacherSiteRequest,
   TeachingResource,
 } from './types/journal';
@@ -280,6 +284,12 @@ function MainKnowledgeBaseApp() {
     null,
   );
   const [mySite, setMySite] = useState<TeacherSiteConfig | null>(null);
+  const [mySiteNotifications, setMySiteNotifications] = useState<
+    TeacherSiteNotification[]
+  >([]);
+  const [copiedNotifSiteUrlId, setCopiedNotifSiteUrlId] = useState<
+    string | null
+  >(null);
   const [pendingSiteRequestsCount, setPendingSiteRequestsCount] = useState(0);
   const [isAdminSiteRequestsOpen, setIsAdminSiteRequestsOpen] = useState(false);
 
@@ -656,20 +666,31 @@ function MainKnowledgeBaseApp() {
     [user, isTeacherAdmin],
   );
 
-  // Subscribe to current teacher's own site request and approved site
+  // Subscribe to current teacher's own site request, approved site, and status notifications
   useEffect(() => {
     if (!isSchoolAuthorized || !user?.uid) {
       setMySiteRequest(null);
       setMySite(null);
+      setMySiteNotifications([]);
       return;
     }
     const unsubReq = subscribeMyTeacherSiteRequest(user.uid, setMySiteRequest);
     const unsubSite = subscribeMyTeacherSite(user.uid, setMySite);
+    const unsubNotifs = subscribeMyTeacherNotifications(
+      user.uid,
+      setMySiteNotifications,
+    );
     return () => {
       unsubReq();
       unsubSite();
+      unsubNotifs();
     };
   }, [isSchoolAuthorized, user?.uid]);
+
+  const unreadSiteNotifications = useMemo(
+    () => mySiteNotifications.filter((n) => !n.isRead),
+    [mySiteNotifications],
+  );
 
   // Root Admin: subscribe to pending teacher site requests count
   useEffect(() => {
@@ -4333,6 +4354,170 @@ function MainKnowledgeBaseApp() {
                   </span>
                 </div>
               )}
+
+              {!isPersonalSite &&
+                isSchoolAuthorized &&
+                unreadSiteNotifications.length > 0 &&
+                (() => {
+                  const latestNotif = unreadSiteNotifications[0];
+                  const isApproved = latestNotif.newStatus === 'approved';
+                  const targetUrl = buildTeacherSiteUrl(
+                    mySite?.siteSlug || latestNotif.requestedSlug,
+                  );
+
+                  return (
+                    <section aria-label="教師個人網站申請結果通知">
+                      <div
+                        role="status"
+                        className={`bg-white border-2 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                          isApproved ? 'border-emerald-600' : 'border-rose-500'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                              isApproved
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            {isApproved ? (
+                              <CheckCircle2 className="w-5 h-5" />
+                            ) : (
+                              <AlertTriangle className="w-5 h-5" />
+                            )}
+                          </div>
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span
+                                className={`px-2 py-0.5 rounded-md font-semibold whitespace-nowrap ${
+                                  isApproved
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-rose-600 text-white'
+                                }`}
+                              >
+                                {isApproved
+                                  ? '網站申請已核准'
+                                  : '網站申請審核通知'}
+                              </span>
+                              <span className="font-mono-tabular text-stone-500">
+                                ?site={latestNotif.requestedSlug}
+                              </span>
+                              <span className="font-mono-tabular text-stone-400">
+                                ·{' '}
+                                {new Date(
+                                  latestNotif.createdAtMs,
+                                ).toLocaleString('zh-TW', {
+                                  month: '2-digit',
+                                  day: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: false,
+                                })}
+                              </span>
+                            </div>
+                            <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 break-words">
+                              {isApproved
+                                ? `恭喜！您的專屬教師網站「${latestNotif.siteTitle}」已開通`
+                                : `您的教師網站申請「${latestNotif.siteTitle}」需調整後重新送出`}
+                            </h2>
+                            {latestNotif.reviewNote && (
+                              <p className="text-xs text-stone-700 leading-relaxed">
+                                <strong className="text-stone-900">
+                                  審核說明：
+                                </strong>
+                                {latestNotif.reviewNote}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {isApproved ? (
+                            <>
+                              {mySite && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void markTeacherNotificationRead(
+                                      latestNotif.id,
+                                    );
+                                    navigateToSite(
+                                      mySite.siteSlug ||
+                                        latestNotif.requestedSlug,
+                                    );
+                                  }}
+                                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                                >
+                                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                                  <span>立即前往我的網站</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(
+                                      targetUrl,
+                                    );
+                                    setCopiedNotifSiteUrlId(latestNotif.id);
+                                    setTimeout(
+                                      () => setCopiedNotifSiteUrlId(null),
+                                      2000,
+                                    );
+                                  } catch {
+                                    // ignore clipboard errors
+                                  }
+                                }}
+                                className="px-3 py-2 text-xs font-medium text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl inline-flex items-center gap-1.5 transition-colors"
+                              >
+                                {copiedNotifSiteUrlId === latestNotif.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                    <span>已複製網址</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                                    <span>複製網站網址</span>
+                                  </>
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void markTeacherNotificationRead(
+                                  latestNotif.id,
+                                );
+                                openSchoolAccessModal(
+                                  '修改並重新申請教師專屬個人網站',
+                                  '請依管理員審核意見調整資料並重新送出，系統將再次同步至 Firebase 網站申請清單。',
+                                  true,
+                                );
+                              }}
+                              className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                              <span>修改資料並重新申請</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void markTeacherNotificationRead(latestNotif.id)
+                            }
+                            className="px-3 py-2 text-xs font-medium text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors"
+                          >
+                            標記已讀
+                          </button>
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })()}
 
               {isPersonalSite &&
                 isCurrentUserSiteOwner &&

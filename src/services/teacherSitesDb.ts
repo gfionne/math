@@ -22,6 +22,7 @@ import {
 import {
   TeacherSiteConfig,
   TeacherSiteEnabledChannels,
+  TeacherSiteNotification,
   TeacherSiteRequest,
   TeacherSiteStatus,
 } from '../types/journal';
@@ -34,6 +35,7 @@ import {auth, db} from './googleAuth';
 
 const TEACHER_SITE_REQUESTS_COLLECTION = 'teacherSiteRequests';
 const TEACHER_SITES_COLLECTION = 'teacherSites';
+const TEACHER_NOTIFICATIONS_COLLECTION = 'teacherNotifications';
 
 export const RESERVED_SITE_SLUGS = new Set([
   'main',
@@ -174,6 +176,32 @@ function mapDocToTeacherSiteRequest(
   };
 }
 
+function buildNotificationDocId(recipientUid: string): string {
+  const safeUid = recipientUid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  return `notif_${safeUid}_${Date.now()}`.slice(0, 128);
+}
+
+function mapDocToTeacherSiteNotification(
+  id: string,
+  d: Record<string, unknown>,
+): TeacherSiteNotification {
+  return {
+    id,
+    recipientUid: String(d.recipientUid ?? ''),
+    recipientEmail: String(d.recipientEmail ?? ''),
+    applicantName: String(d.applicantName ?? ''),
+    requestedSlug: String(d.requestedSlug ?? ''),
+    siteTitle: String(d.siteTitle ?? ''),
+    previousStatus: 'pending',
+    newStatus: d.newStatus === 'rejected' ? 'rejected' : 'approved',
+    reviewNote: String(d.reviewNote ?? ''),
+    reviewedByUid: String(d.reviewedByUid ?? ''),
+    isRead: Boolean(d.isRead),
+    createdAtMs: toTimestampMs(d.createdAt),
+    readAtMs: toOptionalTimestampMs(d.readAt),
+  };
+}
+
 function sanitizeEnabledChannels(raw: unknown): TeacherSiteEnabledChannels {
   const obj =
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
@@ -291,6 +319,62 @@ export function subscribeMyTeacherSiteRequest(
       }
     },
   );
+}
+
+export function subscribeMyTeacherNotifications(
+  userUid: string,
+  onUpdate: (items: TeacherSiteNotification[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  if (!auth.currentUser || !userUid) {
+    onUpdate([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, TEACHER_NOTIFICATIONS_COLLECTION),
+    where('recipientUid', '==', userUid),
+    limit(20),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((snap) =>
+          mapDocToTeacherSiteNotification(
+            snap.id,
+            snap.data() as Record<string, unknown>,
+          ),
+        )
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onUpdate(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(
+          error,
+          OperationType.LIST,
+          TEACHER_NOTIFICATIONS_COLLECTION,
+        );
+      } catch (wrapped) {
+        onError?.(formatFriendlyError(wrapped, '讀取網站審核通知失敗。'));
+      }
+    },
+  );
+}
+
+export async function markTeacherNotificationRead(
+  notificationId: string,
+): Promise<void> {
+  if (!auth.currentUser || !notificationId) return;
+  const path = `${TEACHER_NOTIFICATIONS_COLLECTION}/${notificationId}`;
+  try {
+    await updateDoc(doc(db, TEACHER_NOTIFICATIONS_COLLECTION, notificationId), {
+      isRead: true,
+      readAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export function subscribeMyTeacherSite(
@@ -575,6 +659,11 @@ export async function approveTeacherSiteRequest(
   }
 
   const requestRef = doc(db, TEACHER_SITE_REQUESTS_COLLECTION, req.ownerUid);
+  const notificationRef = doc(
+    db,
+    TEACHER_NOTIFICATIONS_COLLECTION,
+    buildNotificationDocId(req.ownerUid),
+  );
   const cleanNote = truncateChars(reviewNote, 300);
   const subtitle =
     truncateChars(req.siteSubtitle, 200) ||
@@ -613,6 +702,20 @@ export async function approveTeacherSiteRequest(
     reviewedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  batch.set(notificationRef, {
+    recipientUid: req.ownerUid,
+    recipientEmail: req.ownerEmail.toLowerCase(),
+    applicantName: truncateChars(req.applicantName, 80),
+    requestedSlug: slugCheck.slug,
+    siteTitle: truncateChars(req.siteTitle, 120),
+    previousStatus: 'pending',
+    newStatus: 'approved',
+    reviewNote: cleanNote,
+    reviewedByUid: adminUser.uid,
+    isRead: false,
+    createdAt: serverTimestamp(),
+    readAt: null,
+  });
 
   try {
     await batch.commit();
@@ -626,26 +729,71 @@ export async function approveTeacherSiteRequest(
 }
 
 export async function rejectTeacherSiteRequest(
-  applicantUid: string,
+  reqOrUid: TeacherSiteRequest | string,
   reviewNote: string,
 ): Promise<void> {
   const adminUser = auth.currentUser;
   if (!adminUser) throw new Error('請先以管理員身分登入。');
+
+  let targetReq: TeacherSiteRequest;
+  if (typeof reqOrUid === 'string') {
+    const reqSnap = await getDoc(
+      doc(db, TEACHER_SITE_REQUESTS_COLLECTION, reqOrUid),
+    );
+    if (!reqSnap.exists()) {
+      throw new Error('找不到該教師網站申請紀錄。');
+    }
+    targetReq = mapDocToTeacherSiteRequest(
+      reqSnap.id,
+      reqSnap.data() as Record<string, unknown>,
+    );
+  } else {
+    targetReq = reqOrUid;
+  }
+
   const cleanNote = truncateChars(
     reviewNote || '請修改申請代碼或說明後重新送出申請。',
     300,
   );
-  const path = `${TEACHER_SITE_REQUESTS_COLLECTION}/${applicantUid}`;
+  const requestRef = doc(
+    db,
+    TEACHER_SITE_REQUESTS_COLLECTION,
+    targetReq.ownerUid,
+  );
+  const notificationRef = doc(
+    db,
+    TEACHER_NOTIFICATIONS_COLLECTION,
+    buildNotificationDocId(targetReq.ownerUid),
+  );
+  const path = `${TEACHER_SITE_REQUESTS_COLLECTION}/${targetReq.ownerUid}`;
+
+  const batch = writeBatch(db);
+  batch.update(requestRef, {
+    status: 'rejected',
+    reviewNote: cleanNote,
+    reviewedByUid: adminUser.uid,
+    reviewedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(notificationRef, {
+    recipientUid: targetReq.ownerUid,
+    recipientEmail: targetReq.ownerEmail.toLowerCase(),
+    applicantName: truncateChars(targetReq.applicantName, 80),
+    requestedSlug: targetReq.requestedSlug,
+    siteTitle: truncateChars(targetReq.siteTitle, 120),
+    previousStatus: 'pending',
+    newStatus: 'rejected',
+    reviewNote: cleanNote,
+    reviewedByUid: adminUser.uid,
+    isRead: false,
+    createdAt: serverTimestamp(),
+    readAt: null,
+  });
+
   try {
-    await updateDoc(doc(db, TEACHER_SITE_REQUESTS_COLLECTION, applicantUid), {
-      status: 'rejected',
-      reviewNote: cleanNote,
-      reviewedByUid: adminUser.uid,
-      reviewedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 

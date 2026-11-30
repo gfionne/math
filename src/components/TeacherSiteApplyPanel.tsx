@@ -429,7 +429,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
                 maxLength={80}
                 value={applicantName}
                 onChange={(e) => setApplicantName(e.target.value)}
-                placeholder="例如：林雅雯"
+                placeholder="例如：黃佩詩"
                 className="w-full h-9 px-3 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
               />
             </div>
@@ -496,7 +496,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
                 maxLength={200}
                 value={siteSubtitle}
                 onChange={(e) => setSiteSubtitle(e.target.value)}
-                placeholder="例如：林雅雯老師 · 班級經營與教學分享"
+                placeholder="例如：黃佩詩老師 · 班級經營與教學分享"
                 className="w-full h-9 px-3 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
               />
             </div>
@@ -518,7 +518,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
           </div>
 
           <div className="p-3 rounded-xl bg-[#FBF9F5] border border-stone-200 text-[11px] text-stone-600 leading-relaxed">
-            預設開通頻道為「教學專欄」與「班網（聯絡簿、最新消息、行事曆、檔案下載）」，「會議簽到與紀錄」預設隱藏可自行開啟；不開放百年西門互動網與 403 班網。
+            預設開通頻道為「教學專欄」與「班網（聯絡簿、最新消息、行事曆、檔案下載）」，「會議簽到與紀錄」預設隱藏可自行開啟。
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
