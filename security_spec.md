@@ -34,3 +34,20 @@
 10. **Shadow update on `/parentCheckins/{id}` or `/meetingCheckins/{id}` adding ghost field `isVerified: true`**: Fails `hasOnly(...)` schema check -> denied.
 11. **Timestamp spoofing (`checkedInAt` backdated client timestamp)**: Fails `incoming().checkedInAt == request.time` -> denied.
 12. **Resource exhaustion / SVG XSS / ID poisoning (`studentClassAndSeat` > 80 chars, `parentName` > 80 chars, or `signatureDataUrl: "data:image/svg+xml;base64,..."` / > 200KB)**: Fails `isValidId()` / `.size()` / regex guards -> denied.
+
+## 3. Multi-Tenant Teacher Websites & Isolated Meetings Invariants
+1. **One Teacher = One Request / One Site (`/teacherSiteRequests/{userId}`)**:
+   - Document ID `{userId}` MUST equal `request.auth.uid` (deterministic per-teacher singleton), preventing a teacher from submitting multiple concurrent applications.
+   - `create` requires `isSchoolMember() || isAdmin()`, `incoming().ownerUid == request.auth.uid`, `incoming().status == 'pending'`, valid lowercase slug `^[a-z0-9][a-z0-9\-]{2,29}$` not in reserved slugs, and `!exists(/databases/$(database)/documents/teacherSites/$(incoming().requestedSlug))`.
+   - Teacher `update` is permitted ONLY when `existing().status == 'rejected'` (to revise and resubmit `status == 'pending'`); once `approved`, the teacher CANNOT mutate the request to apply for a second site.
+   - Only `isAdmin()` may transition `pending` to `approved` or `rejected`.
+2. **Teacher Site Configuration (`/teacherSites/{siteSlug}`)**:
+   - `allow get` allows public reading ONLY when `existing().status == 'active'`, or for `isAdmin()` / `existing().ownerUid == request.auth.uid`.
+   - `allow list` restricts non-admin queries to `resource.data.ownerUid == request.auth.uid` (no `get()` inside `allow list`).
+   - `allow create / delete` strictly restricted to `isAdmin()` (via approval workflow).
+   - `allow update`: Tier 1 (`isAdmin()`) may update `status` (`active` / `suspended`) and config; Tier 2 (`isSiteOwner(siteSlug) && existing().status == 'active'`) may update ONLY personal branding, `spreadsheetId`, `tabName`, `classBoardTabName`, `enabledChannels`, `lockedCategories`, `lockedNavOptions`, `updatedAt`, `updatedByUid` — immutable `siteSlug`, `ownerUid`, `ownerEmail`, `createdAt`, `status` are strictly locked.
+3. **Tenant-Isolated Meetings & Check-Ins (`/teacherSites/{siteSlug}/meetings`, `parentMeetings`, `meetingCheckins`, `parentCheckins`)**:
+   - Master Gate enforces `exists(/databases/$(database)/documents/teacherSites/$(siteSlug))` and active site status for tenant writes.
+   - Only `isTenantSiteOwner(siteSlug)` or `isAdmin()` may create/update/delete meetings inside that tenant site; other teachers cannot mutate or view PII of another teacher's site.
+   - Check-in records inside `/teacherSites/{siteSlug}/meetingCheckins` and `parentCheckins` bind `siteOwnerUid` to `get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid` on `create` so `allow list` enforces strict owner/self filtering without `get()` lookups.
+

@@ -118,3 +118,66 @@ export interface AssessmentQuestion {
   isPublished: boolean;
   rowIndex?: number; // 1-based row index inside Google Sheet assessment tab
 }
+
+export type TeacherSiteStatus = 'active' | 'suspended';
+
+export type TeacherSiteRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TeacherSiteEnabledChannels {
+  journal: boolean;
+  classBoard: boolean;
+  meetings: boolean;
+  resources: boolean;
+  assessment: boolean;
+}
+
+export interface TeacherSiteRequest {
+  id: string; // matches ownerUid
+  ownerUid: string;
+  ownerEmail: string;
+  applicantName: string;
+  requestedSlug: string;
+  siteTitle: string;
+  siteSubtitle: string;
+  purpose: string;
+  status: TeacherSiteRequestStatus;
+  reviewNote: string;
+  reviewedByUid: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  reviewedAtMs: number | null;
+}
+
+export interface TeacherSiteConfig extends SiteSettings {
+  siteSlug: string;
+  ownerUid: string;
+  ownerEmail: string;
+  ownerName: string;
+  status: TeacherSiteStatus;
+  spreadsheetId: string;
+  tabName: string;
+  classBoardTabName: string;
+  enabledChannels: TeacherSiteEnabledChannels;
+  createdAtMs: number;
+  updatedAtMs: number;
+  updatedByUid: string;
+}
+
+export type ClassBoardCategory = '聯絡簿' | '最新消息' | '行事曆' | '檔案下載';
+
+export interface ClassBoardItem {
+  id: string;
+  category: ClassBoardCategory;
+  title: string;
+  date: string;
+  endDate?: string;
+  summary: string;
+  content: string;
+  fileUrl?: string;
+  fileLabel?: string;
+  isPinned: boolean;
+  isPublished: boolean;
+  updatedAt: string;
+  rowIndex?: number; // 1-based row index inside Google Sheet 'ClassBoard' tab
+}
+

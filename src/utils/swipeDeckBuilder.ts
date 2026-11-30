@@ -2,6 +2,8 @@ import {ASSESSMENT_COGNITIVE_LEVELS, ASSESSMENT_GRADES} from '../data/seedAssess
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   AssessmentQuestion,
+  ClassBoardCategory,
+  ClassBoardItem,
   JournalPost,
   TeachingResource,
 } from '../types/journal';
@@ -15,6 +17,7 @@ import {
 export type PortalMajorChannel =
   | 'all'
   | 'journal'
+  | 'classboard'
   | 'resources'
   | 'assessment'
   | 'ximen'
@@ -28,6 +31,7 @@ export interface PortalChannelTabMeta {
 export const PORTAL_MAJOR_CHANNELS: PortalChannelTabMeta[] = [
   {id: 'all', label: '全部精選'},
   {id: 'journal', label: '領域社群'},
+  {id: 'classboard', label: '班網'},
   {id: 'resources', label: '教學資源'},
   {id: 'assessment', label: '檢測題庫'},
   {id: 'ximen', label: '互動專題'},
@@ -141,6 +145,45 @@ export const CLASS403_CARDS: InteractiveModuleCardMeta<Class403TabId>[] = [
   },
 ];
 
+export const CLASSBOARD_CARDS: InteractiveModuleCardMeta<ClassBoardCategory>[] = [
+  {
+    id: '聯絡簿',
+    indexLabel: '01 · 每日聯繫',
+    title: '聯絡簿',
+    kicker: '當日功課 × 攜帶物品 × 親師叮嚀',
+    summary: '掌握每日作業進度、班級攜帶物品與親師互動聯絡事項。',
+    actionLabel: '開啟聯絡簿',
+    iconKey: 'book',
+  },
+  {
+    id: '最新消息',
+    indexLabel: '02 · 班級公告',
+    title: '最新消息',
+    kicker: '活動通知 × 即時公告',
+    summary: '查閱最新班級公告、親師活動與校務重要提醒訊息。',
+    actionLabel: '檢視最新消息',
+    iconKey: 'message',
+  },
+  {
+    id: '行事曆',
+    indexLabel: '03 · 月曆排程',
+    title: '行事曆',
+    kicker: '月曆檢視 × 評量與活動期程',
+    summary: '以月曆與條列清單掌握全學期重要班級行事曆與行事日程。',
+    actionLabel: '檢視行事曆',
+    iconKey: 'calendar',
+  },
+  {
+    id: '檔案下載',
+    indexLabel: '04 · 雲端文件',
+    title: '檔案下載',
+    kicker: '課表 × 通知單 × 學習單下載',
+    summary: '瀏覽與下載班級課表、活動通知單及教師分享的 Google Drive 文件。',
+    actionLabel: '開啟檔案下載',
+    iconKey: 'folder',
+  },
+];
+
 export interface SwipeDeckCard {
   id: string;
   accentBarClass: string;
@@ -181,11 +224,15 @@ export interface BuildSwipeDeckParams {
   assessmentTabName: string;
   isXimenLocked: boolean;
   isClass403Locked: boolean;
+  enabledChannels?: PortalMajorChannel[];
+  channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
+  classBoardItems?: ClassBoardItem[];
   onSelectPost: (post: JournalPost) => void;
   onOpenResourcesHub: (resource?: TeachingResource) => void;
   onOpenAssessmentBank: (grade?: string | null, questionId?: string | null) => void;
   onOpenXimenStage: (tab: XimenTabId) => void;
   onOpenClass403Stage: (tab: Class403TabId) => void;
+  onOpenClassBoard?: (tab?: ClassBoardCategory) => void;
 }
 
 export interface BuiltChannelSwipeDeck {
@@ -194,6 +241,7 @@ export interface BuiltChannelSwipeDeck {
   allChannelOffsets: {
     featuredIdx: number | null;
     journalStartIdx: number;
+    classboardIdx: number | null;
     resourcesIdx: number | null;
     assessmentIdx: number | null;
     ximenIdx: number | null;
@@ -376,16 +424,27 @@ export function buildChannelSwipeDeck(
     assessmentGradeFilter,
     isXimenLocked,
     isClass403Locked,
+    enabledChannels,
+    channelLabelOverrides,
+    classBoardItems = [],
     onSelectPost,
     onOpenResourcesHub,
     onOpenAssessmentBank,
     onOpenXimenStage,
     onOpenClass403Stage,
+    onOpenClassBoard,
   } = params;
+
+  const isEnabled = (ch: PortalMajorChannel): boolean => {
+    if (enabledChannels) return enabledChannels.includes(ch);
+    return ch !== 'classboard';
+  };
+  const journalChannelLabel = channelLabelOverrides?.journal || '領域社群';
 
   const emptyOffsets = {
     featuredIdx: null,
     journalStartIdx: 0,
+    classboardIdx: null,
     resourcesIdx: null,
     assessmentIdx: null,
     ximenIdx: null,
@@ -406,8 +465,41 @@ export function buildChannelSwipeDeck(
       };
     });
     return {
-      scopeLabel: '領域社群 · 滑動快覽',
+      scopeLabel: `${journalChannelLabel} · 滑動快覽`,
       groups,
+      allChannelOffsets: emptyOffsets,
+    };
+  }
+
+  if (activeChannel === 'classboard') {
+    return {
+      scopeLabel: '班網 · 滑動快覽',
+      groups: [
+        {
+          id: 'classboard-stage',
+          topic: '班級網頁｜聯絡簿・最新消息・行事曆・檔案下載',
+          accentBarClass: 'bg-[var(--site-primary)]',
+          accentTextClass: 'text-[var(--site-primary)]',
+          cards: CLASSBOARD_CARDS.map((card) => {
+            const count = classBoardItems.filter(
+              (item) => item.isPublished && item.category === card.id,
+            ).length;
+            return {
+              id: `classboard-${card.id}`,
+              accentBarClass: 'bg-[var(--site-primary)]',
+              accentTextClass: 'text-[var(--site-primary)]',
+              categoryLabel: `班網 · ${card.indexLabel}`,
+              metaPrimary: card.kicker,
+              metaSecondary: `${count} 筆公開資料`,
+              title: card.title,
+              summary: card.summary,
+              footerLeft: '教師班級網頁',
+              actionLabel: card.actionLabel,
+              onAction: () => onOpenClassBoard?.(card.id),
+            };
+          }),
+        },
+      ],
       allChannelOffsets: emptyOffsets,
     };
   }
@@ -523,18 +615,19 @@ export function buildChannelSwipeDeck(
     };
   }
 
-  // Default: 'all' overview spanning every architecture section in exact PORTAL_MAJOR_CHANNELS order
+  // Default: 'all' overview spanning every enabled section in PORTAL_MAJOR_CHANNELS order
   const groups: SwipeDeckGroup[] = [];
   const offsets = {
     featuredIdx: null as number | null,
     journalStartIdx: 0,
+    classboardIdx: null as number | null,
     resourcesIdx: null as number | null,
     assessmentIdx: null as number | null,
     ximenIdx: null as number | null,
     class403Idx: null as number | null,
   };
 
-  if (featuredPosts.length > 0) {
+  if (featuredPosts.length > 0 && isEnabled('all')) {
     offsets.featuredIdx = groups.length;
     groups.push({
       id: 'all-featured',
@@ -548,20 +641,50 @@ export function buildChannelSwipeDeck(
   }
 
   offsets.journalStartIdx = groups.length;
-  for (const g of topicGroups) {
-    const acc = getCategoryAccent(g.topic);
+  if (isEnabled('journal')) {
+    for (const g of topicGroups) {
+      const acc = getCategoryAccent(g.topic);
+      groups.push({
+        id: `all-journal-${g.topic}`,
+        topic: g.topic,
+        accentBarClass: acc.barClass,
+        accentTextClass: acc.textClass,
+        cards: g.posts.map((p) =>
+          mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
+        ),
+      });
+    }
+  }
+
+  if (isEnabled('classboard')) {
+    offsets.classboardIdx = groups.length;
     groups.push({
-      id: `all-journal-${g.topic}`,
-      topic: g.topic,
-      accentBarClass: acc.barClass,
-      accentTextClass: acc.textClass,
-      cards: g.posts.map((p) =>
-        mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
-      ),
+      id: 'all-classboard',
+      topic: '班網（聯絡簿・最新消息・行事曆・檔案下載）',
+      accentBarClass: 'bg-[var(--site-primary)]',
+      accentTextClass: 'text-[var(--site-primary)]',
+      cards: CLASSBOARD_CARDS.map((card) => {
+        const count = classBoardItems.filter(
+          (item) => item.isPublished && item.category === card.id,
+        ).length;
+        return {
+          id: `all-classboard-${card.id}`,
+          accentBarClass: 'bg-[var(--site-primary)]',
+          accentTextClass: 'text-[var(--site-primary)]',
+          categoryLabel: `班網 · ${card.indexLabel}`,
+          metaPrimary: card.kicker,
+          metaSecondary: `${count} 筆資料`,
+          title: card.title,
+          summary: card.summary,
+          footerLeft: '教師班級網頁',
+          actionLabel: card.actionLabel,
+          onAction: () => onOpenClassBoard?.(card.id),
+        };
+      }),
     });
   }
 
-  if (visibleResources.length > 0) {
+  if (isEnabled('resources') && visibleResources.length > 0) {
     offsets.resourcesIdx = groups.length;
     groups.push({
       id: 'all-resources',
@@ -574,7 +697,7 @@ export function buildChannelSwipeDeck(
     });
   }
 
-  if (publishedAssessmentQuestions.length > 0) {
+  if (isEnabled('assessment') && publishedAssessmentQuestions.length > 0) {
     offsets.assessmentIdx = groups.length;
     const gradeGroups = sortAssessmentGradeGroups(publishedAssessmentQuestions);
     const overviewCard: SwipeDeckCard = {
@@ -621,37 +744,41 @@ export function buildChannelSwipeDeck(
     });
   }
 
-  offsets.ximenIdx = groups.length;
-  groups.push({
-    id: 'all-ximen',
-    topic: '百年西門 Scratch 互動專題',
-    accentBarClass: 'bg-sky-700',
-    accentTextClass: 'text-sky-800',
-    cards: XIMEN_CARDS.map((c) =>
-      mapInteractiveModuleToDeckCard(
-        c,
-        '百年西門 Scratch',
-        isXimenLocked,
-        () => onOpenXimenStage(c.id),
+  if (isEnabled('ximen')) {
+    offsets.ximenIdx = groups.length;
+    groups.push({
+      id: 'all-ximen',
+      topic: '百年西門 Scratch 互動專題',
+      accentBarClass: 'bg-sky-700',
+      accentTextClass: 'text-sky-800',
+      cards: XIMEN_CARDS.map((c) =>
+        mapInteractiveModuleToDeckCard(
+          c,
+          '百年西門 Scratch',
+          isXimenLocked,
+          () => onOpenXimenStage(c.id),
+        ),
       ),
-    ),
-  });
+    });
+  }
 
-  offsets.class403Idx = groups.length;
-  groups.push({
-    id: 'all-class403',
-    topic: '403 班級網站與聯絡簿',
-    accentBarClass: 'bg-[#1E3A8A]',
-    accentTextClass: 'text-[#1E3A8A]',
-    cards: CLASS403_CARDS.map((c) =>
-      mapInteractiveModuleToDeckCard(
-        c,
-        '403 班級網站',
-        isClass403Locked,
-        () => onOpenClass403Stage(c.id),
+  if (isEnabled('class403')) {
+    offsets.class403Idx = groups.length;
+    groups.push({
+      id: 'all-class403',
+      topic: '403 班級網站與聯絡簿',
+      accentBarClass: 'bg-[#1E3A8A]',
+      accentTextClass: 'text-[#1E3A8A]',
+      cards: CLASS403_CARDS.map((c) =>
+        mapInteractiveModuleToDeckCard(
+          c,
+          '403 班級網站',
+          isClass403Locked,
+          () => onOpenClass403Stage(c.id),
+        ),
       ),
-    ),
-  });
+    });
+  }
 
   return {
     scopeLabel: '全部精選 · 全架構快覽',

@@ -12,6 +12,7 @@ import {
   getMeetingCheckinWindowState,
   isValidSignatureDataUrl,
   MeetingSession,
+  MeetingTenantScope,
   submitParentCheckin,
   subscribeParentMeetings,
 } from '../services/meetingCheckinDb';
@@ -33,6 +34,8 @@ interface ParentDeviceReceipt {
 
 interface StandaloneParentCheckinPageProps {
   initialMeetingId?: string;
+  meetingScope?: MeetingTenantScope;
+  siteTitle?: string;
 }
 
 function readParentReceipts(): ParentDeviceReceipt[] {
@@ -76,7 +79,8 @@ function formatDateTime(ms: number): string {
 
 export const StandaloneParentCheckinPage: React.FC<
   StandaloneParentCheckinPageProps
-> = ({initialMeetingId}) => {
+> = ({initialMeetingId, meetingScope, siteTitle}) => {
+  const displayOrgName = siteTitle?.trim() || '臺北市西門國小';
   const [parentMeetings, setParentMeetings] = useState<MeetingSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
@@ -112,12 +116,12 @@ export const StandaloneParentCheckinPage: React.FC<
   >({});
 
   useEffect(() => {
-    document.title = '臺北市西門國小｜學校日家長線上簽到';
+    document.title = `${displayOrgName}｜學校日家長線上簽到`;
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 30000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [displayOrgName]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -131,9 +135,10 @@ export const StandaloneParentCheckinPage: React.FC<
         setDbError(err.message);
         setIsLoading(false);
       },
+      meetingScope,
     );
     return () => unsub();
-  }, []);
+  }, [meetingScope?.siteSlug, meetingScope?.siteOwnerUid]);
 
   // Auto-select target session from QR code or first open session
   useEffect(() => {
@@ -212,14 +217,17 @@ export const StandaloneParentCheckinPage: React.FC<
     setStatusBanner(null);
 
     try {
-      const {id: receiptId, checkedInAtMs} = await submitParentCheckin({
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        studentClassAndSeat: studentVal,
-        parentName: parentVal,
-        relationshipOrNote: relationVal,
-        signatureDataUrl: sigVal,
-      });
+      const {id: receiptId, checkedInAtMs} = await submitParentCheckin(
+        {
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          studentClassAndSeat: studentVal,
+          parentName: parentVal,
+          relationshipOrNote: relationVal,
+          signatureDataUrl: sigVal,
+        },
+        meetingScope,
+      );
       const nextReceipt: ParentDeviceReceipt = {
         id: receiptId,
         meetingId: meeting.id,
@@ -264,7 +272,7 @@ export const StandaloneParentCheckinPage: React.FC<
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-emerald-800 tracking-wide">
-                臺北市西門國小 · 學校日親師活動
+                {displayOrgName} · 學校日親師活動
               </p>
               <h1 className="font-editorial text-lg sm:text-xl font-bold text-stone-950 truncate">
                 家長免登入線上簽到
@@ -676,7 +684,7 @@ export const StandaloneParentCheckinPage: React.FC<
       </main>
 
       <footer className="py-5 px-4 text-center text-xs text-stone-500">
-        臺北市西門國小 · 學校日家長簽到專頁（簽到資料僅供導師／管理教師查閱）
+        {displayOrgName} · 學校日家長簽到專頁（簽到資料僅供導師／管理教師查閱）
       </footer>
     </div>
   );

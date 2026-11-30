@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import {SCHOOL_DOMAIN} from '../services/googleAuth';
 import {
+  buildDirectCheckinUrl,
   buildMeetingCheckinsCsv,
   buildPrintableMeetingSheetHtml,
   cancelMeetingCheckin,
@@ -46,6 +47,7 @@ import {
   isValidSignatureDataUrl,
   MeetingCheckin,
   MeetingSession,
+  MeetingTenantScope,
   migrateLegacyParentMeetingsForAdmin,
   normalizeTeacherAttendanceStatus,
   ParentCheckin,
@@ -114,6 +116,8 @@ interface MeetingCheckinModalProps {
   initialLinkedPostSlug?: string;
   initialAudienceMode?: 'parent' | 'teacher';
   initialMeetingId?: string;
+  meetingScope?: MeetingTenantScope;
+  siteTitle?: string;
   onClose: () => void;
   user: User | null;
   isTeacherAdmin: boolean;
@@ -192,26 +196,13 @@ function parseDateTimeLocalValue(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function buildDirectCheckinUrl(
-  audience: 'parent' | 'teacher',
-  meetingId: string,
-): string {
-  if (typeof window === 'undefined') {
-    return `?checkin=${audience}&meeting=${meetingId}`;
-  }
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('checkin', audience);
-  url.searchParams.set('meeting', meetingId);
-  return url.toString();
-}
-
 export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   isOpen,
   initialLinkedPostSlug,
   initialAudienceMode,
   initialMeetingId,
+  meetingScope,
+  siteTitle,
   onClose,
   user,
   isTeacherAdmin,
@@ -225,6 +216,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   posts,
   onOpenLinkedPost,
 }) => {
+  const activeSiteSlug = meetingScope?.siteSlug || null;
+  const isPersonalSite = Boolean(activeSiteSlug);
+  const displaySiteOrg = siteTitle?.trim() || '西門國小';
   const [viewTrack, setViewTrack] = useState<ViewTrack>(
     initialAudienceMode ?? (isSchoolAuthorized ? 'teacher' : 'parent'),
   );
@@ -409,9 +403,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setViewTrack(nextTrack);
 
     if (nextTrack === 'parent') {
-      setNewLocation('西門國小各班教室 / 視聽教室');
+      setNewLocation(
+        isPersonalSite ? `${displaySiteOrg} 教室 / 活動空間` : '西門國小各班教室 / 視聽教室',
+      );
     } else {
-      setNewLocation('西門國小 會議室 / Google Meet');
+      setNewLocation(
+        isPersonalSite ? `${displaySiteOrg} 會議空間 / Google Meet` : '西門國小 會議室 / Google Meet',
+      );
     }
     if (initialLinkedPostSlug) {
       setNewLinkedSlug(initialLinkedPostSlug);
@@ -421,7 +419,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     initialAudienceMode,
     initialLinkedPostSlug,
     isSchoolAuthorized,
+    isPersonalSite,
+    displaySiteOrg,
   ]);
+
+  useEffect(() => {
+    setQrDataUrlByMeeting({});
+    checkedOrphanIdsRef.current.clear();
+  }, [activeSiteSlug]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -453,12 +458,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     }
   }, [user?.displayName]);
 
-  // One-time migration when an admin loads the modal to move any legacy parent session out of /meetings
+  // One-time migration when a root admin loads the root modal to move any legacy parent session out of /meetings
   useEffect(() => {
-    if (!isOpen || !isTeacherAdmin || hasMigratedLegacyRef.current) return;
+    if (!isOpen || !isTeacherAdmin || isPersonalSite || hasMigratedLegacyRef.current) return;
     hasMigratedLegacyRef.current = true;
     void migrateLegacyParentMeetingsForAdmin();
-  }, [isOpen, isTeacherAdmin]);
+  }, [isOpen, isTeacherAdmin, isPersonalSite]);
 
   // Strictly attach subscriptions ONLY for the active track (`parent` vs `teacher`)
   useEffect(() => {
@@ -489,6 +494,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           setIsLoadingMeetings(false);
           setDbError(err.message);
         },
+        meetingScope,
       );
 
       let unsubAdminParents: (() => void) | undefined;
@@ -500,6 +506,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           (err) => {
             setDbError(err.message);
           },
+          meetingScope,
         );
       } else {
         setAllParentCheckins([]);
@@ -534,6 +541,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         setIsLoadingMeetings(false);
         setDbError(err.message);
       },
+      meetingScope,
     );
 
     const unsubMy = subscribeMyCheckins(
@@ -544,6 +552,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       (err) => {
         setDbError(err.message);
       },
+      meetingScope,
     );
 
     let unsubAdminTeachers: (() => void) | undefined;
@@ -555,6 +564,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         (err) => {
           setDbError(err.message);
         },
+        meetingScope,
       );
     } else {
       setAllCheckins([]);
@@ -565,18 +575,30 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       unsubMy();
       unsubAdminTeachers?.();
     };
-  }, [isOpen, viewTrack, isSchoolAuthorized, isTeacherAdmin, user]);
+  }, [
+    isOpen,
+    viewTrack,
+    isSchoolAuthorized,
+    isTeacherAdmin,
+    user,
+    meetingScope?.siteSlug,
+    meetingScope?.siteOwnerUid,
+  ]);
 
   // Generate QR codes lazily whenever an admin opens any session's QR drawer (parent or teacher)
   useEffect(() => {
     if (!expandedQrMeetingId) {
       return;
     }
-    const cacheKey = `${viewTrack}:${expandedQrMeetingId}`;
+    const cacheKey = `${activeSiteSlug || 'root'}:${viewTrack}:${expandedQrMeetingId}`;
     if (qrDataUrlByMeeting[cacheKey]) {
       return;
     }
-    const targetUrl = buildDirectCheckinUrl(viewTrack, expandedQrMeetingId);
+    const targetUrl = buildDirectCheckinUrl(
+      viewTrack,
+      expandedQrMeetingId,
+      activeSiteSlug,
+    );
     let active = true;
     void QRCode.toDataURL(targetUrl, {
       width: 320,
@@ -600,7 +622,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     return () => {
       active = false;
     };
-  }, [expandedQrMeetingId, viewTrack, qrDataUrlByMeeting]);
+  }, [expandedQrMeetingId, viewTrack, activeSiteSlug, qrDataUrlByMeeting]);
 
   const checkedOrphanIdsRef = useRef<Set<string>>(new Set());
 
@@ -660,7 +682,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     for (const id of candidates) {
       checkedOrphanIdsRef.current.add(id);
     }
-    void cleanupOrphanedCheckinsForAdmin(candidates);
+    void cleanupOrphanedCheckinsForAdmin(candidates, meetingScope);
   }, [
     isOpen,
     viewTrack,
@@ -670,6 +692,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     allParentCheckins,
     activeTeacherMeetingIdSet,
     activeParentMeetingIdSet,
+    meetingScope?.siteSlug,
+    meetingScope?.siteOwnerUid,
   ]);
 
   const checkinsByMeetingIdForAdmin = useMemo(() => {
@@ -858,8 +882,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setNewCheckinEndLocal('');
     setNewLocation(
       nextTrack === 'parent'
-        ? '西門國小各班教室 / 視聽教室'
-        : '西門國小 會議室 / Google Meet',
+        ? isPersonalSite
+          ? `${displaySiteOrg} 教室 / 活動空間`
+          : '西門國小各班教室 / 視聽教室'
+        : isPersonalSite
+          ? `${displaySiteOrg} 會議空間 / Google Meet`
+          : '西門國小 會議室 / Google Meet',
     );
   };
 
@@ -883,15 +911,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setSubmittingMeetingId(meeting.id);
     try {
       saveTeacherNote(teacherNoteInput.trim());
-      await submitMeetingCheckin({
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        attendanceStatus: selectedStatus,
-        leaveNote,
-        roleOrNote: teacherNoteInput.trim(),
-        signatureDataUrl: sigUrl,
-        customDisplayName: customNameInput.trim() || undefined,
-      });
+      await submitMeetingCheckin(
+        {
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          attendanceStatus: selectedStatus,
+          leaveNote,
+          roleOrNote: teacherNoteInput.trim(),
+          signatureDataUrl: sigUrl,
+          customDisplayName: customNameInput.trim() || undefined,
+        },
+        meetingScope,
+      );
       setSignatureDraftByMeeting((prev) => {
         const next = {...prev};
         delete next[meeting.id];
@@ -925,15 +956,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setStatusBanner(null);
     setIsSubmittingAdminLeave(true);
     try {
-      await submitAdminTeacherLeaveRecord({
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        teacherName: adminLeaveName.trim(),
-        teacherEmail: adminLeaveEmail.trim(),
-        attendanceStatus: adminLeaveStatus,
-        roleOrNote: adminLeaveRoleNote.trim(),
-        leaveNote: adminLeaveNote.trim(),
-      });
+      await submitAdminTeacherLeaveRecord(
+        {
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          teacherName: adminLeaveName.trim(),
+          teacherEmail: adminLeaveEmail.trim(),
+          attendanceStatus: adminLeaveStatus,
+          roleOrNote: adminLeaveRoleNote.trim(),
+          leaveNote: adminLeaveNote.trim(),
+        },
+        meetingScope,
+      );
       setStatusBanner(
         `已為「${adminLeaveName.trim()}」登記 ${adminLeaveStatus} 紀錄。`,
       );
@@ -953,7 +987,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     if (!isTeacherAdmin) return;
     setDbError(null);
     try {
-      await cancelMeetingCheckin(rec.id);
+      await cancelMeetingCheckin(rec.id, meetingScope);
       setConfirmDeleteTeacherCheckinId(null);
       setStatusBanner(`已移除「${rec.userName}」的簽到 / 請假紀錄。`);
     } catch (err: any) {
@@ -984,14 +1018,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setStatusBanner(null);
     setSubmittingParentMeetingId(meeting.id);
     try {
-      const res = await submitParentCheckin({
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        studentClassAndSeat: studentVal,
-        parentName: parentVal,
-        relationshipOrNote: relationVal,
-        signatureDataUrl: sigUrl,
-      });
+      const res = await submitParentCheckin(
+        {
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          studentClassAndSeat: studentVal,
+          parentName: parentVal,
+          relationshipOrNote: relationVal,
+          signatureDataUrl: sigUrl,
+        },
+        meetingScope,
+      );
 
       const nextReceipt: ParentDeviceReceipt = {
         id: res.id,
@@ -1044,13 +1081,16 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
     setDbError(null);
     try {
-      await updateMyCheckinNote({
-        checkinId: checkin.id,
-        attendanceStatus: editingStatusDraft,
-        leaveNote: editingLeaveNoteDraft.trim(),
-        roleOrNote: editingNoteDraft.trim(),
-        signatureDataUrl: nextSig,
-      });
+      await updateMyCheckinNote(
+        {
+          checkinId: checkin.id,
+          attendanceStatus: editingStatusDraft,
+          leaveNote: editingLeaveNoteDraft.trim(),
+          roleOrNote: editingNoteDraft.trim(),
+          signatureDataUrl: nextSig,
+        },
+        meetingScope,
+      );
       saveTeacherNote(editingNoteDraft.trim());
       setEditingCheckinId(null);
       setEditingSignatureDraft(null);
@@ -1070,7 +1110,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const handleCancelCheckin = async (checkin: MeetingCheckin) => {
     setDbError(null);
     try {
-      await cancelMeetingCheckin(checkin.id);
+      await cancelMeetingCheckin(checkin.id, meetingScope);
       setConfirmCancelId(null);
       setStatusBanner(`已取消「${checkin.meetingTitle}」的簽到紀錄。`);
     } catch (err: any) {
@@ -1082,7 +1122,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     if (!isTeacherAdmin) return;
     setDbError(null);
     try {
-      await deleteParentCheckinForAdmin(rec.id);
+      await deleteParentCheckinForAdmin(rec.id, meetingScope);
       setConfirmDeleteParentCheckinId(null);
       setStatusBanner(
         `已移除「${rec.studentClassAndSeat} · ${rec.parentName}」的家長簽到紀錄。`,
@@ -1107,20 +1147,23 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setDbError(null);
     setStatusBanner(null);
     try {
-      const createdId = await createMeetingSession({
-        title: newTitle,
-        meetingDate: newDate,
-        academicYear: newYear,
-        location: newLocation,
-        agendaSummary: newAgenda,
-        meetUrl: newMeetUrl,
-        linkedPostSlug: audience === 'teacher' ? newLinkedSlug : '',
-        audience,
-        isOpen: newIsOpen,
-        allowLeaveReport: audience === 'teacher' ? newAllowLeaveReport : false,
-        checkinStartAtMs: startMs,
-        checkinEndAtMs: endMs,
-      });
+      const createdId = await createMeetingSession(
+        {
+          title: newTitle,
+          meetingDate: newDate,
+          academicYear: newYear,
+          location: newLocation,
+          agendaSummary: newAgenda,
+          meetUrl: newMeetUrl,
+          linkedPostSlug: audience === 'teacher' ? newLinkedSlug : '',
+          audience,
+          isOpen: newIsOpen,
+          allowLeaveReport: audience === 'teacher' ? newAllowLeaveReport : false,
+          checkinStartAtMs: startMs,
+          checkinEndAtMs: endMs,
+        },
+        meetingScope,
+      );
       setNewTitle('');
       setNewAgenda('');
       setNewMeetUrl('');
@@ -1168,6 +1211,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           checkinEndAtMs: endMs,
         },
         meeting.audience,
+        meetingScope,
       );
       setEditingScheduleMeetingId(null);
       setStatusBanner(
@@ -1196,6 +1240,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         meeting.id,
         {isOpen: !meeting.isOpen},
         meeting.audience,
+        meetingScope,
       );
       setStatusBanner(
         !meeting.isOpen
@@ -1212,7 +1257,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setDeletingMeetingId(meeting.id);
     setDbError(null);
     try {
-      await deleteMeetingSession(meeting.id, meeting.audience);
+      await deleteMeetingSession(meeting.id, meeting.audience, meetingScope);
       setConfirmDeleteMeetingId(null);
       setStatusBanner(
         `已刪除場次「${meeting.title}」並同步清除所有相關簽到與簽名紀錄。`,
@@ -1228,7 +1273,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     audience: 'parent' | 'teacher',
     meetingId: string,
   ) => {
-    const directUrl = buildDirectCheckinUrl(audience, meetingId);
+    const directUrl = buildDirectCheckinUrl(
+      audience,
+      meetingId,
+      activeSiteSlug,
+    );
     try {
       await navigator.clipboard.writeText(directUrl);
       setCopiedLinkMeetingId(meetingId);
@@ -1246,7 +1295,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   };
 
   const handleDownloadQrPng = (meeting: MeetingSession) => {
-    const cacheKey = `${meeting.audience}:${meeting.id}`;
+    const cacheKey = `${activeSiteSlug || 'root'}:${meeting.audience}:${meeting.id}`;
     const dataUrl = qrDataUrlByMeeting[cacheKey];
     if (!dataUrl) return;
     const safeFile = meeting.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
@@ -2421,11 +2470,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                               {isQrExpanded && (
                                 <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4">
                                   <div className="w-36 h-36 bg-white border border-emerald-200 rounded-xl p-2 flex items-center justify-center shrink-0">
-                                    {qrDataUrlByMeeting[`parent:${meeting.id}`] ? (
+                                    {qrDataUrlByMeeting[
+                                      `${activeSiteSlug || 'root'}:parent:${meeting.id}`
+                                    ] ? (
                                       <img
                                         src={
                                           qrDataUrlByMeeting[
-                                            `parent:${meeting.id}`
+                                            `${activeSiteSlug || 'root'}:parent:${meeting.id}`
                                           ]
                                         }
                                         alt={`${meeting.title} 家長免登入簽到 QR Code`}
@@ -2445,7 +2496,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       家長用手機掃描此 QR Code 或點擊連結，將開啟獨立的學校日簽到專頁（不需進入數學知識庫網頁，也不需登入帳號），填寫學生班級姓名與親筆簽名即可完成。
                                     </p>
                                     <div className="font-mono-tabular text-[11px] bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-600 break-all">
-                                      {buildDirectCheckinUrl('parent', meeting.id)}
+                                      {buildDirectCheckinUrl(
+                                        'parent',
+                                        meeting.id,
+                                        activeSiteSlug,
+                                      )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                       <button
@@ -2473,6 +2528,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         href={buildDirectCheckinUrl(
                                           'parent',
                                           meeting.id,
+                                          activeSiteSlug,
                                         )}
                                         target="_blank"
                                         rel="noopener noreferrer"
@@ -2482,7 +2538,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         <span>開啟獨立家長簽到頁</span>
                                       </a>
                                       {qrDataUrlByMeeting[
-                                        `parent:${meeting.id}`
+                                        `${activeSiteSlug || 'root'}:parent:${meeting.id}`
                                       ] && (
                                         <button
                                           type="button"
@@ -2644,9 +2700,15 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         type="button"
                         onClick={() => {
                           setNewTitle('114 學年度第 1 學期學校日家長簽到');
-                          setNewLocation('西門國小各班教室 / 視聽教室');
+                          setNewLocation(
+                            isPersonalSite
+                              ? `${displaySiteOrg} 教室 / 活動空間`
+                              : '西門國小各班教室 / 視聽教室',
+                          );
                           setNewAgenda(
-                            '歡迎各位家長蒞臨西門國小學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。',
+                            isPersonalSite
+                              ? `歡迎各位家長蒞臨 ${displaySiteOrg} 學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。`
+                              : '歡迎各位家長蒞臨西門國小學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。',
                           );
                         }}
                         className="px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
@@ -4068,12 +4130,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       <div className="bg-[#1E3A8A]/[0.03] border border-[#1E3A8A]/20 rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4">
                                         <div className="w-36 h-36 bg-white border border-stone-200 rounded-xl p-2 flex items-center justify-center shrink-0">
                                           {qrDataUrlByMeeting[
-                                            `teacher:${meeting.id}`
+                                            `${activeSiteSlug || 'root'}:teacher:${meeting.id}`
                                           ] ? (
                                             <img
                                               src={
                                                 qrDataUrlByMeeting[
-                                                  `teacher:${meeting.id}`
+                                                  `${activeSiteSlug || 'root'}:teacher:${meeting.id}`
                                                 ]
                                               }
                                               alt={`${meeting.title} 教師會議簽到 QR Code`}
@@ -4098,6 +4160,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             {buildDirectCheckinUrl(
                                               'teacher',
                                               meeting.id,
+                                              activeSiteSlug,
                                             )}
                                           </div>
                                           <div className="flex flex-wrap items-center gap-2">
@@ -4125,7 +4188,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                               </span>
                                             </button>
                                             {qrDataUrlByMeeting[
-                                              `teacher:${meeting.id}`
+                                              `${activeSiteSlug || 'root'}:teacher:${meeting.id}`
                                             ] && (
                                               <button
                                                 type="button"
@@ -4925,8 +4988,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               <div className="space-y-1.5 border-b border-stone-200 pb-4">
                 <div className="text-xs font-bold tracking-wider text-[#1E3A8A]">
                   {previewRoster.meeting.audience === 'parent'
-                    ? '臺北市西門國小 · 學校日／親師活動家長出席簽到表'
-                    : '臺北市西門國小數學領域教師社群 · PesMath 會議出席簽到表'}
+                    ? `${displaySiteOrg} · 學校日／親師活動家長出席簽到表`
+                    : `${displaySiteOrg} · 會議出席簽到表`}
                 </div>
                 <h2 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
                   {previewRoster.meeting.title}
@@ -4944,7 +5007,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 </div>
                 <div>
                   <strong className="text-stone-900">地點：</strong>
-                  {previewRoster.meeting.location || '西門國小'}
+                  {previewRoster.meeting.location || displaySiteOrg}
                 </div>
                 <div>
                   <strong className="text-stone-900">簽到統計：</strong>

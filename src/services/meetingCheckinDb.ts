@@ -29,6 +29,19 @@ const PARENT_MEETINGS_COLLECTION = 'parentMeetings';
 const CHECKINS_COLLECTION = 'meetingCheckins';
 const PARENT_CHECKINS_COLLECTION = 'parentCheckins';
 
+export interface MeetingTenantScope {
+  siteSlug?: string | null;
+  siteOwnerUid?: string | null;
+}
+
+function resolveMeetingPath(
+  baseCollection: string,
+  siteSlug?: string | null,
+): string {
+  const cleanSlug = siteSlug ? siteSlug.trim().toLowerCase() : '';
+  return cleanSlug ? `teacherSites/${cleanSlug}/${baseCollection}` : baseCollection;
+}
+
 export type MeetingAudience = 'teacher' | 'parent';
 
 export type TeacherAttendanceStatus =
@@ -447,13 +460,20 @@ function sortMeetingSessions(items: MeetingSession[]): MeetingSession[] {
 export function buildDirectCheckinUrl(
   audience: 'parent' | 'teacher',
   meetingId: string,
+  siteSlug?: string | null,
 ): string {
+  const cleanSlug = siteSlug ? siteSlug.trim().toLowerCase() : '';
   if (typeof window === 'undefined') {
-    return `?checkin=${audience}&meeting=${meetingId}`;
+    return cleanSlug
+      ? `?site=${encodeURIComponent(cleanSlug)}&checkin=${audience}&meeting=${meetingId}`
+      : `?checkin=${audience}&meeting=${meetingId}`;
   }
   const url = new URL(window.location.href);
   url.search = '';
   url.hash = '';
+  if (cleanSlug) {
+    url.searchParams.set('site', cleanSlug);
+  }
   url.searchParams.set('checkin', audience);
   url.searchParams.set('meeting', meetingId);
   return url.toString();
@@ -462,9 +482,11 @@ export function buildDirectCheckinUrl(
 export function subscribeMeetings(
   onUpdate: (sessions: MeetingSession[]) => void,
   onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
 ): Unsubscribe {
+  const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
   const q = query(
-    collection(db, MEETINGS_COLLECTION),
+    collection(db, meetingsPath),
     orderBy('createdAt', 'desc'),
     limit(100),
   );
@@ -485,7 +507,7 @@ export function subscribeMeetings(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, MEETINGS_COLLECTION);
+        handleFirestoreError(error, OperationType.LIST, meetingsPath);
       } catch (wrapped) {
         onError?.(
           formatFriendlyMeetingError(wrapped, '讀取社群會議場次失敗。'),
@@ -503,7 +525,12 @@ export function subscribeMeetings(
 export function subscribeParentMeetings(
   onUpdate: (sessions: MeetingSession[]) => void,
   onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
 ): Unsubscribe {
+  const parentMeetingsPath = resolveMeetingPath(
+    PARENT_MEETINGS_COLLECTION,
+    scope?.siteSlug,
+  );
   let dedicatedItems: MeetingSession[] = [];
   let legacyItems: MeetingSession[] = [];
 
@@ -519,12 +546,7 @@ export function subscribeParentMeetings(
   };
 
   const qDedicated = query(
-    collection(db, PARENT_MEETINGS_COLLECTION),
-    where('audience', '==', 'parent'),
-    limit(50),
-  );
-  const qLegacy = query(
-    collection(db, MEETINGS_COLLECTION),
+    collection(db, parentMeetingsPath),
     where('audience', '==', 'parent'),
     limit(50),
   );
@@ -539,11 +561,7 @@ export function subscribeParentMeetings(
     },
     (error) => {
       try {
-        handleFirestoreError(
-          error,
-          OperationType.LIST,
-          PARENT_MEETINGS_COLLECTION,
-        );
+        handleFirestoreError(error, OperationType.LIST, parentMeetingsPath);
       } catch (wrapped) {
         onError?.(
           formatFriendlyMeetingError(wrapped, '讀取學校日家長簽到場次失敗。'),
@@ -552,6 +570,17 @@ export function subscribeParentMeetings(
     },
   );
 
+  if (scope?.siteSlug) {
+    return () => {
+      unsubDedicated();
+    };
+  }
+
+  const qLegacy = query(
+    collection(db, MEETINGS_COLLECTION),
+    where('audience', '==', 'parent'),
+    limit(50),
+  );
   const unsubLegacy = onSnapshot(
     qLegacy,
     (snapshot) => {
@@ -575,14 +604,16 @@ export function subscribeMyCheckins(
   userUid: string,
   onUpdate: (checkins: MeetingCheckin[]) => void,
   onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
 ): Unsubscribe {
   if (!auth.currentUser || !userUid) {
     onUpdate([]);
     return () => {};
   }
 
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
   const q = query(
-    collection(db, CHECKINS_COLLECTION),
+    collection(db, checkinsPath),
     where('userUid', '==', userUid),
     limit(200),
   );
@@ -614,7 +645,7 @@ export function subscribeMyCheckins(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, CHECKINS_COLLECTION);
+        handleFirestoreError(error, OperationType.LIST, checkinsPath);
       } catch (wrapped) {
         onError?.(
           formatFriendlyMeetingError(wrapped, '讀取個人會議簽到紀錄失敗。'),
@@ -627,13 +658,24 @@ export function subscribeMyCheckins(
 export function subscribeAllCheckinsForAdmin(
   onUpdate: (checkins: MeetingCheckin[]) => void,
   onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
 ): Unsubscribe {
   if (!auth.currentUser) {
     onUpdate([]);
     return () => {};
   }
 
-  const q = query(collection(db, CHECKINS_COLLECTION), limit(500));
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const q =
+    scope?.siteSlug &&
+    scope?.siteOwnerUid &&
+    auth.currentUser.uid === scope.siteOwnerUid
+      ? query(
+          collection(db, checkinsPath),
+          where('siteOwnerUid', '==', scope.siteOwnerUid),
+          limit(500),
+        )
+      : query(collection(db, checkinsPath), limit(500));
 
   return onSnapshot(
     q,
@@ -662,7 +704,7 @@ export function subscribeAllCheckinsForAdmin(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, CHECKINS_COLLECTION);
+        handleFirestoreError(error, OperationType.LIST, checkinsPath);
       } catch (wrapped) {
         onError?.(
           formatFriendlyMeetingError(wrapped, '讀取全體教師簽到名冊失敗。'),
@@ -675,13 +717,27 @@ export function subscribeAllCheckinsForAdmin(
 export function subscribeAllParentCheckinsForAdmin(
   onUpdate: (checkins: ParentCheckin[]) => void,
   onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
 ): Unsubscribe {
   if (!auth.currentUser) {
     onUpdate([]);
     return () => {};
   }
 
-  const q = query(collection(db, PARENT_CHECKINS_COLLECTION), limit(800));
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const q =
+    scope?.siteSlug &&
+    scope?.siteOwnerUid &&
+    auth.currentUser.uid === scope.siteOwnerUid
+      ? query(
+          collection(db, parentCheckinsPath),
+          where('siteOwnerUid', '==', scope.siteOwnerUid),
+          limit(800),
+        )
+      : query(collection(db, parentCheckinsPath), limit(800));
 
   return onSnapshot(
     q,
@@ -707,11 +763,7 @@ export function subscribeAllParentCheckinsForAdmin(
     },
     (error) => {
       try {
-        handleFirestoreError(
-          error,
-          OperationType.LIST,
-          PARENT_CHECKINS_COLLECTION,
-        );
+        handleFirestoreError(error, OperationType.LIST, parentCheckinsPath);
       } catch (wrapped) {
         onError?.(
           formatFriendlyMeetingError(wrapped, '讀取學校日家長簽到名冊失敗。'),
@@ -723,6 +775,7 @@ export function subscribeAllParentCheckinsForAdmin(
 
 export async function createMeetingSession(
   input: CreateMeetingSessionInput,
+  scope?: MeetingTenantScope,
 ): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
@@ -766,10 +819,10 @@ export async function createMeetingSession(
   }
 
   const id = generateMeetingId();
-  const targetCollection =
-    safeAudience === 'parent'
-      ? PARENT_MEETINGS_COLLECTION
-      : MEETINGS_COLLECTION;
+  const targetCollection = resolveMeetingPath(
+    safeAudience === 'parent' ? PARENT_MEETINGS_COLLECTION : MEETINGS_COLLECTION,
+    scope?.siteSlug,
+  );
   const docPath = `${targetCollection}/${id}`;
   const payload = {
     title: safeTitle,
@@ -808,25 +861,28 @@ export async function createMeetingSession(
 async function resolveMeetingCollectionForAdmin(
   meetingId: string,
   audienceHint?: MeetingAudience,
+  scope?: MeetingTenantScope,
 ): Promise<string> {
-  if (audienceHint === 'parent') {
-    const dedicatedSnap = await getDoc(
-      doc(db, PARENT_MEETINGS_COLLECTION, meetingId),
-    );
-    if (dedicatedSnap.exists()) return PARENT_MEETINGS_COLLECTION;
-    return MEETINGS_COLLECTION;
-  }
-  const parentSnap = await getDoc(
-    doc(db, PARENT_MEETINGS_COLLECTION, meetingId),
+  const parentPath = resolveMeetingPath(
+    PARENT_MEETINGS_COLLECTION,
+    scope?.siteSlug,
   );
-  if (parentSnap.exists()) return PARENT_MEETINGS_COLLECTION;
-  return MEETINGS_COLLECTION;
+  const teacherPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
+  if (audienceHint === 'parent') {
+    const dedicatedSnap = await getDoc(doc(db, parentPath, meetingId));
+    if (dedicatedSnap.exists()) return parentPath;
+    return teacherPath;
+  }
+  const parentSnap = await getDoc(doc(db, parentPath, meetingId));
+  if (parentSnap.exists()) return parentPath;
+  return teacherPath;
 }
 
 export async function updateMeetingSession(
   meetingId: string,
   updates: Partial<CreateMeetingSessionInput>,
   audienceHint?: MeetingAudience,
+  scope?: MeetingTenantScope,
 ): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
@@ -908,6 +964,7 @@ export async function updateMeetingSession(
   const targetCollection = await resolveMeetingCollectionForAdmin(
     meetingId,
     audienceHint,
+    scope,
   );
   const docPath = `${targetCollection}/${meetingId}`;
   try {
@@ -936,6 +993,7 @@ async function batchDeleteDocumentRefs(refs: DocumentReference[]): Promise<void>
 export async function deleteMeetingSession(
   meetingId: string,
   audienceHint?: MeetingAudience,
+  scope?: MeetingTenantScope,
 ): Promise<void> {
   if (!auth.currentUser) {
     throw new Error('請先登入管理教師帳號。');
@@ -944,25 +1002,53 @@ export async function deleteMeetingSession(
   const targetCollection = await resolveMeetingCollectionForAdmin(
     safeMeetingId,
     audienceHint,
+    scope,
   );
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const parentMeetingsPath = resolveMeetingPath(
+    PARENT_MEETINGS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
   const docPath = `${targetCollection}/${safeMeetingId}`;
   try {
+    const teacherCheckinQuery =
+      scope?.siteSlug &&
+      scope?.siteOwnerUid &&
+      auth.currentUser.uid === scope.siteOwnerUid
+        ? query(
+            collection(db, checkinsPath),
+            where('meetingId', '==', safeMeetingId),
+            where('siteOwnerUid', '==', scope.siteOwnerUid),
+          )
+        : query(
+            collection(db, checkinsPath),
+            where('meetingId', '==', safeMeetingId),
+          );
+    const parentCheckinQuery =
+      scope?.siteSlug &&
+      scope?.siteOwnerUid &&
+      auth.currentUser.uid === scope.siteOwnerUid
+        ? query(
+            collection(db, parentCheckinsPath),
+            where('meetingId', '==', safeMeetingId),
+            where('siteOwnerUid', '==', scope.siteOwnerUid),
+          )
+        : query(
+            collection(db, parentCheckinsPath),
+            where('meetingId', '==', safeMeetingId),
+          );
+
     const [teacherSnap, parentSnap, dedicatedSnap, legacySnap] =
       await Promise.all([
-        getDocs(
-          query(
-            collection(db, CHECKINS_COLLECTION),
-            where('meetingId', '==', safeMeetingId),
-          ),
-        ),
-        getDocs(
-          query(
-            collection(db, PARENT_CHECKINS_COLLECTION),
-            where('meetingId', '==', safeMeetingId),
-          ),
-        ),
-        getDoc(doc(db, PARENT_MEETINGS_COLLECTION, safeMeetingId)),
-        getDoc(doc(db, MEETINGS_COLLECTION, safeMeetingId)),
+        getDocs(teacherCheckinQuery),
+        getDocs(parentCheckinQuery),
+        getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
+        getDoc(doc(db, meetingsPath, safeMeetingId)),
       ]);
     const refsToDelete: DocumentReference[] = [
       ...teacherSnap.docs.map((snap) => snap.ref),
@@ -1043,6 +1129,7 @@ export async function migrateLegacyParentMeetingsForAdmin(): Promise<number> {
 
 export async function cleanupOrphanedCheckinsForAdmin(
   candidateMeetingIds: string[],
+  scope?: MeetingTenantScope,
 ): Promise<number> {
   if (!auth.currentUser || candidateMeetingIds.length === 0) {
     return 0;
@@ -1051,13 +1138,23 @@ export async function cleanupOrphanedCheckinsForAdmin(
   const uniqueIds = Array.from(
     new Set(candidateMeetingIds.map((id) => id.trim()).filter(Boolean)),
   );
+  const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
+  const parentMeetingsPath = resolveMeetingPath(
+    PARENT_MEETINGS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
   let deletedCount = 0;
 
   for (const meetingId of uniqueIds) {
     try {
       const [teacherDocSnap, parentDocSnap] = await Promise.all([
-        getDoc(doc(db, MEETINGS_COLLECTION, meetingId)),
-        getDoc(doc(db, PARENT_MEETINGS_COLLECTION, meetingId)),
+        getDoc(doc(db, meetingsPath, meetingId)),
+        getDoc(doc(db, parentMeetingsPath, meetingId)),
       ]);
       if (teacherDocSnap.exists() || parentDocSnap.exists()) {
         continue;
@@ -1065,16 +1162,32 @@ export async function cleanupOrphanedCheckinsForAdmin(
 
       const [orphanTeacherSnap, orphanParentSnap] = await Promise.all([
         getDocs(
-          query(
-            collection(db, CHECKINS_COLLECTION),
-            where('meetingId', '==', meetingId),
-          ),
+          scope?.siteSlug &&
+            scope?.siteOwnerUid &&
+            auth.currentUser.uid === scope.siteOwnerUid
+            ? query(
+                collection(db, checkinsPath),
+                where('meetingId', '==', meetingId),
+                where('siteOwnerUid', '==', scope.siteOwnerUid),
+              )
+            : query(
+                collection(db, checkinsPath),
+                where('meetingId', '==', meetingId),
+              ),
         ),
         getDocs(
-          query(
-            collection(db, PARENT_CHECKINS_COLLECTION),
-            where('meetingId', '==', meetingId),
-          ),
+          scope?.siteSlug &&
+            scope?.siteOwnerUid &&
+            auth.currentUser.uid === scope.siteOwnerUid
+            ? query(
+                collection(db, parentCheckinsPath),
+                where('meetingId', '==', meetingId),
+                where('siteOwnerUid', '==', scope.siteOwnerUid),
+              )
+            : query(
+                collection(db, parentCheckinsPath),
+                where('meetingId', '==', meetingId),
+              ),
         ),
       ]);
       const refs = [
@@ -1094,15 +1207,18 @@ export async function cleanupOrphanedCheckinsForAdmin(
   return deletedCount;
 }
 
-export async function submitMeetingCheckin(params: {
-  meetingId: string;
-  meetingTitle: string;
-  attendanceStatus?: TeacherAttendanceStatus;
-  leaveNote?: string;
-  roleOrNote: string;
-  signatureDataUrl: string;
-  customDisplayName?: string;
-}): Promise<string> {
+export async function submitMeetingCheckin(
+  params: {
+    meetingId: string;
+    meetingTitle: string;
+    attendanceStatus?: TeacherAttendanceStatus;
+    leaveNote?: string;
+    roleOrNote: string;
+    signatureDataUrl: string;
+    customDisplayName?: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.email) {
     throw new Error('請先登入 @hmes.tp.edu.tw 校內帳號後再進行會議簽到。');
@@ -1120,7 +1236,8 @@ export async function submitMeetingCheckin(params: {
 
   const safeMeetingId = params.meetingId.trim().slice(0, 90);
   const checkinId = `${safeMeetingId}_${currentUser.uid}`;
-  const docPath = `${CHECKINS_COLLECTION}/${checkinId}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const docPath = `${checkinsPath}/${checkinId}`;
 
   const safeTitle = truncateChars(params.meetingTitle || '社群會議', 160) || '社群會議';
   const fallbackName = currentUser.email.split('@')[0] || '社群教師';
@@ -1133,7 +1250,7 @@ export async function submitMeetingCheckin(params: {
   const safeNote = truncateChars(params.roleOrNote || '', 120);
   const safeLeaveNote = truncateChars(params.leaveNote || '', 200);
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
     meetingTitle: safeTitle,
     userUid: currentUser.uid.slice(0, 128),
@@ -1146,9 +1263,12 @@ export async function submitMeetingCheckin(params: {
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
 
   try {
-    await setDoc(doc(db, CHECKINS_COLLECTION, checkinId), payload);
+    await setDoc(doc(db, checkinsPath, checkinId), payload);
     return checkinId;
   } catch (error) {
     try {
@@ -1164,15 +1284,18 @@ export async function submitMeetingCheckin(params: {
   }
 }
 
-export async function submitAdminTeacherLeaveRecord(params: {
-  meetingId: string;
-  meetingTitle: string;
-  teacherName: string;
-  teacherEmail?: string;
-  attendanceStatus: Exclude<TeacherAttendanceStatus, '出席'>;
-  roleOrNote?: string;
-  leaveNote?: string;
-}): Promise<string> {
+export async function submitAdminTeacherLeaveRecord(
+  params: {
+    meetingId: string;
+    meetingTitle: string;
+    teacherName: string;
+    teacherEmail?: string;
+    attendanceStatus: Exclude<TeacherAttendanceStatus, '出席'>;
+    roleOrNote?: string;
+    leaveNote?: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new Error('請先登入管理教師帳號。');
@@ -1192,7 +1315,8 @@ export async function submitAdminTeacherLeaveRecord(params: {
   const rand = Math.random().toString(36).slice(2, 8);
   const syntheticUid = `leave_${Date.now()}_${rand}`;
   const checkinId = `${safeMeetingId}_${syntheticUid}`;
-  const docPath = `${CHECKINS_COLLECTION}/${checkinId}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const docPath = `${checkinsPath}/${checkinId}`;
 
   const safeTitle =
     truncateChars(params.meetingTitle || '社群會議', 160) || '社群會議';
@@ -1200,7 +1324,7 @@ export async function submitAdminTeacherLeaveRecord(params: {
   const safeNote = truncateChars(params.roleOrNote || '', 120);
   const safeLeaveNote = truncateChars(params.leaveNote || '', 200);
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
     meetingTitle: safeTitle,
     userUid: syntheticUid,
@@ -1213,9 +1337,12 @@ export async function submitAdminTeacherLeaveRecord(params: {
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
 
   try {
-    await setDoc(doc(db, CHECKINS_COLLECTION, checkinId), payload);
+    await setDoc(doc(db, checkinsPath, checkinId), payload);
     return checkinId;
   } catch (error) {
     try {
@@ -1229,14 +1356,17 @@ export async function submitAdminTeacherLeaveRecord(params: {
   }
 }
 
-export async function submitParentCheckin(params: {
-  meetingId: string;
-  meetingTitle: string;
-  studentClassAndSeat: string;
-  parentName: string;
-  relationshipOrNote: string;
-  signatureDataUrl: string;
-}): Promise<{id: string; checkedInAtMs: number}> {
+export async function submitParentCheckin(
+  params: {
+    meetingId: string;
+    meetingTitle: string;
+    studentClassAndSeat: string;
+    parentName: string;
+    relationshipOrNote: string;
+    signatureDataUrl: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<{id: string; checkedInAtMs: number}> {
   const safeMeetingId = params.meetingId.trim().slice(0, 90);
   if (!safeMeetingId) {
     throw new Error('找不到對應的學校日活動場次。');
@@ -1260,8 +1390,12 @@ export async function submitParentCheckin(params: {
   }
 
   const checkinId = generateParentCheckinId();
-  const docPath = `${PARENT_CHECKINS_COLLECTION}/${checkinId}`;
-  const payload = {
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${parentCheckinsPath}/${checkinId}`;
+  const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
     meetingTitle: safeTitle,
     studentClassAndSeat: safeStudent,
@@ -1271,9 +1405,12 @@ export async function submitParentCheckin(params: {
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
 
   try {
-    await setDoc(doc(db, PARENT_CHECKINS_COLLECTION, checkinId), payload);
+    await setDoc(doc(db, parentCheckinsPath, checkinId), payload);
     return {id: checkinId, checkedInAtMs: Date.now()};
   } catch (error) {
     try {
@@ -1289,13 +1426,18 @@ export async function submitParentCheckin(params: {
 
 export async function deleteParentCheckinForAdmin(
   checkinId: string,
+  scope?: MeetingTenantScope,
 ): Promise<void> {
   if (!auth.currentUser) {
     throw new Error('請先登入管理教師帳號。');
   }
-  const docPath = `${PARENT_CHECKINS_COLLECTION}/${checkinId}`;
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${parentCheckinsPath}/${checkinId}`;
   try {
-    await deleteDoc(doc(db, PARENT_CHECKINS_COLLECTION, checkinId));
+    await deleteDoc(doc(db, parentCheckinsPath, checkinId));
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.DELETE, docPath);
@@ -1305,14 +1447,17 @@ export async function deleteParentCheckinForAdmin(
   }
 }
 
-export async function updateMyCheckinNote(params: {
-  checkinId: string;
-  attendanceStatus?: TeacherAttendanceStatus;
-  leaveNote?: string;
-  roleOrNote: string;
-  userName?: string;
-  signatureDataUrl?: string;
-}): Promise<void> {
+export async function updateMyCheckinNote(
+  params: {
+    checkinId: string;
+    attendanceStatus?: TeacherAttendanceStatus;
+    leaveNote?: string;
+    roleOrNote: string;
+    userName?: string;
+    signatureDataUrl?: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new Error('請先登入帳號後再修改簽到資料。');
@@ -1347,9 +1492,10 @@ export async function updateMyCheckinNote(params: {
     }
   }
 
-  const docPath = `${CHECKINS_COLLECTION}/${params.checkinId}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const docPath = `${checkinsPath}/${params.checkinId}`;
   try {
-    await updateDoc(doc(db, CHECKINS_COLLECTION, params.checkinId), updates);
+    await updateDoc(doc(db, checkinsPath, params.checkinId), updates);
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.UPDATE, docPath);
@@ -1359,13 +1505,17 @@ export async function updateMyCheckinNote(params: {
   }
 }
 
-export async function cancelMeetingCheckin(checkinId: string): Promise<void> {
+export async function cancelMeetingCheckin(
+  checkinId: string,
+  scope?: MeetingTenantScope,
+): Promise<void> {
   if (!auth.currentUser) {
     throw new Error('請先登入帳號。');
   }
-  const docPath = `${CHECKINS_COLLECTION}/${checkinId}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const docPath = `${checkinsPath}/${checkinId}`;
   try {
-    await deleteDoc(doc(db, CHECKINS_COLLECTION, checkinId));
+    await deleteDoc(doc(db, checkinsPath, checkinId));
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.DELETE, docPath);

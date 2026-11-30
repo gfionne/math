@@ -1,0 +1,1035 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Edit3,
+  ExternalLink,
+  FileDown,
+  FolderOpen,
+  Megaphone,
+  Paperclip,
+  Pin,
+  Plus,
+  Sheet,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {CLASS_BOARD_CATEGORIES, sortClassBoardItems} from '../services/classBoardDb';
+import {ClassBoardCategory, ClassBoardItem} from '../types/journal';
+
+interface ClassBoardModalProps {
+  isOpen: boolean;
+  initialCategory?: ClassBoardCategory;
+  onClose: () => void;
+  siteTitle: string;
+  ownerName?: string;
+  items: ClassBoardItem[];
+  canManage: boolean;
+  hasAccessToken: boolean;
+  spreadsheetId: string;
+  classBoardTabName: string;
+  hasClassBoardTab: boolean;
+  isSyncing: boolean;
+  onInitializeClassBoardTab: () => Promise<void>;
+  onSaveItem: (item: ClassBoardItem, isNew: boolean) => Promise<void>;
+  onDeleteItem: (item: ClassBoardItem) => Promise<void>;
+  onUploadFileToDrive?: (
+    file: File,
+    folderName: string,
+  ) => Promise<{webViewLink: string; downloadUrl: string; name: string}>;
+  onConnectGoogleDrive?: () => void;
+}
+
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const;
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function buildEmptyItem(category: ClassBoardCategory): ClassBoardItem {
+  const today = getTodayIso();
+  return {
+    id: `cb-${Date.now().toString(36)}`,
+    category,
+    title: '',
+    date: today,
+    endDate: '',
+    summary: '',
+    content: '',
+    fileUrl: '',
+    fileLabel: '',
+    isPinned: false,
+    isPublished: true,
+    updatedAt: today,
+  };
+}
+
+function getCategoryMeta(cat: ClassBoardCategory): {
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+} {
+  switch (cat) {
+    case '聯絡簿':
+      return {
+        label: '聯絡簿',
+        description: '每日功課、攜帶物品與親師叮嚀事項',
+        icon: <BookOpen className="w-4 h-4 shrink-0" />,
+      };
+    case '最新消息':
+      return {
+        label: '最新消息',
+        description: '班級重要公告、活動通知與即時訊息',
+        icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      };
+    case '行事曆':
+      return {
+        label: '行事曆',
+        description: '月曆排程檢視與重要班級／校務時程',
+        icon: <CalendarIcon className="w-4 h-4 shrink-0" />,
+      };
+    case '檔案下載':
+      return {
+        label: '檔案下載',
+        description: '課表、通知單、學習單與班級文件下載',
+        icon: <FileDown className="w-4 h-4 shrink-0" />,
+      };
+  }
+}
+
+export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
+  isOpen,
+  initialCategory = '聯絡簿',
+  onClose,
+  siteTitle,
+  ownerName,
+  items,
+  canManage,
+  hasAccessToken,
+  spreadsheetId,
+  classBoardTabName,
+  hasClassBoardTab,
+  isSyncing,
+  onInitializeClassBoardTab,
+  onSaveItem,
+  onDeleteItem,
+  onUploadFileToDrive,
+  onConnectGoogleDrive,
+}) => {
+  const [activeCategory, setActiveCategory] =
+    useState<ClassBoardCategory>(initialCategory);
+  const [calendarCursor, setCalendarCursor] = useState<{
+    year: number;
+    month: number;
+  }>(() => {
+    const now = new Date();
+    return {year: now.getFullYear(), month: now.getMonth()};
+  });
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(
+    null,
+  );
+
+  // Management editor state
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isNewItem, setIsNewItem] = useState(true);
+  const [draft, setDraft] = useState<ClassBoardItem>(() =>
+    buildEmptyItem(initialCategory),
+  );
+  const [isSavingItem, setIsSavingItem] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveCategory(initialCategory);
+    setIsEditorOpen(false);
+    setConfirmDeleteId(null);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSelectedCalendarDate(null);
+  }, [isOpen, initialCategory]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  const visibleItems = useMemo(() => {
+    const filtered = canManage ? items : items.filter((item) => item.isPublished);
+    return sortClassBoardItems(filtered);
+  }, [items, canManage]);
+
+  const countsByCategory = useMemo(() => {
+    const counts: Record<ClassBoardCategory, number> = {
+      聯絡簿: 0,
+      最新消息: 0,
+      行事曆: 0,
+      檔案下載: 0,
+    };
+    for (const item of visibleItems) {
+      counts[item.category] = (counts[item.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [visibleItems]);
+
+  const categoryItems = useMemo(
+    () => visibleItems.filter((item) => item.category === activeCategory),
+    [visibleItems, activeCategory],
+  );
+
+  // Calendar grid computation for 行事曆 tab
+  const calendarDays = useMemo(() => {
+    const {year, month} = calendarCursor;
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = firstDay.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{iso: string | null; dayNum: number | null}> = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push({iso: null, dayNum: null});
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(
+        d,
+      ).padStart(2, '0')}`;
+      cells.push({iso, dayNum: d});
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push({iso: null, dayNum: null});
+    }
+    return cells;
+  }, [calendarCursor]);
+
+  const eventsByDateMap = useMemo(() => {
+    const map = new Map<string, ClassBoardItem[]>();
+    const calItems = visibleItems.filter((i) => i.category === '行事曆');
+    for (const ev of calItems) {
+      const start = (ev.date || '').slice(0, 10);
+      if (!start) continue;
+      const list = map.get(start);
+      if (list) list.push(ev);
+      else map.set(start, [ev]);
+    }
+    return map;
+  }, [visibleItems]);
+
+  const displayedCalendarItems = useMemo(() => {
+    const list = visibleItems.filter((i) => i.category === '行事曆');
+    if (selectedCalendarDate) {
+      return list.filter(
+        (ev) =>
+          ev.date.slice(0, 10) === selectedCalendarDate ||
+          (ev.endDate &&
+            ev.date.slice(0, 10) <= selectedCalendarDate &&
+            ev.endDate.slice(0, 10) >= selectedCalendarDate),
+      );
+    }
+    const prefix = `${calendarCursor.year}-${String(
+      calendarCursor.month + 1,
+    ).padStart(2, '0')}`;
+    const inMonth = list.filter((ev) => ev.date.startsWith(prefix));
+    return inMonth.length > 0 ? inMonth : list;
+  }, [visibleItems, selectedCalendarDate, calendarCursor]);
+
+  if (!isOpen) return null;
+
+  const currentMeta = getCategoryMeta(activeCategory);
+
+  const openCreateForm = () => {
+    setDraft(buildEmptyItem(activeCategory));
+    setIsNewItem(true);
+    setIsEditorOpen(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+  };
+
+  const openEditForm = (item: ClassBoardItem) => {
+    setDraft({...item});
+    setIsNewItem(false);
+    setIsEditorOpen(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage) return;
+    const cleanTitle = draft.title.trim();
+    if (!cleanTitle) {
+      setErrorMessage('請輸入項目標題。');
+      return;
+    }
+
+    setIsSavingItem(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const today = getTodayIso();
+      await onSaveItem(
+        {
+          ...draft,
+          title: cleanTitle,
+          date: draft.date || today,
+          endDate: draft.endDate?.trim() || '',
+          summary: draft.summary.trim(),
+          content: draft.content.trim(),
+          fileUrl: draft.fileUrl?.trim() || '',
+          fileLabel: draft.fileLabel?.trim() || '',
+          updatedAt: today,
+        },
+        isNewItem,
+      );
+      setIsEditorOpen(false);
+      setActiveCategory(draft.category);
+      setStatusMessage(
+        isNewItem
+          ? `已新增「${cleanTitle}」至${draft.category}！`
+          : `已更新「${cleanTitle}」。`,
+      );
+    } catch (err: any) {
+      setErrorMessage(err?.message || '儲存班網資料失敗，請稍後再試。');
+    } finally {
+      setIsSavingItem(false);
+    }
+  };
+
+  const handleDelete = async (item: ClassBoardItem) => {
+    if (!canManage) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      await onDeleteItem(item);
+      setConfirmDeleteId(null);
+      setStatusMessage(`已刪除「${item.title}」。`);
+    } catch (err: any) {
+      setErrorMessage(err?.message || '刪除項目失敗。');
+    }
+  };
+
+  const handleDriveFileSelect = async (file: File) => {
+    if (!onUploadFileToDrive) return;
+    setIsUploadingFile(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const uploaded = await onUploadFileToDrive(file, 'ClassBoard');
+      setDraft((prev) => ({
+        ...prev,
+        fileUrl: uploaded.webViewLink || uploaded.downloadUrl,
+        fileLabel: prev.fileLabel?.trim() || uploaded.name || file.name,
+      }));
+      setStatusMessage(
+        `檔案「${file.name}」已上傳至您的個人 Google Drive（對班級訪客開放連結檢視）！`,
+      );
+    } catch (err: any) {
+      setErrorMessage(err?.message || '上傳檔案至 Google Drive 失敗。');
+    } finally {
+      setIsUploadingFile(false);
+    }
+  };
+
+  const shiftMonth = (delta: -1 | 1) => {
+    setSelectedCalendarDate(null);
+    setCalendarCursor((prev) => {
+      const d = new Date(prev.year, prev.month + delta, 1);
+      return {year: d.getFullYear(), month: d.getMonth()};
+    });
+  };
+
+  const todayIso = getTodayIso();
+
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="classboard-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-4xl max-h-[92vh] bg-[#FBF9F5] border border-stone-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <header className="px-4 sm:px-6 py-4 bg-white border-b border-stone-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[var(--site-primary)] font-semibold truncate">
+              {siteTitle}
+              {ownerName ? ` · ${ownerName} 老師` : ''}
+            </div>
+            <h2
+              id="classboard-modal-title"
+              className="font-editorial text-lg sm:text-xl font-bold text-stone-950 truncate"
+            >
+              班級網頁｜聯絡簿・最新消息・行事曆・檔案下載
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {canManage && (
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新增{activeCategory}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="關閉班網視窗"
+              className="p-2 text-stone-500 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* 4 Fixed Category Tabs */}
+        <nav
+          aria-label="班網四大功能分頁"
+          className="px-4 sm:px-6 py-2.5 bg-[#F7F4EE] border-b border-stone-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+        >
+          {CLASS_BOARD_CATEGORIES.map((cat) => {
+            const meta = getCategoryMeta(cat);
+            const active = activeCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setActiveCategory(cat);
+                  setIsEditorOpen(false);
+                }}
+                className={`min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm rounded-xl border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold shadow-2xs'
+                    : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] font-medium'
+                }`}
+              >
+                {meta.icon}
+                <span>{meta.label}</span>
+                <span
+                  className={`font-mono-tabular text-[11px] ${
+                    active
+                      ? 'text-[var(--site-primary-contrast)]/85'
+                      : 'text-stone-400'
+                  }`}
+                >
+                  {countsByCategory[cat]}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs sm:text-sm flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                <span className="break-words">{errorMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="text-xs font-medium text-red-700 hover:underline shrink-0"
+              >
+                關閉
+              </button>
+            </div>
+          )}
+
+          {statusMessage && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs sm:text-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{statusMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusMessage(null)}
+                className="text-xs font-medium text-emerald-800 hover:underline shrink-0"
+              >
+                關閉
+              </button>
+            </div>
+          )}
+
+          {/* Owner Setup / Google Sheet Tab Status Banner */}
+          {canManage && (!spreadsheetId || !hasClassBoardTab || !hasAccessToken) && (
+            <div className="p-4 rounded-xl bg-white border border-[var(--site-primary-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1 min-w-0">
+                <div className="font-semibold text-stone-950 flex items-center gap-1.5">
+                  <Sheet className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
+                  <span>
+                    {!spreadsheetId
+                      ? '尚未建立您的個人 Google Sheet 資料庫'
+                      : !hasAccessToken
+                        ? '目前為唯讀狀態，重新連結 Google 帳號即可直接編輯並儲存'
+                        : `試算表尚未建立「${classBoardTabName}」班網分頁`}
+                  </span>
+                </div>
+                <p className="text-stone-600 leading-relaxed">
+                  {!spreadsheetId
+                    ? '所有班網資料與上傳檔案皆存放於您自己的 Google 試算表與雲端硬碟，不占用系統管理者任何空間。'
+                    : !hasAccessToken
+                      ? '授權 Google Sheets 與 Drive 權限後，可即時新增聯絡簿、最新消息、行事曆與上傳班級檔案。'
+                      : '點擊右側按鈕即可於您的試算表自動建立標準「ClassBoard」分頁並寫入初始項目。'}
+                </p>
+              </div>
+              {!hasAccessToken && onConnectGoogleDrive ? (
+                <button
+                  type="button"
+                  onClick={onConnectGoogleDrive}
+                  className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] whitespace-nowrap shrink-0"
+                >
+                  登入授權 Google Sheets
+                </button>
+              ) : spreadsheetId && hasAccessToken && !hasClassBoardTab ? (
+                <button
+                  type="button"
+                  onClick={() => void onInitializeClassBoardTab()}
+                  disabled={isSyncing}
+                  className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  {isSyncing ? '建立分頁中...' : `建立 ${classBoardTabName} 分頁`}
+                </button>
+              ) : null}
+            </div>
+          )}
+
+          {/* Inline Create / Edit Form for Owner */}
+          {canManage && isEditorOpen && (
+            <form
+              onSubmit={handleSave}
+              className="bg-white border-2 border-[var(--site-primary-border)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                <h3 className="font-editorial text-base font-bold text-stone-950">
+                  {isNewItem ? `新增班網項目` : `編輯：${draft.title}`}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsEditorOpen(false)}
+                  className="text-xs text-stone-500 hover:text-stone-900"
+                >
+                  取消編輯
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    班網分類
+                  </label>
+                  <select
+                    value={draft.category}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        category: e.target.value as ClassBoardCategory,
+                      }))
+                    }
+                    className="w-full h-10 px-3 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  >
+                    {CLASS_BOARD_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    標題 *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={draft.title}
+                    onChange={(e) =>
+                      setDraft((prev) => ({...prev, title: e.target.value}))
+                    }
+                    placeholder={
+                      draft.category === '聯絡簿'
+                        ? '例如：本日聯絡事項與數學作業'
+                        : draft.category === '行事曆'
+                          ? '例如：期中評量 / 校外教學'
+                          : draft.category === '檔案下載'
+                            ? '例如：114 學年度第 1 學期班級課表 PDF'
+                            : '例如：班親會時間通知'
+                    }
+                    className="w-full h-10 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    {draft.category === '行事曆' ? '活動日期 *' : '發布日期 *'}
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={draft.date}
+                    onChange={(e) =>
+                      setDraft((prev) => ({...prev, date: e.target.value}))
+                    }
+                    className="w-full h-10 px-3.5 text-sm font-mono-tabular bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    結束日期（行事曆多日活動選填）
+                  </label>
+                  <input
+                    type="date"
+                    value={draft.endDate || ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({...prev, endDate: e.target.value}))
+                    }
+                    className="w-full h-10 px-3.5 text-sm font-mono-tabular bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    重點摘要（顯示於卡片預覽）
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.summary}
+                    onChange={(e) =>
+                      setDraft((prev) => ({...prev, summary: e.target.value}))
+                    }
+                    placeholder="一句話摘要今日重點或檔案用途..."
+                    className="w-full h-10 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    詳細內容（支援多行條列）
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={draft.content}
+                    onChange={(e) =>
+                      setDraft((prev) => ({...prev, content: e.target.value}))
+                    }
+                    placeholder="輸入完整聯絡事項、活動說明或下載提醒..."
+                    className="w-full p-3 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-stone-700">
+                      附件連結 / 下載網址（Google Drive 或外部檔案連結）
+                    </label>
+                    {hasAccessToken && onUploadFileToDrive && (
+                      <>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleDriveFileSelect(f);
+                            e.target.value = '';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={isUploadingFile}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>
+                            {isUploadingFile
+                              ? '上傳至個人 Google Drive 中...'
+                              : '上傳檔案至我的 Google Drive'}
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="url"
+                      value={draft.fileUrl || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({...prev, fileUrl: e.target.value}))
+                      }
+                      placeholder="https://drive.google.com/..."
+                      className="sm:col-span-2 h-10 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                    />
+                    <input
+                      type="text"
+                      value={draft.fileLabel || ''}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          fileLabel: e.target.value,
+                        }))
+                      }
+                      placeholder="顯示按鈕名稱（如：課表 PDF）"
+                      className="h-10 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-stone-700">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.isPinned}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          isPinned: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-stone-300 text-[var(--site-primary)]"
+                    />
+                    <span>置頂優先顯示</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.isPublished}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          isPublished: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-stone-300 text-[var(--site-primary)]"
+                    />
+                    <span>公開顯示給學生與家長</span>
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditorOpen(false)}
+                    className="px-3.5 py-2 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingItem || isSyncing}
+                    className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] disabled:opacity-50"
+                  >
+                    {isSavingItem
+                      ? '儲存至 Google Sheet...'
+                      : isNewItem
+                        ? '發布並儲存'
+                        : '儲存變更'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          {/* Active Category Description Bar */}
+          <div className="flex items-center justify-between gap-2 text-xs text-stone-600">
+            <div className="flex items-center gap-1.5">
+              {currentMeta.icon}
+              <span className="font-semibold text-stone-900">
+                {currentMeta.label}
+              </span>
+              <span className="text-stone-400">·</span>
+              <span>{currentMeta.description}</span>
+            </div>
+            <span className="font-mono-tabular text-stone-500 whitespace-nowrap">
+              共 {categoryItems.length} 筆
+            </span>
+          </div>
+
+          {/* Interactive Calendar View when activeCategory === '行事曆' */}
+          {activeCategory === '行事曆' && (
+            <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-editorial text-base font-bold text-stone-950">
+                  {calendarCursor.year} 年 {calendarCursor.month + 1} 月行事曆
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    aria-label="上個月"
+                    className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-50 text-stone-700"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      setCalendarCursor({
+                        year: now.getFullYear(),
+                        month: now.getMonth(),
+                      });
+                      setSelectedCalendarDate(null);
+                    }}
+                    className="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-200 hover:bg-stone-50 text-stone-700"
+                  >
+                    本月
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    aria-label="下個月"
+                    className="p-1.5 rounded-lg border border-stone-200 hover:bg-stone-50 text-stone-700"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-stone-500 pb-1 border-b border-stone-100">
+                {WEEKDAY_LABELS.map((wd) => (
+                  <div key={wd} className="py-1">
+                    週{wd}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {calendarDays.map((cell, idx) => {
+                  if (!cell.iso || !cell.dayNum) {
+                    return (
+                      <div
+                        key={`empty-${idx}`}
+                        className="h-14 sm:h-16 rounded-lg bg-stone-50/50"
+                      />
+                    );
+                  }
+                  const dayEvents = eventsByDateMap.get(cell.iso) || [];
+                  const isToday = cell.iso === todayIso;
+                  const isSelected = cell.iso === selectedCalendarDate;
+                  return (
+                    <button
+                      key={cell.iso}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCalendarDate((prev) =>
+                          prev === cell.iso ? null : cell.iso,
+                        )
+                      }
+                      className={`h-14 sm:h-16 p-1 rounded-lg border text-left flex flex-col justify-between transition-colors ${
+                        isSelected
+                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                          : isToday
+                            ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-stone-950'
+                            : 'bg-white border-stone-200/80 hover:border-stone-300 text-stone-800'
+                      }`}
+                    >
+                      <span className="text-[11px] font-mono-tabular font-semibold">
+                        {cell.dayNum}
+                      </span>
+                      {dayEvents.length > 0 && (
+                        <div className="space-y-0.5 overflow-hidden">
+                          <div
+                            className={`text-[10px] leading-tight truncate px-1 py-0.5 rounded ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] font-medium'
+                            }`}
+                          >
+                            {dayEvents[0].title}
+                          </div>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedCalendarDate && (
+                <div className="flex items-center justify-between text-xs pt-1 text-stone-600">
+                  <span>目前篩選日期：{selectedCalendarDate}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCalendarDate(null)}
+                    className="text-[var(--site-primary)] font-semibold hover:underline"
+                  >
+                    顯示本月全部活動
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Items Feed */}
+          {(activeCategory === '行事曆' ? displayedCalendarItems : categoryItems)
+            .length === 0 ? (
+            <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-2.5">
+              <FolderOpen className="w-8 h-8 text-stone-400 mx-auto" />
+              <p className="text-sm font-medium text-stone-700">
+                目前「{activeCategory}」尚無內容
+              </p>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={openCreateForm}
+                  className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>立即新增第一則{activeCategory}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {(activeCategory === '行事曆'
+                ? displayedCalendarItems
+                : categoryItems
+              ).map((item) => {
+                const isConfirmingDel = confirmDeleteId === item.id;
+                return (
+                  <article
+                    key={`${item.id}-${item.rowIndex ?? item.date}`}
+                    className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-2.5 transition-colors ${
+                      item.isPinned
+                        ? 'border-[var(--site-primary-border)] shadow-xs'
+                        : 'border-stone-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {item.isPinned && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--site-primary-soft)] text-[var(--site-primary)] font-semibold">
+                              <Pin className="w-3 h-3" />
+                              <span>置頂</span>
+                            </span>
+                          )}
+                          {!item.isPublished && canManage && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+                              草稿（僅自己可見）
+                            </span>
+                          )}
+                          <span className="font-mono-tabular text-stone-500">
+                            {item.date}
+                            {item.endDate ? ` ~ ${item.endDate}` : ''}
+                          </span>
+                        </div>
+                        <h3 className="font-editorial text-base sm:text-lg font-bold text-stone-950 break-words">
+                          {item.title}
+                        </h3>
+                      </div>
+
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(item)}
+                            className="p-2 text-stone-500 hover:text-[var(--site-primary)] rounded-lg hover:bg-stone-100 transition-colors"
+                            aria-label={`編輯 ${item.title}`}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          {isConfirmingDel ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleDelete(item)}
+                                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700"
+                              >
+                                確認刪除
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 text-xs text-stone-600 bg-stone-100 rounded-lg"
+                              >
+                                取消
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              className="p-2 text-stone-500 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+                              aria-label={`刪除 ${item.title}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {item.summary && (
+                      <p className="text-xs sm:text-sm font-medium text-stone-700">
+                        {item.summary}
+                      </p>
+                    )}
+
+                    {item.content && (
+                      <div className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
+                        {item.content}
+                      </div>
+                    )}
+
+                    {item.fileUrl && (
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        <a
+                          href={item.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          {activeCategory === '檔案下載' ? (
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {item.fileLabel || '開啟 / 下載附件檔案'}
+                          </span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

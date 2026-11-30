@@ -10,6 +10,14 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSiteSlug(slug) {
+      return slug is string &&
+        slug.size() >= 3 &&
+        slug.size() <= 32 &&
+        slug.matches('^[a-z0-9][a-z0-9\\-]{2,29}$') &&
+        !(slug in ['main', 'admin', 'admins', 'pesmath', 'api', 'test', 'null', 'undefined', 'system', 'root', 'new', 'login']);
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -43,6 +51,17 @@ service cloud.firestore {
       return isVerifiedUser() &&
         request.auth.token.email is string &&
         request.auth.token.email.lower().matches('^[^@]+@hmes\\.tp\\.edu\\.tw$');
+    }
+
+    function isTenantSiteActive(siteSlug) {
+      return exists(/databases/$(database)/documents/teacherSites/$(siteSlug)) &&
+        get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.status == 'active';
+    }
+
+    function isTenantSiteOwner(siteSlug) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/teacherSites/$(siteSlug)) &&
+        get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid == request.auth.uid;
     }
 
     function isValidSiteConfig(data) {
@@ -117,6 +136,149 @@ service cloud.firestore {
           data.lockedNavOptions[0].size() <= 40
         ))
       ));
+    }
+
+    function isValidEnabledChannels(channels) {
+      return channels is map &&
+        channels.keys().hasAll(['journal', 'classBoard', 'meetings', 'resources', 'assessment']) &&
+        channels.keys().hasOnly(['journal', 'classBoard', 'meetings', 'resources', 'assessment']) &&
+        channels.journal is bool &&
+        channels.classBoard is bool &&
+        channels.meetings is bool &&
+        channels.resources is bool &&
+        channels.assessment is bool;
+    }
+
+    function isValidTeacherSiteRequest(data) {
+      return data.keys().hasAll([
+        'ownerUid',
+        'ownerEmail',
+        'applicantName',
+        'requestedSlug',
+        'siteTitle',
+        'siteSubtitle',
+        'purpose',
+        'status',
+        'reviewNote',
+        'reviewedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerUid',
+        'ownerEmail',
+        'applicantName',
+        'requestedSlug',
+        'siteTitle',
+        'siteSubtitle',
+        'purpose',
+        'status',
+        'reviewNote',
+        'reviewedByUid',
+        'createdAt',
+        'updatedAt',
+        'reviewedAt'
+      ]) &&
+      data.ownerUid is string && isValidId(data.ownerUid) &&
+      data.ownerEmail is string && data.ownerEmail.size() >= 5 && data.ownerEmail.size() <= 200 &&
+      data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 80 &&
+      isValidSiteSlug(data.requestedSlug) &&
+      data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 120 &&
+      data.siteSubtitle is string && data.siteSubtitle.size() <= 200 &&
+      data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 500 &&
+      data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+      data.reviewNote is string && data.reviewNote.size() <= 300 &&
+      data.reviewedByUid is string && data.reviewedByUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('reviewedAt' in data) || data.reviewedAt == null || data.reviewedAt is timestamp);
+    }
+
+    function isValidTeacherSite(data) {
+      return data.keys().hasAll([
+        'siteSlug',
+        'ownerUid',
+        'ownerEmail',
+        'ownerName',
+        'status',
+        'spreadsheetId',
+        'tabName',
+        'classBoardTabName',
+        'siteTitle',
+        'siteSubtitle',
+        'heroHeading',
+        'heroDescription',
+        'sitePrimaryColor',
+        'autoDynamicTitle',
+        'autoTitleFromSheet',
+        'enabledChannels',
+        'createdAt',
+        'updatedAt',
+        'updatedByUid'
+      ]) &&
+      data.keys().hasOnly([
+        'siteSlug',
+        'ownerUid',
+        'ownerEmail',
+        'ownerName',
+        'status',
+        'spreadsheetId',
+        'tabName',
+        'classBoardTabName',
+        'siteTitle',
+        'siteSubtitle',
+        'heroHeading',
+        'heroDescription',
+        'sitePrimaryColor',
+        'autoDynamicTitle',
+        'autoTitleFromSheet',
+        'enabledChannels',
+        'lockedCategories',
+        'lockedNavOptions',
+        'createdAt',
+        'updatedAt',
+        'updatedByUid'
+      ]) &&
+      isValidSiteSlug(data.siteSlug) &&
+      data.ownerUid is string && isValidId(data.ownerUid) &&
+      data.ownerEmail is string && data.ownerEmail.size() >= 5 && data.ownerEmail.size() <= 200 &&
+      data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+      data.status is string && data.status in ['active', 'suspended'] &&
+      data.spreadsheetId is string && data.spreadsheetId.size() <= 200 &&
+      data.tabName is string && data.tabName.size() >= 1 && data.tabName.size() <= 100 &&
+      data.classBoardTabName is string && data.classBoardTabName.size() >= 1 && data.classBoardTabName.size() <= 100 &&
+      data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 120 &&
+      data.siteSubtitle is string && data.siteSubtitle.size() <= 200 &&
+      data.heroHeading is string && data.heroHeading.size() <= 200 &&
+      data.heroDescription is string && data.heroDescription.size() <= 1000 &&
+      data.sitePrimaryColor is string &&
+      data.sitePrimaryColor.size() == 7 &&
+      data.sitePrimaryColor.matches('^#[0-9a-fA-F]{6}$') &&
+      data.autoDynamicTitle is bool &&
+      data.autoTitleFromSheet is bool &&
+      isValidEnabledChannels(data.enabledChannels) &&
+      (!('lockedCategories' in data) || (
+        data.lockedCategories is list &&
+        data.lockedCategories.size() <= 20 &&
+        (data.lockedCategories.size() == 0 || (
+          data.lockedCategories[0] is string &&
+          data.lockedCategories[0].size() >= 1 &&
+          data.lockedCategories[0].size() <= 60
+        ))
+      )) &&
+      (!('lockedNavOptions' in data) || (
+        data.lockedNavOptions is list &&
+        data.lockedNavOptions.size() <= 10 &&
+        (data.lockedNavOptions.size() == 0 || (
+          data.lockedNavOptions[0] is string &&
+          data.lockedNavOptions[0].size() >= 1 &&
+          data.lockedNavOptions[0].size() <= 40
+        ))
+      )) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
+      data.updatedByUid == request.auth.uid;
     }
 
     function isValidAdminUser(data) {
@@ -258,6 +420,7 @@ service cloud.firestore {
         'leaveNote',
         'roleOrNote',
         'signatureDataUrl',
+        'siteOwnerUid',
         'checkedInAt',
         'updatedAt'
       ]) &&
@@ -270,6 +433,7 @@ service cloud.firestore {
       (!('attendanceStatus' in data) || (data.attendanceStatus is string && data.attendanceStatus in ['出席', '公假', '事假', '病假', '其他請假'])) &&
       (!('leaveNote' in data) || (data.leaveNote is string && data.leaveNote.size() <= 200)) &&
       data.roleOrNote is string && data.roleOrNote.size() <= 120 &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
       data.signatureDataUrl is string &&
       data.signatureDataUrl.size() <= 200000 &&
       (
@@ -310,6 +474,7 @@ service cloud.firestore {
         'parentName',
         'relationshipOrNote',
         'signatureDataUrl',
+        'siteOwnerUid',
         'checkedInAt',
         'updatedAt'
       ]) &&
@@ -318,6 +483,7 @@ service cloud.firestore {
       data.studentClassAndSeat is string && data.studentClassAndSeat.size() >= 1 && data.studentClassAndSeat.size() <= 80 &&
       data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 80 &&
       data.relationshipOrNote is string && data.relationshipOrNote.size() <= 120 &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
       data.signatureDataUrl is string &&
       data.signatureDataUrl.size() >= 22 &&
       data.signatureDataUrl.size() <= 200000 &&
@@ -600,6 +766,381 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(checkinId);
+    }
+
+    match /teacherSiteRequests/{userId} {
+      // One request per verified teacher (doc ID == applicant UID)
+      allow get: if isValidId(userId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == userId));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if (isAdmin() || isSchoolMember()) &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidTeacherSiteRequest(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        request.auth.token.email is string &&
+        incoming().ownerEmail.lower() == request.auth.token.email.lower() &&
+        incoming().status == 'pending' &&
+        incoming().reviewNote == '' &&
+        incoming().reviewedByUid == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        !exists(/databases/$(database)/documents/teacherSites/$(incoming().requestedSlug));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidTeacherSiteRequest(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().reviewedByUid == request.auth.uid &&
+            incoming().status in ['approved', 'rejected'] &&
+            existing().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'reviewNote',
+              'reviewedByUid',
+              'reviewedAt',
+              'updatedAt'
+            ])
+          ) || (
+            request.auth.uid == userId &&
+            existing().ownerUid == request.auth.uid &&
+            existing().status == 'rejected' &&
+            incoming().status == 'pending' &&
+            incoming().reviewNote == '' &&
+            incoming().reviewedByUid == '' &&
+            !exists(/databases/$(database)/documents/teacherSites/$(incoming().requestedSlug)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'applicantName',
+              'requestedSlug',
+              'siteTitle',
+              'siteSubtitle',
+              'purpose',
+              'status',
+              'reviewNote',
+              'reviewedByUid',
+              'reviewedAt',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /teacherSites/{siteSlug} {
+      // Publicly readable single site doc when active; owner & admin can read any status; list restricted to owner or admin
+      allow get: if isValidSiteSlug(siteSlug) && (
+        existing().status == 'active' ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        resource.data.ownerUid == request.auth.uid
+      );
+
+      allow create: if isAdmin() &&
+        isValidSiteSlug(siteSlug) &&
+        isValidTeacherSite(incoming()) &&
+        incoming().siteSlug == siteSlug &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidSiteSlug(siteSlug) &&
+        isValidTeacherSite(incoming()) &&
+        incoming().siteSlug == existing().siteSlug &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName',
+              'status',
+              'spreadsheetId',
+              'tabName',
+              'classBoardTabName',
+              'siteTitle',
+              'siteSubtitle',
+              'heroHeading',
+              'heroDescription',
+              'sitePrimaryColor',
+              'autoDynamicTitle',
+              'autoTitleFromSheet',
+              'enabledChannels',
+              'lockedCategories',
+              'lockedNavOptions',
+              'updatedAt',
+              'updatedByUid'
+            ])
+          ) || (
+            existing().ownerUid == request.auth.uid &&
+            existing().status == 'active' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName',
+              'spreadsheetId',
+              'tabName',
+              'classBoardTabName',
+              'siteTitle',
+              'siteSubtitle',
+              'heroHeading',
+              'heroDescription',
+              'sitePrimaryColor',
+              'autoDynamicTitle',
+              'autoTitleFromSheet',
+              'enabledChannels',
+              'lockedCategories',
+              'lockedNavOptions',
+              'updatedAt',
+              'updatedByUid'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidSiteSlug(siteSlug);
+
+      match /meetings/{meetingId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId);
+        allow list: if true;
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingSession(incoming()) &&
+          (!('audience' in incoming()) || incoming().audience == 'teacher') &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingSession(incoming()) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'meetingDate',
+            'academicYear',
+            'location',
+            'agendaSummary',
+            'meetUrl',
+            'linkedPostSlug',
+            'audience',
+            'isOpen',
+            'allowLeaveReport',
+            'checkinStartAt',
+            'checkinEndAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /parentMeetings/{meetingId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          ('audience' in existing() && existing().audience == 'parent')
+        );
+        allow list: if isAdmin() ||
+          (isVerifiedUser() && resource.data.createdByUid == request.auth.uid) ||
+          ('audience' in resource.data && resource.data.audience == 'parent');
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingSession(incoming()) &&
+          'audience' in incoming() &&
+          incoming().audience == 'parent' &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingSession(incoming()) &&
+          'audience' in incoming() &&
+          incoming().audience == 'parent' &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'meetingDate',
+            'academicYear',
+            'location',
+            'agendaSummary',
+            'meetUrl',
+            'linkedPostSlug',
+            'audience',
+            'isOpen',
+            'allowLeaveReport',
+            'checkinStartAt',
+            'checkinEndAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /meetingCheckins/{checkinId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(checkinId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          (
+            isSchoolMember() &&
+            existing().userUid == request.auth.uid &&
+            exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId))
+          )
+        );
+        allow list: if isAdmin() ||
+          (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
+          (isSchoolMember() && resource.data.userUid == request.auth.uid);
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) &&
+          isTenantSiteActive(siteSlug) &&
+          isValidMeetingCheckin(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          checkinId == incoming().meetingId + '_' + incoming().userUid &&
+          incoming().checkedInAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)) &&
+          (!('audience' in get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) ||
+            get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data.audience != 'parent') &&
+          (
+            (
+              (isAdmin() || isSchoolMember()) &&
+              incoming().userUid == request.auth.uid &&
+              request.auth.token.email is string &&
+              incoming().userEmail.lower() == request.auth.token.email.lower() &&
+              isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) &&
+              (
+                isAttendancePresent(incoming()) ||
+                !('allowLeaveReport' in get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) ||
+                get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data.allowLeaveReport == true
+              )
+            ) || (
+              (isAdmin() || isTenantSiteOwner(siteSlug)) &&
+              !isAttendancePresent(incoming()) &&
+              incoming().signatureDataUrl == ''
+            )
+          );
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) &&
+          isValidMeetingCheckin(incoming()) &&
+          incoming().meetingId == existing().meetingId &&
+          incoming().userUid == existing().userUid &&
+          incoming().userEmail == existing().userEmail &&
+          incoming().siteOwnerUid == existing().siteOwnerUid &&
+          incoming().checkedInAt == existing().checkedInAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              (isAdmin() || isTenantSiteOwner(siteSlug)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'attendanceStatus',
+                'leaveNote',
+                'roleOrNote',
+                'userName',
+                'signatureDataUrl',
+                'updatedAt'
+              ])
+            ) || (
+              isSchoolMember() &&
+              existing().userUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'attendanceStatus',
+                'leaveNote',
+                'roleOrNote',
+                'userName',
+                'signatureDataUrl',
+                'updatedAt'
+              ]) &&
+              exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)) &&
+              isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)).data) &&
+              (
+                isAttendancePresent(incoming()) ||
+                !('allowLeaveReport' in get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)).data) ||
+                get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)).data.allowLeaveReport == true
+              )
+            )
+          );
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) && (
+            isAdmin() ||
+            isTenantSiteOwner(siteSlug) ||
+            (
+              isSchoolMember() &&
+              existing().userUid == request.auth.uid &&
+              exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)) &&
+              isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)).data)
+            )
+          );
+      }
+
+      match /parentCheckins/{checkinId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(checkinId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug)
+        );
+        allow list: if isAdmin() || (
+          isVerifiedUser() &&
+          resource.data.siteOwnerUid == request.auth.uid
+        );
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) &&
+          isTenantSiteActive(siteSlug) &&
+          isValidParentCheckin(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().checkedInAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)) &&
+          get(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)).data.audience == 'parent' &&
+          isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)).data);
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug)) &&
+          isValidParentCheckin(incoming()) &&
+          incoming().meetingId == existing().meetingId &&
+          incoming().siteOwnerUid == existing().siteOwnerUid &&
+          incoming().checkedInAt == existing().checkedInAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentClassAndSeat',
+            'parentName',
+            'relationshipOrNote',
+            'signatureDataUrl',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(checkinId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
     }
   }
 }

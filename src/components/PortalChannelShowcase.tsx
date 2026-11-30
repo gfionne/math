@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import {
   AssessmentQuestion,
+  ClassBoardCategory,
+  ClassBoardItem,
   JournalPost,
   ResourceGradeBand,
   TeachingResource,
@@ -36,6 +38,7 @@ import {
   buildChannelSwipeDeck,
   CLASS403_CARDS,
   Class403TabId,
+  CLASSBOARD_CARDS,
   groupAssessmentByCognitive,
   InteractiveModuleCardMeta,
   PORTAL_MAJOR_CHANNELS,
@@ -107,6 +110,12 @@ interface PortalChannelShowcaseProps {
   isClass403Locked: boolean;
   onOpenXimenStage: (tab: XimenTabId) => void;
   onOpenClass403Stage: (tab: Class403TabId) => void;
+  // Multi-tenant Personal Site customization
+  visibleChannels?: PortalMajorChannel[];
+  channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
+  isPersonalSite?: boolean;
+  classBoardItems?: ClassBoardItem[];
+  onOpenClassBoard?: (tab?: ClassBoardCategory) => void;
   // Vertical Card-Deck Homepage Slots
   topHeroSlot?: React.ReactNode;
   bottomFooterSlot?: React.ReactNode;
@@ -188,6 +197,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   isClass403Locked,
   onOpenXimenStage,
   onOpenClass403Stage,
+  visibleChannels,
+  channelLabelOverrides,
+  isPersonalSite = false,
+  classBoardItems = [],
+  onOpenClassBoard,
   topHeroSlot,
   bottomFooterSlot,
   isInteractionPaused = false,
@@ -225,16 +239,44 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     ignored: boolean;
   } | null>(null);
 
-  const safeActiveChannel: PortalMajorChannel =
-    activeChannel === 'all' && featuredPosts.length === 0
-      ? 'journal'
-      : activeChannel;
+  const effectiveChannelTabs = useMemo(() => {
+    const allowedSet = visibleChannels
+      ? new Set<PortalMajorChannel>(visibleChannels)
+      : new Set<PortalMajorChannel>([
+          'all',
+          'journal',
+          'resources',
+          'assessment',
+          'ximen',
+          'class403',
+        ]);
+    return PORTAL_MAJOR_CHANNELS.filter((c) => {
+      if (!allowedSet.has(c.id)) return false;
+      if (c.id === 'all' && featuredPosts.length === 0) return false;
+      return true;
+    }).map((c) => ({
+      id: c.id,
+      label: channelLabelOverrides?.[c.id] || c.label,
+    }));
+  }, [visibleChannels, channelLabelOverrides, featuredPosts.length]);
+
+  const enabledChannelIds = useMemo(
+    () => effectiveChannelTabs.map((c) => c.id),
+    [effectiveChannelTabs],
+  );
+
+  const safeActiveChannel: PortalMajorChannel = useMemo(() => {
+    if (effectiveChannelTabs.some((c) => c.id === activeChannel)) {
+      return activeChannel;
+    }
+    return effectiveChannelTabs[0]?.id || 'journal';
+  }, [activeChannel, effectiveChannelTabs]);
 
   activeChannelRef.current = safeActiveChannel;
 
-  const activeChannelIndex = Math.max(
-    0,
-    PORTAL_MAJOR_CHANNELS.findIndex((c) => c.id === safeActiveChannel),
+  const publishedClassBoardCount = useMemo(
+    () => classBoardItems.filter((item) => item.isPublished).length,
+    [classBoardItems],
   );
 
   const visibleResources = useMemo(() => {
@@ -286,11 +328,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        enabledChannels: enabledChannelIds,
+        channelLabelOverrides,
+        classBoardItems,
         onSelectPost,
         onOpenResourcesHub,
         onOpenAssessmentBank,
         onOpenXimenStage,
         onOpenClass403Stage,
+        onOpenClassBoard,
       }),
     [
       featuredPosts,
@@ -302,18 +348,22 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      enabledChannelIds,
+      channelLabelOverrides,
+      classBoardItems,
       onSelectPost,
       onOpenResourcesHub,
       onOpenAssessmentBank,
       onOpenXimenStage,
       onOpenClass403Stage,
+      onOpenClassBoard,
     ],
   );
 
   const currentChannelDeck = useMemo(
     () =>
       buildChannelSwipeDeck({
-        activeChannel,
+        activeChannel: safeActiveChannel,
         featuredPosts,
         topicGroups,
         checkPostLocked,
@@ -323,14 +373,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        enabledChannels: enabledChannelIds,
+        channelLabelOverrides,
+        classBoardItems,
         onSelectPost,
         onOpenResourcesHub,
         onOpenAssessmentBank,
         onOpenXimenStage,
         onOpenClass403Stage,
+        onOpenClassBoard,
       }),
     [
-      activeChannel,
+      safeActiveChannel,
       featuredPosts,
       topicGroups,
       checkPostLocked,
@@ -340,48 +394,57 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      enabledChannelIds,
+      channelLabelOverrides,
+      classBoardItems,
       onSelectPost,
       onOpenResourcesHub,
       onOpenAssessmentBank,
       onOpenXimenStage,
       onOpenClass403Stage,
+      onOpenClassBoard,
     ],
   );
 
-  const sectionDescriptors = useMemo(() => {
-    const list: Array<{domId: string; channel: PortalMajorChannel}> = [];
-    if (featuredPosts.length > 0) {
-      list.push({domId: 'sec-all', channel: 'all'});
-    }
-    list.push({domId: 'sec-journal', channel: 'journal'});
-    list.push({domId: 'sec-resources', channel: 'resources'});
-    list.push({domId: 'sec-assessment', channel: 'assessment'});
-    list.push({domId: 'sec-ximen', channel: 'ximen'});
-    list.push({domId: 'sec-class403', channel: 'class403'});
-    return list;
-  }, [featuredPosts.length]);
+  const sectionDescriptors = useMemo(
+    () =>
+      effectiveChannelTabs.map((tab) => ({
+        domId: `sec-${tab.id}`,
+        channel: tab.id,
+        label: tab.label,
+      })),
+    [effectiveChannelTabs],
+  );
 
   const activeDeckIdx = Math.max(
     0,
     sectionDescriptors.findIndex((s) => s.channel === safeActiveChannel),
   );
 
+  const getSectionIndexNumber = (channel: PortalMajorChannel): number => {
+    const idx = sectionDescriptors.findIndex((s) => s.channel === channel);
+    return idx >= 0 ? idx + 1 : 1;
+  };
+
   const prevChannelMeta = useMemo(() => {
     if (activeDeckIdx <= 0) return null;
-    const targetId = sectionDescriptors[activeDeckIdx - 1].channel;
-    return PORTAL_MAJOR_CHANNELS.find((c) => c.id === targetId) || null;
+    const prev = sectionDescriptors[activeDeckIdx - 1];
+    return {id: prev.channel, label: prev.label};
   }, [activeDeckIdx, sectionDescriptors]);
 
   const nextChannelMeta = useMemo(() => {
     if (activeDeckIdx >= sectionDescriptors.length - 1) return null;
-    const targetId = sectionDescriptors[activeDeckIdx + 1].channel;
-    return PORTAL_MAJOR_CHANNELS.find((c) => c.id === targetId) || null;
+    const next = sectionDescriptors[activeDeckIdx + 1];
+    return {id: next.channel, label: next.label};
   }, [activeDeckIdx, sectionDescriptors]);
 
   const scrollToChannel = useCallback(
     (channel: PortalMajorChannel) => {
-      const resolvedChannel: PortalMajorChannel =
-        channel === 'all' && featuredPosts.length === 0 ? 'journal' : channel;
+      const resolvedChannel: PortalMajorChannel = sectionDescriptors.some(
+        (s) => s.channel === channel,
+      )
+        ? channel
+        : sectionDescriptors[0]?.channel || 'journal';
       const prevIdx = sectionDescriptors.findIndex(
         (c) => c.channel === activeChannelRef.current,
       );
@@ -408,7 +471,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         stageScrollRef.current?.scrollTo({top: 0});
       });
     },
-    [featuredPosts.length, sectionDescriptors, onSelectChannel],
+    [sectionDescriptors, onSelectChannel],
   );
 
   useEffect(() => {
@@ -916,17 +979,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             aria-label="網站主要大類項"
             className="relative flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 py-1 px-0.5"
           >
-            {PORTAL_MAJOR_CHANNELS.map((tab) => {
-              if (tab.id === 'all' && featuredPosts.length === 0) return null;
+            {effectiveChannelTabs.map((tab) => {
               const isActive = safeActiveChannel === tab.id;
               const tabCount =
                 tab.id === 'journal'
                   ? filteredPosts.length
-                  : tab.id === 'resources'
-                    ? visibleResources.length
-                    : tab.id === 'assessment'
-                      ? publishedAssessmentQuestions.length
-                      : null;
+                  : tab.id === 'classboard'
+                    ? publishedClassBoardCount
+                    : tab.id === 'resources'
+                      ? visibleResources.length
+                      : tab.id === 'assessment'
+                        ? publishedAssessmentQuestions.length
+                        : null;
 
               return (
                 <button
@@ -1294,8 +1358,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <div id="sec-journal">
               {filteredPosts.length > 0 && viewMode !== 'list' ? (
                 <HorizontalCardTray
-                  sectionIndex={2}
-                  title="領域社群"
+                  sectionIndex={getSectionIndexNumber('journal')}
+                  title={channelLabelOverrides?.journal || (isPersonalSite ? '教學專欄' : '領域社群')}
                   subtitle={journalSubtitle}
                   isActiveSection
                   onUserInteract={() => activateChannelFromInteract('journal')}
@@ -1337,10 +1401,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                             : 'text-[var(--site-primary)]'
                         }`}
                       >
-                        02
+                        {String(getSectionIndexNumber('journal')).padStart(2, '0')}
                       </span>
                       <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
-                        領域社群
+                        {channelLabelOverrides?.journal || (isPersonalSite ? '教學專欄' : '領域社群')}
                       </h3>
                       {activeChannel === 'journal' && (
                         <span className="text-[11px] font-bold tracking-wide px-2 py-0.5 rounded bg-[var(--site-primary-soft)] text-[var(--site-primary)]">
@@ -1512,12 +1576,107 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           );
         })()}
 
+        {/* 個人教師班網 — Personal Site ClassBoard (聯絡簿 / 最新消息 / 行事曆 / 檔案下載) */}
+        {safeActiveChannel === 'classboard' && (
+          <div id="sec-classboard">
+            <HorizontalCardTray
+              sectionIndex={getSectionIndexNumber('classboard')}
+              title={channelLabelOverrides?.classboard || '班網'}
+              subtitle="聯絡簿 · 最新消息 · 行事曆 · 檔案下載"
+              isActiveSection
+              onUserInteract={() => activateChannelFromInteract('classboard')}
+              itemCount={CLASSBOARD_CARDS.length}
+              itemUnitLabel="個班務模組"
+              onOpenQuickSwipe={(cardIdx) =>
+                onOpenQuickSwipeDeck(
+                  fullOverviewDeck.scopeLabel,
+                  fullOverviewDeck.groups,
+                  fullOverviewDeck.allChannelOffsets.classboardIdx ?? 0,
+                  cardIdx,
+                )
+              }
+              headerActions={
+                <button
+                  type="button"
+                  onClick={() => onOpenClassBoard?.('聯絡簿')}
+                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>開啟班級網頁</span>
+                </button>
+              }
+            >
+              {CLASSBOARD_CARDS.map((card) => {
+                const catItems = classBoardItems.filter(
+                  (i) => i.isPublished && i.category === card.id,
+                );
+                const latest = catItems[0];
+                return (
+                  <div
+                    key={`classboard-card-${card.id}`}
+                    className="w-[78vw] sm:w-[305px] lg:w-[325px] snap-start shrink-0 flex"
+                  >
+                    <article
+                      onClick={() => onOpenClassBoard?.(card.id)}
+                      className="group w-full h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(28,25,23,0.14)] active:scale-[0.99]"
+                    >
+                      <div>
+                        <div className="h-1 w-full bg-[var(--site-primary)]" />
+                        <div className="p-5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
+                            <span className="font-mono-tabular font-bold text-[var(--site-primary)] truncate">
+                              {card.indexLabel}
+                            </span>
+                            <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
+                              {catItems.length} 則公開資料
+                            </span>
+                          </div>
+
+                          <div className="flex items-start gap-3">
+                            <div className="w-9 h-9 rounded-lg bg-[#F7F4EE] border border-stone-200 flex items-center justify-center shrink-0 mt-0.5">
+                              {renderInteractiveIcon(card.iconKey)}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="text-xs text-stone-500 truncate">
+                                {card.kicker}
+                              </div>
+                              <h4 className="font-editorial text-[18px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
+                                {card.title}
+                              </h4>
+                            </div>
+                          </div>
+
+                          <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
+                            {latest
+                              ? `最新：${latest.title}${latest.summary ? ` — ${latest.summary}` : ''}`
+                              : card.summary}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between gap-3 text-xs">
+                        <span className="text-stone-500 truncate">
+                          {latest ? latest.date : '尚未發布內容'}
+                        </span>
+                        <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <span>{card.actionLabel}</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </span>
+                      </div>
+                    </article>
+                  </div>
+                );
+              })}
+            </HorizontalCardTray>
+          </div>
+        )}
+
         {/* 03: 教學資源 — Teaching Resources & Ebooks */}
         {safeActiveChannel === 'resources' && (
         <div id="sec-resources">
           {visibleResources.length > 0 ? (
             <HorizontalCardTray
-              sectionIndex={3}
+              sectionIndex={getSectionIndexNumber('resources')}
               title="教學資源與電子書"
               subtitle="教案、學習單與全本電子書"
               isActiveSection
@@ -2068,16 +2227,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 aria-label="主頁卡片進度切換"
               >
                 {sectionDescriptors.map((sec, idx) => {
-                  const meta = PORTAL_MAJOR_CHANNELS.find((c) => c.id === sec.channel);
                   const isAct = idx === activeDeckIdx;
                   return (
                     <button
                       key={`deck-dot-${sec.channel}`}
                       type="button"
                       onClick={() => scrollToChannel(sec.channel)}
-                      aria-label={`跳至第 ${idx + 1} 張：${meta?.label || sec.channel}`}
+                      aria-label={`跳至第 ${idx + 1} 張：${sec.label}`}
                       aria-selected={isAct}
-                      title={`${String(idx + 1).padStart(2, '0')} · ${meta?.label || ''}`}
+                      title={`${String(idx + 1).padStart(2, '0')} · ${sec.label}`}
                       className="py-1.5 px-0.5 flex items-center focus-visible:outline-none"
                     >
                       <span

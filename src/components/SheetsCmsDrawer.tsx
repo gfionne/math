@@ -36,7 +36,9 @@ import {
 } from '../config/siteConfig';
 import {getAccessToken} from '../services/googleAuth';
 import {isAssessmentTabName} from '../services/assessmentDb';
+import {isClassBoardTabName} from '../services/classBoardDb';
 import {uploadImageToGoogleDrive} from '../services/driveUpload';
+import {DEFAULT_TEACHER_SITE_CHANNELS} from '../services/teacherSitesDb';
 import {RichFormatEditor} from './RichFormatEditor';
 import {
   ACADEMIC_YEAR_OPTIONS,
@@ -68,6 +70,8 @@ import {
   PostStatus,
   SiteSettings,
   SpreadsheetMeta,
+  TeacherSiteConfig,
+  TeacherSiteEnabledChannels,
 } from '../types/journal';
 import {GoogleSignInButton} from './GoogleSignInButton';
 
@@ -112,6 +116,13 @@ interface SheetsCmsDrawerProps {
     spreadsheetId: string,
     tabName: string,
   ) => Promise<{success: boolean; message: string}>;
+  // Multi-tenant Personal Site mode
+  isPersonalSite?: boolean;
+  activeSiteSlug?: string | null;
+  teacherSiteConfig?: TeacherSiteConfig | null;
+  onSaveTeacherSiteChannels?: (
+    channels: TeacherSiteEnabledChannels,
+  ) => Promise<void>;
 }
 
 const EMPTY_FORM: JournalPost = {
@@ -195,6 +206,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onSaveSiteSettings,
   onSyncSettingsToSheet,
   onPublishDefaultSpreadsheet,
+  isPersonalSite = false,
+  activeSiteSlug = null,
+  teacherSiteConfig = null,
+  onSaveTeacherSiteChannels,
 }) => {
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [sheetInput, setSheetInput] = useState('');
@@ -243,6 +258,17 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
     null,
   );
+
+  const [channelsDraft, setChannelsDraft] = useState<TeacherSiteEnabledChannels>(
+    () =>
+      teacherSiteConfig?.enabledChannels ?? {...DEFAULT_TEACHER_SITE_CHANNELS},
+  );
+
+  useEffect(() => {
+    if (teacherSiteConfig?.enabledChannels) {
+      setChannelsDraft({...teacherSiteConfig.enabledChannels});
+    }
+  }, [teacherSiteConfig?.enabledChannels]);
 
   useEffect(() => {
     const normalizedColor = normalizeHexColor(
@@ -464,6 +490,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     setIsSavingSettings(true);
     setSettingsStatusMsg(null);
     try {
+      if (isPersonalSite && onSaveTeacherSiteChannels) {
+        await onSaveTeacherSiteChannels(channelsDraft);
+      }
       const res = await onSaveSiteSettings(settingsDraft);
       if (res.success) {
         setSettingsStatusMsg(res.message);
@@ -526,11 +555,16 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     );
   };
 
-  const shareableGitHubPagesUrl = activeSpreadsheetId
-    ? `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(
-        activeSpreadsheetId,
-      )}`
-    : '';
+  const shareableGitHubPagesUrl =
+    isPersonalSite && activeSiteSlug
+      ? `${window.location.origin}${window.location.pathname}?site=${encodeURIComponent(
+          activeSiteSlug,
+        )}`
+      : activeSpreadsheetId
+        ? `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(
+            activeSpreadsheetId,
+          )}`
+        : '';
 
   const existingSlugSet = new Set(posts.map((p) => p.slug));
   const existingTitleSet = new Set(posts.map((p) => p.title.trim()));
@@ -689,18 +723,20 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             <span>網站標題設定</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('architecture')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'architecture'
-                ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                : 'text-stone-600 hover:text-stone-950'
-            }`}
-          >
-            <FolderGit2 className="w-3.5 h-3.5" />
-            <span>GitHub Pages 與資料庫方案</span>
-          </button>
+          {!isPersonalSite && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('architecture')}
+              className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'architecture'
+                  ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-950'
+              }`}
+            >
+              <FolderGit2 className="w-3.5 h-3.5" />
+              <span>GitHub Pages 與資料庫方案</span>
+            </button>
+          )}
         </div>
 
         {/* Drawer Body */}
@@ -912,6 +948,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           (tab) =>
                             tab.title.toLowerCase() !== 'settings' &&
                             tab.title.toLowerCase() !== 'resources' &&
+                            !isClassBoardTabName(tab.title) &&
                             !isAssessmentTabName(tab.title),
                         )
                         .map((tab) => (
@@ -932,6 +969,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         (t) =>
                           t.title.toLowerCase() === 'resources' ||
                           t.title.toLowerCase() === 'settings' ||
+                          isClassBoardTabName(t.title) ||
                           isAssessmentTabName(t.title),
                       ) && (
                         <span className="text-[11px] text-stone-400">
@@ -941,6 +979,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               (t) =>
                                 t.title.toLowerCase() === 'resources' ||
                                 t.title.toLowerCase() === 'settings' ||
+                                isClassBoardTabName(t.title) ||
                                 isAssessmentTabName(t.title),
                             )
                             .map((t) => t.title)
@@ -964,7 +1003,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium text-stone-500">
-                          GitHub Pages 公開讀取網址參數（訪客開啟即自動載入此試算表）
+                          {isPersonalSite
+                            ? '個人網站分享網址（學生／家長開啟即自動載入您的試算表）'
+                            : 'GitHub Pages 公開讀取網址參數（訪客開啟即自動載入此試算表）'}
                         </div>
                         <div className="text-xs font-mono-tabular text-stone-800 truncate mt-0.5">
                           {shareableGitHubPagesUrl}
@@ -992,67 +1033,69 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                 </div>
               </section>
 
-              {/* Section 03: Save as Site Default Config (site-config.json) */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                <div>
-                  <h3 className="font-editorial text-base font-semibold text-stone-900 flex items-center gap-2">
-                    <FolderGit2 className="w-4 h-4 text-[#1E3A8A]" />
-                    <span>03. 全站預設資料庫設定（Git 部署一氣呵成）</span>
-                  </h3>
-                  <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                    設定直接儲存在專案最外層的 <code className="font-mono-tabular bg-[#F7F4EE] px-1.5 py-0.5 rounded text-stone-900 font-semibold">site-config.json</code>，納入 Git 倉庫版本控制。在 AI Studio 一鍵更新後，直接 Push 部署至 GitHub Pages 即會自動載入此試算表，無需至 GitHub 手動設定 Variables！
-                  </p>
-                </div>
-
-                <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="min-w-0">
-                      <span className="text-stone-500 block mb-0.5">目前專案預設試算表 ID：</span>
-                      <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
-                        {currentConfigId || '尚未設定'}
-                      </code>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-stone-500 block mb-0.5">預設工作表分頁：</span>
-                      <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
-                        {currentConfigTab || 'Posts'}
-                      </code>
-                    </div>
+              {/* Section 03: Save as Site Default Config (Root admin only; hidden on personal sites) */}
+              {!isPersonalSite && (
+                <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+                  <div>
+                    <h3 className="font-editorial text-base font-semibold text-stone-900 flex items-center gap-2">
+                      <FolderGit2 className="w-4 h-4 text-[#1E3A8A]" />
+                      <span>03. 全站預設資料庫設定（Git 部署一氣呵成）</span>
+                    </h3>
+                    <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                      設定直接儲存在專案最外層的 <code className="font-mono-tabular bg-[#F7F4EE] px-1.5 py-0.5 rounded text-stone-900 font-semibold">site-config.json</code>，納入 Git 倉庫版本控制。在 AI Studio 一鍵更新後，直接 Push 部署至 GitHub Pages 即會自動載入此試算表，無需至 GitHub 手動設定 Variables！
+                    </p>
                   </div>
 
-                  {saveStatusMsg && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
-                      <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>{saveStatusMsg}</span>
+                  <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="min-w-0">
+                        <span className="text-stone-500 block mb-0.5">目前專案預設試算表 ID：</span>
+                        <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
+                          {currentConfigId || '尚未設定'}
+                        </code>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-stone-500 block mb-0.5">預設工作表分頁：</span>
+                        <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
+                          {currentConfigTab || 'Posts'}
+                        </code>
+                      </div>
                     </div>
-                  )}
 
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleSaveToSiteConfig}
-                      disabled={isSavingConfig || (!activeSpreadsheetId && !sheetInput.trim())}
-                      className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
-                    >
-                      <Save className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isSavingConfig
-                          ? '正在同步兩端預設設定...'
-                          : '設為兩端即時同步預設（雲端資料庫 + site-config.json）'}
-                      </span>
-                    </button>
+                    {saveStatusMsg && (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
+                        <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>{saveStatusMsg}</span>
+                      </div>
+                    )}
 
-                    <button
-                      type="button"
-                      onClick={handleDownloadSiteConfig}
-                      className="w-full sm:w-auto max-w-full px-3 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1.5 text-center leading-snug"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>下載 site-config.json 備份</span>
-                    </button>
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSaveToSiteConfig}
+                        disabled={isSavingConfig || (!activeSpreadsheetId && !sheetInput.trim())}
+                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
+                      >
+                        <Save className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isSavingConfig
+                            ? '正在同步兩端預設設定...'
+                            : '設為兩端即時同步預設（雲端資料庫 + site-config.json）'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleDownloadSiteConfig}
+                        className="w-full sm:w-auto max-w-full px-3 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1.5 text-center leading-snug"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>下載 site-config.json 備份</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </section>
+                </section>
+              )}
             </div>
           )}
 
@@ -2162,6 +2205,119 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </p>
                   </div>
 
+                  {/* Personal Site Channel Toggles (Only when managing a teacher personal site) */}
+                  {isPersonalSite && (
+                    <div className="pt-3 border-t border-stone-100 space-y-2.5">
+                      <div className="text-xs font-semibold text-stone-900">
+                        個人網站顯示頻道開關設定
+                      </div>
+                      <p className="text-[11px] text-stone-500">
+                        個人網站不開放「百年西門互動網」與「403 班級網站」；「會議簽到與紀錄」預設隱藏，您可在此自行開啟使用。
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <label className="p-3 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={channelsDraft.journal}
+                            onChange={(e) =>
+                              setChannelsDraft((prev) => ({
+                                ...prev,
+                                journal: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                          />
+                          <span>
+                            <strong className="text-stone-900 block">
+                              教學專欄（預設開啟）
+                            </strong>
+                            發布教學紀錄、學習文章與附件資源。
+                          </span>
+                        </label>
+
+                        <label className="p-3 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={channelsDraft.classBoard}
+                            onChange={(e) =>
+                              setChannelsDraft((prev) => ({
+                                ...prev,
+                                classBoard: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                          />
+                          <span>
+                            <strong className="text-stone-900 block">
+                              班網（預設開啟）
+                            </strong>
+                            聯絡簿、最新消息、行事曆與檔案下載。
+                          </span>
+                        </label>
+
+                        <label className="p-3 bg-[#F7F4EE] border border-[#1E3A8A]/25 rounded-lg flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={channelsDraft.meetings}
+                            onChange={(e) =>
+                              setChannelsDraft((prev) => ({
+                                ...prev,
+                                meetings: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                          />
+                          <span>
+                            <strong className="text-stone-900 block">
+                              會議簽到與紀錄（預設隱藏・自行開啟）
+                            </strong>
+                            開啟後可建立教師會議或學校日家長簽到場次。
+                          </span>
+                        </label>
+
+                        <label className="p-3 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={channelsDraft.resources}
+                            onChange={(e) =>
+                              setChannelsDraft((prev) => ({
+                                ...prev,
+                                resources: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                          />
+                          <span>
+                            <strong className="text-stone-900 block">
+                              教學資源與電子書（選配）
+                            </strong>
+                            顯示自訂 Google Sheet 中的資源分頁。
+                          </span>
+                        </label>
+
+                        <label className="p-3 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={channelsDraft.assessment}
+                            onChange={(e) =>
+                              setChannelsDraft((prev) => ({
+                                ...prev,
+                                assessment: e.target.checked,
+                              }))
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                          />
+                          <span>
+                            <strong className="text-stone-900 block">
+                              學力檢測互動題庫（選配）
+                            </strong>
+                            顯示自訂 Google Sheet 中的測驗題庫。
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Lock Navigation Options */}
                   <div className="space-y-2">
                     <div className="text-xs font-medium text-stone-700">
@@ -2178,57 +2334,61 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         </p>
                       </div>
 
-                      <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
-                        <input
-                          type="checkbox"
-                          checked={(settingsDraft.lockedNavOptions ?? []).includes(
-                            'class-403',
-                          )}
-                          onChange={(e) => {
-                            const curr = settingsDraft.lockedNavOptions ?? [];
-                            const next = e.target.checked
-                              ? Array.from(new Set([...curr, 'class-403']))
-                              : curr.filter((x) => x !== 'class-403');
-                            setSettingsDraft({
-                              ...settingsDraft,
-                              lockedNavOptions: next,
-                            });
-                          }}
-                          className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
-                        />
-                        <span>
-                          <strong className="text-stone-900 block">
-                            鎖定「403 班級網站」入口
-                          </strong>
-                          須登入 @hmes.tp.edu.tw 方可進入 403 互動聯絡簿與班網。
-                        </span>
-                      </label>
+                      {!isPersonalSite && (
+                        <>
+                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
+                            <input
+                              type="checkbox"
+                              checked={(settingsDraft.lockedNavOptions ?? []).includes(
+                                'class-403',
+                              )}
+                              onChange={(e) => {
+                                const curr = settingsDraft.lockedNavOptions ?? [];
+                                const next = e.target.checked
+                                  ? Array.from(new Set([...curr, 'class-403']))
+                                  : curr.filter((x) => x !== 'class-403');
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  lockedNavOptions: next,
+                                });
+                              }}
+                              className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                            />
+                            <span>
+                              <strong className="text-stone-900 block">
+                                鎖定「403 班級網站」入口
+                              </strong>
+                              須登入 @hmes.tp.edu.tw 方可進入 403 互動聯絡簿與班網。
+                            </span>
+                          </label>
 
-                      <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
-                        <input
-                          type="checkbox"
-                          checked={(settingsDraft.lockedNavOptions ?? []).includes(
-                            'ximen-stage',
-                          )}
-                          onChange={(e) => {
-                            const curr = settingsDraft.lockedNavOptions ?? [];
-                            const next = e.target.checked
-                              ? Array.from(new Set([...curr, 'ximen-stage']))
-                              : curr.filter((x) => x !== 'ximen-stage');
-                            setSettingsDraft({
-                              ...settingsDraft,
-                              lockedNavOptions: next,
-                            });
-                          }}
-                          className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
-                        />
-                        <span>
-                          <strong className="text-stone-900 block">
-                            鎖定「百年西門互動學習網」入口
-                          </strong>
-                          須登入 @hmes.tp.edu.tw 方可開啟互動學習舞台。
-                        </span>
-                      </label>
+                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
+                            <input
+                              type="checkbox"
+                              checked={(settingsDraft.lockedNavOptions ?? []).includes(
+                                'ximen-stage',
+                              )}
+                              onChange={(e) => {
+                                const curr = settingsDraft.lockedNavOptions ?? [];
+                                const next = e.target.checked
+                                  ? Array.from(new Set([...curr, 'ximen-stage']))
+                                  : curr.filter((x) => x !== 'ximen-stage');
+                                setSettingsDraft({
+                                  ...settingsDraft,
+                                  lockedNavOptions: next,
+                                });
+                              }}
+                              className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                            />
+                            <span>
+                              <strong className="text-stone-900 block">
+                                鎖定「百年西門互動學習網」入口
+                              </strong>
+                              須登入 @hmes.tp.edu.tw 方可開啟互動學習舞台。
+                            </span>
+                          </label>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -2291,7 +2451,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <span>
                       {isSavingSettings
                         ? '正在即時同步...'
-                        : '儲存並即時同步兩端（AI Studio 與正式網站同時變動）'}
+                        : isPersonalSite
+                          ? '儲存我的個人網站設定'
+                          : '儲存並即時同步兩端（AI Studio 與正式網站同時變動）'}
                     </span>
                   </button>
 
@@ -2311,7 +2473,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </div>
           )}
 
-          {activeTab === 'architecture' && (
+          {activeTab === 'architecture' && !isPersonalSite && (
             <div className="space-y-6">
               {/* Architectural Comparison Table */}
               <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">

@@ -7,30 +7,39 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellRing,
+  BookOpen,
   CalendarCheck,
+  CalendarDays,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   Download,
   ExternalLink,
+  FileDown,
   GalleryHorizontalEnd,
+  Globe,
   Lock,
   Maximize2,
+  Megaphone,
   PenTool,
   Pin,
   QrCode,
   Sheet,
   ShieldCheck,
+  Sparkles,
   User as UserIcon,
   UserCheck,
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import {AdminSiteRequestsModal} from './components/AdminSiteRequestsModal';
 import {ArticleDeckModal} from './components/ArticleDeckModal';
 import {ArticleReaderModal} from './components/ArticleReaderModal';
+import {ClassBoardModal} from './components/ClassBoardModal';
 import {ConfirmActionModal} from './components/ConfirmActionModal';
 import {FeaturedSpotlight} from './components/FeaturedSpotlight';
 import {
@@ -76,6 +85,10 @@ import {
 } from './config/siteConfig';
 import firebaseConfig from '../firebase-applet-config.json';
 import {SEED_POSTS} from './data/seedPosts';
+import {
+  buildStarterClassBoardItems,
+  buildStarterTeacherPosts,
+} from './data/seedClassBoard';
 import {SEED_TEACHING_RESOURCES} from './data/seedResources';
 import {SEED_ASSESSMENT_QUESTIONS} from './data/seedAssessments';
 import {
@@ -105,9 +118,24 @@ import {
   getUnauthedMeetingNotice,
   MeetingCheckin,
   MeetingSession,
+  MeetingTenantScope,
   subscribeMeetings,
   subscribeMyCheckins,
 } from './services/meetingCheckinDb';
+import {
+  appendClassBoardItemToSheet,
+  CLASS_BOARD_HEADERS,
+  classBoardItemToRow,
+  DEFAULT_CLASS_BOARD_TAB_NAME,
+  deleteClassBoardItemFromSheet,
+  ensureClassBoardTabExists,
+  fetchClassBoardFromPublicGviz,
+  fetchClassBoardFromSheetsApi,
+  findClassBoardTab,
+  readLocalClassBoardCache,
+  updateClassBoardItemInSheet,
+  writeLocalClassBoardCache,
+} from './services/classBoardDb';
 import {
   appendResourceToSheet,
   batchAppendResourcesToSheet,
@@ -139,6 +167,7 @@ import {
   appendPostToSheet,
   batchAppendPostsToSheet,
   createAndSeedJournalSheet,
+  createAndSeedTeacherSiteSheet,
   deletePostFromSheet,
   fetchPostsFromPublicGviz,
   fetchPostsFromSheetsApi,
@@ -149,13 +178,27 @@ import {
   updatePostInSheet,
 } from './services/sheetsDb';
 import {
+  DEFAULT_TEACHER_SITE_CHANNELS,
+  saveTeacherSiteConfig,
+  submitTeacherSiteRequest,
+  subscribeAllSiteRequestsForAdmin,
+  subscribeMyTeacherSite,
+  subscribeMyTeacherSiteRequest,
+  subscribeTeacherSiteBySlug,
+} from './services/teacherSitesDb';
+import {
   AssessmentQuestion,
+  ClassBoardCategory,
+  ClassBoardItem,
   ConfirmActionState,
   DataSourceMode,
   JournalPost,
   ResourceGradeBand,
   SiteSettings,
   SpreadsheetMeta,
+  TeacherSiteConfig,
+  TeacherSiteEnabledChannels,
+  TeacherSiteRequest,
   TeachingResource,
 } from './types/journal';
 
@@ -218,6 +261,38 @@ function readLocalHiddenOfficialAssetIds(): string[] {
 }
 
 function MainKnowledgeBaseApp() {
+  // Multi-Tenant Personal Site Route State (?site=<siteSlug>)
+  const [activeSiteSlug, setActiveSiteSlug] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('site');
+    return raw ? raw.trim().toLowerCase() || null : null;
+  });
+  const [activeTeacherSite, setActiveTeacherSite] =
+    useState<TeacherSiteConfig | null>(null);
+  const [isLoadingTeacherSite, setIsLoadingTeacherSite] = useState(() =>
+    Boolean(
+      typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('site'),
+    ),
+  );
+  const [siteNotFound, setSiteNotFound] = useState(false);
+  const [mySiteRequest, setMySiteRequest] = useState<TeacherSiteRequest | null>(
+    null,
+  );
+  const [mySite, setMySite] = useState<TeacherSiteConfig | null>(null);
+  const [pendingSiteRequestsCount, setPendingSiteRequestsCount] = useState(0);
+  const [isAdminSiteRequestsOpen, setIsAdminSiteRequestsOpen] = useState(false);
+
+  // ClassBoard State (for Personal Teacher Sites)
+  const [classBoardItems, setClassBoardItems] = useState<ClassBoardItem[]>([]);
+  const [classBoardTabName, setClassBoardTabName] = useState<string>(
+    DEFAULT_CLASS_BOARD_TAB_NAME,
+  );
+  const [hasClassBoardTab, setHasClassBoardTab] = useState(false);
+  const [isClassBoardOpen, setIsClassBoardOpen] = useState(false);
+  const [classBoardInitialTab, setClassBoardInitialTab] =
+    useState<ClassBoardCategory>('聯絡簿');
+
   // Data & Source State
   const [posts, setPosts] = useState<JournalPost[]>(SEED_POSTS);
   const [dataSourceMode, setDataSourceMode] = useState<DataSourceMode>('seed');
@@ -263,6 +338,7 @@ function MainKnowledgeBaseApp() {
     }
   }, [activeThemeTokens]);
   const lastCloudSheetKeyRef = useRef<string>('');
+  const lastPersonalSheetKeyRef = useRef<string>('');
   const lastFocusRefreshRef = useRef<number>(0);
 
   // Auth State (Access token kept strictly in memory via googleAuth.ts)
@@ -399,10 +475,214 @@ function MainKnowledgeBaseApp() {
   const [isPresentationModeOpen, setIsPresentationModeOpen] = useState(false);
   const handledQueryStageRef = useRef(false);
 
+  const isPersonalSite = Boolean(activeSiteSlug);
+  const isCurrentUserSiteOwner = Boolean(
+    isPersonalSite &&
+      user?.uid &&
+      activeTeacherSite &&
+      user.uid === activeTeacherSite.ownerUid,
+  );
+  const canManageCurrentSite = isPersonalSite
+    ? isCurrentUserSiteOwner
+    : isTeacherAdmin;
+  const canEditCurrentSiteSheets = isPersonalSite
+    ? Boolean(isCurrentUserSiteOwner && hasAccessToken)
+    : Boolean(user && hasAccessToken);
+  const isMeetingsEnabled =
+    !isPersonalSite ||
+    activeTeacherSite?.enabledChannels.meetings === true ||
+    Boolean(meetingCheckinState.meetingId);
+
+  const activeMeetingScope = useMemo<MeetingTenantScope | undefined>(() => {
+    if (!activeSiteSlug) return undefined;
+    return {
+      siteSlug: activeSiteSlug,
+      siteOwnerUid: activeTeacherSite?.ownerUid ?? null,
+    };
+  }, [activeSiteSlug, activeTeacherSite?.ownerUid]);
+
+  const personalVisibleChannels = useMemo<PortalMajorChannel[] | undefined>(() => {
+    if (!isPersonalSite) return undefined;
+    const ch =
+      activeTeacherSite?.enabledChannels ?? DEFAULT_TEACHER_SITE_CHANNELS;
+    const list: PortalMajorChannel[] = ['all'];
+    if (ch.journal !== false) list.push('journal');
+    if (ch.classBoard !== false) list.push('classboard');
+    if (ch.resources === true) list.push('resources');
+    if (ch.assessment === true) list.push('assessment');
+    // 個人網站絕不開放百年西門互動網 ('ximen') 與 403 班級網站 ('class403')
+    return list;
+  }, [isPersonalSite, activeTeacherSite?.enabledChannels]);
+
+  const personalChannelLabelOverrides = useMemo<
+    Partial<Record<PortalMajorChannel, string>> | undefined
+  >(() => {
+    if (!isPersonalSite) return undefined;
+    return {
+      journal: '教學專欄',
+      classboard: '班網',
+    };
+  }, [isPersonalSite]);
+
+  const navigateToSite = useCallback((slug: string | null) => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = new URL(window.location.href);
+    nextUrl.hash = '';
+    nextUrl.searchParams.delete('ximen');
+    nextUrl.searchParams.delete('class403');
+    nextUrl.searchParams.delete('tab');
+    nextUrl.searchParams.delete('meeting');
+    nextUrl.searchParams.delete('checkin');
+    nextUrl.searchParams.delete('sheet');
+    const cleanSlug = slug ? slug.trim().toLowerCase() : null;
+    if (cleanSlug) {
+      nextUrl.searchParams.set('site', cleanSlug);
+    } else {
+      nextUrl.searchParams.delete('site');
+    }
+    window.history.pushState({}, '', nextUrl.toString());
+
+    setActivePost(null);
+    setIsDrawerOpen(false);
+    setIsClassBoardOpen(false);
+    setIsResourcesHubOpen(false);
+    setIsAssessmentBankOpen(false);
+    setInteractiveStage((prev) => ({...prev, isOpen: false}));
+    setMeetingCheckinState({isOpen: false});
+    setSiteQrMode('closed');
+    setCustomQrTarget(null);
+    setSyncError(null);
+    setSearchQuery('');
+    setSelectedYear('全部年度');
+    setSelectedCategory('全部分類');
+    setActivePortalChannel('all');
+    setSheetMeta(null);
+    setPublicSheetId('');
+    setPublicTabName(undefined);
+    lastCloudSheetKeyRef.current = '';
+    lastPersonalSheetKeyRef.current = '';
+
+    if (cleanSlug) {
+      setIsLoadingTeacherSite(true);
+      setSiteNotFound(false);
+      setActiveTeacherSite(null);
+    } else {
+      setIsLoadingTeacherSite(false);
+      setSiteNotFound(false);
+      setActiveTeacherSite(null);
+      setSiteSettings(INITIAL_SITE_SETTINGS);
+      setPosts(SEED_POSTS);
+      setClassBoardItems([]);
+      setHasClassBoardTab(false);
+      setDataSourceMode('seed');
+    }
+    setActiveSiteSlug(cleanSlug);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const raw = new URLSearchParams(window.location.search).get('site');
+      const nextSlug = raw ? raw.trim().toLowerCase() || null : null;
+      lastCloudSheetKeyRef.current = '';
+      lastPersonalSheetKeyRef.current = '';
+      if (nextSlug) {
+        setIsLoadingTeacherSite(true);
+        setSiteNotFound(false);
+        setActiveTeacherSite(null);
+      } else {
+        setIsLoadingTeacherSite(false);
+        setSiteNotFound(false);
+        setActiveTeacherSite(null);
+        setSiteSettings(INITIAL_SITE_SETTINGS);
+        setPosts(SEED_POSTS);
+        setClassBoardItems([]);
+      }
+      setActiveSiteSlug(nextSlug);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Subscribe to target personal teacher site when ?site=<slug> is active
+  useEffect(() => {
+    if (!activeSiteSlug) {
+      setActiveTeacherSite(null);
+      setSiteNotFound(false);
+      setIsLoadingTeacherSite(false);
+      return;
+    }
+    setIsLoadingTeacherSite(true);
+    setSiteNotFound(false);
+    const unsub = subscribeTeacherSiteBySlug(
+      activeSiteSlug,
+      (site, notFound) => {
+        setActiveTeacherSite(site);
+        setSiteNotFound(notFound);
+        setIsLoadingTeacherSite(false);
+      },
+      (err) => {
+        console.warn('Teacher site lookup notice:', err.message);
+        setIsLoadingTeacherSite(false);
+      },
+    );
+    return () => unsub();
+  }, [activeSiteSlug]);
+
+  // Sync siteSettings whenever activeTeacherSite updates in personal site mode
+  useEffect(() => {
+    if (!isPersonalSite || !activeTeacherSite) return;
+    setSiteSettings({
+      siteTitle: activeTeacherSite.siteTitle,
+      siteSubtitle: activeTeacherSite.siteSubtitle,
+      heroHeading: activeTeacherSite.heroHeading || activeTeacherSite.siteTitle,
+      heroDescription: activeTeacherSite.heroDescription,
+      sitePrimaryColor: normalizeHexColor(
+        activeTeacherSite.sitePrimaryColor,
+        DEFAULT_SITE_PRIMARY_COLOR,
+      ),
+      autoDynamicTitle: activeTeacherSite.autoDynamicTitle,
+      autoTitleFromSheet: activeTeacherSite.autoTitleFromSheet,
+      lockedCategories: activeTeacherSite.lockedCategories ?? [],
+      lockedNavOptions: [],
+    });
+    setClassBoardTabName(
+      activeTeacherSite.classBoardTabName || DEFAULT_CLASS_BOARD_TAB_NAME,
+    );
+  }, [isPersonalSite, activeTeacherSite]);
+
   const isSchoolAuthorized = useMemo(
     () => isSchoolMemberAuthorized(user, isTeacherAdmin),
     [user, isTeacherAdmin],
   );
+
+  // Subscribe to current teacher's own site request and approved site
+  useEffect(() => {
+    if (!isSchoolAuthorized || !user?.uid) {
+      setMySiteRequest(null);
+      setMySite(null);
+      return;
+    }
+    const unsubReq = subscribeMyTeacherSiteRequest(user.uid, setMySiteRequest);
+    const unsubSite = subscribeMyTeacherSite(user.uid, setMySite);
+    return () => {
+      unsubReq();
+      unsubSite();
+    };
+  }, [isSchoolAuthorized, user?.uid]);
+
+  // Root Admin: subscribe to pending teacher site requests count
+  useEffect(() => {
+    if (!isTeacherAdmin) {
+      setPendingSiteRequestsCount(0);
+      return;
+    }
+    const unsub = subscribeAllSiteRequestsForAdmin((list) => {
+      setPendingSiteRequestsCount(
+        list.filter((item) => item.status === 'pending').length,
+      );
+    });
+    return () => unsub();
+  }, [isTeacherAdmin]);
   const lockedCategories = siteSettings.lockedCategories ?? [];
   const lockedNavOptions = siteSettings.lockedNavOptions ?? ['meeting-checkin'];
   const isXimenLocked =
@@ -428,8 +708,14 @@ function MainKnowledgeBaseApp() {
     [],
   );
 
+  const handleOpenClassBoard = useCallback((tab: ClassBoardCategory = '聯絡簿') => {
+    setClassBoardInitialTab(tab);
+    setIsClassBoardOpen(true);
+  }, []);
+
   const openXimenStage = useCallback(
     (tab: XimenScratchTab = 'map') => {
+      if (isPersonalSite) return;
       if (isXimenLocked) {
         openSchoolAccessModal(
           '百年西門互動學習網已鎖定',
@@ -444,11 +730,12 @@ function MainKnowledgeBaseApp() {
         initialTab: tab,
       });
     },
-    [isXimenLocked, openSchoolAccessModal],
+    [isPersonalSite, isXimenLocked, openSchoolAccessModal],
   );
 
   const openClass403Stage = useCallback(
     (tab: Class403Tab = 'agenda') => {
+      if (isPersonalSite) return;
       if (isClass403Locked) {
         openSchoolAccessModal(
           '403 班級網站已鎖定',
@@ -463,7 +750,7 @@ function MainKnowledgeBaseApp() {
         initialTab: tab,
       });
     },
-    [isClass403Locked, openSchoolAccessModal],
+    [isPersonalSite, isClass403Locked, openSchoolAccessModal],
   );
 
   // Initialize Firebase Auth listener
@@ -519,8 +806,16 @@ function MainKnowledgeBaseApp() {
     return () => window.clearInterval(timer);
   }, [hasTimedTeacherSession]);
 
-  // Always subscribe to teacher meetings regardless of login state so all teachers receive live notices
+  // Always subscribe to scoped teacher meetings when enabled (root PesMath always, personal sites when meetings enabled)
   useEffect(() => {
+    if (isPersonalSite && !isMeetingsEnabled) {
+      setLiveTeacherSessions([]);
+      return;
+    }
+    if (isPersonalSite && !activeTeacherSite) {
+      setLiveTeacherSessions([]);
+      return;
+    }
     const unsubTeachers = subscribeMeetings(
       (sessions) => {
         setLiveTeacherSessions(sessions);
@@ -528,22 +823,25 @@ function MainKnowledgeBaseApp() {
       (err) => {
         console.warn('Teacher sessions subscription notice:', err);
       },
+      activeMeetingScope,
     );
     return () => unsubTeachers();
-  }, []);
+  }, [isPersonalSite, isMeetingsEnabled, activeTeacherSite, activeMeetingScope]);
 
-  // Subscribe to personal check-ins only when user is logged in
+  // Subscribe to personal check-ins only when user is logged in and meetings are active
   useEffect(() => {
-    if (!isSchoolAuthorized || !user?.uid) {
+    if (!isSchoolAuthorized || !user?.uid || (isPersonalSite && !isMeetingsEnabled)) {
       setMyTeacherCheckins([]);
       return;
     }
     const unsubMyCheckins = subscribeMyCheckins(
       user.uid,
       setMyTeacherCheckins,
+      undefined,
+      activeMeetingScope,
     );
     return () => unsubMyCheckins();
-  }, [isSchoolAuthorized, user?.uid]);
+  }, [isSchoolAuthorized, user?.uid, isPersonalSite, isMeetingsEnabled, activeMeetingScope]);
 
   const activeOpenTeacherSessions = useMemo(
     () =>
@@ -576,13 +874,13 @@ function MainKnowledgeBaseApp() {
 
   // Compute notice bar for unauthenticated visitors (active open meeting or upcoming meeting starting within 1 day)
   const unauthedNotice = useMemo(() => {
-    if (isSchoolAuthorized) return null;
+    if (isSchoolAuthorized || !isMeetingsEnabled) return null;
     return getUnauthedMeetingNotice(liveTeacherSessions, checkinClockMs);
-  }, [isSchoolAuthorized, liveTeacherSessions, checkinClockMs]);
+  }, [isSchoolAuthorized, isMeetingsEnabled, liveTeacherSessions, checkinClockMs]);
 
   const lastMeetingQrColorRef = useRef<string>(activeThemeTokens.primary);
 
-  // Automatically generate QR codes for active and upcoming notice meetings
+  // Automatically generate QR codes for active and upcoming notice meetings (scoped by activeSiteSlug)
   useEffect(() => {
     const targetSessions = [...activeOpenTeacherSessions];
     if (
@@ -600,8 +898,13 @@ function MainKnowledgeBaseApp() {
     }
 
     targetSessions.forEach((session) => {
-      if (!colorChanged && meetingQrDataUrls[session.id]) return;
-      const directUrl = buildDirectCheckinUrl('teacher', session.id);
+      const cacheKey = `${activeSiteSlug || 'root'}:${session.id}`;
+      if (!colorChanged && meetingQrDataUrls[cacheKey]) return;
+      const directUrl = buildDirectCheckinUrl(
+        'teacher',
+        session.id,
+        activeSiteSlug,
+      );
       void QRCode.toDataURL(directUrl, {
         margin: 1,
         width: 220,
@@ -609,7 +912,7 @@ function MainKnowledgeBaseApp() {
         color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
       })
         .then((dataUrl) => {
-          setMeetingQrDataUrls((prev) => ({...prev, [session.id]: dataUrl}));
+          setMeetingQrDataUrls((prev) => ({...prev, [cacheKey]: dataUrl}));
         })
         .catch((err) => {
           console.error('Failed to generate teacher meeting QR code:', err);
@@ -620,33 +923,43 @@ function MainKnowledgeBaseApp() {
     unauthedNotice?.meeting,
     meetingQrDataUrls,
     activeThemeTokens.primary,
+    activeSiteSlug,
   ]);
 
-  const handleCopyTeacherLink = useCallback((meetingId: string) => {
-    const url = buildDirectCheckinUrl('teacher', meetingId);
-    void navigator.clipboard.writeText(url).then(() => {
-      setCopiedTeacherLinkMeetingId(meetingId);
-      setTimeout(() => {
-        setCopiedTeacherLinkMeetingId(null);
-      }, 2500);
-    });
-  }, []);
+  const handleCopyTeacherLink = useCallback(
+    (meetingId: string) => {
+      const url = buildDirectCheckinUrl('teacher', meetingId, activeSiteSlug);
+      void navigator.clipboard.writeText(url).then(() => {
+        setCopiedTeacherLinkMeetingId(meetingId);
+        setTimeout(() => {
+          setCopiedTeacherLinkMeetingId(null);
+        }, 2500);
+      });
+    },
+    [activeSiteSlug],
+  );
 
   const siteShareUrls = useMemo(() => {
     if (typeof window === 'undefined') {
       return {homeUrl: '', currentUrl: '', hasDistinctCurrent: false};
     }
-    const homeUrl = `${window.location.origin}${window.location.pathname}`;
+    const baseHomeUrl = `${window.location.origin}${window.location.pathname}`;
+    const homeUrl = activeSiteSlug
+      ? `${baseHomeUrl}?site=${encodeURIComponent(activeSiteSlug)}`
+      : baseHomeUrl;
     const activeSheetId = sheetMeta?.spreadsheetId || publicSheetId;
-    const resourcesUrl = `${window.location.origin}${window.location.pathname}${
+    const siteQueryPrefix = activeSiteSlug
+      ? `?site=${encodeURIComponent(activeSiteSlug)}&`
+      : '?';
+    const resourcesUrl = `${baseHomeUrl}${siteQueryPrefix}${
       activeSheetId
-        ? `?sheet=${encodeURIComponent(activeSheetId)}&tab=resources`
-        : '?tab=resources'
+        ? `sheet=${encodeURIComponent(activeSheetId)}&tab=resources`
+        : 'tab=resources'
     }`;
-    const assessmentUrl = `${window.location.origin}${window.location.pathname}${
+    const assessmentUrl = `${baseHomeUrl}${siteQueryPrefix}${
       activeSheetId
-        ? `?sheet=${encodeURIComponent(activeSheetId)}&tab=assessment`
-        : '?tab=assessment'
+        ? `sheet=${encodeURIComponent(activeSheetId)}&tab=assessment`
+        : 'tab=assessment'
     }`;
     const currentUrl = customQrTarget?.url
       ? customQrTarget.url
@@ -668,6 +981,7 @@ function MainKnowledgeBaseApp() {
       (currentUrl !== homeUrl && currentUrl !== `${homeUrl}#top`);
     return {homeUrl, currentUrl, hasDistinctCurrent};
   }, [
+    activeSiteSlug,
     activePost,
     interactiveStage.isOpen,
     interactiveStage.url,
@@ -827,31 +1141,86 @@ function MainKnowledgeBaseApp() {
     [],
   );
 
+  const resolveActiveTargetSheetId = useCallback((): string => {
+    if (isPersonalSite) {
+      return (
+        sheetMeta?.spreadsheetId ||
+        activeTeacherSite?.spreadsheetId ||
+        publicSheetId ||
+        ''
+      );
+    }
+    return sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+  }, [
+    isPersonalSite,
+    sheetMeta?.spreadsheetId,
+    activeTeacherSite?.spreadsheetId,
+    publicSheetId,
+  ]);
+
   // Load public Google Sheet from URL query parameter (?sheet=ID) or saved config
   const loadPublicSheet = useCallback(
-    async (spreadsheetId: string, tabName?: string) => {
+    async (
+      spreadsheetId: string,
+      tabName?: string,
+      options?: {
+        persistRootStorage?: boolean;
+        classBoardTab?: string;
+        fallbackPosts?: JournalPost[];
+        fallbackClassBoard?: ClassBoardItem[];
+      },
+    ) => {
       if (!spreadsheetId) return;
       setIsSyncing(true);
       setSyncError(null);
       try {
         const preferredAssessTab =
           readSelectedAssessmentTabPreference(spreadsheetId);
-        const [fetched, remoteSettings, resData, assessData] = await Promise.all([
-          fetchPostsFromPublicGviz(spreadsheetId, tabName),
-          fetchSiteSettingsFromPublicGviz(spreadsheetId),
-          fetchResourcesFromPublicGviz(spreadsheetId),
-          fetchAssessmentFromPublicGviz(spreadsheetId, preferredAssessTab),
-        ]);
+        const cbTab = options?.classBoardTab || DEFAULT_CLASS_BOARD_TAB_NAME;
+        const [fetched, remoteSettings, resData, assessData, cbItems] =
+          await Promise.all([
+            fetchPostsFromPublicGviz(spreadsheetId, tabName),
+            fetchSiteSettingsFromPublicGviz(spreadsheetId),
+            fetchResourcesFromPublicGviz(spreadsheetId),
+            fetchAssessmentFromPublicGviz(spreadsheetId, preferredAssessTab),
+            fetchClassBoardFromPublicGviz(spreadsheetId, cbTab),
+          ]);
         setPosts(fetched);
         setPublicSheetId(spreadsheetId);
         setPublicTabName(tabName);
         setSheetMeta(null);
         setDataSourceMode('sheets-public');
-        localStorage.setItem(PUBLIC_SHEET_STORAGE_KEY, spreadsheetId);
+        if (options?.persistRootStorage !== false) {
+          localStorage.setItem(PUBLIC_SHEET_STORAGE_KEY, spreadsheetId);
+        }
         applyRemoteSettingsIfEnabled(remoteSettings);
         applyLoadedResources(spreadsheetId, resData);
         applyLoadedAssessments(spreadsheetId, assessData);
+        if (cbItems.length > 0) {
+          setClassBoardItems(cbItems);
+          setHasClassBoardTab(true);
+          writeLocalClassBoardCache(spreadsheetId, cbItems);
+        } else if (options?.fallbackClassBoard) {
+          const cachedCb = readLocalClassBoardCache(spreadsheetId);
+          setClassBoardItems(
+            cachedCb && cachedCb.length > 0
+              ? cachedCb
+              : options.fallbackClassBoard,
+          );
+          setHasClassBoardTab(false);
+        }
       } catch (err: any) {
+        if (options?.fallbackPosts) {
+          setPosts(options.fallbackPosts);
+        }
+        if (options?.fallbackClassBoard) {
+          const cachedCb = readLocalClassBoardCache(spreadsheetId);
+          setClassBoardItems(
+            cachedCb && cachedCb.length > 0
+              ? cachedCb
+              : options.fallbackClassBoard,
+          );
+        }
         setSyncError(err?.message || '讀取公開試算表失敗。');
       } finally {
         setIsSyncing(false);
@@ -860,6 +1229,7 @@ function MainKnowledgeBaseApp() {
     [applyRemoteSettingsIfEnabled, applyLoadedResources, applyLoadedAssessments],
   );
 
+  // Query parameter handlers + Root PesMath initial sheet loading
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (!handledQueryStageRef.current) {
@@ -870,18 +1240,20 @@ function MainKnowledgeBaseApp() {
       const meetingParam = params.get('meeting');
       const tabParam = params.get('tab');
       if (
-        ximenParam === 'map' ||
-        ximenParam === 'gallery' ||
-        ximenParam === 'blocks' ||
-        ximenParam === 'naming'
+        !activeSiteSlug &&
+        (ximenParam === 'map' ||
+          ximenParam === 'gallery' ||
+          ximenParam === 'blocks' ||
+          ximenParam === 'naming')
       ) {
         openXimenStage(ximenParam);
       } else if (
-        class403Param === 'agenda' ||
-        class403Param === 'news' ||
-        class403Param === 'resources' ||
-        class403Param === 'contact' ||
-        class403Param === 'comments'
+        !activeSiteSlug &&
+        (class403Param === 'agenda' ||
+          class403Param === 'news' ||
+          class403Param === 'resources' ||
+          class403Param === 'contact' ||
+          class403Param === 'comments')
       ) {
         openClass403Stage(class403Param);
       } else if (checkinParam === 'teacher' || meetingParam) {
@@ -903,26 +1275,146 @@ function MainKnowledgeBaseApp() {
       }
     }
 
+    if (activeSiteSlug) return;
+
     const sheetParam = params.get('sheet');
     if (sheetParam) {
-      loadPublicSheet(sheetParam);
+      void loadPublicSheet(sheetParam);
     } else if (DEFAULT_PUBLIC_SHEET_ID) {
-      loadPublicSheet(DEFAULT_PUBLIC_SHEET_ID, DEFAULT_PUBLIC_SHEET_TAB);
+      void loadPublicSheet(DEFAULT_PUBLIC_SHEET_ID, DEFAULT_PUBLIC_SHEET_TAB);
     } else {
       const savedSheetId = localStorage.getItem(PUBLIC_SHEET_STORAGE_KEY);
       if (
         savedSheetId &&
         savedSheetId !== '1TYrCzrvZgxwd9nxygksgpUOSJVRb1L3aXCxtDIo4_4E'
       ) {
-        loadPublicSheet(savedSheetId);
+        void loadPublicSheet(savedSheetId);
       } else if (savedSheetId === '1TYrCzrvZgxwd9nxygksgpUOSJVRb1L3aXCxtDIo4_4E') {
         localStorage.removeItem(PUBLIC_SHEET_STORAGE_KEY);
       }
     }
-  }, [loadPublicSheet, openXimenStage, openClass403Stage]);
+  }, [activeSiteSlug, loadPublicSheet, openXimenStage, openClass403Stage]);
 
-  // Real-time Firestore listener so edits on either AI Studio or GitHub Pages sync immediately
+  // Isolated Loader for Personal Teacher Site (?site=<slug>)
   useEffect(() => {
+    if (!isPersonalSite || !activeTeacherSite) return;
+    const starterPosts = buildStarterTeacherPosts(
+      activeTeacherSite.siteTitle,
+      activeTeacherSite.ownerName || '教師',
+    );
+    const starterCb = buildStarterClassBoardItems(
+      activeTeacherSite.siteTitle,
+      activeTeacherSite.ownerName || '教師',
+    );
+
+    const targetId = (activeTeacherSite.spreadsheetId || '').trim();
+    const targetTab = (activeTeacherSite.tabName || 'Posts').trim() || 'Posts';
+    const cbTab =
+      (activeTeacherSite.classBoardTabName || DEFAULT_CLASS_BOARD_TAB_NAME).trim() ||
+      DEFAULT_CLASS_BOARD_TAB_NAME;
+
+    if (!targetId) {
+      lastPersonalSheetKeyRef.current = `${activeTeacherSite.siteSlug}|seed`;
+      setSheetMeta(null);
+      setPublicSheetId('');
+      setPublicTabName(undefined);
+      setDataSourceMode('seed');
+      setPosts(starterPosts);
+      setClassBoardItems(starterCb);
+      setHasClassBoardTab(false);
+      return;
+    }
+
+    const token = isCurrentUserSiteOwner ? getAccessToken() : null;
+    const loadKey = `${activeTeacherSite.siteSlug}|${targetId}|${targetTab}|${cbTab}|${
+      token ? 'api' : 'gviz'
+    }`;
+    if (lastPersonalSheetKeyRef.current === loadKey) return;
+    lastPersonalSheetKeyRef.current = loadKey;
+
+    if (token) {
+      void (async () => {
+        setIsSyncing(true);
+        setSyncError(null);
+        try {
+          const meta = await fetchSpreadsheetMeta(targetId, token);
+          const resolvedTab =
+            meta.tabs.find(
+              (t) => t.title.toLowerCase() === targetTab.toLowerCase(),
+            )?.title || meta.activeTab;
+          const preferredAssessTab = readSelectedAssessmentTabPreference(
+            meta.spreadsheetId,
+          );
+          const foundCbTab = findClassBoardTab(meta.tabs, cbTab);
+          const [fetched, resData, assessData, cbItems] = await Promise.all([
+            fetchPostsFromSheetsApi(meta.spreadsheetId, resolvedTab, token),
+            fetchResourcesFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
+            fetchAssessmentFromSheetsApi(
+              meta.spreadsheetId,
+              meta.tabs,
+              token,
+              preferredAssessTab,
+            ),
+            foundCbTab
+              ? fetchClassBoardFromSheetsApi(
+                  meta.spreadsheetId,
+                  foundCbTab.title,
+                  token,
+                )
+              : Promise.resolve<ClassBoardItem[]>([]),
+          ]);
+          setSheetMeta({...meta, activeTab: resolvedTab});
+          setPosts(fetched);
+          setPublicSheetId(meta.spreadsheetId);
+          setPublicTabName(resolvedTab);
+          setDataSourceMode('sheets-api');
+          applyLoadedResources(meta.spreadsheetId, resData);
+          applyLoadedAssessments(meta.spreadsheetId, assessData);
+          if (foundCbTab) {
+            setHasClassBoardTab(true);
+            setClassBoardTabName(foundCbTab.title);
+            setClassBoardItems(cbItems);
+            writeLocalClassBoardCache(meta.spreadsheetId, cbItems);
+          } else {
+            setHasClassBoardTab(false);
+            const cachedCb = readLocalClassBoardCache(meta.spreadsheetId);
+            setClassBoardItems(
+              cachedCb && cachedCb.length > 0 ? cachedCb : starterCb,
+            );
+          }
+        } catch {
+          await loadPublicSheet(targetId, targetTab, {
+            persistRootStorage: false,
+            classBoardTab: cbTab,
+            fallbackPosts: starterPosts,
+            fallbackClassBoard: starterCb,
+          });
+        } finally {
+          setIsSyncing(false);
+        }
+      })();
+    } else {
+      void loadPublicSheet(targetId, targetTab, {
+        persistRootStorage: false,
+        classBoardTab: cbTab,
+        fallbackPosts: starterPosts,
+        fallbackClassBoard: starterCb,
+      });
+    }
+  }, [
+    isPersonalSite,
+    activeTeacherSite,
+    isCurrentUserSiteOwner,
+    hasAccessToken,
+    loadPublicSheet,
+    applyLoadedResources,
+    applyLoadedAssessments,
+  ]);
+
+  // Real-time Firestore listener for ROOT site only (strictly disabled on ?site=<slug>)
+  useEffect(() => {
+    if (activeSiteSlug) return;
+
     const params = new URLSearchParams(window.location.search);
     const sheetParam = params.get('sheet');
 
@@ -1037,7 +1529,7 @@ function MainKnowledgeBaseApp() {
     );
 
     return () => unsubscribe();
-  }, [loadPublicSheet, applyLoadedResources, applyLoadedAssessments]);
+  }, [activeSiteSlug, loadPublicSheet, applyLoadedResources, applyLoadedAssessments]);
 
   useEffect(() => {
     updateDynamicFavicon(posts.length, dataSourceMode);
@@ -1188,7 +1680,7 @@ function MainKnowledgeBaseApp() {
 
   const visibleResources = useMemo(() => {
     return resources
-      .filter((r) => isTeacherAdmin || r.isPublic)
+      .filter((r) => canManageCurrentSite || r.isPublic)
       .filter((r) => {
         if (
           resourceGradeFilter !== '全部年段' &&
@@ -1202,7 +1694,7 @@ function MainKnowledgeBaseApp() {
         if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
         return b.publishedAt.localeCompare(a.publishedAt);
       });
-  }, [resources, isTeacherAdmin, resourceGradeFilter]);
+  }, [resources, canManageCurrentSite, resourceGradeFilter]);
 
   const publishedAssessmentQuestions = useMemo(
     () => assessmentQuestions.filter((item) => item.isPublished),
@@ -1239,11 +1731,15 @@ function MainKnowledgeBaseApp() {
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        enabledChannels: personalVisibleChannels,
+        channelLabelOverrides: personalChannelLabelOverrides,
+        classBoardItems,
         onSelectPost: setActivePost,
         onOpenResourcesHub: handleOpenResourcesHub,
         onOpenAssessmentBank: handleOpenAssessmentBank,
         onOpenXimenStage: openXimenStage,
         onOpenClass403Stage: openClass403Stage,
+        onOpenClassBoard: handleOpenClassBoard,
       }),
     [
       activePortalChannel,
@@ -1256,10 +1752,14 @@ function MainKnowledgeBaseApp() {
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      personalVisibleChannels,
+      personalChannelLabelOverrides,
+      classBoardItems,
       handleOpenResourcesHub,
       handleOpenAssessmentBank,
       openXimenStage,
       openClass403Stage,
+      handleOpenClassBoard,
     ],
   );
 
@@ -1313,18 +1813,28 @@ function MainKnowledgeBaseApp() {
         setHasAccessToken(true);
         const teacherVerified = await checkIsTeacherAdmin(result.user);
         setIsTeacherAdmin(teacherVerified);
-        const targetId = publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
-        if (targetId && dataSourceMode !== 'sheets-api') {
+        const targetId = isPersonalSite
+          ? activeTeacherSite?.spreadsheetId || publicSheetId || ''
+          : publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+        if (
+          targetId &&
+          dataSourceMode !== 'sheets-api' &&
+          (!isPersonalSite || result.user.uid === activeTeacherSite?.ownerUid)
+        ) {
           try {
             const meta = await fetchSpreadsheetMeta(targetId, result.accessToken);
             const preferredAssessTab = readSelectedAssessmentTabPreference(
               meta.spreadsheetId,
             );
-            const [fetched, remoteSettings, resData, assessData] =
+            const foundCbTab = findClassBoardTab(
+              meta.tabs,
+              activeTeacherSite?.classBoardTabName || classBoardTabName,
+            );
+            const [fetched, remoteSettings, resData, assessData, cbItems] =
               await Promise.all([
                 fetchPostsFromSheetsApi(
                   meta.spreadsheetId,
-                  meta.activeTab,
+                  activeTeacherSite?.tabName || meta.activeTab,
                   result.accessToken,
                 ),
                 fetchSiteSettingsFromSheetsApi(
@@ -1343,14 +1853,30 @@ function MainKnowledgeBaseApp() {
                   result.accessToken,
                   preferredAssessTab,
                 ),
+                foundCbTab
+                  ? fetchClassBoardFromSheetsApi(
+                      meta.spreadsheetId,
+                      foundCbTab.title,
+                      result.accessToken,
+                    )
+                  : Promise.resolve<ClassBoardItem[]>([]),
               ]);
-            setSheetMeta(meta);
+            setSheetMeta({
+              ...meta,
+              activeTab: activeTeacherSite?.tabName || meta.activeTab,
+            });
             setPosts(fetched);
             setPublicSheetId(meta.spreadsheetId);
             setDataSourceMode('sheets-api');
             applyRemoteSettingsIfEnabled(remoteSettings, meta.title);
             applyLoadedResources(meta.spreadsheetId, resData);
             applyLoadedAssessments(meta.spreadsheetId, assessData);
+            if (foundCbTab) {
+              setHasClassBoardTab(true);
+              setClassBoardTabName(foundCbTab.title);
+              setClassBoardItems(cbItems);
+              writeLocalClassBoardCache(meta.spreadsheetId, cbItems);
+            }
           } catch {
             // Keep existing view if signed-in account lacks permission on the public sheet
           }
@@ -1449,25 +1975,54 @@ function MainKnowledgeBaseApp() {
       const preferredAssessTab = readSelectedAssessmentTabPreference(
         meta.spreadsheetId,
       );
-      const [fetched, remoteSettings, resData, assessData] = await Promise.all([
-        fetchPostsFromSheetsApi(meta.spreadsheetId, meta.activeTab, token),
-        fetchSiteSettingsFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
-        fetchResourcesFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
-        fetchAssessmentFromSheetsApi(
-          meta.spreadsheetId,
-          meta.tabs,
-          token,
-          preferredAssessTab,
-        ),
-      ]);
+      const foundCbTab = findClassBoardTab(meta.tabs, classBoardTabName);
+      const [fetched, remoteSettings, resData, assessData, cbItems] =
+        await Promise.all([
+          fetchPostsFromSheetsApi(meta.spreadsheetId, meta.activeTab, token),
+          fetchSiteSettingsFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
+          fetchResourcesFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
+          fetchAssessmentFromSheetsApi(
+            meta.spreadsheetId,
+            meta.tabs,
+            token,
+            preferredAssessTab,
+          ),
+          foundCbTab
+            ? fetchClassBoardFromSheetsApi(
+                meta.spreadsheetId,
+                foundCbTab.title,
+                token,
+              )
+            : Promise.resolve<ClassBoardItem[]>([]),
+        ]);
       setSheetMeta(meta);
       setPosts(fetched);
       setPublicSheetId(meta.spreadsheetId);
       setDataSourceMode('sheets-api');
-      localStorage.setItem(PUBLIC_SHEET_STORAGE_KEY, meta.spreadsheetId);
+      if (!isPersonalSite) {
+        localStorage.setItem(PUBLIC_SHEET_STORAGE_KEY, meta.spreadsheetId);
+      } else if (isCurrentUserSiteOwner && activeTeacherSite) {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          spreadsheetId: meta.spreadsheetId,
+          tabName: meta.activeTab,
+          classBoardTabName: foundCbTab?.title || activeTeacherSite.classBoardTabName,
+        });
+        lastPersonalSheetKeyRef.current = `${activeTeacherSite.siteSlug}|${meta.spreadsheetId}|${meta.activeTab}|${
+          foundCbTab?.title || activeTeacherSite.classBoardTabName
+        }|api`;
+      }
       applyRemoteSettingsIfEnabled(remoteSettings, meta.title);
       applyLoadedResources(meta.spreadsheetId, resData);
       applyLoadedAssessments(meta.spreadsheetId, assessData);
+      if (foundCbTab) {
+        setHasClassBoardTab(true);
+        setClassBoardTabName(foundCbTab.title);
+        setClassBoardItems(cbItems);
+        writeLocalClassBoardCache(meta.spreadsheetId, cbItems);
+      } else {
+        setHasClassBoardTab(false);
+      }
     } catch (err: any) {
       setSyncError(err?.message || '連線 Google Sheet API 失敗。');
     } finally {
@@ -1488,6 +2043,13 @@ function MainKnowledgeBaseApp() {
       );
       setSheetMeta({...sheetMeta, activeTab: tabName});
       setPosts(fetched);
+      if (isPersonalSite && isCurrentUserSiteOwner && activeTeacherSite) {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          spreadsheetId: sheetMeta.spreadsheetId,
+          tabName,
+        });
+      }
     } catch (err: any) {
       setSyncError(err?.message || '切換工作表分頁失敗。');
     } finally {
@@ -1505,33 +2067,47 @@ function MainKnowledgeBaseApp() {
       setIsSyncing(true);
       setSyncError(null);
       try {
-        const [fetched, remoteSettings, resData, assessData] = await Promise.all([
-          fetchPostsFromSheetsApi(
-            sheetMeta.spreadsheetId,
-            sheetMeta.activeTab,
-            token,
-          ),
-          fetchSiteSettingsFromSheetsApi(
-            sheetMeta.spreadsheetId,
-            sheetMeta.tabs,
-            token,
-          ),
-          fetchResourcesFromSheetsApi(
-            sheetMeta.spreadsheetId,
-            sheetMeta.tabs,
-            token,
-          ),
-          fetchAssessmentFromSheetsApi(
-            sheetMeta.spreadsheetId,
-            sheetMeta.tabs,
-            token,
-            assessmentTabName,
-          ),
-        ]);
+        const foundCbTab = findClassBoardTab(sheetMeta.tabs, classBoardTabName);
+        const [fetched, remoteSettings, resData, assessData, cbItems] =
+          await Promise.all([
+            fetchPostsFromSheetsApi(
+              sheetMeta.spreadsheetId,
+              sheetMeta.activeTab,
+              token,
+            ),
+            fetchSiteSettingsFromSheetsApi(
+              sheetMeta.spreadsheetId,
+              sheetMeta.tabs,
+              token,
+            ),
+            fetchResourcesFromSheetsApi(
+              sheetMeta.spreadsheetId,
+              sheetMeta.tabs,
+              token,
+            ),
+            fetchAssessmentFromSheetsApi(
+              sheetMeta.spreadsheetId,
+              sheetMeta.tabs,
+              token,
+              assessmentTabName,
+            ),
+            foundCbTab
+              ? fetchClassBoardFromSheetsApi(
+                  sheetMeta.spreadsheetId,
+                  foundCbTab.title,
+                  token,
+                )
+              : Promise.resolve<ClassBoardItem[]>([]),
+          ]);
         setPosts(fetched);
         applyRemoteSettingsIfEnabled(remoteSettings, sheetMeta.title);
         applyLoadedResources(sheetMeta.spreadsheetId, resData);
         applyLoadedAssessments(sheetMeta.spreadsheetId, assessData);
+        if (foundCbTab) {
+          setHasClassBoardTab(true);
+          setClassBoardItems(cbItems);
+          writeLocalClassBoardCache(sheetMeta.spreadsheetId, cbItems);
+        }
       } catch (err: any) {
         const msg = err?.message || '';
         if (
@@ -1550,7 +2126,10 @@ function MainKnowledgeBaseApp() {
         setIsSyncing(false);
       }
     } else if (dataSourceMode === 'sheets-public' && publicSheetId) {
-      await loadPublicSheet(publicSheetId, publicTabName);
+      await loadPublicSheet(publicSheetId, publicTabName, {
+        persistRootStorage: !isPersonalSite,
+        classBoardTab: isPersonalSite ? classBoardTabName : undefined,
+      });
     }
   };
 
@@ -1573,12 +2152,113 @@ function MainKnowledgeBaseApp() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
   });
 
+  const handleCreatePersonalSiteSheet = async (withSeed: boolean = true) => {
+    if (!activeTeacherSite || !isCurrentUserSiteOwner) return;
+    let token = getAccessToken();
+    if (!token) {
+      const authRes = await handleSignIn();
+      token = authRes?.accessToken || getAccessToken();
+    }
+    if (!token) {
+      setSyncError(
+        '請先完成 Google 帳號授權（需包含 Google Sheets 與 Drive 權限），才能自動建立您的專屬資料庫。',
+      );
+      return;
+    }
+
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const ownerLabel =
+        activeTeacherSite.ownerName || user?.displayName || '教師';
+      const starterPosts = withSeed
+        ? buildStarterTeacherPosts(activeTeacherSite.siteTitle, ownerLabel)
+        : [];
+      const starterCb = withSeed
+        ? buildStarterClassBoardItems(activeTeacherSite.siteTitle, ownerLabel)
+        : [];
+      const {meta, posts: createdPosts, publicShareGranted} =
+        await createAndSeedTeacherSiteSheet(token, {
+          siteTitle: activeTeacherSite.siteTitle,
+          siteSubtitle: activeTeacherSite.siteSubtitle,
+          heroHeading:
+            activeTeacherSite.heroHeading || activeTeacherSite.siteTitle,
+          heroDescription: activeTeacherSite.heroDescription,
+          sitePrimaryColor: normalizeHexColor(
+            activeTeacherSite.sitePrimaryColor,
+            DEFAULT_SITE_PRIMARY_COLOR,
+          ),
+          seedPosts: starterPosts,
+          seedClassBoardRows: starterCb.map((item) => classBoardItemToRow(item)),
+          classBoardHeaders: CLASS_BOARD_HEADERS,
+        });
+
+      await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+        ...activeTeacherSite,
+        spreadsheetId: meta.spreadsheetId,
+        tabName: 'Posts',
+        classBoardTabName: DEFAULT_CLASS_BOARD_TAB_NAME,
+      });
+
+      setSheetMeta(meta);
+      setPosts(createdPosts);
+      setClassBoardItems(starterCb);
+      setClassBoardTabName(DEFAULT_CLASS_BOARD_TAB_NAME);
+      setHasClassBoardTab(true);
+      setPublicSheetId(meta.spreadsheetId);
+      setPublicTabName('Posts');
+      setDataSourceMode('sheets-api');
+      writeLocalClassBoardCache(meta.spreadsheetId, starterCb);
+      lastPersonalSheetKeyRef.current = `${activeTeacherSite.siteSlug}|${meta.spreadsheetId}|Posts|${DEFAULT_CLASS_BOARD_TAB_NAME}|api`;
+
+      if (!publicShareGranted) {
+        setSyncError(
+          '已建立您的專屬 Google Sheet 並完成綁定！但自動設定「知道連結者可檢視」未完成，請手動將該試算表分享設為「知道連結的任何人均可檢視」，學生與家長即可免登入瀏覽。',
+        );
+      }
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        setSyncError('Google Sheets 授權已過期，請重新登入授權後再試。');
+      } else {
+        setSyncError(err?.message || '建立專屬 Google Sheet 失敗。');
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleCreateNewSheet = (withSeed: boolean = true) => {
     const token = getAccessToken();
     if (!token) {
       setSyncError('請先登入 Google 帳號以建立新的試算表資料庫。');
       return;
     }
+
+    if (isPersonalSite && activeTeacherSite) {
+      if (!isCurrentUserSiteOwner) {
+        setSyncError('僅此網站擁有者可以建立並綁定個人專屬 Google Sheet。');
+        return;
+      }
+      setConfirmState({
+        isOpen: true,
+        title: withSeed
+          ? '建立個人專屬 Google Sheet 資料庫（含教學專欄＋班網範本）'
+          : '建立全新空白個人 Google Sheet 資料庫',
+        description:
+          '系統將在您自己的 Google 雲端硬碟建立專屬試算表（完全不佔用系統管理者空間），自動建立 Posts、ClassBoard 與 Settings 分頁並完成綁定。',
+        details: [
+          `網站空間：${activeTeacherSite.siteTitle}`,
+          '工作表分頁：Posts（教學專欄）、ClassBoard（班網 4 大功能）、Settings',
+        ],
+        confirmLabel: withSeed ? '確認建立並自動綁定' : '確認建立空白試算表',
+        isDestructive: false,
+        onConfirm: () => handleCreatePersonalSiteSheet(withSeed),
+      });
+      return;
+    }
+
     const initialPosts = withSeed ? SEED_POSTS : [];
     setConfirmState({
       isOpen: true,
@@ -1817,6 +2497,39 @@ function MainKnowledgeBaseApp() {
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
+    if (isPersonalSite && activeTeacherSite) {
+      if (!isCurrentUserSiteOwner) {
+        return {
+          success: false,
+          message: '僅本個人網站的申請教師本人可儲存網站設定。',
+        };
+      }
+      try {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          spreadsheetId: activeId || activeTeacherSite.spreadsheetId,
+          tabName: activeTab || activeTeacherSite.tabName,
+          siteTitle: normalizedSettings.siteTitle,
+          siteSubtitle: normalizedSettings.siteSubtitle,
+          heroHeading: normalizedSettings.heroHeading,
+          heroDescription: normalizedSettings.heroDescription,
+          sitePrimaryColor: normalizedSettings.sitePrimaryColor,
+          autoDynamicTitle: normalizedSettings.autoDynamicTitle,
+          autoTitleFromSheet: normalizedSettings.autoTitleFromSheet,
+          lockedCategories: normalizedSettings.lockedCategories ?? [],
+        });
+        return {
+          success: true,
+          message: '已即時儲存您的個人教學網站外觀與設定！',
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          message: err?.message || '儲存個人網站設定失敗。',
+        };
+      }
+    }
+
     let cloudSynced = false;
     let cloudErrorMsg = '';
     if (auth.currentUser) {
@@ -1867,6 +2580,32 @@ function MainKnowledgeBaseApp() {
     if (!cleanId) {
       return {success: false, message: '請先輸入或連線有效的 Google 試算表 ID。'};
     }
+
+    if (isPersonalSite && activeTeacherSite) {
+      if (!isCurrentUserSiteOwner) {
+        return {
+          success: false,
+          message: '僅本個人網站的擁有教師可以綁定專屬試算表。',
+        };
+      }
+      try {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          spreadsheetId: cleanId,
+          tabName: cleanTab,
+        });
+        return {
+          success: true,
+          message: '已成功將此試算表設為您個人教學網站的雲端預設資料來源！',
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          message: err?.message || '更新個人網站試算表綁定失敗。',
+        };
+      }
+    }
+
     lastCloudSheetKeyRef.current = `${cleanId}|${cleanTab}`;
 
     let cloudSynced = false;
@@ -1923,15 +2662,19 @@ function MainKnowledgeBaseApp() {
 
     setConfirmState({
       isOpen: true,
-      title: '確認將網頁標題設定同步寫入 Google Sheet 並即時發布？',
-      description: `系統將在試算表「${sheetMeta.title}」的「Settings」分頁更新網站標題，並同步至雲端即時設定，讓 AI Studio 與 GitHub Pages 同時變動。`,
+      title: isPersonalSite
+        ? '確認將個人網站設定寫入您的 Google Sheet？'
+        : '確認將網頁標題設定同步寫入 Google Sheet 並即時發布？',
+      description: isPersonalSite
+        ? `系統將在您試算表「${sheetMeta.title}」的「Settings」分頁更新個人網站標題與主色，並同步至個人網站設定。`
+        : `系統將在試算表「${sheetMeta.title}」的「Settings」分頁更新網站標題，並同步至雲端即時設定，讓 AI Studio 與 GitHub Pages 同時變動。`,
       details: [
         `網站標題：${nextSettings.siteTitle}`,
         `社群副標題：${nextSettings.siteSubtitle}`,
         `首頁主標語：${nextSettings.heroHeading}`,
         `品牌主題主色：${normalizeHexColor(nextSettings.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR)}`,
       ],
-      confirmLabel: '確認寫入並同步兩端',
+      confirmLabel: '確認寫入並同步',
       isDestructive: false,
       onConfirm: async () => {
         setIsSyncing(true);
@@ -1945,21 +2688,37 @@ function MainKnowledgeBaseApp() {
           );
           setSheetMeta({...sheetMeta, tabs: updatedTabs});
           setSiteSettings(nextSettings);
-          void saveSiteConfig({
-            spreadsheetId: sheetMeta.spreadsheetId,
-            tabName: sheetMeta.activeTab,
-            ...nextSettings,
-          });
-          if (auth.currentUser) {
-            try {
-              await saveSharedSiteConfig({
-                spreadsheetId: sheetMeta.spreadsheetId,
-                tabName: sheetMeta.activeTab,
-                ...nextSettings,
-                hiddenOfficialAssetIds,
-              });
-            } catch (cloudErr: any) {
-              console.warn('Firestore 雲端設定同步略過：', cloudErr);
+          if (isPersonalSite && activeTeacherSite && isCurrentUserSiteOwner) {
+            await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+              ...activeTeacherSite,
+              spreadsheetId: sheetMeta.spreadsheetId,
+              tabName: sheetMeta.activeTab,
+              siteTitle: nextSettings.siteTitle,
+              siteSubtitle: nextSettings.siteSubtitle,
+              heroHeading: nextSettings.heroHeading,
+              heroDescription: nextSettings.heroDescription,
+              sitePrimaryColor: nextSettings.sitePrimaryColor,
+              autoDynamicTitle: nextSettings.autoDynamicTitle,
+              autoTitleFromSheet: nextSettings.autoTitleFromSheet,
+              lockedCategories: nextSettings.lockedCategories ?? [],
+            });
+          } else if (!isPersonalSite) {
+            void saveSiteConfig({
+              spreadsheetId: sheetMeta.spreadsheetId,
+              tabName: sheetMeta.activeTab,
+              ...nextSettings,
+            });
+            if (auth.currentUser) {
+              try {
+                await saveSharedSiteConfig({
+                  spreadsheetId: sheetMeta.spreadsheetId,
+                  tabName: sheetMeta.activeTab,
+                  ...nextSettings,
+                  hiddenOfficialAssetIds,
+                });
+              } catch (cloudErr: any) {
+                console.warn('Firestore 雲端設定同步略過：', cloudErr);
+              }
             }
           }
         } catch (err: any) {
@@ -1969,6 +2728,26 @@ function MainKnowledgeBaseApp() {
         }
       },
     });
+  };
+
+  const handleSaveTeacherSiteChannels = async (
+    nextChannels: TeacherSiteEnabledChannels,
+  ) => {
+    if (!isPersonalSite || !activeTeacherSite || !isCurrentUserSiteOwner) {
+      throw new Error('僅此網站擁有者可以調整個人網站頻道設定。');
+    }
+    await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+      ...activeTeacherSite,
+      enabledChannels: nextChannels,
+    });
+    if (
+      (activePortalChannel === 'classboard' && !nextChannels.classBoard) ||
+      (activePortalChannel === 'resources' && !nextChannels.resources) ||
+      (activePortalChannel === 'assessment' && !nextChannels.assessment) ||
+      (activePortalChannel === 'journal' && !nextChannels.journal)
+    ) {
+      setActivePortalChannel('all');
+    }
   };
 
   const isSheetsAuthExpired = (err: unknown): boolean => {
@@ -1983,9 +2762,239 @@ function MainKnowledgeBaseApp() {
     );
   };
 
+  const handleInitializeClassBoardTab = async () => {
+    const targetId = resolveActiveTargetSheetId();
+    if (!targetId) {
+      await handleCreatePersonalSiteSheet(true);
+      return;
+    }
+    let token = getAccessToken();
+    if (!token) {
+      const authRes = await handleSignIn();
+      token = authRes?.accessToken || getAccessToken();
+    }
+    if (!token) {
+      throw new Error('請先完成 Google 帳號授權，才能在試算表建立 ClassBoard 班網分頁。');
+    }
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const activeMeta =
+        sheetMeta && sheetMeta.spreadsheetId === targetId
+          ? sheetMeta
+          : await fetchSpreadsheetMeta(targetId, token);
+      const seedItems =
+        classBoardItems.length > 0
+          ? classBoardItems
+          : buildStarterClassBoardItems(
+              siteSettings.siteTitle,
+              activeTeacherSite?.ownerName || user?.displayName || '教師',
+            );
+      const ensured = await ensureClassBoardTabExists(
+        activeMeta.spreadsheetId,
+        activeMeta.tabs,
+        token,
+        seedItems,
+        classBoardTabName,
+      );
+      const refreshed = await fetchClassBoardFromSheetsApi(
+        activeMeta.spreadsheetId,
+        ensured.tabName,
+        token,
+      );
+      setSheetMeta({
+        ...activeMeta,
+        activeTab: publicTabName || activeMeta.activeTab,
+        tabs: ensured.tabs,
+      });
+      setHasClassBoardTab(true);
+      setClassBoardTabName(ensured.tabName);
+      setClassBoardItems(refreshed);
+      writeLocalClassBoardCache(activeMeta.spreadsheetId, refreshed);
+      if (isPersonalSite && activeTeacherSite && isCurrentUserSiteOwner) {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          classBoardTabName: ensured.tabName,
+        });
+      }
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        throw new Error('Google 授權已過期，請重新登入授權後再試。');
+      }
+      throw err;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSaveClassBoardItem = async (
+    item: ClassBoardItem,
+    isNew: boolean,
+  ) => {
+    if (!canManageCurrentSite) {
+      throw new Error('僅此網站擁有者可以新增或編輯班網內容。');
+    }
+    const targetId = resolveActiveTargetSheetId();
+    if (!targetId) {
+      setClassBoardItems((prev) =>
+        isNew
+          ? [item, ...prev]
+          : prev.map((existing) => (existing.id === item.id ? item : existing)),
+      );
+      return;
+    }
+
+    let token = getAccessToken();
+    if (!token) {
+      const authRes = await handleSignIn();
+      token = authRes?.accessToken || getAccessToken();
+      if (!token) {
+        throw new Error('尚未完成 Google Sheets 寫入授權，請完成授權後再儲存。');
+      }
+    }
+
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const activeMeta =
+        sheetMeta && sheetMeta.spreadsheetId === targetId
+          ? sheetMeta
+          : await fetchSpreadsheetMeta(targetId, token);
+      const ensured = await ensureClassBoardTabExists(
+        activeMeta.spreadsheetId,
+        activeMeta.tabs,
+        token,
+        classBoardItems,
+        classBoardTabName,
+      );
+      const existingItems = await fetchClassBoardFromSheetsApi(
+        activeMeta.spreadsheetId,
+        ensured.tabName,
+        token,
+      );
+      const matchedRow =
+        !isNew && item.rowIndex
+          ? item.rowIndex
+          : existingItems.find((existing) => existing.id === item.id)?.rowIndex;
+
+      if (isNew || !matchedRow) {
+        await appendClassBoardItemToSheet(
+          activeMeta.spreadsheetId,
+          ensured.tabName,
+          item,
+          token,
+        );
+      } else {
+        await updateClassBoardItemInSheet(
+          activeMeta.spreadsheetId,
+          ensured.tabName,
+          matchedRow,
+          item,
+          token,
+        );
+      }
+
+      const refreshed = await fetchClassBoardFromSheetsApi(
+        activeMeta.spreadsheetId,
+        ensured.tabName,
+        token,
+      );
+      setSheetMeta({
+        ...activeMeta,
+        activeTab: publicTabName || activeMeta.activeTab,
+        tabs: ensured.tabs,
+      });
+      setDataSourceMode('sheets-api');
+      setHasClassBoardTab(true);
+      setClassBoardTabName(ensured.tabName);
+      setClassBoardItems(refreshed);
+      writeLocalClassBoardCache(activeMeta.spreadsheetId, refreshed);
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        throw new Error('Google Sheets 授權已過期，請重新登入授權後再儲存。');
+      }
+      throw err;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteClassBoardItem = async (item: ClassBoardItem) => {
+    if (!canManageCurrentSite) {
+      throw new Error('僅此網站擁有者可以刪除班網項目。');
+    }
+    const targetId = resolveActiveTargetSheetId();
+    if (!targetId) {
+      setClassBoardItems((prev) => prev.filter((x) => x.id !== item.id));
+      return;
+    }
+
+    let token = getAccessToken();
+    if (!token) {
+      const authRes = await handleSignIn();
+      token = authRes?.accessToken || getAccessToken();
+      if (!token) {
+        throw new Error('尚未完成 Google Sheets 寫入授權，請完成授權後再刪除。');
+      }
+    }
+
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const activeMeta =
+        sheetMeta && sheetMeta.spreadsheetId === targetId
+          ? sheetMeta
+          : await fetchSpreadsheetMeta(targetId, token);
+      const cbTab = findClassBoardTab(activeMeta.tabs, classBoardTabName);
+      if (!cbTab) {
+        throw new Error('在試算表中找不到「ClassBoard」班網分頁。');
+      }
+      const existingItems = await fetchClassBoardFromSheetsApi(
+        activeMeta.spreadsheetId,
+        cbTab.title,
+        token,
+      );
+      const targetRow =
+        item.rowIndex ||
+        existingItems.find((existing) => existing.id === item.id)?.rowIndex;
+      if (!targetRow) {
+        throw new Error('在 Google Sheet 中找不到此筆班網項目。');
+      }
+      await deleteClassBoardItemFromSheet(
+        activeMeta.spreadsheetId,
+        cbTab.sheetId,
+        targetRow,
+        token,
+      );
+      const refreshed = await fetchClassBoardFromSheetsApi(
+        activeMeta.spreadsheetId,
+        cbTab.title,
+        token,
+      );
+      setSheetMeta({
+        ...activeMeta,
+        activeTab: publicTabName || activeMeta.activeTab,
+      });
+      setClassBoardItems(refreshed);
+      writeLocalClassBoardCache(activeMeta.spreadsheetId, refreshed);
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        throw new Error('Google Sheets 授權已過期，請重新登入授權後再刪除。');
+      }
+      throw err;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleSyncSeedResourcesToSheet = async () => {
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     if (!targetId) {
       setSyncError('尚未連結目標 Google 試算表。');
       return;
@@ -2058,8 +3067,7 @@ function MainKnowledgeBaseApp() {
     resource: TeachingResource,
     isNew: boolean,
   ) => {
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     let token = getAccessToken();
 
     if (targetId) {
@@ -2177,8 +3185,7 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleDeleteResource = (resource: TeachingResource) => {
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     const isRemoteSheetTarget = Boolean(
       targetId && (hasRemoteResourcesTab || sheetMeta),
     );
@@ -2313,8 +3320,7 @@ function MainKnowledgeBaseApp() {
 
   const handleSelectAssessmentTab = async (tabName: string) => {
     const cleanTab = tabName.trim() || DEFAULT_ASSESSMENT_TAB_NAME;
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     writeSelectedAssessmentTabPreference(targetId, cleanTab);
     setAssessmentTabName(cleanTab);
     if (!targetId) return;
@@ -2355,8 +3361,7 @@ function MainKnowledgeBaseApp() {
 
   const handleSyncSeedAssessmentsToSheet = (tabName: string) => {
     const cleanTab = tabName.trim() || DEFAULT_ASSESSMENT_TAB_NAME;
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     if (!targetId) {
       setSyncError('尚未連結目標 Google 試算表。');
       return;
@@ -2450,8 +3455,7 @@ function MainKnowledgeBaseApp() {
     onSaved?: () => void,
   ) => {
     const cleanTab = tabName.trim() || DEFAULT_ASSESSMENT_TAB_NAME;
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
 
     if (!targetId) {
       setAssessmentQuestions((prev) => {
@@ -2603,8 +3607,7 @@ function MainKnowledgeBaseApp() {
     tabName: string,
   ) => {
     const cleanTab = tabName.trim() || DEFAULT_ASSESSMENT_TAB_NAME;
-    const targetId =
-      sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID;
+    const targetId = resolveActiveTargetSheetId();
     const isRemoteTarget = Boolean(
       targetId && (hasRemoteAssessmentTab || sheetMeta),
     );
@@ -2699,6 +3702,10 @@ function MainKnowledgeBaseApp() {
   };
 
   const openDrawer = (tab: DrawerTab, postToEdit: JournalPost | null = null) => {
+    if (isPersonalSite && !isCurrentUserSiteOwner) {
+      setSyncError('僅此個人網站的申請教師本人可開啟後台管理。');
+      return;
+    }
     if (!user || !hasAccessToken) {
       handleSignIn();
       return;
@@ -2724,34 +3731,58 @@ function MainKnowledgeBaseApp() {
       {/* Strictly Single-Row Responsive Navigation Bar */}
       <header className="shrink-0 sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="h-14 lg:h-16 flex items-center justify-between gap-3 min-w-0">
-            {/* Zone 1: Single-line Brand Wordmark */}
-            <a
-              href="#top"
-              onClick={(e) => {
-                e.preventDefault();
-                setSelectedYear('全部年度');
-                setSelectedCategory('全部分類');
-                setViewMode('swipe');
-                selectPortalChannel(
-                  featuredSpotlightPosts.length > 0 ? 'all' : 'journal',
-                );
-              }}
-              className="font-editorial text-base sm:text-xl font-bold tracking-tight text-stone-950 truncate min-w-0"
-            >
-              {siteSettings.siteTitle}
-            </a>
+          <div className="h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+            {/* Zone 1: Back-to-root button (on personal sites) + Brand Wordmark */}
+            <div className="flex items-center gap-2 min-w-0">
+              {isPersonalSite && (
+                <button
+                  type="button"
+                  onClick={() => navigateToSite(null)}
+                  title="返回 PesMath 數學知識庫主站"
+                  className="px-2 py-1 text-[11px] font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 shrink-0 transition-colors"
+                >
+                  <ArrowLeft className="w-3 h-3 shrink-0" />
+                  <span className="hidden sm:inline">回主站</span>
+                </button>
+              )}
+              <a
+                href="#top"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSelectedYear('全部年度');
+                  setSelectedCategory('全部分類');
+                  setViewMode('swipe');
+                  const fallbackChannel: PortalMajorChannel =
+                    featuredSpotlightPosts.length > 0
+                      ? 'all'
+                      : personalVisibleChannels?.includes('journal') !== false
+                        ? 'journal'
+                        : 'classboard';
+                  selectPortalChannel(fallbackChannel);
+                }}
+                className="font-editorial text-base sm:text-xl font-bold tracking-tight text-stone-950 truncate min-w-0"
+              >
+                {siteSettings.siteTitle}
+              </a>
+            </div>
 
             {/* Zone 2: Desktop Single-line Major Channel Nav Links */}
             <nav
               aria-label="主頻道切換"
               className="hidden lg:flex items-center gap-1 text-xs xl:text-sm font-medium text-stone-600 shrink-0"
             >
-              {PORTAL_MAJOR_CHANNELS.map((ch) => {
+              {PORTAL_MAJOR_CHANNELS.filter(
+                (ch) =>
+                  !personalVisibleChannels ||
+                  personalVisibleChannels.includes(ch.id),
+              ).map((ch) => {
                 const isActive = activePortalChannel === ch.id;
                 const locked =
-                  (ch.id === 'ximen' && isXimenLocked) ||
-                  (ch.id === 'class403' && isClass403Locked);
+                  !isPersonalSite &&
+                  ((ch.id === 'ximen' && isXimenLocked) ||
+                    (ch.id === 'class403' && isClass403Locked));
+                const displayLabel =
+                  personalChannelLabelOverrides?.[ch.id] || ch.label;
                 return (
                   <button
                     key={ch.id}
@@ -2770,7 +3801,7 @@ function MainKnowledgeBaseApp() {
                         }`}
                       />
                     )}
-                    <span>{ch.label}</span>
+                    <span>{displayLabel}</span>
                   </button>
                 );
               })}
@@ -2799,6 +3830,33 @@ function MainKnowledgeBaseApp() {
 
             {/* Zone 3: Primary Account / Admin CTA + Site QR + Auth Level Indicator */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {!isPersonalSite && mySite && (
+                <button
+                  type="button"
+                  onClick={() => navigateToSite(mySite.siteSlug)}
+                  title={`前往我的個人教學網站：${mySite.siteTitle}`}
+                  className="px-2 sm:px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                >
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden md:inline">我的網站</span>
+                </button>
+              )}
+
+              {!isPersonalSite && isTeacherAdmin && pendingSiteRequestsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsAdminSiteRequestsOpen(true)}
+                  title={`目前有 ${pendingSiteRequestsCount} 件教師個人網站申請待審核`}
+                  className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">網站審核</span>
+                  <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                    {pendingSiteRequestsCount}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -2824,8 +3882,10 @@ function MainKnowledgeBaseApp() {
                 type="button"
                 onClick={() => openSchoolAccessModal()}
                 title={
-                  isTeacherAdmin
-                    ? `目前授權等級：校內管理教師（${user?.email || '已驗證'}）`
+                  canManageCurrentSite
+                    ? isPersonalSite
+                      ? `目前授權等級：網站擁有教師（${user?.email || '已驗證'}）`
+                      : `目前授權等級：校內管理教師（${user?.email || '已驗證'}）`
                     : isSchoolAuthorized
                       ? `目前授權等級：校內教師（${user?.email || '已驗證'}，可檢視校內限定資源）`
                       : user && hasAccessToken
@@ -2833,8 +3893,8 @@ function MainKnowledgeBaseApp() {
                         : '目前授權等級：公開訪客（校內限定資源已鎖定，點擊可登入）'
                 }
                 aria-label={
-                  isTeacherAdmin
-                    ? '目前授權等級：校內管理教師'
+                  canManageCurrentSite
+                    ? '目前授權等級：管理教師'
                     : isSchoolAuthorized
                       ? '目前授權等級：校內教師'
                       : user && hasAccessToken
@@ -2842,7 +3902,7 @@ function MainKnowledgeBaseApp() {
                         : '目前授權等級：公開訪客'
                 }
                 className={`px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
-                  isTeacherAdmin
+                  canManageCurrentSite
                     ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)] hover:bg-[var(--site-primary-soft-strong)]'
                     : isSchoolAuthorized
                       ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
@@ -2858,9 +3918,11 @@ function MainKnowledgeBaseApp() {
                 ) : (
                   <UserIcon className="w-3.5 h-3.5 shrink-0 text-stone-400" />
                 )}
-                {isTeacherAdmin ? (
+                {canManageCurrentSite ? (
                   <>
-                    <span className="hidden sm:inline">管理教師</span>
+                    <span className="hidden sm:inline">
+                      {isPersonalSite ? '網站擁有者' : '管理教師'}
+                    </span>
                     <span className="sm:hidden">管理</span>
                   </>
                 ) : isSchoolAuthorized ? (
@@ -2878,9 +3940,9 @@ function MainKnowledgeBaseApp() {
                 )}
               </button>
 
-              {user && hasAccessToken ? (
+              {canEditCurrentSiteSheets ? (
                 <div className="flex items-center gap-1.5 sm:gap-2">
-                  {isTeacherAdmin && (
+                  {canManageCurrentSite && isMeetingsEnabled && (
                     <button
                       type="button"
                       onClick={() =>
@@ -2911,32 +3973,32 @@ function MainKnowledgeBaseApp() {
                     登出
                   </button>
                 </div>
-              ) : isSchoolAuthorized ? (
+              ) : isSchoolAuthorized || (user && hasAccessToken) ? (
                 <div className="flex items-center gap-1.5 sm:gap-2">
-                  {isTeacherAdmin && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMeetingCheckinState({
-                            isOpen: true,
-                            audienceMode: 'teacher',
-                          })
-                        }
-                        className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
-                      >
-                        <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-                        <span>會議／QR</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSignIn}
-                        disabled={isSigningIn}
-                        className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-all whitespace-nowrap shrink-0"
-                      >
-                        後台授權
-                      </button>
-                    </>
+                  {canManageCurrentSite && isMeetingsEnabled && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMeetingCheckinState({
+                          isOpen: true,
+                          audienceMode: 'teacher',
+                        })
+                      }
+                      className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>會議／QR</span>
+                    </button>
+                  )}
+                  {canManageCurrentSite && (
+                    <button
+                      type="button"
+                      onClick={handleSignIn}
+                      disabled={isSigningIn}
+                      className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-all whitespace-nowrap shrink-0"
+                    >
+                      {isPersonalSite ? '授權試算表' : '後台授權'}
+                    </button>
                   )}
                   <button
                     type="button"
@@ -2968,7 +4030,7 @@ function MainKnowledgeBaseApp() {
       </header>
 
       {/* Unauthenticated Teacher Meeting Notice Banner: ONLY rendered when NOT logged in to remind teachers of active or upcoming meetings (starts 1 day ahead) */}
-      {!isSchoolAuthorized && unauthedNotice && (
+      {!isSchoolAuthorized && isMeetingsEnabled && unauthedNotice && (
         <aside
           aria-label="校內會議簽到快訊"
           className={`shrink-0 border-b transition-colors px-4 sm:px-6 py-2 sm:py-2.5 shadow-2xs ${
@@ -3128,15 +4190,68 @@ function MainKnowledgeBaseApp() {
       )}
 
       <main id="top" className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {isPersonalSite && isLoadingTeacherSite ? (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="bg-white border border-stone-200 rounded-2xl px-6 py-5 text-center space-y-2 shadow-xs">
+              <Sparkles className="w-6 h-6 text-[var(--site-primary)] mx-auto animate-pulse" />
+              <p className="text-sm font-semibold text-stone-900">
+                載入教師個人教學空間中...
+              </p>
+              <p className="text-xs text-stone-500">
+                正在同步專屬網站設定與教師 Google Sheet 資料庫
+              </p>
+            </div>
+          </div>
+        ) : isPersonalSite &&
+          (siteNotFound ||
+            !activeTeacherSite ||
+            (activeTeacherSite.status === 'suspended' &&
+              !isCurrentUserSiteOwner &&
+              !isTeacherAdmin)) ? (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="max-w-md w-full bg-white border border-stone-200 rounded-2xl p-6 text-center space-y-4 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-600 flex items-center justify-center mx-auto">
+                <Globe className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h1 className="font-editorial text-xl font-bold text-stone-950">
+                  {activeTeacherSite?.status === 'suspended'
+                    ? '此教師個人網站目前暫停公開'
+                    : '找不到此教師個人網站'}
+                </h1>
+                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                  {activeTeacherSite?.status === 'suspended'
+                    ? '此教師空間目前處於管理員暫停公開狀態，僅網站申請教師本人或系統管理員可檢視。'
+                    : `代碼「${activeSiteSlug}」尚未開通或已被移除，請確認網址代碼是否正確。`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateToSite(null)}
+                className="px-4 py-2.5 text-xs font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>返回 PesMath 數學知識庫主站</span>
+              </button>
+            </div>
+          </div>
+        ) : (
         <PortalChannelShowcase
           activeChannel={activePortalChannel}
           onSelectChannel={setActivePortalChannel}
           channelJumpRequest={channelJumpRequest}
+          visibleChannels={personalVisibleChannels}
+          channelLabelOverrides={personalChannelLabelOverrides}
+          isPersonalSite={isPersonalSite}
+          classBoardItems={classBoardItems}
+          onOpenClassBoard={handleOpenClassBoard}
           isInteractionPaused={
             Boolean(activePost) ||
             immersiveSwipe.isOpen ||
             interactiveStage.isOpen ||
             isDrawerOpen ||
+            isClassBoardOpen ||
+            isAdminSiteRequestsOpen ||
             isResourcesHubOpen ||
             isAssessmentBankOpen ||
             isPresentationModeOpen ||
@@ -3150,8 +4265,51 @@ function MainKnowledgeBaseApp() {
           }
           topHeroSlot={
             <>
+              {isPersonalSite && activeTeacherSite?.status === 'suspended' && (
+                <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">
+                    此個人教學網站目前為「暫停公開」狀態，僅網站擁有者與系統管理員可見預覽。
+                  </span>
+                </div>
+              )}
+
+              {isPersonalSite &&
+                isCurrentUserSiteOwner &&
+                activeTeacherSite &&
+                !activeTeacherSite.spreadsheetId && (
+                  <section
+                    aria-label="初始化個人專屬 Google Sheet"
+                    className="rounded-2xl border-2 border-[var(--site-primary-border)] bg-[var(--site-primary-soft)]/50 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--site-primary)]">
+                        <Sheet className="w-4 h-4 shrink-0" />
+                        <span>恭喜開通專屬教師網站！最後一步：建立您的個人 Google Sheet</span>
+                      </div>
+                      <p className="text-xs text-stone-700 leading-relaxed">
+                        系統會在<strong>您自己的 Google 雲端硬碟</strong>建立專屬試算表（含教學專欄 Posts、班網 ClassBoard、Settings 分頁與示範內容），完全不佔用主站管理者空間。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreatePersonalSiteSheet(true)}
+                      disabled={isSyncing}
+                      className="px-4 py-2.5 text-xs font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors disabled:opacity-60 shadow-xs"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isSyncing
+                          ? '正在建立試算表...'
+                          : '一鍵建立我的專屬 Google Sheet 資料庫'}
+                      </span>
+                    </button>
+                  </section>
+                )}
+
               {/* Top Priority Teacher Meeting Check-In Notification Card */}
-              {isSchoolAuthorized && activeOpenTeacherSessions.length > 0 && (
+              {isMeetingsEnabled &&
+                isSchoolAuthorized &&
+                activeOpenTeacherSessions.length > 0 && (
                 <section aria-label="教師社群會議簽名通知">
                   <div className="w-full">
                     {uncheckedOpenTeacherSessions.length > 0
@@ -3264,9 +4422,15 @@ function MainKnowledgeBaseApp() {
                         <div className="flex flex-col sm:flex-row lg:flex-row items-stretch sm:items-center gap-3 shrink-0">
                           <div className="bg-[#F8FAFC] border border-stone-200 rounded-xl p-2.5 flex items-center gap-3">
                             <div className="w-18 h-18 sm:w-20 sm:h-20 bg-white border border-stone-200 rounded-lg p-1 flex items-center justify-center shrink-0 shadow-2xs">
-                              {meetingQrDataUrls[targetMeeting.id] ? (
+                              {meetingQrDataUrls[
+                                `${activeSiteSlug || 'root'}:${targetMeeting.id}`
+                              ] ? (
                                 <img
-                                  src={meetingQrDataUrls[targetMeeting.id]}
+                                  src={
+                                    meetingQrDataUrls[
+                                      `${activeSiteSlug || 'root'}:${targetMeeting.id}`
+                                    ]
+                                  }
                                   alt={`${targetMeeting.title} 手機簽到 QR Code`}
                                   className="w-full h-full object-contain"
                                 />
@@ -3419,6 +4583,14 @@ function MainKnowledgeBaseApp() {
                       featuredSpotlightPosts.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
                     } min-w-0 flex flex-col justify-center gap-1.5`}
                   >
+                    {isPersonalSite && activeTeacherSite && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--site-primary)]">
+                        <Globe className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          教師專屬空間 · {activeTeacherSite.ownerName} 老師
+                        </span>
+                      </div>
+                    )}
                     {siteSettings.siteSubtitle.trim() && (
                       <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
                         {siteSettings.siteSubtitle}
@@ -3432,6 +4604,60 @@ function MainKnowledgeBaseApp() {
                         {siteSettings.heroDescription}
                       </p>
                     )}
+
+                    {isPersonalSite &&
+                      activeTeacherSite?.enabledChannels.classBoard !== false && (
+                        <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenClassBoard('聯絡簿')}
+                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                            <span>聯絡簿</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenClassBoard('最新消息')}
+                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+                            <span>最新消息</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenClassBoard('行事曆')}
+                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>行事曆</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenClassBoard('檔案下載')}
+                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <FileDown className="w-3.5 h-3.5 text-indigo-700" />
+                            <span>檔案下載</span>
+                          </button>
+                          {activeTeacherSite?.enabledChannels.meetings ===
+                            true && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMeetingCheckinState({
+                                  isOpen: true,
+                                  audienceMode: 'teacher',
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <CalendarCheck className="w-3.5 h-3.5" />
+                              <span>會議簽到與紀錄</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
 
                   {/* Right Column: Curated Featured Spotlight Showcase (Desktop lg+ only) */}
@@ -3456,44 +4682,63 @@ function MainKnowledgeBaseApp() {
                   {siteSettings.siteTitle} | {siteSettings.siteSubtitle}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
-                  <span className="text-stone-300" aria-hidden="true">|</span>
-                  <span>
-                    聯絡信箱：
-                    <a
-                      href="mailto:pes@hmes.tp.edu.tw"
-                      className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
-                    >
-                      pes@hmes.tp.edu.tw
-                    </a>
-                  </span>
+                  {isPersonalSite && activeTeacherSite ? (
+                    <>
+                      <span>
+                        {activeTeacherSite.ownerName} 老師個人教學空間 · 資料儲存於教師專屬 Google Sheet
+                      </span>
+                      <span className="text-stone-300" aria-hidden="true">|</span>
+                      <button
+                        type="button"
+                        onClick={() => navigateToSite(null)}
+                        className="text-stone-700 hover:text-[var(--site-primary)] underline underline-offset-2 transition-colors"
+                      >
+                        返回 PesMath 主站
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
+                      <span className="text-stone-300" aria-hidden="true">|</span>
+                      <span>
+                        聯絡信箱：
+                        <a
+                          href="mailto:pes@hmes.tp.edu.tw"
+                          className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
+                        >
+                          pes@hmes.tp.edu.tw
+                        </a>
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-4">
-                {isTeacherAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                    }
-                    className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
-                  >
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>管理會議與 QR Code</span>
-                  </button>
-                ) : isSchoolAuthorized ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-                    }
-                    className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
-                  >
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>我的會議簽到紀錄</span>
-                  </button>
-                ) : null}
-                {user && hasAccessToken ? (
+                {isMeetingsEnabled &&
+                  (canManageCurrentSite ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                      }
+                      className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5" />
+                      <span>管理會議與 QR Code</span>
+                    </button>
+                  ) : isSchoolAuthorized ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                      }
+                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5" />
+                      <span>我的會議簽到紀錄</span>
+                    </button>
+                  ) : null)}
+                {canEditCurrentSiteSheets ? (
                   <>
                     <button
                       type="button"
@@ -3511,9 +4756,9 @@ function MainKnowledgeBaseApp() {
                       登出
                     </button>
                   </>
-                ) : isSchoolAuthorized ? (
+                ) : isSchoolAuthorized || (user && hasAccessToken) ? (
                   <>
-                    {isTeacherAdmin && (
+                    {canManageCurrentSite && (
                       <button
                         type="button"
                         onClick={handleSignIn}
@@ -3521,7 +4766,7 @@ function MainKnowledgeBaseApp() {
                         className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
                       >
                         <Sheet className="w-3.5 h-3.5" />
-                        <span>管理後台授權</span>
+                        <span>{isPersonalSite ? '授權專屬試算表' : '管理後台授權'}</span>
                       </button>
                     )}
                     <button
@@ -3581,13 +4826,13 @@ function MainKnowledgeBaseApp() {
             onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
             includeDrafts={includeDrafts}
             onToggleIncludeDrafts={setIncludeDrafts}
-            canShowDraftsToggle={Boolean(user && hasAccessToken)}
+            canShowDraftsToggle={canEditCurrentSiteSheets}
             onOpenEditor={() => openDrawer('editor')}
             onOpenRssImport={() => openDrawer('rss')}
             resources={resources}
             resourceGradeFilter={resourceGradeFilter}
             onChangeResourceGradeFilter={setResourceGradeFilter}
-            isTeacherAdmin={isTeacherAdmin}
+            isTeacherAdmin={canManageCurrentSite}
             onOpenResourcesHub={handleOpenResourcesHub}
             assessmentQuestions={assessmentQuestions}
             assessmentGradeFilter={assessmentGradeFilter}
@@ -3599,6 +4844,7 @@ function MainKnowledgeBaseApp() {
             onOpenXimenStage={(tab) => openXimenStage(tab)}
             onOpenClass403Stage={(tab) => openClass403Stage(tab)}
           />
+        )}
       </main>
 
       {/* 2D Topic & Card Swipe Reader Deck */}
@@ -3607,6 +4853,8 @@ function MainKnowledgeBaseApp() {
         isSuspended={
           Boolean(activePost) ||
           interactiveStage.isOpen ||
+          isClassBoardOpen ||
+          isAdminSiteRequestsOpen ||
           isResourcesHubOpen ||
           isAssessmentBankOpen ||
           isPresentationModeOpen ||
@@ -3629,7 +4877,7 @@ function MainKnowledgeBaseApp() {
       <ArticleReaderModal
         post={activePost}
         allPosts={filteredPosts}
-        canEdit={Boolean(user && hasAccessToken)}
+        canEdit={canEditCurrentSiteSheets}
         isLocked={activePost ? checkPostLocked(activePost) : false}
         isSchoolAuthorized={isSchoolAuthorized}
         onRequestSchoolSignIn={() =>
@@ -3640,14 +4888,18 @@ function MainKnowledgeBaseApp() {
               : undefined,
           )
         }
-        onOpenMeetingCheckin={(linkedSlug) => {
-          setActivePost(null);
-          setMeetingCheckinState({
-            isOpen: true,
-            linkedPostSlug: linkedSlug,
-            audienceMode: 'teacher',
-          });
-        }}
+        onOpenMeetingCheckin={
+          isMeetingsEnabled
+            ? (linkedSlug) => {
+                setActivePost(null);
+                setMeetingCheckinState({
+                  isOpen: true,
+                  linkedPostSlug: linkedSlug,
+                  audienceMode: 'teacher',
+                });
+              }
+            : undefined
+        }
         onClose={() => {
           setActivePost(null);
           if (window.location.hash.startsWith('#post=')) {
@@ -3674,30 +4926,31 @@ function MainKnowledgeBaseApp() {
           setSiteQrMode('modal');
         }}
         onGenerateDeck={
-          isTeacherAdmin ? (targetPost) => setDeckModalPost(targetPost) : undefined
+          canManageCurrentSite ? (targetPost) => setDeckModalPost(targetPost) : undefined
         }
         onExportMeetingMinutes={
-          isTeacherAdmin ? (targetPost) => setMinutesModalPost(targetPost) : undefined
+          canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
         }
         disableEscapeClose={
           siteQrMode === 'modal' ||
-          Boolean(isTeacherAdmin && deckModalPost) ||
-          Boolean(isTeacherAdmin && minutesModalPost)
+          Boolean(canManageCurrentSite && deckModalPost) ||
+          Boolean(canManageCurrentSite && minutesModalPost)
         }
       />
 
       <ArticleDeckModal
-        post={isTeacherAdmin ? deckModalPost : null}
+        post={canManageCurrentSite ? deckModalPost : null}
         siteTitle={siteSettings.siteTitle}
         onClose={() => setDeckModalPost(null)}
       />
 
       <MeetingMinutesModal
-        post={isTeacherAdmin ? minutesModalPost : null}
+        post={canManageCurrentSite ? minutesModalPost : null}
         onClose={() => setMinutesModalPost(null)}
       />
 
-      {/* Full-Viewport Interactive HTML Stage Modal */}
+      {/* Full-Viewport Interactive HTML Stage Modal (Root PesMath Only) */}
+      {!isPersonalSite && (
       <InteractiveEmbedModal
         isOpen={interactiveStage.isOpen}
         url={interactiveStage.url}
@@ -3755,6 +5008,7 @@ function MainKnowledgeBaseApp() {
           return {synced: false};
         }}
       />
+      )}
 
       {/* Google Sheets CMS & Architecture Drawer */}
       <SheetsCmsDrawer
@@ -3775,11 +5029,27 @@ function MainKnowledgeBaseApp() {
         posts={posts}
         onCreateNewSheet={handleCreateNewSheet}
         onConnectSheetApi={handleConnectSheetApi}
-        onConnectPublicSheet={loadPublicSheet}
+        onConnectPublicSheet={(id, tab) =>
+          loadPublicSheet(id, tab, {
+            persistRootStorage: !isPersonalSite,
+            classBoardTab: isPersonalSite ? classBoardTabName : undefined,
+          })
+        }
         onSwitchSheetTab={handleSwitchSheetTab}
         onRefreshSync={handleRefreshSync}
         onResetToSeed={() => {
-          setPosts(SEED_POSTS);
+          if (isPersonalSite && activeTeacherSite) {
+            const ownerName =
+              activeTeacherSite.ownerName || user?.displayName || '教師';
+            setPosts(
+              buildStarterTeacherPosts(activeTeacherSite.siteTitle, ownerName),
+            );
+            setClassBoardItems(
+              buildStarterClassBoardItems(activeTeacherSite.siteTitle, ownerName),
+            );
+          } else {
+            setPosts(SEED_POSTS);
+          }
           setSheetMeta(null);
           setDataSourceMode('seed');
           setSyncError(null);
@@ -3802,6 +5072,10 @@ function MainKnowledgeBaseApp() {
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
         onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}
+        isPersonalSite={isPersonalSite}
+        activeSiteSlug={activeSiteSlug}
+        teacherSiteConfig={activeTeacherSite}
+        onSaveTeacherSiteChannels={handleSaveTeacherSiteChannels}
       />
 
       {/* @hmes.tp.edu.tw Community Teacher & Admin Access Modal */}
@@ -3822,6 +5096,18 @@ function MainKnowledgeBaseApp() {
         }}
         onSignOut={handleSignOut}
         onClose={() => setSchoolAccessPrompt({isOpen: false})}
+        mySiteRequest={mySiteRequest}
+        mySite={mySite}
+        onSubmitSiteRequest={submitTeacherSiteRequest}
+        onOpenMySite={(slug) => {
+          setSchoolAccessPrompt({isOpen: false});
+          navigateToSite(slug);
+        }}
+        pendingSiteRequestsCount={pendingSiteRequestsCount}
+        onOpenAdminSiteRequests={() => {
+          setSchoolAccessPrompt({isOpen: false});
+          setIsAdminSiteRequestsOpen(true);
+        }}
       />
 
       {/* Community Meeting Check-In Hub Modal */}
@@ -3832,7 +5118,7 @@ function MainKnowledgeBaseApp() {
         initialMeetingId={meetingCheckinState.meetingId}
         onClose={() => setMeetingCheckinState({isOpen: false})}
         user={user}
-        isTeacherAdmin={isTeacherAdmin}
+        isTeacherAdmin={canManageCurrentSite}
         isSchoolAuthorized={isSchoolAuthorized}
         isSigningIn={isSigningIn}
         authError={galleryAuthError}
@@ -3841,12 +5127,47 @@ function MainKnowledgeBaseApp() {
         onAdminSignIn={handleSignIn}
         onSignOut={handleSignOut}
         posts={posts}
+        meetingScope={activeMeetingScope}
+        siteTitle={siteSettings.siteTitle}
         onOpenLinkedPost={(slug) => {
           const found = posts.find((p) => p.slug === slug);
           if (found) {
             setMeetingCheckinState({isOpen: false});
             setActivePost(found);
           }
+        }}
+      />
+
+      {/* Personal Teacher Site Built-in ClassBoard Modal (聯絡簿 / 最新消息 / 行事曆 / 檔案下載) */}
+      <ClassBoardModal
+        isOpen={isClassBoardOpen}
+        initialCategory={classBoardInitialTab}
+        onClose={() => setIsClassBoardOpen(false)}
+        siteTitle={siteSettings.siteTitle}
+        ownerName={activeTeacherSite?.ownerName || user?.displayName || '教師'}
+        items={classBoardItems}
+        canManage={canManageCurrentSite}
+        hasAccessToken={hasAccessToken}
+        spreadsheetId={resolveActiveTargetSheetId()}
+        classBoardTabName={classBoardTabName}
+        hasClassBoardTab={hasClassBoardTab}
+        isSyncing={isSyncing}
+        onInitializeClassBoardTab={handleInitializeClassBoardTab}
+        onSaveItem={handleSaveClassBoardItem}
+        onDeleteItem={handleDeleteClassBoardItem}
+        onUploadFileToDrive={(file, folder) =>
+          handleUploadResourceFile(file, folder)
+        }
+        onConnectGoogleDrive={handleSignIn}
+      />
+
+      {/* Root Admin Approval Console for Teacher Personal Sites */}
+      <AdminSiteRequestsModal
+        isOpen={isAdminSiteRequestsOpen}
+        onClose={() => setIsAdminSiteRequestsOpen(false)}
+        onOpenSite={(slug) => {
+          setIsAdminSiteRequestsOpen(false);
+          navigateToSite(slug);
         }}
       />
 
@@ -3869,12 +5190,14 @@ function MainKnowledgeBaseApp() {
         posts={posts}
         checkPostLocked={checkPostLocked}
         hasRemoteResourcesTab={hasRemoteResourcesTab}
-        spreadsheetId={sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID}
+        spreadsheetId={resolveActiveTargetSheetId()}
         isSyncing={isSyncing}
         syncError={syncError}
-        isTeacherAdmin={isTeacherAdmin}
+        isTeacherAdmin={canManageCurrentSite}
         hasAccessToken={hasAccessToken}
-        defaultAuthorName={user?.displayName || '黃佩詩 老師'}
+        defaultAuthorName={
+          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+        }
         onRefreshSync={handleRefreshSync}
         onRequestSheetsAuth={handleSignIn}
         onSyncSeedToSheet={handleSyncSeedResourcesToSheet}
@@ -3931,15 +5254,15 @@ function MainKnowledgeBaseApp() {
         activeTabName={assessmentTabName}
         availableTabs={sheetMeta?.tabs ?? []}
         hasRemoteAssessmentTab={hasRemoteAssessmentTab}
-        spreadsheetId={
-          sheetMeta?.spreadsheetId || publicSheetId || DEFAULT_PUBLIC_SHEET_ID
-        }
+        spreadsheetId={resolveActiveTargetSheetId()}
         spreadsheetTitle={sheetMeta?.title}
         isSyncing={isSyncing}
         syncError={syncError}
-        isTeacherAdmin={isTeacherAdmin}
+        isTeacherAdmin={canManageCurrentSite}
         hasAccessToken={hasAccessToken}
-        defaultAuthorName={user?.displayName || '黃佩詩 老師'}
+        defaultAuthorName={
+          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+        }
         onRefreshSync={handleRefreshSync}
         onSelectAssessmentTab={handleSelectAssessmentTab}
         onRequestSheetsAuth={handleSignIn}
@@ -4022,9 +5345,15 @@ function MainKnowledgeBaseApp() {
             </div>
 
             <div className="w-56 h-56 mx-auto bg-white border border-stone-200 rounded-2xl p-3 shadow-xs flex items-center justify-center">
-              {meetingQrDataUrls[viewingEnlargedQrMeeting.id] ? (
+              {meetingQrDataUrls[
+                `${activeSiteSlug || 'root'}:${viewingEnlargedQrMeeting.id}`
+              ] ? (
                 <img
-                  src={meetingQrDataUrls[viewingEnlargedQrMeeting.id]}
+                  src={
+                    meetingQrDataUrls[
+                      `${activeSiteSlug || 'root'}:${viewingEnlargedQrMeeting.id}`
+                    ]
+                  }
                   alt={`${viewingEnlargedQrMeeting.title} 簽到 QR Code`}
                   className="w-full h-full object-contain"
                 />
@@ -4283,7 +5612,7 @@ function MainKnowledgeBaseApp() {
       )}
 
       {/* Minimalist Floating Teacher Meeting Check-In Notification Button */}
-      {!meetingCheckinState.isOpen && (
+      {isMeetingsEnabled && !meetingCheckinState.isOpen && (
         <button
           type="button"
           onClick={() =>
@@ -4334,18 +5663,58 @@ function MainKnowledgeBaseApp() {
   );
 }
 
+const TenantStandaloneParentCheckinRoute: React.FC<{
+  siteSlug: string;
+  initialMeetingId?: string;
+}> = ({siteSlug, initialMeetingId}) => {
+  const [site, setSite] = useState<TeacherSiteConfig | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeTeacherSiteBySlug(siteSlug, (found) => {
+      setSite(found);
+    });
+    return () => unsub();
+  }, [siteSlug]);
+
+  const scope = useMemo<MeetingTenantScope>(
+    () => ({
+      siteSlug,
+      siteOwnerUid: site?.ownerUid ?? null,
+    }),
+    [siteSlug, site?.ownerUid],
+  );
+
+  return (
+    <StandaloneParentCheckinPage
+      initialMeetingId={initialMeetingId}
+      meetingScope={scope}
+      siteTitle={site?.siteTitle}
+    />
+  );
+};
+
 export default function App() {
   const initialRoute = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     const checkinParam = params.get('checkin');
     const meetingParam = params.get('meeting') || undefined;
+    const siteParam = params.get('site')?.trim().toLowerCase() || undefined;
     return {
       isStandaloneParent: checkinParam === 'parent',
       meetingId: meetingParam,
+      siteSlug: siteParam,
     };
   }, []);
 
   if (initialRoute.isStandaloneParent) {
+    if (initialRoute.siteSlug) {
+      return (
+        <TenantStandaloneParentCheckinRoute
+          siteSlug={initialRoute.siteSlug}
+          initialMeetingId={initialRoute.meetingId}
+        />
+      );
+    }
     return (
       <StandaloneParentCheckinPage initialMeetingId={initialRoute.meetingId} />
     );

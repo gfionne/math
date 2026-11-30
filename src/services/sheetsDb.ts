@@ -362,6 +362,174 @@ export async function createAndSeedJournalSheet(
 }
 
 /**
+ * Creates a personal Google Sheet for a teacher website with Posts, ClassBoard, and Settings tabs pre-seeded,
+ * and attempts to grant public read-only link sharing so students/parents can browse without logging in.
+ */
+export async function createAndSeedTeacherSiteSheet(
+  accessToken: string,
+  options: {
+    siteTitle: string;
+    siteSubtitle: string;
+    heroHeading: string;
+    heroDescription: string;
+    sitePrimaryColor: string;
+    seedPosts: JournalPost[];
+    seedClassBoardRows: string[][];
+    classBoardHeaders: readonly string[];
+  },
+): Promise<{
+  meta: SpreadsheetMeta;
+  posts: JournalPost[];
+  publicShareGranted: boolean;
+}> {
+  const sheetTitle = `${options.siteTitle} · 專屬雲端資料庫`;
+  const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      properties: {title: sheetTitle},
+      sheets: [
+        {
+          properties: {
+            title: 'Posts',
+            gridProperties: {frozenRowCount: 1},
+          },
+        },
+        {
+          properties: {
+            title: 'ClassBoard',
+            gridProperties: {frozenRowCount: 1},
+          },
+        },
+        {
+          properties: {
+            title: SETTINGS_TAB_NAME,
+            gridProperties: {frozenRowCount: 1},
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!createRes.ok) {
+    const errBody = await createRes.json().catch(() => ({}));
+    throw new Error(
+      errBody?.error?.message || `建立個人 Google Sheet 失敗 (${createRes.status})`,
+    );
+  }
+
+  const created = await createRes.json();
+  const spreadsheetId: string = created.spreadsheetId;
+  const tabs: SpreadsheetTabInfo[] = (created.sheets || []).map((s: any) => ({
+    sheetId: s.properties.sheetId as number,
+    title: s.properties.title as string,
+  }));
+
+  const postRows = [
+    [...SHEET_HEADERS],
+    ...options.seedPosts.map((p) =>
+      postToRow({
+        ...p,
+        coverImageUrl:
+          p.coverImageUrl && p.coverImageUrl.startsWith('data:')
+            ? ''
+            : p.coverImageUrl,
+      }),
+    ),
+  ];
+  const classBoardRows = [
+    [...options.classBoardHeaders],
+    ...options.seedClassBoardRows,
+  ];
+  const settingsRows = [
+    ['Key', 'Value'],
+    ['siteTitle', options.siteTitle],
+    ['siteSubtitle', options.siteSubtitle],
+    ['heroHeading', options.heroHeading],
+    ['heroDescription', options.heroDescription],
+    [
+      'sitePrimaryColor',
+      normalizeHexColor(options.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR),
+    ],
+    ['autoDynamicTitle', 'TRUE'],
+    ['autoTitleFromSheet', 'FALSE'],
+  ];
+
+  const batchWriteRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId,
+    )}/values:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        valueInputOption: 'USER_ENTERED',
+        data: [
+          {range: `'Posts'!A1:M${postRows.length}`, values: postRows},
+          {
+            range: `'ClassBoard'!A1:L${classBoardRows.length}`,
+            values: classBoardRows,
+          },
+          {
+            range: `'${SETTINGS_TAB_NAME}'!A1:B${settingsRows.length}`,
+            values: settingsRows,
+          },
+        ],
+      }),
+    },
+  );
+
+  if (!batchWriteRes.ok) {
+    const errBody = await batchWriteRes.json().catch(() => ({}));
+    throw new Error(
+      errBody?.error?.message || `寫入教師網站初始範本資料失敗 (${batchWriteRes.status})`,
+    );
+  }
+
+  let publicShareGranted = false;
+  try {
+    const permRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        spreadsheetId,
+      )}/permissions`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          role: 'reader',
+          type: 'anyone',
+        }),
+      },
+    );
+    publicShareGranted = permRes.ok;
+  } catch {
+    publicShareGranted = false;
+  }
+
+  const meta: SpreadsheetMeta = {
+    spreadsheetId,
+    title: sheetTitle,
+    tabs,
+    activeTab: 'Posts',
+  };
+  const posts = await fetchPostsFromSheetsApi(
+    spreadsheetId,
+    'Posts',
+    accessToken,
+  );
+  return {meta, posts, publicShareGranted};
+}
+
+/**
  * Appends a new post row to the connected Google Sheet.
  */
 export async function appendPostToSheet(
