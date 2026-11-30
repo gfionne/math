@@ -112,7 +112,7 @@ function formatFriendlyGalleryError(err: unknown, fallbackMsg: string): Error {
 
 /**
  * Subscribes in real time to Ximen Scratch Gallery Center items (bounded to 200 items + cached).
- * Caller must ensure the user is authenticated as a teacher or verified @hmes.tp.edu.tw member.
+ * Caller must ensure the user is authenticated as a teacher or verified Google user.
  */
 export function subscribeXimenGalleryItems(
   onUpdate: (items: XimenGalleryItem[]) => void,

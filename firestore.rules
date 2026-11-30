@@ -50,7 +50,8 @@ service cloud.firestore {
     function isSchoolMember() {
       return isVerifiedUser() &&
         request.auth.token.email is string &&
-        request.auth.token.email.lower().matches('^[^@]+@hmes\\.tp\\.edu\\.tw$');
+        request.auth.token.email.size() >= 5 &&
+        request.auth.token.email.size() <= 200;
     }
 
     function isTenantSiteActive(siteSlug) {

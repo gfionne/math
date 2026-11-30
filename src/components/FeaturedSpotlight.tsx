@@ -302,7 +302,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
             <span aria-hidden="true" className="mx-1.5 text-white/40">
               ·
             </span>
-            {isLocked ? '限 @hmes.tp.edu.tw' : `${readMins} 分鐘閱讀`}
+            {isLocked ? '限登入教師觀看' : `${readMins} 分鐘閱讀`}
           </span>
           {!isLocked && embedMeta && (
             <span className="font-medium text-[#FDE68A] inline-flex items-center gap-1 truncate">
@@ -332,13 +332,13 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
           {isLocked ? (
             <>
               <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed line-clamp-2 sm:line-clamp-3">
-                此內容已鎖定，限校內教師觀看，請登入 @hmes.tp.edu.tw 教師帳號後即可檢視完整內容與附件。
+                此內容已鎖定，請登入 Google 教師帳號後即可檢視完整內容與附件。
               </p>
               <div className="pt-1">
                 <div className="px-3 py-2 rounded-lg bg-white/10 border border-white/15 flex items-center gap-2 text-xs text-[#FDE68A]">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate font-medium">
-                    已鎖定 · 限校內教師登入觀看
+                    已鎖定 · 限登入教師觀看
                   </span>
                 </div>
               </div>

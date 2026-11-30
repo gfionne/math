@@ -2,9 +2,9 @@
 
 ## 1. Data Invariants
 1. **Default-Deny Catch-All**: All paths not explicitly matched deny both read and write.
-2. **Email Verification & Institutional Domain Gate**: Both `isAdmin()` and `isSchoolMember()` strictly require `request.auth != null && request.auth.token.email_verified == true`. `isSchoolMember()` strictly validates `^[^@]+@hmes\.tp\.edu\.tw$`.
+2. **Email Verification Gate**: Both `isAdmin()` and `isSchoolMember()` strictly require `request.auth != null && request.auth.token.email_verified == true` and a valid non-empty email string (`size() in [5, 200]`). Any verified Google account (e.g. `@gmail.com`, `@hmes.tp.edu.tw`, etc.) can sign in as a teacher/member; admin privileges remain strictly locked to `isOwnerAdmin()` (`g.fionne@gmail.com`) and explicit `/admins/{uid}` docs.
 3. **Isolated Teacher Meetings (`/meetings/{meetingId}`) & Parent Sessions (`/parentMeetings/{meetingId}`)**:
-   - Teacher sessions live in `/meetings`: Readable (`get`, `list`) ONLY by `isAdmin() || isSchoolMember()`. Unauthenticated visitors and non-`@hmes.tp.edu.tw` accounts cannot read teacher meetings.
+   - Teacher sessions live in `/meetings`: Readable (`get`, `list`) for live notices and QR codes; check-ins inside `/meetingCheckins` strictly require `isSchoolMember()` (verified Google sign-in) and isolate PII per `userUid`.
    - School Day parent sessions live in `/parentMeetings` with mandatory `audience == 'parent'`: Readable (`get`, `list`) for login-free parent check-in (`resource.data.audience == 'parent'`), never mixed into teacher meeting lists.
    - Both collections are writable (`create`, `update`, `delete`) ONLY by `isAdmin()`.
    - Immutable fields after creation: `createdAt`, `createdByUid`. `updatedAt` must equal `request.time`.
@@ -22,9 +22,9 @@
    - Strict `keys().hasAll(...) && keys().hasOnly(...)` + type & `.size()` bounds on every string and array (`lockedCategories <= 20`, `lockedNavOptions <= 10`, `hiddenOfficialAssetIds <= 50`).
 
 ## 2. Dirty Dozen Adversarial Payloads (Must All Return PERMISSION_DENIED)
-1. **Unauthenticated read of teacher meeting (`/meetings/mtg_teacher`)**: Missing auth & `audience != 'parent'` -> denied.
-2. **Personal Gmail (`user@gmail.com`) list of all `/meetings` without `where('audience', '==', 'parent')`**: Includes non-parent docs -> denied.
-3. **Unverified email spoof (`email: "someone@hmes.tp.edu.tw", email_verified: false`)**: Fails `isVerifiedUser()` -> denied.
+1. **Unauthenticated create on teacher check-ins or site requests**: Missing verified auth -> denied.
+2. **Unauthenticated read/list of `/ximenGalleryItems` or `/meetingCheckins`**: Missing `isSchoolMember()` -> denied.
+3. **Unverified email spoof (`email: "someone@gmail.com", email_verified: false`)**: Fails `isVerifiedUser()` -> denied.
 4. **Non-admin attempting to create/close a meeting (`/meetings/mtg_2`)**: Fails `isAdmin()` -> denied.
 5. **Parent check-in targeting a `teacher` meeting or closed `parent` meeting**: Fails Master Gate `audience == 'parent' && isMeetingWithinWindow(...)` -> denied.
 6. **Unauthenticated read or list of `/parentCheckins`**: Fails `isAdmin()` -> denied (zero student/parent PII leakage).

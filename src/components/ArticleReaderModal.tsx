@@ -23,7 +23,6 @@ import {
 import {JournalPost} from '../types/journal';
 import {ArticleFlipBook} from './ArticleFlipBook';
 import {inferEmbedProvider} from '../services/sheetsDb';
-import {SCHOOL_DOMAIN} from '../services/googleAuth';
 import {
   extractGoogleDriveFileId,
   formatCategoryDisplay,
@@ -111,11 +110,11 @@ function sanitizeHtml(
           'class',
           'font-semibold text-amber-900 text-xs sm:text-sm leading-snug',
         );
-        titleEl.textContent = '已鎖定 · 限校內教師觀看';
+        titleEl.textContent = '已鎖定 · 限登入教師觀看';
 
         const descEl = doc.createElement('div');
         descEl.setAttribute('class', 'text-xs text-stone-600 leading-relaxed');
-        descEl.textContent = `此內嵌雲端內容需登入本校教師帳號（@${SCHOOL_DOMAIN}）才能觀看，請先登入。`;
+        descEl.textContent = '此內嵌雲端內容需登入教師 Google 帳號才能觀看，請先登入。';
 
         infoWrap.appendChild(titleEl);
         infoWrap.appendChild(descEl);
@@ -540,8 +539,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   </div>
                   <p className="text-xs text-stone-600 leading-relaxed">
                     {isSchoolAuthorized
-                      ? '您已完成社群身份驗證，請點擊右側按鍵開啟「會議簽到專區」完成本場次出席簽到或請假登記。'
-                      : `歡迎使用 @${SCHOOL_DOMAIN} 學校帳號登入，即可於線上完成本場會議簽到。`}
+                      ? '您已完成 Google 帳號驗證，請點擊右側按鍵開啟「會議簽到專區」完成本場次出席簽到或請假登記。'
+                      : '歡迎使用任一 Google 帳號登入，即可於線上完成本場會議簽到。'}
                   </p>
                 </div>
                 <button
@@ -602,7 +601,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                       <Lock className="w-3 h-3" />
-                      <span>已鎖定 · 限校內教師觀看</span>
+                      <span>已鎖定 · 限登入教師觀看</span>
                     </span>
                   </>
                 )}
@@ -656,17 +655,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-mono-tabular font-semibold text-amber-800">
-                    已鎖定 · 限校內教師觀看
+                    已鎖定 · 限登入教師觀看
                   </div>
                   <h2 className="font-editorial text-xl font-bold text-stone-950">
-                    此內容已鎖定，限校內教師才能觀看
+                    此內容已鎖定，請登入 Google 帳號觀看
                   </h2>
                   <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                    本篇內容受校內存取權限保護，僅限本校教師觀看，請先登入您的{' '}
-                    <span className="font-mono-tabular font-semibold text-stone-900">
-                      @{SCHOOL_DOMAIN}
-                    </span>{' '}
-                    學校 Google 帳號即可解鎖閱讀。
+                    本篇內容需登入教師帳號才能觀看，請使用任一已驗證的 Google 帳號登入即可解鎖閱讀。
                   </p>
                 </div>
 
@@ -743,7 +738,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                           </div>
                           <div className="min-w-0 space-y-1">
                             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                              <span>已鎖定 · 限校內教師觀看</span>
+                              <span>已鎖定 · 限登入教師觀看</span>
                               <span className="text-stone-400 font-normal">·</span>
                               <span className="font-mono-tabular text-stone-500 font-normal">
                                 {embedMeta.provider}
@@ -753,7 +748,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                               {post.embedLabel || post.title}
                             </div>
                             <p className="text-xs text-stone-600 leading-relaxed">
-                              此雲端內容需登入本校教師 Google 帳號（@{SCHOOL_DOMAIN}）才能觀看，請先登入後再檢視。
+                              此雲端內容需登入教師 Google 帳號才能觀看，請先登入後再檢視。
                             </p>
                           </div>
                         </div>

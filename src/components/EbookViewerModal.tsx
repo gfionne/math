@@ -3484,13 +3484,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     </div>
                     <div className="space-y-1.5">
                       <div className="text-xs font-mono-tabular font-semibold text-amber-800">
-                        已鎖定 · 限校內教師觀看
+                        已鎖定 · 限登入教師觀看
                       </div>
                       <h3 className="font-editorial text-lg font-bold text-stone-950">
                         此雲端電子書／文件已鎖定
                       </h3>
                       <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                        此內容限校內教師觀看，請先登入您的學校教師 Google 帳號（@hmes.tp.edu.tw）後即可檢視完整內容。
+                        此內容請先登入您的 Google 教師帳號後即可檢視完整內容。
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">

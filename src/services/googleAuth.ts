@@ -85,10 +85,9 @@ for (const scope of WORKSPACE_SCOPES) {
   provider.addScope(scope);
 }
 
-// Clean Google provider with zero Workspace scopes for @hmes.tp.edu.tw students
+// Clean Google provider with zero Workspace scopes for general teacher / member login
 const studentProvider = new GoogleAuthProvider();
 studentProvider.setCustomParameters({
-  hd: SCHOOL_DOMAIN,
   prompt: 'select_account',
 });
 
@@ -134,7 +133,7 @@ export function isSchoolMemberAuthorized(
   isTeacherAdmin: boolean,
 ): boolean {
   if (!user || !user.emailVerified) return false;
-  return isTeacherAdmin || isHmesSchoolEmail(user.email);
+  return isTeacherAdmin || Boolean(user.email);
 }
 
 export async function checkIsTeacherAdmin(user: User | null): Promise<boolean> {
@@ -201,15 +200,12 @@ export const schoolGoogleSignIn = async (): Promise<User> => {
       browserPopupRedirectResolver,
     );
     const signedUser = result.user;
-    const isTeacher = await checkIsTeacherAdmin(signedUser);
-    const isSchoolMember = isHmesSchoolEmail(signedUser.email);
 
-    if (!isTeacher && !isSchoolMember) {
-      const emailLabel = signedUser.email || '未知帳號';
+    if (!signedUser.emailVerified || !signedUser.email) {
       await auth.signOut();
       cachedAccessToken = null;
       throw new Error(
-        `您目前選擇的帳號（${emailLabel}）非 @${SCHOOL_DOMAIN} 學校網域帳號，請改用 @${SCHOOL_DOMAIN} 學校信箱重新登入。`,
+        '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的 Google 帳號重新登入。',
       );
     }
 

@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import {SCHOOL_DOMAIN} from '../services/googleAuth';
 import {
   buildTeacherSiteUrl,
   checkSiteSlugAvailable,
@@ -284,7 +283,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
           </div>
         </div>
       ) : !isSchoolAuthorized || !user ? (
-        /* Case 2: Not yet signed in with verified @hmes.tp.edu.tw account */
+        /* Case 2: Not yet signed in with verified Google account */
         <div className="p-4 rounded-xl bg-[#FBF9F5] border border-stone-200 space-y-3">
           <div className="space-y-1">
             <div className="text-xs sm:text-sm font-bold text-stone-950 flex items-center gap-1.5">
@@ -292,17 +291,13 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
               <span>我要申請專屬教學與班級網站（3 步驟完成）</span>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
-              校內教師使用{' '}
-              <span className="font-mono-tabular font-semibold text-[var(--site-primary)]">
-                @{SCHOOL_DOMAIN}
-              </span>{' '}
-              帳號驗證登入後，即可線上提交建站申請，系統將即時同步至 Firebase 網站申請清單供管理員審核。
+              教師使用任一已驗證的 Google 帳號登入後，即可線上提交建站申請，系統將即時同步至 Firebase 網站申請清單供管理員審核。
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-700">
             <div className="p-2.5 bg-white border border-stone-200 rounded-lg">
-              <strong className="block text-stone-950">步驟 1 · 校內身分驗證</strong>
-              以 @{SCHOOL_DOMAIN} 帳號登入系統。
+              <strong className="block text-stone-950">步驟 1 · Google 帳號登入</strong>
+              使用您的 Google 帳號（Gmail 或校內信箱皆可）登入系統。
             </div>
             <div className="p-2.5 bg-white border border-stone-200 rounded-lg">
               <strong className="block text-stone-950">步驟 2 · 送出建站申請</strong>
@@ -325,7 +320,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
                 <span>
                   {isSigningIn
                     ? '驗證登入中...'
-                    : `使用 @${SCHOOL_DOMAIN} 登入並開始申請`}
+                    : '使用 Google 帳號登入並開始申請'}
                 </span>
               </button>
             </div>
@@ -377,7 +372,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
                 <span>您尚未持有專屬教師網站</span>
               </div>
               <p className="text-xs text-stone-600 leading-relaxed">
-                每位校內教師可申請 1 座專屬網站，送出申請後會即時同步至 Firebase 網站申請清單，待管理員審核開通即可綁定您的個人 Google Sheet。
+                每位教師可申請 1 座專屬網站，送出申請後會即時同步至 Firebase 網站申請清單，待管理員審核開通即可綁定您的個人 Google Sheet。
               </p>
             </div>
             <button

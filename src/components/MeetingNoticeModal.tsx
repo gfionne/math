@@ -2,7 +2,6 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import QRCode from 'qrcode';
 import {Download, Printer, X} from 'lucide-react';
-import {SCHOOL_DOMAIN} from '../services/googleAuth';
 import {
   buildDirectCheckinUrl,
   MeetingSession,
@@ -157,7 +156,7 @@ const drawBalancedNoticeCard = (
   ctx.fillText(
     fitTextToWidth(
       ctx,
-      `掃碼或登入 @${SCHOOL_DOMAIN} 完成線上簽到／請假`,
+      '掃碼或登入 Google 帳號完成線上簽到／請假',
       innerW,
     ),
     centerX,
@@ -372,7 +371,7 @@ const drawBalancedNoticeCard = (
         ctx,
         meeting.audience === 'parent'
           ? '2. 免登入即可填寫簽名'
-          : `2. 登入 @${SCHOOL_DOMAIN}`,
+          : '2. 登入 Google 帳號',
         guideBoxW - gPadX * 2,
       ),
       rightX + gPadX,
@@ -887,7 +886,7 @@ export const MeetingNoticeModal: React.FC<MeetingNoticeModalProps> = ({
                 2.{' '}
                 {meeting.audience === 'parent'
                   ? '免登入即可填寫簽名'
-                  : `登入 @${SCHOOL_DOMAIN}`}
+                  : '登入 Google 帳號'}
               </div>
               <div>
                 3.{' '}
@@ -918,7 +917,7 @@ export const MeetingNoticeModal: React.FC<MeetingNoticeModalProps> = ({
                   : 'text-[14.5px]'
             }`}
           >
-            掃碼或登入 @{SCHOOL_DOMAIN} 完成線上簽到／請假
+            掃碼或登入 Google 帳號完成線上簽到／請假
           </div>
           <div
             className={`font-extrabold text-black tracking-wide ${

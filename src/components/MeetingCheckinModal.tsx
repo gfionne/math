@@ -31,7 +31,6 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import {SCHOOL_DOMAIN} from '../services/googleAuth';
 import {
   buildDirectCheckinUrl,
   buildMeetingCheckinsCsv,
@@ -2917,11 +2916,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   教師會議簽到登入
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                  請登入西門國小{' '}
-                  <span className="font-mono-tabular font-semibold text-[#1E3A8A]">
-                    @{SCHOOL_DOMAIN}
-                  </span>{' '}
-                  Google 帳號，登入後即可直接手寫簽名完成報到。
+                  請登入任一已驗證的 Google 帳號（Gmail 或學校信箱皆可），登入後即可直接手寫簽名完成報到。
                 </p>
               </div>
 
@@ -2931,7 +2926,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left"
                 >
                   <div className="min-w-0 break-all">
-                    目前帳號 <span className="font-mono-tabular font-semibold">{user.email}</span> 非校內驗證網域。
+                    目前帳號 <span className="font-mono-tabular font-semibold">{user.email || '未識別帳號'}</span> 尚未完成 Google 電子郵件驗證。
                   </div>
                   <button
                     type="button"
@@ -2970,7 +2965,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   <span>
                     {isSigningIn
                       ? 'Google 驗證中...'
-                      : `使用 @${SCHOOL_DOMAIN} 教師帳號登入`}
+                      : '使用 Google 帳號登入'}
                   </span>
                 </button>
 
@@ -2993,7 +2988,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     <span className="font-semibold text-[#1E3A8A]">
                       {isTeacherAdmin
                         ? '管理教師模式 · 教師社群會議專區'
-                        : `已驗證：@${SCHOOL_DOMAIN} 社群教師`}
+                        : '已驗證 · Google 教師登入'}
                     </span>
                     <span aria-hidden="true" className="text-stone-300">
                       ·
@@ -4152,9 +4147,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             教師社群會議現場掃碼 · 專屬簽到連結
                                           </div>
                                           <p className="text-stone-700 leading-relaxed">
-                                            教師掃描此 QR Code 後，系統將導引使用 @
-                                            {SCHOOL_DOMAIN}{' '}
-                                            帳號登入並直接展開本場次手寫簽名板（校外人士與家長無法檢視此會議）。
+                                            教師掃描此 QR Code 後，系統將導引使用 Google 帳號登入並直接展開本場次手寫簽名板（校外訪客與家長無法檢視此會議）。
                                           </p>
                                           <div className="font-mono-tabular text-[11px] bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-600 break-all">
                                             {buildDirectCheckinUrl(
@@ -4634,7 +4627,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       建立新的教師社群會議場次
                     </h3>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      僅限登入 @{SCHOOL_DOMAIN} 帳號之社群教師檢視與簽到（家長端完全看不見）。
+                      僅限已登入 Google 帳號之教師檢視與簽到（家長端完全看不見）。
                     </p>
                   </div>
 
@@ -5108,7 +5101,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           教師姓名
                         </th>
                         <th className="border border-stone-300 py-2.5 px-3">
-                          校內帳號信箱
+                          教師帳號信箱
                         </th>
                         <th className="border border-stone-300 py-2.5 px-3">
                           狀態 / 職務與請假備註

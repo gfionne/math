@@ -818,7 +818,7 @@ export async function generateMeetingMinutesPdfBlob(
       const titles = [
         '#',
         '教師姓名',
-        '校內帳號信箱',
+        '教師帳號信箱',
         '狀態 / 職務與請假備註',
         '親筆簽名 / 請假別',
         '簽到時間',
@@ -1178,7 +1178,7 @@ export function buildPrintableMeetingMinutesHtml(
                 <tr>
                   <th class="center" style="width:36px;">#</th>
                   <th style="width:100px;">教師姓名</th>
-                  <th style="width:160px;">校內帳號信箱</th>
+                  <th style="width:160px;">教師帳號信箱</th>
                   <th>狀態 / 職務與請假備註</th>
                   <th class="center" style="width:140px;">親筆簽名 / 請假別</th>
                   <th style="width:115px;">簽到時間</th>

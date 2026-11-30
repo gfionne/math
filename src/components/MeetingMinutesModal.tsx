@@ -861,7 +861,7 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
                           教師姓名
                         </th>
                         <th className="border border-stone-300 py-2 px-2.5">
-                          校內帳號信箱
+                          教師帳號信箱
                         </th>
                         <th className="border border-stone-300 py-2 px-2.5">
                           狀態 / 職務與請假備註

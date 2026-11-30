@@ -107,7 +107,7 @@ function drawTableHeader(
     : [
         {label: '#', w: COL_WIDTHS.index, center: true},
         {label: '教師姓名', w: COL_WIDTHS.col1},
-        {label: '校內帳號信箱', w: COL_WIDTHS.col2},
+        {label: '教師帳號信箱', w: COL_WIDTHS.col2},
         {label: '狀態 / 職務與請假備註', w: COL_WIDTHS.col3},
         {label: '簽名 / 請假別', w: COL_WIDTHS.signature, center: true},
         {label: '簽到時間', w: COL_WIDTHS.time},

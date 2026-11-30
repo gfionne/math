@@ -746,7 +746,7 @@ function MainKnowledgeBaseApp() {
       if (isXimenLocked) {
         openSchoolAccessModal(
           '百年西門互動學習網已鎖定',
-          '此選項已設定為 @hmes.tp.edu.tw 校內登入後使用，請先登入您的學校 Google 帳號。',
+          '此選項已設定為登入後使用，請先登入您的教師 Google 帳號。',
         );
         return;
       }
@@ -766,7 +766,7 @@ function MainKnowledgeBaseApp() {
       if (isClass403Locked) {
         openSchoolAccessModal(
           '403 班級網站已鎖定',
-          '此選項已設定為 @hmes.tp.edu.tw 校內登入後使用，請先登入您的學校 Google 帳號。',
+          '此選項已設定為登入後使用，請先登入您的教師 Google 帳號。',
         );
         return;
       }
@@ -1949,7 +1949,7 @@ function MainKnowledgeBaseApp() {
       const code = err?.code || '';
       if (code === 'auth/network-request-failed') {
         setGalleryAuthError(
-          '學校帳號登入連線逾時或跨站驗證遭瀏覽器阻擋（auth/network-request-failed）。請確認網路連線正常，或改用 Safari / Chrome 獨立分頁開啟後重試。',
+          'Google 帳號登入連線逾時或跨站驗證遭瀏覽器阻擋（auth/network-request-failed）。請確認網路連線正常，或改用 Safari / Chrome 獨立分頁開啟後重試。',
         );
       } else if (code === 'auth/popup-blocked') {
         setGalleryAuthError(
@@ -1961,11 +1961,11 @@ function MainKnowledgeBaseApp() {
         code === 'auth/cancelled-popup-request'
       ) {
         setGalleryAuthError(
-          `學校帳號登入未完成（${code || 'access_denied'}）。若顯示 403 access_denied，請確認您選用的是 @hmes.tp.edu.tw 帳號，或請管理老師至 Google Cloud Console 確認 OAuth 發布狀態。`,
+          `Google 帳號登入未完成（${code || 'access_denied'}）。若出現 403 access_denied，請管理老師至 Google Cloud Console 確認 OAuth 同意畫面已設為「外部（External）」並已發布，或稍後再試一次。`,
         );
       } else {
         setGalleryAuthError(
-          rawMsg || '學校網域帳號登入失敗，請使用 @hmes.tp.edu.tw 帳號重試。',
+          rawMsg || 'Google 帳號登入失敗，請稍後再試一次。',
         );
       }
     } finally {
@@ -4205,7 +4205,7 @@ function MainKnowledgeBaseApp() {
                   onClick={() =>
                     openSchoolAccessModal(
                       '明日／即將召開會議預告',
-                      `「${unauthedNotice.meeting.title}」目前尚未開放簽到，將於預定時間開放。校內教師可先登入 @hmes.tp.edu.tw 帳號備妥。`,
+                      `「${unauthedNotice.meeting.title}」目前尚未開放簽到，將於預定時間開放。與會教師可先登入 Google 帳號備妥。`,
                     )
                   }
                   className="px-3.5 py-1.5 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shadow-2xs"
@@ -4219,7 +4219,7 @@ function MainKnowledgeBaseApp() {
                   onClick={() =>
                     openSchoolAccessModal(
                       '教師社群會議簽到',
-                      `目前正開放「${unauthedNotice.meeting.title}」線上親筆簽名，請先以學校 Google 帳號 (@hmes.tp.edu.tw) 登入完成簽到。`,
+                      `目前正開放「${unauthedNotice.meeting.title}」線上親筆簽名，請先以 Google 帳號登入完成簽到。`,
                     )
                   }
                   className={`px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shadow-2xs ${
@@ -4229,7 +4229,7 @@ function MainKnowledgeBaseApp() {
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  <span>登入 @hmes 簽名</span>
+                  <span>Google 登入簽名</span>
                 </button>
               )}
             </div>
@@ -5152,9 +5152,9 @@ function MainKnowledgeBaseApp() {
         isSchoolAuthorized={isSchoolAuthorized}
         onRequestSchoolSignIn={() =>
           openSchoolAccessModal(
-            '登入 @hmes.tp.edu.tw 解鎖文章',
+            '登入 Google 教師帳號解鎖文章',
             activePost
-              ? `即將解鎖校內限定文章：「${activePost.title}」`
+              ? `即將解鎖限定文章：「${activePost.title}」`
               : undefined,
           )
         }
@@ -5654,8 +5654,8 @@ function MainKnowledgeBaseApp() {
                 viewingEnlargedQrMeeting,
                 checkinClockMs,
               ).status === 'not-started'
-                ? '此會議目前為預告狀態，尚未正式開放簽名。您可先用手機掃碼預先登入學校 @hmes.tp.edu.tw 帳號，待開放時間即可直接親筆簽名。'
-                : '以手機相機或 LINE 掃描此碼，登入學校 @hmes.tp.edu.tw 帳號後即可立即手寫親筆簽名，完成會議簽到。'}
+                ? '此會議目前為預告狀態，尚未正式開放簽名。您可先用手機掃碼預先登入 Google 帳號，待開放時間即可直接親筆簽名。'
+                : '以手機相機或 LINE 掃描此碼，登入 Google 帳號後即可立即手寫親筆簽名，完成會議簽到。'}
             </p>
 
             <div className="flex items-center gap-2 pt-1">

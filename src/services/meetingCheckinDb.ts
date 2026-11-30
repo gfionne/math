@@ -1221,7 +1221,7 @@ export async function submitMeetingCheckin(
 ): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.email) {
-    throw new Error('請先登入 @hmes.tp.edu.tw 校內帳號後再進行會議簽到。');
+    throw new Error('請先登入 Google 帳號後再進行會議簽到。');
   }
 
   const safeStatus = normalizeTeacherAttendanceStatus(params.attendanceStatus);
@@ -1779,7 +1779,7 @@ export function buildPrintableMeetingSheetHtml(
       : `${count} 位教師（全數出席）`;
   const colHeaders = isParent
     ? ['學生班級 / 姓名', '家長姓名', '關係 / 備註']
-    : ['教師姓名', '校內帳號信箱', '出席狀態 / 職務與請假備註'];
+    : ['教師姓名', '教師帳號信箱', '出席狀態 / 職務與請假備註'];
 
   const approvalBlockHtml = !isParent
     ? `

@@ -69,11 +69,11 @@
         },
         "lockedCategories": {
           "type": "array",
-          "description": "Optional bounded list of journal categories restricted to @hmes.tp.edu.tw school members and admins."
+          "description": "Optional bounded list of journal categories restricted to verified signed-in Google teachers/members and admins."
         },
         "lockedNavOptions": {
           "type": "array",
-          "description": "Optional bounded list of feature/navigation option IDs restricted to @hmes.tp.edu.tw school members and admins."
+          "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins."
         }
       },
       "required": [
@@ -119,7 +119,7 @@
     },
     "XimenGalleryItem": {
       "title": "XimenGalleryItem",
-      "description": "Uploaded image asset in the Ximen Scratch Stage Show Gallery Center, writable only by teachers/admins and readable by teachers or verified @hmes.tp.edu.tw school members.",
+      "description": "Uploaded image asset in the Ximen Scratch Stage Show Gallery Center, writable only by teachers/admins and readable by teachers or verified signed-in Google users.",
       "type": "object",
       "properties": {
         "name": {
@@ -204,7 +204,7 @@
     },
     "MeetingSession": {
       "title": "MeetingSession",
-      "description": "Meeting or School Day check-in session. Sessions with audience 'teacher' (or omitted) are strictly private to @hmes.tp.edu.tw school members and admins; sessions with audience 'parent' (e.g. School Day) are publicly visible so parents can sign in without logging in.",
+      "description": "Meeting or School Day check-in session. Sessions with audience 'teacher' (or omitted) require verified Google sign-in for check-in; sessions with audience 'parent' (e.g. School Day) allow login-free parent check-in.",
       "type": "object",
       "properties": {
         "title": {
@@ -247,7 +247,7 @@
         },
         "audience": {
           "type": "string",
-          "description": "Target audience: 'teacher' requires @hmes.tp.edu.tw sign-in; 'parent' allows login-free School Day parent check-in.",
+          "description": "Target audience: 'teacher' requires verified Google account sign-in; 'parent' allows login-free School Day parent check-in.",
           "enum": ["teacher", "parent"]
         },
         "isOpen": {
@@ -498,7 +498,7 @@
     },
     "TeacherSiteRequest": {
       "title": "TeacherSiteRequest",
-      "description": "Application submitted by a verified @hmes.tp.edu.tw teacher requesting one personal website space, keyed deterministically by the applicant's Firebase Auth UID.",
+      "description": "Application submitted by a verified Google-authenticated teacher requesting one personal website space, keyed deterministically by the applicant's Firebase Auth UID.",
       "type": "object",
       "properties": {
         "ownerUid": {
@@ -837,7 +837,7 @@
       "schema": {
         "$ref": "#/entities/XimenGalleryItem"
       },
-      "description": "Role-gated gallery images readable/downloadable by @hmes.tp.edu.tw school members and teachers, writable/deletable only by teachers/admins."
+      "description": "Role-gated gallery images readable/downloadable by verified signed-in Google users and teachers, writable/deletable only by teachers/admins."
     },
     "/meetings/{meetingId}": {
       "schema": {

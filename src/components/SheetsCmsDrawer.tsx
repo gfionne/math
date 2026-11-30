@@ -1393,7 +1393,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     >
                       <option value="Published">Published（公開發布）</option>
                       <option value="Restricted">
-                        Restricted（限 @hmes.tp.edu.tw 校內帳號觀看）
+                        Restricted（限登入 Google 教師帳號觀看）
                       </option>
                       <option value="Draft">Draft（草稿預覽）</option>
                     </select>
@@ -2285,19 +2285,15 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </label>
                 </div>
 
-                {/* @hmes.tp.edu.tw Access Control & Option Locking */}
+                {/* Teacher Google Account Access Control & Option Locking */}
                 <div className="pt-4 border-t border-stone-200 space-y-4">
                   <div className="space-y-1">
                     <h4 className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
                       <Lock className="w-3.5 h-3.5 text-[#1E3A8A]" />
-                      <span>鎖定選項與 @hmes.tp.edu.tw 校內限定設定</span>
+                      <span>鎖定選項與登入限定設定</span>
                     </h4>
                     <p className="text-xs text-stone-600 leading-relaxed">
-                      勾選項目後，一般外部訪客將看到「已鎖定」提示，必須使用{' '}
-                      <code className="font-mono-tabular bg-[#F7F4EE] px-1 rounded">
-                        @hmes.tp.edu.tw
-                      </code>{' '}
-                      學校帳號或管理員身分登入才可開啟。
+                      勾選項目後，未登入訪客將看到「已鎖定」提示，須使用任一已驗證的 Google 帳號或管理員身分登入才可開啟。
                     </p>
                   </div>
 
@@ -2426,7 +2422,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           <span>會議簽到專區（預設鎖定）</span>
                         </div>
                         <p className="text-[11px] text-stone-500 mt-0.5">
-                          系統固定要求 @hmes.tp.edu.tw 驗證登入，確保出席名冊真實與隱私。
+                          系統固定要求 Google 帳號驗證登入，確保出席名冊真實與隱私。
                         </p>
                       </div>
 
@@ -2454,7 +2450,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               <strong className="text-stone-900 block">
                                 鎖定「403 班級網站」入口
                               </strong>
-                              須登入 @hmes.tp.edu.tw 方可進入 403 互動聯絡簿與班網。
+                              須登入 Google 帳號方可進入 403 互動聯絡簿與班網。
                             </span>
                           </label>
 
@@ -2480,7 +2476,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               <strong className="text-stone-900 block">
                                 鎖定「百年西門互動學習網」入口
                               </strong>
-                              須登入 @hmes.tp.edu.tw 方可開啟互動學習舞台。
+                              須登入 Google 帳號方可開啟互動學習舞台。
                             </span>
                           </label>
                         </>

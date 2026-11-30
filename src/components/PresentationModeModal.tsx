@@ -541,8 +541,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               {isLocked ? (
                 <div className="space-y-3">
                   <p className="text-base sm:text-lg text-stone-700 leading-[1.65]">
-                    此內容已鎖定，限校內教師觀看。請掃描右側 QR Code 並登入
-                    @hmes.tp.edu.tw 教師帳號，即可檢視完整內容與教學附件。
+                    此內容已鎖定，請掃描右側 QR Code 並登入 Google 教師帳號，即可檢視完整內容與教學附件。
                   </p>
                 </div>
               ) : (
@@ -590,7 +589,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   ·
                 </span>
                 <span>
-                  {isLocked ? '限 @hmes.tp.edu.tw' : `${readMins} 分鐘閱讀`}
+                  {isLocked ? '限登入教師觀看' : `${readMins} 分鐘閱讀`}
                 </span>
               </div>
 

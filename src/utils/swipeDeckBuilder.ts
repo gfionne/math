@@ -268,13 +268,13 @@ function mapJournalPostToDeckCard(
     metaSecondary: isLocked ? '已鎖定' : `${readMins} 分鐘閱讀`,
     title: post.title,
     summary: isLocked
-      ? '此內容已鎖定，限校內教師觀看，請登入 @hmes.tp.edu.tw 教師帳號後即可檢視完整內容與附件。'
+      ? '此內容已鎖定，請登入教師 Google 帳號後即可檢視完整內容與附件。'
       : post.summary || '點擊「閱讀全文」檢視完整教案內容、數學探究脈絡與社群紀錄。',
     footerLeft: `${post.author} · ${post.publishedAt}`,
     actionLabel: isLocked ? '請登入觀看' : '閱讀全文',
     isLocked,
-    lockedTitle: '已鎖定 · 限校內教師觀看',
-    lockedSubtitle: '此內容限校內教師觀看，請先登入教師帳號',
+    lockedTitle: '已鎖定 · 限登入教師觀看',
+    lockedSubtitle: '此內容請先登入 Google 教師帳號觀看',
     coverImageUrl: post.coverImageUrl,
     embedUrl: post.embedUrl,
     embedLabel: post.embedLabel || '檢視雲端教案與附件',

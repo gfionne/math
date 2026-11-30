@@ -17,7 +17,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import {isHmesStudentEmail, SCHOOL_DOMAIN} from '../services/googleAuth';
+import {getAccessToken} from '../services/googleAuth';
 import {
   deleteDriveFile,
   uploadGalleryImageToDrive,
@@ -28,7 +28,6 @@ import {
   subscribeXimenGalleryItems,
   XimenGalleryItem,
 } from '../services/ximenGalleryDb';
-import {getAccessToken} from '../services/googleAuth';
 import {
   OFFICIAL_XIMEN_ASSETS,
   OfficialXimenAsset,
@@ -321,10 +320,8 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
   hiddenOfficialAssetIds,
   onUpdateHiddenOfficialAssets,
 }) => {
-  const isSchoolStudent = Boolean(
-    user && user.emailVerified && isHmesStudentEmail(user.email),
-  );
-  const canViewAndDownload = Boolean(user && (isTeacher || isSchoolStudent));
+  const isVerifiedMember = Boolean(user && user.emailVerified && user.email);
+  const canViewAndDownload = Boolean(user && (isTeacher || isVerifiedMember));
 
   const [galleryItems, setGalleryItems] = useState<XimenGalleryItem[]>([]);
   const [isLoadingItems, setIsLoadingItems] = useState(false);
@@ -368,7 +365,7 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
     el.setAttribute('directory', '');
   }, [isTeacher, canViewAndDownload]);
 
-  // Real-time Firestore listener ONLY when authenticated as teacher or @hmes.tp.edu.tw student
+  // Real-time Firestore listener ONLY when authenticated as teacher or verified Google user
   useEffect(() => {
     if (!canViewAndDownload) {
       setGalleryItems([]);
@@ -754,10 +751,10 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
                 HMES Institutional Access Control
               </p>
               <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
-                百年西門專案圖庫中心 · 校內帳號驗證
+                百年西門專案圖庫中心 · 帳號登入驗證
               </h3>
               <p className="text-sm text-stone-600 leading-relaxed">
-                為保護校內教學素材與學生創作圖檔，圖庫中心採用分級權限管理：
+                為保護教學素材與創作圖檔，圖庫中心採用分級權限管理：
               </p>
             </div>
           </div>
@@ -765,14 +762,10 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
             <div className="p-4 rounded-xl bg-[#F7F4EE] border border-stone-200 space-y-1.5">
               <div className="font-bold text-stone-900 text-sm">
-                學生瀏覽與下載權限
+                瀏覽與下載權限
               </div>
               <p className="text-stone-600">
-                請使用學校機構網域{' '}
-                <span className="font-mono-tabular font-semibold text-[#1E3A8A]">
-                  @{SCHOOL_DOMAIN}
-                </span>{' '}
-                Google 帳號登入，即可瀏覽資料夾並下載圖庫素材與官方 PNG 元件。
+                使用任一已驗證的 Google 帳號登入，即可瀏覽資料夾並下載圖庫素材與官方 PNG 元件。
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[#F7F4EE] border border-stone-200 space-y-1.5">
@@ -794,14 +787,14 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
                 <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">
-                    目前登入帳號不具圖庫存取網域權限
+                    目前登入帳號尚未完成電子郵件驗證
                   </div>
                   <div className="mt-0.5 text-amber-800">
                     您目前登入的是{' '}
                     <span className="font-mono-tabular font-semibold">
                       {user.email || '未識別帳號'}
                     </span>
-                    ，非 @{SCHOOL_DOMAIN} 學生帳號或授權教師。
+                    ，請切換已完成 Google 驗證的帳號。
                   </div>
                 </div>
               </div>
@@ -845,7 +838,7 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
               <span>
                 {isSigningIn
                   ? '驗證登入中...'
-                  : `學生登入（@${SCHOOL_DOMAIN}）`}
+                  : 'Google 帳號登入（瀏覽／下載）'}
               </span>
             </button>
             <button
@@ -864,7 +857,7 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
   }
 
   // =========================================================================
-  // Authorized Gallery Workspace (Teachers + @hmes.tp.edu.tw Students)
+  // Authorized Gallery Workspace (Teachers + Verified Google Users)
   // =========================================================================
   return (
     <div className="h-full overflow-y-auto bg-[#FBF9F5]">
@@ -885,7 +878,7 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
               >
                 {isTeacher
                   ? '教師管理模式（上傳 / 刪除 / 下載）'
-                  : `校內學生模式（@${SCHOOL_DOMAIN} 檢視 / 下載）`}
+                  : '已驗證成員模式（檢視 / 下載）'}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-stone-600">
