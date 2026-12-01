@@ -130,13 +130,13 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#1E3A8A] font-semibold">
-                {requireXimenDomain ? 'HMES Community Access' : 'Teacher Access'}
+                {requireXimenDomain ? 'HMES Community Access' : 'Account Access'}
               </p>
               <h2
                 id="school-access-modal-title"
                 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate"
               >
-                {reasonTitle || '教師 Google 帳號登入與服務'}
+                {reasonTitle || 'Google 帳號登入與服務'}
               </h2>
             </div>
           </div>
@@ -165,12 +165,12 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                 <div className="flex items-center gap-2 font-semibold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span>
-                    已完成教師 Google 帳號驗證
+                    已完成 Google 帳號驗證
                     {isTeacherAdmin
                       ? '（管理教師權限）'
                       : isXimenAuthorized
                         ? '（西門教師 @hmes.tp.edu.tw）'
-                        : '（一般教師登入 · 可使用會議簽到與個人網站申請）'}
+                        : '（一般帳號已登入 · 可使用會議簽到與個人網站申請）'}
                   </span>
                 </div>
                 {isTeacherAdmin && onOpenAdminSiteRequests && (
@@ -315,10 +315,10 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
                       <CalendarCheck className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                      <span>方法一：教師 Google 帳號登入</span>
+                      <span>方法一：Google 帳號登入</span>
                     </div>
                     <p className="text-xs text-stone-600 leading-relaxed">
-                      不限信箱網域，使用教師 Google 帳號登入即可進行會議簽到並申請個人專屬網頁；「領域社群」需使用西門教師帳號。
+                      不限信箱網域，使用任一已驗證 Google 帳號登入即可進行會議簽到並申請個人專屬網頁；「領域社群」需使用西門教師帳號。
                     </p>
                   </div>
                   <button
@@ -328,7 +328,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                     className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
                   >
                     <ShieldCheck className="w-4 h-4 shrink-0" />
-                    <span>{isSigningIn ? '登入驗證中...' : 'Google 教師帳號登入'}</span>
+                    <span>{isSigningIn ? '登入驗證中...' : 'Google 帳號登入'}</span>
                   </button>
                 </div>
               )}

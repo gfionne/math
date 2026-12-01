@@ -4021,7 +4021,7 @@ function MainKnowledgeBaseApp() {
                       ? '您的專屬網站申請審核中，點擊查看狀態'
                       : mySiteRequest?.status === 'rejected'
                         ? '先前申請需調整，點擊重新送審'
-                        : '校內教師可申請 1 個專屬教學與班級網站'
+                        : '教師可申請 1 個專屬教學與班級網站'
                   }
                   className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                     mySiteRequest?.status === 'pending'
@@ -4097,35 +4097,43 @@ function MainKnowledgeBaseApp() {
                 title={
                   canManageCurrentSite
                     ? isPersonalSite
-                      ? `目前授權等級：網站擁有教師（${user?.email || '已驗證'}）`
-                      : `目前授權等級：校內管理教師（${user?.email || '已驗證'}）`
-                    : isSchoolAuthorized
-                      ? `目前授權等級：校內教師（${user?.email || '已驗證'}，可檢視校內限定資源）`
-                      : user && hasAccessToken
-                        ? `目前授權等級：一般授權編輯（${user.email || ''}）`
-                        : '目前授權等級：公開訪客（校內限定資源已鎖定，點擊可登入）'
+                      ? `目前授權等級：網站擁有者（${user?.email || '已驗證'}）`
+                      : `目前授權等級：西門管理教師（${user?.email || '已驗證'}）`
+                    : isXimenAuthorized
+                      ? `目前授權等級：西門教師（${user?.email || '已驗證'}，可開啟「領域社群」）`
+                      : isSchoolAuthorized
+                        ? `目前授權等級：一般帳號（${user?.email || '已驗證'}，「領域社群」需使用 @hmes.tp.edu.tw 西門教師帳號）`
+                        : user && hasAccessToken
+                          ? `目前授權等級：一般授權編輯（${user.email || ''}）`
+                          : '目前授權等級：公開訪客（點擊可登入）'
                 }
                 aria-label={
                   canManageCurrentSite
                     ? '目前授權等級：管理教師'
-                    : isSchoolAuthorized
-                      ? '目前授權等級：校內教師'
-                      : user && hasAccessToken
-                        ? '目前授權等級：授權編輯'
-                        : '目前授權等級：公開訪客'
+                    : isXimenAuthorized
+                      ? '目前授權等級：西門教師'
+                      : isSchoolAuthorized
+                        ? '目前授權等級：一般帳號'
+                        : user && hasAccessToken
+                          ? '目前授權等級：授權編輯'
+                          : '目前授權等級：公開訪客'
                 }
                 className={`px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                   canManageCurrentSite
                     ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)] hover:bg-[var(--site-primary-soft-strong)]'
-                    : isSchoolAuthorized
+                    : isXimenAuthorized
                       ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
-                      : user && hasAccessToken
-                        ? 'bg-amber-50/90 border-amber-200 text-amber-800 hover:bg-amber-100/80'
-                        : 'bg-stone-100/85 border-stone-200 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900'
+                      : isSchoolAuthorized
+                        ? 'bg-sky-50/90 border-sky-200 text-sky-900 hover:bg-sky-100/80'
+                        : user && hasAccessToken
+                          ? 'bg-amber-50/90 border-amber-200 text-amber-800 hover:bg-amber-100/80'
+                          : 'bg-stone-100/85 border-stone-200 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900'
                 }`}
               >
-                {isSchoolAuthorized ? (
+                {isXimenAuthorized ? (
                   <SchoolEmblemIcon className="w-3.5 h-3.5 shrink-0" />
+                ) : isSchoolAuthorized ? (
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-sky-700" />
                 ) : user && hasAccessToken ? (
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-amber-700" />
                 ) : (
@@ -4138,10 +4146,15 @@ function MainKnowledgeBaseApp() {
                     </span>
                     <span className="sm:hidden">管理</span>
                   </>
+                ) : isXimenAuthorized ? (
+                  <>
+                    <span className="hidden sm:inline">西門教師</span>
+                    <span className="sm:hidden">西門</span>
+                  </>
                 ) : isSchoolAuthorized ? (
                   <>
-                    <span className="hidden sm:inline">校內教師</span>
-                    <span className="sm:hidden">校內</span>
+                    <span className="hidden sm:inline">一般帳號</span>
+                    <span className="sm:hidden">已登入</span>
                   </>
                 ) : user && hasAccessToken ? (
                   <>
@@ -4240,15 +4253,15 @@ function MainKnowledgeBaseApp() {
                   type="button"
                   onClick={() => openSchoolAccessModal()}
                   disabled={isSigningIn}
-                  title="教師與管理員登入"
+                  title="Google 帳號／管理者登入"
                   className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
                   <span className="hidden sm:inline">
-                    {isSigningIn ? '登入中...' : '教師／管理員登入'}
+                    {isSigningIn ? '登入中...' : '帳號／管理者登入'}
                   </span>
                   <span className="sm:hidden">
-                    {isSigningIn ? '登入中' : '教師登入'}
+                    {isSigningIn ? '登入中' : 'Google 登入'}
                   </span>
                 </button>
               )}
