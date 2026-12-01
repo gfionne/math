@@ -3885,10 +3885,10 @@ function MainKnowledgeBaseApp() {
 
   return (
     <div className="h-[100dvh] flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-hidden">
-      {/* Strictly Single-Row Responsive Navigation Bar */}
+      {/* Responsive Navigation Bar (prevents title crushing or right-edge clipping on mobile) */}
       <header className="shrink-0 sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6">
+          <div className="min-h-[3.25rem] sm:min-h-[3.5rem] lg:min-h-[4rem] py-1.5 lg:py-0 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
             {/* Zone 1: Back-to-root button (on personal sites) + Brand Wordmark */}
             <div className="flex items-center gap-2 min-w-0">
               {isPersonalSite && (
@@ -3987,13 +3987,13 @@ function MainKnowledgeBaseApp() {
             </nav>
 
             {/* Zone 3: Primary Account / Admin CTA + Site QR + Auth Level Indicator */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center sm:flex-wrap lg:flex-nowrap justify-end gap-1.5 sm:gap-2 shrink-0">
               {!isPersonalSite && mySite && (
                 <button
                   type="button"
                   onClick={() => navigateToSite(mySite.siteSlug)}
                   title={`前往我的個人教學網站：${mySite.siteTitle}`}
-                  className="px-2 sm:px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <Globe className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden md:inline">我的網站</span>
@@ -4023,7 +4023,7 @@ function MainKnowledgeBaseApp() {
                         ? '先前申請需調整，點擊重新送審'
                         : '教師可申請 1 個專屬教學與班級網站'
                   }
-                  className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                  className={`hidden sm:inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                     mySiteRequest?.status === 'pending'
                       ? 'text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100'
                       : mySiteRequest?.status === 'rejected'
@@ -4032,15 +4032,12 @@ function MainKnowledgeBaseApp() {
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">
+                  <span>
                     {mySiteRequest?.status === 'pending'
                       ? '申請審核中'
                       : mySiteRequest?.status === 'rejected'
                         ? '重新申請網站'
                         : '我要申請網站'}
-                  </span>
-                  <span className="sm:hidden">
-                    {mySiteRequest?.status === 'pending' ? '審核中' : '申請網站'}
                   </span>
                 </button>
               )}
@@ -4054,14 +4051,14 @@ function MainKnowledgeBaseApp() {
                       ? `目前有 ${pendingSiteRequestsCount} 件教師個人網站申請待審核`
                       : '開啟教師個人網站申請清單與管理控制台'
                   }
-                  className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                  className={`hidden sm:inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                     pendingSiteRequestsCount > 0
                       ? 'text-amber-900 bg-amber-50 border-amber-300 hover:bg-amber-100'
                       : 'text-stone-700 bg-white border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
                   }`}
                 >
                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">網站審核</span>
+                  <span>網站審核</span>
                   {pendingSiteRequestsCount > 0 && (
                     <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
                       {pendingSiteRequestsCount}
@@ -4080,7 +4077,13 @@ function MainKnowledgeBaseApp() {
                 }}
                 title="顯示本網頁 QR Code，方便現場簡報時聽眾掃碼進入"
                 aria-label="顯示本網頁 QR Code"
-                className={`px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                className={`${
+                  canEditCurrentSiteSheets ||
+                  isSchoolAuthorized ||
+                  Boolean(user && hasAccessToken)
+                    ? 'hidden sm:inline-flex'
+                    : 'inline-flex'
+                } px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                   siteQrMode !== 'closed'
                     ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
                     : 'bg-white text-stone-700 border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
@@ -4182,17 +4185,16 @@ function MainKnowledgeBaseApp() {
                           audienceMode: 'teacher',
                         })
                       }
-                      className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                      className="hidden sm:inline-flex px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                     >
                       <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-                      <span className="hidden sm:inline">會議／QR管理</span>
-                      <span className="sm:hidden">會議</span>
+                      <span>會議／QR管理</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => openDrawer('editor')}
-                    className="px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] hover:shadow-sm active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] hover:shadow-sm active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
                   >
                     管理後台
                   </button>
@@ -4215,7 +4217,7 @@ function MainKnowledgeBaseApp() {
                           audienceMode: 'teacher',
                         })
                       }
-                      className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                      className="hidden sm:inline-flex px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1 transition-all whitespace-nowrap shrink-0"
                     >
                       <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                       <span>會議／QR</span>
@@ -4226,7 +4228,7 @@ function MainKnowledgeBaseApp() {
                       type="button"
                       onClick={handleSignIn}
                       disabled={isSigningIn}
-                      className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-all whitespace-nowrap shrink-0"
+                      className="hidden sm:inline-flex px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-all whitespace-nowrap shrink-0"
                     >
                       {isPersonalSite ? '授權試算表' : '後台授權'}
                     </button>
@@ -4267,6 +4269,132 @@ function MainKnowledgeBaseApp() {
               )}
             </div>
           </div>
+
+          {/* Mobile Quick Actions Strip (<sm only when signed in): keeps title & sign-out clean on Row 1 without overflowing */}
+          {(canEditCurrentSiteSheets ||
+            isSchoolAuthorized ||
+            Boolean(user && hasAccessToken)) && (
+            <div className="flex sm:hidden items-center gap-1.5 pb-2 pt-0.5 overflow-x-auto no-scrollbar border-t border-stone-200/60">
+              {canEditCurrentSiteSheets ? (
+                <button
+                  type="button"
+                  onClick={() => openDrawer('editor')}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                >
+                  <span>管理後台</span>
+                </button>
+              ) : canManageCurrentSite ? (
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  disabled={isSigningIn}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                >
+                  <span>{isPersonalSite ? '授權試算表' : '後台授權'}</span>
+                </button>
+              ) : null}
+
+              {canManageCurrentSite && isMeetingsEnabled && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMeetingCheckinState({
+                      isOpen: true,
+                      audienceMode: 'teacher',
+                    })
+                  }
+                  className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                >
+                  <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>會議／QR</span>
+                </button>
+              )}
+
+              {!isPersonalSite && isTeacherAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsAdminSiteRequestsOpen(true)}
+                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 ${
+                    pendingSiteRequestsCount > 0
+                      ? 'text-amber-900 bg-amber-50 border-amber-300'
+                      : 'text-stone-700 bg-white border-stone-300'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>網站審核</span>
+                  {pendingSiteRequestsCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                      {pendingSiteRequestsCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {!isPersonalSite && mySite && (
+                <button
+                  type="button"
+                  onClick={() => navigateToSite(mySite.siteSlug)}
+                  className="px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0"
+                >
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span>我的網站</span>
+                </button>
+              )}
+
+              {!isPersonalSite && isSchoolAuthorized && !mySite && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openSchoolAccessModal(
+                      mySiteRequest?.status === 'pending'
+                        ? '教師個人網站申請審核中'
+                        : mySiteRequest?.status === 'rejected'
+                          ? '重新申請教師專屬個人網站'
+                          : '申請教師專屬個人網站',
+                      mySiteRequest?.status === 'pending'
+                        ? '您的申請資料已同步至 Firebase 網站申請清單，可於下方查看即時審核進度。'
+                        : '請填寫下方網站申請表並送出，系統將即時同步至 Firebase 網站申請清單供管理員審核。',
+                      true,
+                    )
+                  }
+                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 ${
+                    mySiteRequest?.status === 'pending'
+                      ? 'text-amber-900 bg-amber-50 border-amber-300'
+                      : mySiteRequest?.status === 'rejected'
+                        ? 'text-rose-900 bg-rose-50 border-rose-300'
+                        : 'text-[var(--site-primary)] bg-[var(--site-primary-soft)] border-[var(--site-primary-border)]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {mySiteRequest?.status === 'pending'
+                      ? '審核中'
+                      : mySiteRequest?.status === 'rejected'
+                        ? '重申網站'
+                        : '申請網站'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomQrTarget(null);
+                  setSiteQrMode((prev) =>
+                    prev === 'modal' ? 'closed' : 'modal',
+                  );
+                }}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 ${
+                  siteQrMode !== 'closed'
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                    : 'bg-white text-stone-700 border-stone-300'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>網頁 QR</span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
