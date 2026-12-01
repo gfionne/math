@@ -180,30 +180,35 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
       id="teacher-site-application-section"
       className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 ${
+          mySite || mySiteRequest?.status === 'pending' || showForm
+            ? 'border-b border-stone-100 pb-3'
+            : ''
+        }`}
+      >
         <div className="space-y-0.5 min-w-0">
           <h3 className="font-editorial text-base font-bold text-stone-950 flex items-center gap-1.5">
             <Globe className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
             <span>我的個人教學網站與班網（1 師 1 站）</span>
           </h3>
-          <p className="text-[11px] text-stone-500">
-            核准後將開啟獨立網址，文章與班網資料存於教師自己的 Google Sheet 與雲端硬碟，不占用管理者空間。
-          </p>
+          {(mySite || mySiteRequest?.status === 'pending' || showForm) && (
+            <p className="text-[11px] text-stone-500">
+              核准後將開啟獨立網址，文章與班網資料存於教師自己的 Google Sheet 與雲端硬碟，不占用管理者空間。
+            </p>
+          )}
         </div>
 
-        {isSchoolAuthorized &&
-          !mySite &&
-          mySiteRequest?.status !== 'pending' &&
-          !showForm && (
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 shadow-xs transition-colors shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>我要申請網站</span>
-            </button>
-          )}
+        {!mySite && mySiteRequest?.status !== 'pending' && !showForm && (
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 shadow-xs transition-colors shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>我要申請網站</span>
+          </button>
+        )}
       </div>
 
       {requestError && (
@@ -282,16 +287,16 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
             </div>
           </div>
         </div>
-      ) : !isSchoolAuthorized || !user ? (
-        /* Case 2: Not yet signed in with verified Google account */
+      ) : !showForm ? null : !isSchoolAuthorized || !user ? (
+        /* Case 2: User clicked Apply, not yet signed in with verified Google account */
         <div className="p-4 rounded-xl bg-[#FBF9F5] border border-stone-200 space-y-3">
           <div className="space-y-1">
             <div className="text-xs sm:text-sm font-bold text-stone-950 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
-              <span>我要申請專屬教學與班級網站（3 步驟完成）</span>
+              <span>申請專屬教學與班級網站流程（3 步驟完成）</span>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
-              教師使用任一已驗證的 Google 帳號登入後，即可線上提交建站申請，系統將即時同步至 Firebase 網站申請清單供管理員審核。
+              使用任一已驗證的 Google 帳號登入後即可線上提交建站申請，並即時同步至 Firebase 供管理員審核。
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-700">
@@ -308,8 +313,17 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
               核准後一鍵建立個人 Google Sheet 即可啟用。
             </div>
           </div>
-          {onSchoolSignIn && (
-            <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {!defaultOpenForm && (
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="px-3 py-2 text-xs font-medium text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors"
+              >
+                收合
+              </button>
+            )}
+            {onSchoolSignIn && (
               <button
                 type="button"
                 onClick={onSchoolSignIn}
@@ -323,8 +337,8 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
                     : '使用 Google 帳號登入並開始申請'}
                 </span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       ) : mySiteRequest?.status === 'pending' ? (
         /* Case 3: Application submitted and synced to Firebase, awaiting admin review */
@@ -361,43 +375,6 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
           <p className="text-amber-900 leading-relaxed">
             您的申請已進入系統管理員的待審核清單。核准後系統將自動開通專屬網址，預設啟用「教學專欄」與「班網」，您可再自行決定是否開啟「會議簽到與紀錄」。
           </p>
-        </div>
-      ) : !showForm ? (
-        /* Case 4a: Authenticated teacher without a site — onboarding CTA before expanding form */
-        <div className="p-4 rounded-xl bg-[#FBF9F5] border border-[var(--site-primary-border)]/60 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="text-xs sm:text-sm font-bold text-stone-950 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
-                <span>您尚未持有專屬教師網站</span>
-              </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                每位教師可申請 1 座專屬網站，送出申請後會即時同步至 Firebase 網站申請清單，待管理員審核開通即可綁定您的個人 Google Sheet。
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="px-4 py-2.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors shrink-0 whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>我要申請網站</span>
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-stone-600">
-            <div className="p-2.5 bg-white border border-stone-200 rounded-lg">
-              <strong className="text-stone-900 block">1. 填寫建站資料</strong>
-              自訂專屬代碼（Slug）與網站名稱。
-            </div>
-            <div className="p-2.5 bg-white border border-stone-200 rounded-lg">
-              <strong className="text-stone-900 block">2. 同步 Firebase 清單</strong>
-              即時進入管理員待審核清單。
-            </div>
-            <div className="p-2.5 bg-white border border-stone-200 rounded-lg">
-              <strong className="text-stone-900 block">3. 核准即刻啟用</strong>
-              預設開通「教學專欄」＋「班網 4 大功能」。
-            </div>
-          </div>
         </div>
       ) : (
         /* Case 4b: Guided application form */

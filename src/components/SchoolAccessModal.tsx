@@ -1,13 +1,15 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   AlertCircle,
   CalendarCheck,
   CheckCircle2,
+  Globe,
   Lock,
   LogOut,
   ShieldCheck,
   Sheet,
+  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -70,6 +72,14 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
   focusSiteApplication = false,
 }) => {
   const siteSectionAnchorRef = useRef<HTMLDivElement>(null);
+  const [isSiteApplyExpanded, setIsSiteApplyExpanded] = useState(
+    focusSiteApplication,
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setIsSiteApplyExpanded(focusSiteApplication);
+  }, [isOpen, focusSiteApplication]);
 
   useEffect(() => {
     if (!isOpen || !focusSiteApplication) return;
@@ -83,6 +93,16 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
   }, [isOpen, focusSiteApplication]);
 
   if (!isOpen) return null;
+
+  const shouldRenderSiteSection =
+    Boolean(onSubmitSiteRequest) &&
+    (!requireXimenDomain || focusSiteApplication);
+  const showExpandedSitePanel =
+    isSiteApplyExpanded ||
+    focusSiteApplication ||
+    Boolean(mySite) ||
+    mySiteRequest?.status === 'pending' ||
+    mySiteRequest?.status === 'rejected';
 
   return (
     <div
@@ -294,22 +314,41 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           )}
 
           {/* Teacher Personal Website Application / Management Panel (1 Teacher = 1 Site) */}
-          {onSubmitSiteRequest && (
+          {shouldRenderSiteSection && onSubmitSiteRequest && (
             <div ref={siteSectionAnchorRef}>
-              <TeacherSiteApplyPanel
-                user={user}
-                isSchoolAuthorized={isSchoolAuthorized}
-                mySiteRequest={mySiteRequest}
-                mySite={mySite}
-                onSubmitSiteRequest={onSubmitSiteRequest}
-                onOpenMySite={onOpenMySite}
-                onSchoolSignIn={onSchoolSignIn}
-                isSigningIn={isSigningIn}
-                defaultOpenForm={
-                  focusSiteApplication || mySiteRequest?.status === 'rejected'
-                }
-                onAfterNavigate={onClose}
-              />
+              {showExpandedSitePanel ? (
+                <TeacherSiteApplyPanel
+                  user={user}
+                  isSchoolAuthorized={isSchoolAuthorized}
+                  mySiteRequest={mySiteRequest}
+                  mySite={mySite}
+                  onSubmitSiteRequest={onSubmitSiteRequest}
+                  onOpenMySite={onOpenMySite}
+                  onSchoolSignIn={onSchoolSignIn}
+                  isSigningIn={isSigningIn}
+                  defaultOpenForm={
+                    focusSiteApplication ||
+                    isSiteApplyExpanded ||
+                    mySiteRequest?.status === 'rejected'
+                  }
+                  onAfterNavigate={onClose}
+                />
+              ) : (
+                <div className="bg-white border border-stone-200 rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-stone-900 min-w-0">
+                    <Globe className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
+                    <span className="truncate">我的個人教學網站與班網（1 師 1 站）</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsSiteApplyExpanded(true)}
+                    className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>我要申請網站</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
