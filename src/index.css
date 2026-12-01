@@ -161,12 +161,42 @@
   }
 }
 
+@keyframes zoneEnterUp {
+  0% {
+    opacity: 0.3;
+    transform: translate3d(0, 56px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes zoneEnterDown {
+  0% {
+    opacity: 0.3;
+    transform: translate3d(0, -56px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .animate-topic-slide-up {
   animation: topicSlideUpIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-topic-slide-down {
   animation: topicSlideDownIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-zone-enter-up {
+  animation: zoneEnterUp 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-zone-enter-down {
+  animation: zoneEnterDown 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-channel-slide-next {
@@ -201,6 +231,8 @@
   }
   .animate-topic-slide-up,
   .animate-topic-slide-down,
+  .animate-zone-enter-up,
+  .animate-zone-enter-down,
   .animate-channel-slide-next,
   .animate-channel-slide-prev,
   .animate-deck-card-next,
