@@ -400,7 +400,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-stone-700 hover:text-stone-950 transition-colors whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>返回期刊目錄</span>
+                <span>返回</span>
               </button>
 
               <button

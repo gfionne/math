@@ -278,7 +278,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
               className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 hover:text-[#1E3A8A] hover:bg-stone-100 active:scale-[0.97] rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>返回知識庫</span>
+              <span>返回</span>
             </button>
 
             <div className="hidden sm:block h-4 w-px bg-stone-200 shrink-0" />

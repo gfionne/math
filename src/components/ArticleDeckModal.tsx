@@ -713,7 +713,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
             className="px-3 py-1.5 rounded-lg bg-[#FBF9F5] text-[#081433] hover:bg-[#FDE68A] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <X className="w-3.5 h-3.5" />
-            <span>返回文章</span>
+            <span>返回</span>
           </button>
         </div>
       </header>
@@ -959,7 +959,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   onClick={handleClose}
                   className="px-4 py-2 rounded-lg bg-white/10 text-white border border-white/20 text-xs font-medium hover:bg-white/20 transition-colors"
                 >
-                  返回文章閱讀
+                  返回
                 </button>
               </div>
             </div>

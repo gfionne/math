@@ -3865,11 +3865,11 @@ function MainKnowledgeBaseApp() {
                 <button
                   type="button"
                   onClick={() => navigateToSite(null)}
-                  title="返回 PesMath 數學知識庫主站"
-                  className="px-2 py-1 text-[11px] font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 shrink-0 transition-colors"
+                  title="返回"
+                  className="px-2 py-1 text-[11px] font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
                 >
                   <ArrowLeft className="w-3 h-3 shrink-0" />
-                  <span className="hidden sm:inline">回主站</span>
+                  <span>返回</span>
                 </button>
               )}
               <a
@@ -4414,7 +4414,7 @@ function MainKnowledgeBaseApp() {
                 className="px-4 py-2.5 text-xs font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>返回 PesMath 數學知識庫主站</span>
+                <span>返回</span>
               </button>
             </div>
           </div>
@@ -5052,7 +5052,7 @@ function MainKnowledgeBaseApp() {
                         onClick={() => navigateToSite(null)}
                         className="text-stone-700 hover:text-[var(--site-primary)] underline underline-offset-2 transition-colors"
                       >
-                        返回 PesMath 主站
+                        返回
                       </button>
                     </>
                   ) : (

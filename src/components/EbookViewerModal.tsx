@@ -2181,8 +2181,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${subtlePanelClass}`}
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">返回資源列表</span>
-              <span className="sm:hidden">返回</span>
+              <span>返回</span>
             </button>
 
             <div className="min-w-0">

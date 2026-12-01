@@ -1946,7 +1946,7 @@ export const TeachingResourcesHubModal: React.FC<
               className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>返回數學知識庫</span>
+              <span>返回</span>
             </button>
             <div className="min-w-0">
               <h1

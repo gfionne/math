@@ -441,7 +441,7 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300/80 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
         >
           <X className="w-4 h-4" />
-          <span>回到頁面</span>
+          <span>返回</span>
         </button>
       </header>
 

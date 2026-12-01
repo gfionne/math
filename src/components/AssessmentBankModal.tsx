@@ -751,8 +751,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
               className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">返回期刊首頁</span>
-              <span className="sm:hidden">返回</span>
+              <span>返回</span>
             </button>
             <h1 className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate">
               學力檢測互動題庫

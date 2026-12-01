@@ -179,8 +179,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
               className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">返回期刊首頁</span>
-              <span className="sm:hidden">返回</span>
+              <span>返回</span>
             </button>
             <div className="min-w-0 flex items-baseline gap-2.5">
               <h1 className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate">
@@ -398,7 +397,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 onClick={onClose}
                 className="min-h-[44px] px-4 py-2.5 text-xs sm:text-sm font-medium text-stone-700 bg-white border border-stone-300 hover:bg-stone-50 rounded-xl transition-colors whitespace-nowrap"
               >
-                返回首頁
+                返回
               </button>
             </div>
           </section>
