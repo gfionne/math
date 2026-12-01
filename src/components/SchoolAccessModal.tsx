@@ -301,18 +301,9 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
               )}
 
               <div className="p-4 rounded-xl bg-white border border-stone-200 flex flex-col justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
-                    <Sheet className="w-4 h-4 text-stone-700 shrink-0" />
-                    <span>
-                      {requireXimenDomain
-                        ? '管理教師 / 後台完整授權登入'
-                        : '方法二：管理教師 / 個人資料庫登入'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-600 leading-relaxed">
-                    提供 Google Sheets 與雲端硬碟讀寫授權，可管理個人網站或進行社群網站後台審核。
-                  </p>
+                <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
+                  <Sheet className="w-4 h-4 text-stone-700 shrink-0" />
+                  <span>管理者登入</span>
                 </div>
                 <button
                   type="button"
@@ -321,7 +312,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                   className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-stone-800 bg-[#FBF9F5] border border-stone-300 hover:bg-stone-100 disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
                 >
                   <Sheet className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                  <span>Google 帳號授權登入</span>
+                  <span>{isSigningIn ? '登入驗證中...' : '管理者登入'}</span>
                 </button>
               </div>
             </div>
