@@ -376,8 +376,8 @@ function mapInteractiveModuleToDeckCard<TId extends string>(
     footerLeft: systemLabel,
     actionLabel: isLocked ? '請登入觀看' : item.actionLabel,
     isLocked,
-    lockedTitle: '已鎖定 · 限校內教師觀看',
-    lockedSubtitle: `請登入學校教師帳號即可開啟「${item.title}」`,
+    lockedTitle: '已鎖定 · 限登入教師觀看',
+    lockedSubtitle: `請登入教師 Google 帳號即可開啟「${item.title}」`,
     onAction: onOpen,
   };
 }

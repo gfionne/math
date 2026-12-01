@@ -127,13 +127,13 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#1E3A8A] font-semibold">
-                HMES Community Access
+                {requireXimenDomain ? 'HMES Community Access' : 'Teacher Access'}
               </p>
               <h2
                 id="school-access-modal-title"
                 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate"
               >
-                {reasonTitle || '西門社群教師驗證與個人網站申請'}
+                {reasonTitle || '教師 Google 帳號登入與服務'}
               </h2>
             </div>
           </div>
@@ -151,7 +151,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
         <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
           <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
             {reasonDescription ||
-              '為保護教師社群會議資料、限定教案與簽到紀錄，網站部分選項與專欄已上鎖。使用任一已驗證的 Google 帳號登入，即可解鎖資源、參與會議簽到，或申請開啟 1 位教師專屬的個人教學與班級網頁。'}
+              '使用任一已驗證的 Google 帳號登入，即可參與會議簽到、管理個人資料，或申請開啟 1 位教師專屬的個人教學與班網；「領域社群」專區僅限登入西門國小教師帳號（@hmes.tp.edu.tw）瀏覽。'}
           </p>
 
           {isSchoolAuthorized && user ? (
@@ -161,7 +161,11 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span>
                     已完成教師 Google 帳號驗證
-                    {isTeacherAdmin ? '（管理教師權限）' : '（已登入使用權限）'}
+                    {isTeacherAdmin
+                      ? '（管理教師權限）'
+                      : isXimenAuthorized
+                        ? '（西門教師 @hmes.tp.edu.tw）'
+                        : '（一般教師登入 · 可使用會議簽到與個人網站申請）'}
                   </span>
                 </div>
                 {isTeacherAdmin && onOpenAdminSiteRequests && (
@@ -268,33 +272,43 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           )}
 
           {!isSchoolAuthorized && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="p-4 rounded-xl bg-white border border-[#1E3A8A]/25 flex flex-col justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
-                    <CalendarCheck className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                    <span>方法一：教師 Google 帳號登入</span>
+            <div
+              className={`grid grid-cols-1 ${
+                requireXimenDomain ? '' : 'sm:grid-cols-2'
+              } gap-3.5`}
+            >
+              {!requireXimenDomain && (
+                <div className="p-4 rounded-xl bg-white border border-[#1E3A8A]/25 flex flex-col justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
+                      <CalendarCheck className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                      <span>方法一：教師 Google 帳號登入</span>
+                    </div>
+                    <p className="text-xs text-stone-600 leading-relaxed">
+                      不限信箱網域，使用任一 Google 帳號登入即可進行會議簽到並申請個人專屬網頁；若需瀏覽「領域社群」，請使用 @hmes.tp.edu.tw 西門教師帳號。
+                    </p>
                   </div>
-                  <p className="text-xs text-stone-600 leading-relaxed">
-                    不限信箱網域，使用任一 Google 帳號登入即可進行會議簽到並申請個人專屬網頁。
-                  </p>
+                  <button
+                    type="button"
+                    onClick={onSchoolSignIn}
+                    disabled={isSigningIn}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>{isSigningIn ? '登入驗證中...' : 'Google 教師帳號登入'}</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={onSchoolSignIn}
-                  disabled={isSigningIn}
-                  className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
-                >
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>{isSigningIn ? '登入驗證中...' : 'Google 教師帳號登入'}</span>
-                </button>
-              </div>
+              )}
 
               <div className="p-4 rounded-xl bg-white border border-stone-200 flex flex-col justify-between gap-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
                     <Sheet className="w-4 h-4 text-stone-700 shrink-0" />
-                    <span>方法二：管理教師 / 個人資料庫登入</span>
+                    <span>
+                      {requireXimenDomain
+                        ? '管理教師 / 後台完整授權登入'
+                        : '方法二：管理教師 / 個人資料庫登入'}
+                    </span>
                   </div>
                   <p className="text-xs text-stone-600 leading-relaxed">
                     提供 Google Sheets 與雲端硬碟讀寫授權，可管理個人網站或進行社群網站後台審核。
