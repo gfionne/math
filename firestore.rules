@@ -47,8 +47,15 @@ service cloud.firestore {
       );
     }
 
+    function isHmesStudent() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower().matches('^(hmes|s)1[0-9]{5}@hmes\\.tp\\.edu\\.tw$');
+    }
+
     function isSchoolMember() {
       return isVerifiedUser() &&
+        !isHmesStudent() &&
         request.auth.token.email is string &&
         request.auth.token.email.size() >= 5 &&
         request.auth.token.email.size() <= 200;
@@ -56,6 +63,7 @@ service cloud.firestore {
 
     function isXimenTeacher() {
       return isVerifiedUser() &&
+        !isHmesStudent() &&
         request.auth.token.email is string &&
         request.auth.token.email.lower().matches('^[^@]+@hmes\\.tp\\.edu\\.tw$');
     }
@@ -591,8 +599,8 @@ service cloud.firestore {
     }
 
     match /ximenGalleryItems/{itemId} {
-      allow get: if isValidId(itemId) && (isAdmin() || isSchoolMember());
-      allow list: if isAdmin() || isSchoolMember();
+      allow get: if isValidId(itemId) && (isAdmin() || isSchoolMember() || isHmesStudent());
+      allow list: if isAdmin() || isSchoolMember() || isHmesStudent();
 
       allow create: if isAdmin() &&
         isValidId(itemId) &&

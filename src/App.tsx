@@ -99,11 +99,13 @@ import {
   getAccessToken,
   googleSignIn,
   initAuth,
+  isHmesStudentEmail,
   isOwnerAdminEmail,
   isSchoolMemberAuthorized,
   isXimenTeacherAuthorized,
   logout,
   schoolGoogleSignIn,
+  studentGoogleSignIn,
   ximenTeacherGoogleSignIn,
 } from './services/googleAuth';
 import {
@@ -2073,7 +2075,35 @@ function MainKnowledgeBaseApp() {
     }
   };
 
-  const handleStudentSignIn = handleSchoolSignIn;
+  const handleStudentSignIn = async () => {
+    setIsSigningIn(true);
+    setGalleryAuthError(null);
+    try {
+      const authedStudent = await studentGoogleSignIn();
+      setUser(authedStudent);
+      setHasAccessToken(false);
+      const teacherVerified = await checkIsTeacherAdmin(authedStudent);
+      setIsTeacherAdmin(teacherVerified);
+    } catch (err: any) {
+      const rawMsg = err?.message || '';
+      const code = err?.code || '';
+      if (code === 'auth/network-request-failed') {
+        setGalleryAuthError(
+          'Google 帳號登入連線逾時或跨站驗證遭瀏覽器阻擋（auth/network-request-failed）。請確認網路連線正常，或改用 Safari / Chrome 獨立分頁開啟後重試。',
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setGalleryAuthError(
+          '瀏覽器阻擋了 Google 登入彈出視窗，請允許彈出視窗後再試一次。',
+        );
+      } else {
+        setGalleryAuthError(
+          rawMsg || 'Google 帳號登入失敗，請稍後再試一次。',
+        );
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
 
   const handleSignOut = async () => {
     await logout();
@@ -4118,6 +4148,11 @@ function MainKnowledgeBaseApp() {
                     <span className="hidden sm:inline">授權編輯</span>
                     <span className="sm:hidden">授權</span>
                   </>
+                ) : user && isHmesStudentEmail(user.email) ? (
+                  <>
+                    <span className="hidden sm:inline">學生圖庫</span>
+                    <span className="sm:hidden">學生</span>
+                  </>
                 ) : (
                   <span>訪客</span>
                 )}
@@ -4191,11 +4226,21 @@ function MainKnowledgeBaseApp() {
                     登出
                   </button>
                 </div>
+              ) : user && isHmesStudentEmail(user.email) ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title={`目前登入學生帳號：${user.email || ''}（僅供百年西門圖庫下載，點擊登出）`}
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                >
+                  <span>登出學生帳號</span>
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => openSchoolAccessModal()}
                   disabled={isSigningIn}
+                  title="僅限教師與管理員登入；學生免登入即可使用題庫與資源"
                   className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
@@ -5496,8 +5541,10 @@ function MainKnowledgeBaseApp() {
         onSchoolSignIn={handleSchoolSignIn}
         onXimenSignIn={handleXimenSignIn}
         onAdminSignIn={async () => {
-          await handleSignIn();
-          setSchoolAccessPrompt((prev) => ({...prev, isOpen: false}));
+          const res = await handleSignIn();
+          if (res) {
+            setSchoolAccessPrompt((prev) => ({...prev, isOpen: false}));
+          }
         }}
         onSignOut={handleSignOut}
         onClose={() => setSchoolAccessPrompt({isOpen: false})}

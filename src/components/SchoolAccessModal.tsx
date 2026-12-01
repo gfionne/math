@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CheckCircle2,
   Globe,
+  GraduationCap,
   Lock,
   LogOut,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import {isHmesStudentEmail} from '../services/googleAuth';
 import {TeacherSiteConfig, TeacherSiteRequest} from '../types/journal';
 import {
   TeacherSiteApplyPanel,
@@ -151,8 +153,24 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
         <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
           <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
             {reasonDescription ||
-              '使用任一已驗證的 Google 帳號登入，即可參與會議簽到、管理個人資料，或申請開啟 1 位教師專屬的個人教學與班網；「領域社群」專區僅限登入西門國小教師帳號（@hmes.tp.edu.tw）瀏覽。'}
+              '使用任一已驗證的 Google 帳號登入，即可參與會議簽到、管理個人資料，或申請開啟 1 位教師專屬的個人教學與班網；「領域社群」專區僅限登入西門國小教師帳號（@hmes.tp.edu.tw，不含學生帳號）瀏覽。'}
           </p>
+
+          {!isSchoolAuthorized && (
+            <div className="p-3.5 rounded-xl bg-sky-50/80 border border-sky-200 text-sky-950 text-xs flex items-start gap-2.5">
+              <GraduationCap className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 leading-relaxed">
+                <div className="font-bold">學生免登入提醒（僅限教師登入）</div>
+                <p className="text-sky-900">
+                  西門國小學生帳號（
+                  <span className="font-mono-tabular font-semibold">
+                    hmes1xxxxx / s1xxxxx@hmes.tp.edu.tw
+                  </span>
+                  ）請勿由此登入。同學免登入即可直接瀏覽首頁文章、使用「教學資源平台」與練習「學力檢測互動題庫」！
+                </p>
+              </div>
+            </div>
+          )}
 
           {isSchoolAuthorized && user ? (
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2 text-xs sm:text-sm">
@@ -190,6 +208,34 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
               <p className="text-xs text-emerald-900">
                 目前登入：<span className="font-mono-tabular font-semibold">{user.email}</span>
               </p>
+            </div>
+          ) : user && isHmesStudentEmail(user.email) ? (
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <GraduationCap className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="font-semibold">
+                    目前登入為西門學生帳號（無教師身分權限）
+                  </div>
+                  <div className="mt-0.5 text-amber-900 break-all leading-relaxed">
+                    您目前登入的是學生信箱{' '}
+                    <span className="font-mono-tabular font-semibold">
+                      {user.email}
+                    </span>
+                    （僅可使用「百年西門圖庫」下載素材），無法進入教師會議簽到、個人網站申請或「領域社群」。
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0 self-start sm:self-center"
+              >
+                登出學生帳號
+              </button>
             </div>
           ) : user ? (
             <div
@@ -285,7 +331,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                       <span>方法一：教師 Google 帳號登入</span>
                     </div>
                     <p className="text-xs text-stone-600 leading-relaxed">
-                      不限信箱網域，使用任一 Google 帳號登入即可進行會議簽到並申請個人專屬網頁；若需瀏覽「領域社群」，請使用 @hmes.tp.edu.tw 西門教師帳號。
+                      不限信箱網域，使用教師 Google 帳號登入即可進行會議簽到並申請個人專屬網頁（已自動排除學生帳號 hmes1xxxxx / s1xxxxx）；「領域社群」需使用西門教師帳號。
                     </p>
                   </div>
                   <button

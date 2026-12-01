@@ -477,12 +477,12 @@ export function buildChannelSwipeDeck(
     metaSecondary: '已鎖定',
     title: '領域社群專區（限西門國小教師）',
     summary:
-      '本專區彙整西門國小領域社群共備議程、公開觀議課教案與會議紀錄，僅限登入西門教師帳號（@hmes.tp.edu.tw）開啟與瀏覽。',
+      '本專區彙整西門國小領域社群共備議程、公開觀議課教案與會議紀錄，僅限登入西門教職員帳號（@hmes.tp.edu.tw，不含學生帳號 hmes1xxxxx / s1xxxxx）開啟與瀏覽。',
     footerLeft: '西門國小教師社群授權保護',
     actionLabel: '登入西門教師帳號',
     isLocked: true,
     lockedTitle: '領域社群已鎖定 · 限西門教師觀看',
-    lockedSubtitle: '請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖',
+    lockedSubtitle: '請使用 @hmes.tp.edu.tw 西門教職員 Google 帳號登入解鎖',
     onAction: () => {
       if (onRequestXimenSignIn) {
         onRequestXimenSignIn();

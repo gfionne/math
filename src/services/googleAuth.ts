@@ -128,19 +128,33 @@ export function isClass403AdminEmail(email?: string | null): boolean {
   return (CLASS_403_ADMIN_EMAILS as readonly string[]).includes(normalized);
 }
 
-export function isHmesSchoolEmail(email?: string | null): boolean {
+// Ximen student accounts start with "hmes" or "s" followed by 6 digits starting with "1"
+export const HMES_STUDENT_EMAIL_REGEX = /^(hmes|s)1\d{5}@hmes\.tp\.edu\.tw$/i;
+
+export function isHmesStudentEmail(email?: string | null): boolean {
   const normalized = (email ?? '').trim().toLowerCase();
-  return /^[^@]+@hmes\.tp\.edu\.tw$/.test(normalized);
+  return HMES_STUDENT_EMAIL_REGEX.test(normalized);
 }
 
-export const isHmesStudentEmail = isHmesSchoolEmail;
+export function isHmesSchoolEmail(email?: string | null): boolean {
+  const normalized = (email ?? '').trim().toLowerCase();
+  if (!/^[^@]+@hmes\.tp\.edu\.tw$/.test(normalized)) return false;
+  return !isHmesStudentEmail(normalized);
+}
+
+export function formatStudentAccountBlockedMessage(email: string): string {
+  return `偵測到西門國小學生帳號（${email}，學號格式為 hmes1xxxxx / s1xxxxx@hmes.tp.edu.tw）。本登入入口僅供教師使用；學生不需登入即可直接瀏覽首頁文章、教學資源與學力檢測題庫！`;
+}
 
 export function isSchoolMemberAuthorized(
   user: User | null,
   isTeacherAdmin: boolean,
 ): boolean {
   if (!user || !user.emailVerified) return false;
-  return isTeacherAdmin || Boolean(user.email);
+  if (isTeacherAdmin) return true;
+  if (!user.email) return false;
+  if (isHmesStudentEmail(user.email)) return false;
+  return true;
 }
 
 export function isXimenTeacherAuthorized(
@@ -154,6 +168,7 @@ export function isXimenTeacherAuthorized(
 export async function checkIsTeacherAdmin(user: User | null): Promise<boolean> {
   if (!user || !user.emailVerified) return false;
   if (isOwnerAdminEmail(user.email)) return true;
+  if (isHmesStudentEmail(user.email)) return false;
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     return snap.exists();
@@ -193,6 +208,16 @@ export const googleSignIn = async (): Promise<{
       provider,
       browserPopupRedirectResolver,
     );
+    if (
+      result.user.email &&
+      !isOwnerAdminEmail(result.user.email) &&
+      isHmesStudentEmail(result.user.email)
+    ) {
+      const attemptedEmail = result.user.email;
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
+    }
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('未能取得 Google Workspace 授權存取權杖，請再試一次。');
@@ -224,6 +249,14 @@ export const schoolGoogleSignIn = async (): Promise<User> => {
       );
     }
 
+    const isAdmin = await checkIsTeacherAdmin(signedUser);
+    if (!isAdmin && isHmesStudentEmail(signedUser.email)) {
+      const attemptedEmail = signedUser.email;
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
+    }
+
     cachedAccessToken = null;
     return signedUser;
   } finally {
@@ -252,6 +285,13 @@ export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
     }
 
     const isAdmin = await checkIsTeacherAdmin(signedUser);
+    if (!isAdmin && isHmesStudentEmail(signedUser.email)) {
+      const attemptedEmail = signedUser.email;
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
+    }
+
     if (!isAdmin && !isHmesSchoolEmail(signedUser.email)) {
       const attemptedEmail = signedUser.email;
       await auth.signOut();
@@ -269,7 +309,33 @@ export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
   }
 };
 
-export const studentGoogleSignIn = schoolGoogleSignIn;
+// Dedicated login for Scratch Gallery asset browsing/downloading (allows student accounts without granting teacher status)
+export const studentGoogleSignIn = async (): Promise<User> => {
+  try {
+    isSigningIn = true;
+    lastSignInAttemptAtMs = Date.now();
+    const result = await signInWithPopup(
+      auth,
+      studentProvider,
+      browserPopupRedirectResolver,
+    );
+    const signedUser = result.user;
+
+    if (!signedUser.emailVerified || !signedUser.email) {
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(
+        '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的 Google 帳號重新登入。',
+      );
+    }
+
+    cachedAccessToken = null;
+    return signedUser;
+  } finally {
+    isSigningIn = false;
+    lastSignInAttemptAtMs = Date.now();
+  }
+};
 
 export const getAccessToken = (): string | null => cachedAccessToken;
 

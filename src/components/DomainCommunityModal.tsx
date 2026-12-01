@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {isHmesStudentEmail} from '../services/googleAuth';
 import {
   formatCategoryDisplay,
   getCategoryAccent,
@@ -341,18 +342,34 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
               <strong className="font-mono-tabular text-stone-950 mx-1">
                 @hmes.tp.edu.tw
               </strong>
-              西門國小教師登入開啟。
+              西門國小教職員帳號登入開啟（已自動排除學生帳號 hmes1xxxxx / s1xxxxx）。
             </p>
 
             {user?.email && (
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
-                <div className="font-semibold">目前帳號未具備西門教師專區存取權限</div>
-                <div className="text-amber-900 break-all">
-                  目前登入帳號為{' '}
-                  <span className="font-mono-tabular font-semibold">
-                    {user.email}
-                  </span>
-                  （非 @hmes.tp.edu.tw 西門國小教師信箱）。請切換並登入西門國小教師 Google 帳號即可解鎖全區內容。
+                <div className="font-semibold">
+                  {isHmesStudentEmail(user.email)
+                    ? '偵測到西門學生帳號（無法開啟教師社群）'
+                    : '目前帳號未具備西門教師專區存取權限'}
+                </div>
+                <div className="text-amber-900 break-all leading-relaxed">
+                  {isHmesStudentEmail(user.email) ? (
+                    <>
+                      目前登入帳號為{' '}
+                      <span className="font-mono-tabular font-semibold">
+                        {user.email}
+                      </span>
+                      （西門國小學生帳號，系統已排除教師專區權限）。同學免登入即可直接瀏覽首頁教學資源與學力檢測題庫；教師請切換為教職員 Google 帳號開啟。
+                    </>
+                  ) : (
+                    <>
+                      目前登入帳號為{' '}
+                      <span className="font-mono-tabular font-semibold">
+                        {user.email}
+                      </span>
+                      （非 @hmes.tp.edu.tw 西門國小教師信箱）。請切換並登入西門國小教師 Google 帳號即可解鎖全區內容。
+                    </>
+                  )}
                 </div>
               </div>
             )}
