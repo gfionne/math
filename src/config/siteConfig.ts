@@ -118,7 +118,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   autoDynamicTitle: true,
   autoTitleFromSheet: true,
   lockedCategories: [],
-  lockedNavOptions: ['meeting-checkin'],
+  lockedNavOptions: ['meeting-checkin', 'domain-community'],
 };
 
 const rawConfig = siteConfig as Partial<{

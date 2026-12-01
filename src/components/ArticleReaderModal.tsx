@@ -35,6 +35,7 @@ interface ArticleReaderModalProps {
   allPosts: JournalPost[];
   canEdit: boolean;
   isLocked?: boolean;
+  requireXimenLock?: boolean;
   isSchoolAuthorized?: boolean;
   onRequestSchoolSignIn?: () => void;
   onOpenMeetingCheckin?: (linkedPostSlug?: string) => void;
@@ -265,6 +266,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   allPosts,
   canEdit,
   isLocked = false,
+  requireXimenLock = false,
   isSchoolAuthorized = false,
   onRequestSchoolSignIn,
   onOpenMeetingCheckin,
@@ -601,7 +603,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                       <Lock className="w-3 h-3" />
-                      <span>已鎖定 · 限登入教師觀看</span>
+                      <span>
+                        {requireXimenLock
+                          ? '已鎖定 · 限西門教師觀看'
+                          : '已鎖定 · 限登入教師觀看'}
+                      </span>
                     </span>
                   </>
                 )}
@@ -655,13 +661,19 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-mono-tabular font-semibold text-amber-800">
-                    已鎖定 · 限登入教師觀看
+                    {requireXimenLock
+                      ? '已鎖定 · 限西門教師觀看'
+                      : '已鎖定 · 限登入教師觀看'}
                   </div>
                   <h2 className="font-editorial text-xl font-bold text-stone-950">
-                    此內容已鎖定，請登入 Google 帳號觀看
+                    {requireXimenLock
+                      ? '「領域社群」已鎖定，請登入西門教師帳號觀看'
+                      : '此內容已鎖定，請登入 Google 帳號觀看'}
                   </h2>
                   <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                    本篇內容需登入教師帳號才能觀看，請使用任一已驗證的 Google 帳號登入即可解鎖閱讀。
+                    {requireXimenLock
+                      ? '西門國小「領域社群」專區之會議紀要、教案與附件僅限本校教師瀏覽，請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入或切換帳號即可解鎖。'
+                      : '本篇內容需登入教師帳號才能觀看，請使用任一已驗證的 Google 帳號登入即可解鎖閱讀。'}
                   </p>
                 </div>
 
@@ -673,7 +685,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                       className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-2 transition-colors"
                     >
                       <ShieldCheck className="w-4 h-4 shrink-0" />
-                      <span>請登入教師帳號解鎖</span>
+                      <span>
+                        {requireXimenLock
+                          ? '登入／切換西門教師帳號（@hmes.tp.edu.tw）'
+                          : '請登入教師帳號解鎖'}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -738,7 +754,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                           </div>
                           <div className="min-w-0 space-y-1">
                             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                              <span>已鎖定 · 限登入教師觀看</span>
+                              <span>
+                                {requireXimenLock
+                                  ? '已鎖定 · 限西門教師觀看'
+                                  : '已鎖定 · 限登入教師觀看'}
+                              </span>
                               <span className="text-stone-400 font-normal">·</span>
                               <span className="font-mono-tabular text-stone-500 font-normal">
                                 {embedMeta.provider}
@@ -748,7 +768,9 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                               {post.embedLabel || post.title}
                             </div>
                             <p className="text-xs text-stone-600 leading-relaxed">
-                              此雲端內容需登入教師 Google 帳號才能觀看，請先登入後再檢視。
+                              {requireXimenLock
+                                ? '此雲端內容屬於西門國小「領域社群」，請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入後再檢視。'
+                                : '此雲端內容需登入教師 Google 帳號才能觀看，請先登入後再檢視。'}
                             </p>
                           </div>
                         </div>
@@ -760,7 +782,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                             className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                            <span>請登入教師帳號觀看</span>
+                            <span>
+                              {requireXimenLock
+                                ? '登入西門教師帳號觀看'
+                                : '請登入教師帳號觀看'}
+                            </span>
                           </button>
                         )}
                       </div>

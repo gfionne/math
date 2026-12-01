@@ -114,8 +114,12 @@ interface PortalChannelShowcaseProps {
   visibleChannels?: PortalMajorChannel[];
   channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
   isPersonalSite?: boolean;
+  isDomainCommunityLocked?: boolean;
+  currentUserEmail?: string | null;
   classBoardItems?: ClassBoardItem[];
   onOpenClassBoard?: (tab?: ClassBoardCategory) => void;
+  onOpenDomainCommunity?: () => void;
+  onRequestXimenSignIn?: () => void;
   // Vertical Card-Deck Homepage Slots
   topHeroSlot?: React.ReactNode;
   bottomFooterSlot?: React.ReactNode;
@@ -200,8 +204,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   visibleChannels,
   channelLabelOverrides,
   isPersonalSite = false,
+  isDomainCommunityLocked = false,
+  currentUserEmail = null,
   classBoardItems = [],
   onOpenClassBoard,
+  onOpenDomainCommunity,
+  onRequestXimenSignIn,
   topHeroSlot,
   bottomFooterSlot,
   isInteractionPaused = false,
@@ -328,6 +336,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        isDomainCommunityLocked: !isPersonalSite && isDomainCommunityLocked,
         enabledChannels: enabledChannelIds,
         channelLabelOverrides,
         classBoardItems,
@@ -337,6 +346,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         onOpenXimenStage,
         onOpenClass403Stage,
         onOpenClassBoard,
+        onOpenDomainCommunity,
+        onRequestXimenSignIn,
       }),
     [
       featuredPosts,
@@ -348,6 +359,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      isPersonalSite,
+      isDomainCommunityLocked,
       enabledChannelIds,
       channelLabelOverrides,
       classBoardItems,
@@ -357,6 +370,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       onOpenXimenStage,
       onOpenClass403Stage,
       onOpenClassBoard,
+      onOpenDomainCommunity,
+      onRequestXimenSignIn,
     ],
   );
 
@@ -373,6 +388,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        isDomainCommunityLocked: !isPersonalSite && isDomainCommunityLocked,
         enabledChannels: enabledChannelIds,
         channelLabelOverrides,
         classBoardItems,
@@ -382,6 +398,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         onOpenXimenStage,
         onOpenClass403Stage,
         onOpenClassBoard,
+        onOpenDomainCommunity,
+        onRequestXimenSignIn,
       }),
     [
       safeActiveChannel,
@@ -394,6 +412,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      isPersonalSite,
+      isDomainCommunityLocked,
       enabledChannelIds,
       channelLabelOverrides,
       classBoardItems,
@@ -403,6 +423,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       onOpenXimenStage,
       onOpenClass403Stage,
       onOpenClassBoard,
+      onOpenDomainCommunity,
+      onRequestXimenSignIn,
     ],
   );
 
@@ -1017,6 +1039,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       : 'text-stone-600 bg-white/60 border border-stone-200/75 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] hover:bg-white font-medium'
                   }`}
                 >
+                  {tab.id === 'journal' && !isPersonalSite && isDomainCommunityLocked && (
+                    <Lock
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isActive ? 'text-amber-200' : 'text-amber-700'
+                      }`}
+                    />
+                  )}
                   {tab.id === 'ximen' && isXimenLocked && (
                     <Lock
                       className={`w-3.5 h-3.5 shrink-0 ${
@@ -1153,6 +1182,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                             post={post}
                             onSelect={onSelectPost}
                             isLocked={checkPostLocked(post)}
+                            lockAudienceLabel={
+                              !isPersonalSite && isDomainCommunityLocked
+                                ? '已鎖定 · 限西門教師觀看'
+                                : undefined
+                            }
                             spotlightMode
                           />
                         </div>
@@ -1164,6 +1198,88 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
         {/* 02: 領域社群 — Unified HorizontalCardTray matching 01/03/04/05/06 */}
         {safeActiveChannel === 'journal' && (() => {
+          const isCommunityLocked = !isPersonalSite && isDomainCommunityLocked;
+          if (isCommunityLocked) {
+            return (
+              <div id="sec-journal">
+                <div className="rounded-2xl px-4 sm:px-6 py-5 sm:py-6 bg-white border-2 border-[var(--site-primary)] ring-4 ring-[var(--site-primary-ring)] shadow-[0_18px_40px_-12px_rgba(30,58,138,0.24)] space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                      <span className="font-mono-tabular text-sm font-bold px-2.5 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shadow-2xs">
+                        {String(getSectionIndexNumber('journal')).padStart(2, '0')}
+                      </span>
+                      <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950">
+                        {channelLabelOverrides?.journal || '領域社群'}
+                      </h3>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>已鎖定 · 限西門教師 @hmes.tp.edu.tw</span>
+                      </span>
+                    </div>
+
+                    {onOpenDomainCommunity && (
+                      <button
+                        type="button"
+                        onClick={onOpenDomainCommunity}
+                        className="min-h-[34px] px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>開啟領域社群專區頁面</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl bg-[#F7F4EE] border border-stone-200 px-5 py-7 sm:py-8 text-center space-y-4">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-amber-200 flex items-center justify-center mx-auto text-amber-800 shadow-2xs">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1.5 max-w-xl mx-auto">
+                      <h4 className="font-editorial text-lg sm:text-xl font-bold text-stone-950">
+                        西門國小「領域社群」僅限校內教師登入瀏覽
+                      </h4>
+                      <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                        本專區收錄數學社群共備議程、公開觀議課教案紀錄與會議資料，已鎖定保護。請使用西門國小教師 Google 帳號（<span className="font-mono-tabular font-semibold text-stone-800">@hmes.tp.edu.tw</span>）登入或切換帳號後解鎖觀看。
+                      </p>
+                      {currentUserEmail && (
+                        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
+                          目前登入帳號（<span className="font-mono-tabular font-semibold">{currentUserEmail}</span>）非 @hmes.tp.edu.tw 西門教師信箱，仍可使用個人申請網站與一般功能。
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                      {onRequestXimenSignIn && (
+                        <button
+                          type="button"
+                          onClick={onRequestXimenSignIn}
+                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <Lock className="w-4 h-4 shrink-0" />
+                          <span>
+                            {currentUserEmail
+                              ? '切換為西門教師帳號（@hmes.tp.edu.tw）'
+                              : '登入西門教師帳號（@hmes.tp.edu.tw）'}
+                          </span>
+                        </button>
+                      )}
+                      {onOpenDomainCommunity && (
+                        <button
+                          type="button"
+                          onClick={onOpenDomainCommunity}
+                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-stone-800 bg-white border border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <BookOpen className="w-4 h-4 shrink-0" />
+                          <span>開啟領域社群獨立頁面</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
           const hasSearchOrYearFilter =
             searchQuery.trim() !== '' || selectedYear !== '全部年度';
           const hasAnyJournalFilter =
@@ -1265,6 +1381,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
           const journalHeaderActions = (
             <>
+              {!isPersonalSite && onOpenDomainCommunity && (
+                <button
+                  type="button"
+                  onClick={onOpenDomainCommunity}
+                  className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>開啟獨立專區</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
               {hasAnyJournalFilter && (
                 <button
                   type="button"

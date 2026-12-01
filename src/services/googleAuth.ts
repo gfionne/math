@@ -91,6 +91,13 @@ studentProvider.setCustomParameters({
   prompt: 'select_account',
 });
 
+// Dedicated Google provider hinting @hmes.tp.edu.tw for Ximen-only 領域社群 login
+const ximenTeacherProvider = new GoogleAuthProvider();
+ximenTeacherProvider.setCustomParameters({
+  hd: SCHOOL_DOMAIN,
+  prompt: 'select_account',
+});
+
 // In-memory cache ONLY (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
@@ -134,6 +141,14 @@ export function isSchoolMemberAuthorized(
 ): boolean {
   if (!user || !user.emailVerified) return false;
   return isTeacherAdmin || Boolean(user.email);
+}
+
+export function isXimenTeacherAuthorized(
+  user: User | null,
+  isTeacherAdmin: boolean,
+): boolean {
+  if (!user || !user.emailVerified) return false;
+  return isTeacherAdmin || isHmesSchoolEmail(user.email);
 }
 
 export async function checkIsTeacherAdmin(user: User | null): Promise<boolean> {
@@ -206,6 +221,43 @@ export const schoolGoogleSignIn = async (): Promise<User> => {
       cachedAccessToken = null;
       throw new Error(
         '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的 Google 帳號重新登入。',
+      );
+    }
+
+    cachedAccessToken = null;
+    return signedUser;
+  } finally {
+    isSigningIn = false;
+    lastSignInAttemptAtMs = Date.now();
+  }
+};
+
+export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
+  try {
+    isSigningIn = true;
+    lastSignInAttemptAtMs = Date.now();
+    const result = await signInWithPopup(
+      auth,
+      ximenTeacherProvider,
+      browserPopupRedirectResolver,
+    );
+    const signedUser = result.user;
+
+    if (!signedUser.emailVerified || !signedUser.email) {
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(
+        '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的西門教師帳號（@hmes.tp.edu.tw）重試。',
+      );
+    }
+
+    const isAdmin = await checkIsTeacherAdmin(signedUser);
+    if (!isAdmin && !isHmesSchoolEmail(signedUser.email)) {
+      const attemptedEmail = signedUser.email;
+      await auth.signOut();
+      cachedAccessToken = null;
+      throw new Error(
+        `「領域社群」僅限西門國小教師（@hmes.tp.edu.tw）登入開啟；您選擇的帳號為 ${attemptedEmail}，請切換為西門教師 Google 帳號重試。`,
       );
     }
 

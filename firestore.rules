@@ -54,6 +54,12 @@ service cloud.firestore {
         request.auth.token.email.size() <= 200;
     }
 
+    function isXimenTeacher() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower().matches('^[^@]+@hmes\\.tp\\.edu\\.tw$');
+    }
+
     function isTenantSiteActive(siteSlug) {
       return exists(/databases/$(database)/documents/teacherSites/$(siteSlug)) &&
         get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.status == 'active';

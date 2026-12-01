@@ -73,7 +73,7 @@
         },
         "lockedNavOptions": {
           "type": "array",
-          "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins."
+          "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins (including 'meeting-checkin' and 'domain-community' which restricts main-site 領域社群 to @hmes.tp.edu.tw Ximen teachers)."
         }
       },
       "required": [

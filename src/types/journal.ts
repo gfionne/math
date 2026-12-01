@@ -1,6 +1,10 @@
 export type PostStatus = 'Published' | 'Draft' | 'Restricted';
 
-export type NavLockOptionId = 'meeting-checkin' | 'class-403' | 'ximen-stage';
+export type NavLockOptionId =
+  | 'meeting-checkin'
+  | 'domain-community'
+  | 'class-403'
+  | 'ximen-stage';
 
 export interface EmbedResource {
   url: string;

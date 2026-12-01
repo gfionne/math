@@ -2428,6 +2428,16 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
 
                       {!isPersonalSite && (
                         <>
+                          <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg text-xs text-stone-700">
+                            <div className="font-semibold text-stone-900 flex items-center gap-1.5">
+                              <Lock className="w-3 h-3 text-amber-800" />
+                              <span>「領域社群」專區（固定鎖定 · 西門教師限定）</span>
+                            </div>
+                            <p className="text-[11px] text-stone-500 mt-0.5">
+                              主站「領域社群」區塊與獨立專區頁面均固定鎖定，僅限 @hmes.tp.edu.tw 西門國小教師登入檢視。
+                            </p>
+                          </div>
+
                           <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
                             <input
                               type="checkbox"

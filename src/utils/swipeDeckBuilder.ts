@@ -224,6 +224,7 @@ export interface BuildSwipeDeckParams {
   assessmentTabName: string;
   isXimenLocked: boolean;
   isClass403Locked: boolean;
+  isDomainCommunityLocked?: boolean;
   enabledChannels?: PortalMajorChannel[];
   channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
   classBoardItems?: ClassBoardItem[];
@@ -233,6 +234,8 @@ export interface BuildSwipeDeckParams {
   onOpenXimenStage: (tab: XimenTabId) => void;
   onOpenClass403Stage: (tab: Class403TabId) => void;
   onOpenClassBoard?: (tab?: ClassBoardCategory) => void;
+  onOpenDomainCommunity?: () => void;
+  onRequestXimenSignIn?: () => void;
 }
 
 export interface BuiltChannelSwipeDeck {
@@ -254,6 +257,7 @@ function mapJournalPostToDeckCard(
   groupTopic: string,
   checkPostLocked: (post: JournalPost) => boolean,
   onSelectPost: (post: JournalPost) => void,
+  requireXimenLock = false,
 ): SwipeDeckCard {
   const isLocked = checkPostLocked(post);
   const accent = getCategoryAccent(post.category || groupTopic);
@@ -268,13 +272,23 @@ function mapJournalPostToDeckCard(
     metaSecondary: isLocked ? '已鎖定' : `${readMins} 分鐘閱讀`,
     title: post.title,
     summary: isLocked
-      ? '此內容已鎖定，請登入教師 Google 帳號後即可檢視完整內容與附件。'
+      ? requireXimenLock
+        ? '此內容屬於西門國小「領域社群」專區，請登入 @hmes.tp.edu.tw 西門教師 Google 帳號後觀看。'
+        : '此內容已鎖定，請登入教師 Google 帳號後即可檢視完整內容與附件。'
       : post.summary || '點擊「閱讀全文」檢視完整教案內容、數學探究脈絡與社群紀錄。',
     footerLeft: `${post.author} · ${post.publishedAt}`,
-    actionLabel: isLocked ? '請登入觀看' : '閱讀全文',
+    actionLabel: isLocked
+      ? requireXimenLock
+        ? '登入西門教師帳號'
+        : '請登入觀看'
+      : '閱讀全文',
     isLocked,
-    lockedTitle: '已鎖定 · 限登入教師觀看',
-    lockedSubtitle: '此內容請先登入 Google 教師帳號觀看',
+    lockedTitle: requireXimenLock
+      ? '已鎖定 · 限西門教師觀看'
+      : '已鎖定 · 限登入教師觀看',
+    lockedSubtitle: requireXimenLock
+      ? '請登入 @hmes.tp.edu.tw 西門教師 Google 帳號觀看'
+      : '此內容請先登入 Google 教師帳號觀看',
     coverImageUrl: post.coverImageUrl,
     embedUrl: post.embedUrl,
     embedLabel: post.embedLabel || '檢視雲端教案與附件',
@@ -424,6 +438,7 @@ export function buildChannelSwipeDeck(
     assessmentGradeFilter,
     isXimenLocked,
     isClass403Locked,
+    isDomainCommunityLocked = false,
     enabledChannels,
     channelLabelOverrides,
     classBoardItems = [],
@@ -433,6 +448,8 @@ export function buildChannelSwipeDeck(
     onOpenXimenStage,
     onOpenClass403Stage,
     onOpenClassBoard,
+    onOpenDomainCommunity,
+    onRequestXimenSignIn,
   } = params;
 
   const isEnabled = (ch: PortalMajorChannel): boolean => {
@@ -451,7 +468,47 @@ export function buildChannelSwipeDeck(
     class403Idx: null,
   };
 
+  const buildLockedJournalCard = (): SwipeDeckCard => ({
+    id: 'journal-ximen-locked',
+    accentBarClass: 'bg-amber-700',
+    accentTextClass: 'text-amber-800',
+    categoryLabel: `${journalChannelLabel} · 西門教師專屬`,
+    metaPrimary: '@hmes.tp.edu.tw',
+    metaSecondary: '已鎖定',
+    title: '領域社群專區（限西門國小教師）',
+    summary:
+      '本專區彙整西門國小領域社群共備議程、公開觀議課教案與會議紀錄，僅限登入西門教師帳號（@hmes.tp.edu.tw）開啟與瀏覽。',
+    footerLeft: '西門國小教師社群授權保護',
+    actionLabel: '登入西門教師帳號',
+    isLocked: true,
+    lockedTitle: '領域社群已鎖定 · 限西門教師觀看',
+    lockedSubtitle: '請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖',
+    onAction: () => {
+      if (onRequestXimenSignIn) {
+        onRequestXimenSignIn();
+      } else {
+        onOpenDomainCommunity?.();
+      }
+    },
+  });
+
   if (activeChannel === 'journal') {
+    if (isDomainCommunityLocked) {
+      return {
+        scopeLabel: `${journalChannelLabel} · 限西門教師`,
+        groups: [
+          {
+            id: 'journal-locked',
+            topic: `${journalChannelLabel} · 西門教師專區`,
+            accentBarClass: 'bg-amber-700',
+            accentTextClass: 'text-amber-800',
+            cards: [buildLockedJournalCard()],
+          },
+        ],
+        allChannelOffsets: emptyOffsets,
+      };
+    }
+
     const groups: SwipeDeckGroup[] = topicGroups.map((g) => {
       const acc = getCategoryAccent(g.topic);
       return {
@@ -635,24 +692,40 @@ export function buildChannelSwipeDeck(
       accentBarClass: 'bg-[#1E3A8A]',
       accentTextClass: 'text-[#1E3A8A]',
       cards: featuredPosts.map((p) =>
-        mapJournalPostToDeckCard(p, '本期焦點', checkPostLocked, onSelectPost),
+        mapJournalPostToDeckCard(
+          p,
+          '本期焦點',
+          checkPostLocked,
+          onSelectPost,
+          isDomainCommunityLocked,
+        ),
       ),
     });
   }
 
   offsets.journalStartIdx = groups.length;
   if (isEnabled('journal')) {
-    for (const g of topicGroups) {
-      const acc = getCategoryAccent(g.topic);
+    if (isDomainCommunityLocked) {
       groups.push({
-        id: `all-journal-${g.topic}`,
-        topic: g.topic,
-        accentBarClass: acc.barClass,
-        accentTextClass: acc.textClass,
-        cards: g.posts.map((p) =>
-          mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
-        ),
+        id: 'all-journal-locked',
+        topic: `${journalChannelLabel}（限西門教師）`,
+        accentBarClass: 'bg-amber-700',
+        accentTextClass: 'text-amber-800',
+        cards: [buildLockedJournalCard()],
       });
+    } else {
+      for (const g of topicGroups) {
+        const acc = getCategoryAccent(g.topic);
+        groups.push({
+          id: `all-journal-${g.topic}`,
+          topic: g.topic,
+          accentBarClass: acc.barClass,
+          accentTextClass: acc.textClass,
+          cards: g.posts.map((p) =>
+            mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
+          ),
+        });
+      }
     }
   }
 

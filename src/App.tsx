@@ -62,6 +62,7 @@ import {StandaloneParentCheckinPage} from './components/StandaloneParentCheckinP
 import {TeachingResourcesHubModal} from './components/TeachingResourcesHubModal';
 import {AssessmentBankModal} from './components/AssessmentBankModal';
 import {TopicSwipeDeckModal} from './components/TopicSwipeDeckModal';
+import {DomainCommunityModal} from './components/DomainCommunityModal';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
 import {
   buildChannelSwipeDeck,
@@ -100,8 +101,10 @@ import {
   initAuth,
   isOwnerAdminEmail,
   isSchoolMemberAuthorized,
+  isXimenTeacherAuthorized,
   logout,
   schoolGoogleSignIn,
+  ximenTeacherGoogleSignIn,
 } from './services/googleAuth';
 import {
   DriveUploadResult,
@@ -415,6 +418,7 @@ function MainKnowledgeBaseApp() {
     reasonTitle?: string;
     reasonDescription?: string;
     focusSiteApplication?: boolean;
+    requireXimenDomain?: boolean;
   }>({isOpen: false});
   const [meetingCheckinState, setMeetingCheckinState] = useState<{
     isOpen: boolean;
@@ -484,6 +488,7 @@ function MainKnowledgeBaseApp() {
   const [pendingAssessmentQuestionId, setPendingAssessmentQuestionId] =
     useState<string | null>(null);
   const [isPresentationModeOpen, setIsPresentationModeOpen] = useState(false);
+  const [isDomainCommunityOpen, setIsDomainCommunityOpen] = useState(false);
   const handledQueryStageRef = useRef(false);
 
   const isPersonalSite = Boolean(activeSiteSlug);
@@ -558,6 +563,7 @@ function MainKnowledgeBaseApp() {
     setIsClassBoardOpen(false);
     setIsResourcesHubOpen(false);
     setIsAssessmentBankOpen(false);
+    setIsDomainCommunityOpen(false);
     setInteractiveStage((prev) => ({...prev, isOpen: false}));
     setMeetingCheckinState({isOpen: false});
     setSiteQrMode('closed');
@@ -665,6 +671,11 @@ function MainKnowledgeBaseApp() {
     () => isSchoolMemberAuthorized(user, isTeacherAdmin),
     [user, isTeacherAdmin],
   );
+  const isXimenAuthorized = useMemo(
+    () => isXimenTeacherAuthorized(user, isTeacherAdmin),
+    [user, isTeacherAdmin],
+  );
+  const isDomainCommunityLocked = !isPersonalSite && !isXimenAuthorized;
 
   // Subscribe to current teacher's own site request, approved site, and status notifications
   useEffect(() => {
@@ -706,7 +717,10 @@ function MainKnowledgeBaseApp() {
     return () => unsub();
   }, [isTeacherAdmin]);
   const lockedCategories = siteSettings.lockedCategories ?? [];
-  const lockedNavOptions = siteSettings.lockedNavOptions ?? ['meeting-checkin'];
+  const lockedNavOptions = siteSettings.lockedNavOptions ?? [
+    'meeting-checkin',
+    'domain-community',
+  ];
   const isXimenLocked =
     !isSchoolAuthorized && lockedNavOptions.includes('ximen-stage');
   const isClass403Locked =
@@ -714,8 +728,9 @@ function MainKnowledgeBaseApp() {
 
   const checkPostLocked = useCallback(
     (post: JournalPost) =>
+      (!isPersonalSite && !isXimenAuthorized) ||
       isPostLocked(post, lockedCategories, isSchoolAuthorized),
-    [lockedCategories, isSchoolAuthorized],
+    [isPersonalSite, isXimenAuthorized, lockedCategories, isSchoolAuthorized],
   );
 
   const openSchoolAccessModal = useCallback(
@@ -723,6 +738,7 @@ function MainKnowledgeBaseApp() {
       reasonTitle?: string,
       reasonDescription?: string,
       focusSiteApplication = false,
+      requireXimenDomain = false,
     ) => {
       setGalleryAuthError(null);
       setSchoolAccessPrompt({
@@ -730,10 +746,23 @@ function MainKnowledgeBaseApp() {
         reasonTitle,
         reasonDescription,
         focusSiteApplication,
+        requireXimenDomain,
       });
     },
     [],
   );
+
+  const handleOpenDomainCommunity = useCallback(() => {
+    if (isPersonalSite) return;
+    setIsDomainCommunityOpen(true);
+    if (window.location.hash !== '#community') {
+      history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}#community`,
+      );
+    }
+  }, [isPersonalSite]);
 
   const handleOpenClassBoard = useCallback((tab: ClassBoardCategory = '聯絡簿') => {
     setClassBoardInitialTab(tab);
@@ -988,6 +1017,11 @@ function MainKnowledgeBaseApp() {
         ? `sheet=${encodeURIComponent(activeSheetId)}&tab=assessment`
         : 'tab=assessment'
     }`;
+    const communityUrl = `${baseHomeUrl}${siteQueryPrefix}${
+      activeSheetId
+        ? `sheet=${encodeURIComponent(activeSheetId)}&tab=community`
+        : 'tab=community'
+    }`;
     const currentUrl = customQrTarget?.url
       ? customQrTarget.url
       : activePost
@@ -998,13 +1032,16 @@ function MainKnowledgeBaseApp() {
             ? assessmentUrl
             : isResourcesHubOpen
               ? resourcesUrl
-              : window.location.href;
+              : isDomainCommunityOpen
+                ? communityUrl
+                : window.location.href;
     const hasDistinctCurrent =
       Boolean(customQrTarget?.url) ||
       Boolean(activePost) ||
       interactiveStage.isOpen ||
       isAssessmentBankOpen ||
       isResourcesHubOpen ||
+      isDomainCommunityOpen ||
       (currentUrl !== homeUrl && currentUrl !== `${homeUrl}#top`);
     return {homeUrl, currentUrl, hasDistinctCurrent};
   }, [
@@ -1014,6 +1051,7 @@ function MainKnowledgeBaseApp() {
     interactiveStage.url,
     isAssessmentBankOpen,
     isResourcesHubOpen,
+    isDomainCommunityOpen,
     sheetMeta?.spreadsheetId,
     publicSheetId,
     siteQrMode,
@@ -1299,6 +1337,11 @@ function MainKnowledgeBaseApp() {
         window.location.hash === '#assessment'
       ) {
         setIsAssessmentBankOpen(true);
+      } else if (
+        !activeSiteSlug &&
+        (tabParam === 'community' || window.location.hash === '#community')
+      ) {
+        setIsDomainCommunityOpen(true);
       }
     }
 
@@ -1478,7 +1521,11 @@ function MainKnowledgeBaseApp() {
           autoDynamicTitle: cloudCfg.autoDynamicTitle,
           autoTitleFromSheet: cloudCfg.autoTitleFromSheet,
           lockedCategories: cloudCfg.lockedCategories ?? [],
-          lockedNavOptions: cloudCfg.lockedNavOptions ?? ['meeting-checkin'],
+          lockedNavOptions: cloudCfg.lockedNavOptions
+            ? Array.from(
+                new Set([...cloudCfg.lockedNavOptions, 'domain-community']),
+              )
+            : ['meeting-checkin', 'domain-community'],
         });
 
         if (cloudCfg.hiddenOfficialAssetIds !== undefined) {
@@ -1758,6 +1805,7 @@ function MainKnowledgeBaseApp() {
         assessmentTabName,
         isXimenLocked,
         isClass403Locked,
+        isDomainCommunityLocked,
         enabledChannels: personalVisibleChannels,
         channelLabelOverrides: personalChannelLabelOverrides,
         classBoardItems,
@@ -1767,6 +1815,14 @@ function MainKnowledgeBaseApp() {
         onOpenXimenStage: openXimenStage,
         onOpenClass403Stage: openClass403Stage,
         onOpenClassBoard: handleOpenClassBoard,
+        onOpenDomainCommunity: handleOpenDomainCommunity,
+        onRequestXimenSignIn: () =>
+          openSchoolAccessModal(
+            '登入西門教師帳號解鎖「領域社群」',
+            '「領域社群」專區僅限西門國小教師（@hmes.tp.edu.tw）開啟瀏覽，請使用校內教師帳號登入。',
+            false,
+            true,
+          ),
       }),
     [
       activePortalChannel,
@@ -1779,6 +1835,7 @@ function MainKnowledgeBaseApp() {
       assessmentTabName,
       isXimenLocked,
       isClass403Locked,
+      isDomainCommunityLocked,
       personalVisibleChannels,
       personalChannelLabelOverrides,
       classBoardItems,
@@ -1787,6 +1844,8 @@ function MainKnowledgeBaseApp() {
       openXimenStage,
       openClass403Stage,
       handleOpenClassBoard,
+      handleOpenDomainCommunity,
+      openSchoolAccessModal,
     ],
   );
 
@@ -1966,6 +2025,47 @@ function MainKnowledgeBaseApp() {
       } else {
         setGalleryAuthError(
           rawMsg || 'Google 帳號登入失敗，請稍後再試一次。',
+        );
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleXimenSignIn = async () => {
+    setIsSigningIn(true);
+    setGalleryAuthError(null);
+    try {
+      const authedXimen = await ximenTeacherGoogleSignIn();
+      setUser(authedXimen);
+      setHasAccessToken(false);
+      const teacherVerified = await checkIsTeacherAdmin(authedXimen);
+      setIsTeacherAdmin(teacherVerified);
+      setSchoolAccessPrompt((prev) =>
+        prev.isOpen ? {...prev, isOpen: false} : prev,
+      );
+    } catch (err: any) {
+      const rawMsg = err?.message || '';
+      const code = err?.code || '';
+      if (code === 'auth/network-request-failed') {
+        setGalleryAuthError(
+          'Google 帳號登入連線逾時或跨站驗證遭瀏覽器阻擋（auth/network-request-failed）。請確認網路連線正常，或改用 Safari / Chrome 獨立分頁開啟後重試。',
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setGalleryAuthError(
+          '瀏覽器阻擋了 Google 登入彈出視窗，請允許彈出視窗後再試一次。',
+        );
+      } else if (
+        rawMsg.includes('access_denied') ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setGalleryAuthError(
+          `西門教師帳號登入未完成（${code || 'access_denied'}）。請確認選取的是 @hmes.tp.edu.tw 西門國小教師帳號後再試。`,
+        );
+      } else {
+        setGalleryAuthError(
+          rawMsg || '西門教師帳號登入失敗，請稍後再試一次。',
         );
       }
     } finally {
@@ -3806,7 +3906,8 @@ function MainKnowledgeBaseApp() {
                 const isActive = activePortalChannel === ch.id;
                 const locked =
                   !isPersonalSite &&
-                  ((ch.id === 'ximen' && isXimenLocked) ||
+                  ((ch.id === 'journal' && isDomainCommunityLocked) ||
+                    (ch.id === 'ximen' && isXimenLocked) ||
                     (ch.id === 'class403' && isClass403Locked));
                 const displayLabel =
                   personalChannelLabelOverrides?.[ch.id] || ch.label;
@@ -4325,8 +4426,19 @@ function MainKnowledgeBaseApp() {
           visibleChannels={personalVisibleChannels}
           channelLabelOverrides={personalChannelLabelOverrides}
           isPersonalSite={isPersonalSite}
+          isDomainCommunityLocked={isDomainCommunityLocked}
+          currentUserEmail={user?.email ?? null}
           classBoardItems={classBoardItems}
           onOpenClassBoard={handleOpenClassBoard}
+          onOpenDomainCommunity={handleOpenDomainCommunity}
+          onRequestXimenSignIn={() =>
+            openSchoolAccessModal(
+              '登入西門教師帳號解鎖「領域社群」',
+              '「領域社群」專區僅限西門國小教師（@hmes.tp.edu.tw）開啟瀏覽，請使用校內教師帳號登入。',
+              false,
+              true,
+            )
+          }
           isInteractionPaused={
             Boolean(activePost) ||
             immersiveSwipe.isOpen ||
@@ -4336,6 +4448,7 @@ function MainKnowledgeBaseApp() {
             isAdminSiteRequestsOpen ||
             isResourcesHubOpen ||
             isAssessmentBankOpen ||
+            isDomainCommunityOpen ||
             isPresentationModeOpen ||
             schoolAccessPrompt.isOpen ||
             meetingCheckinState.isOpen ||
@@ -5127,6 +5240,7 @@ function MainKnowledgeBaseApp() {
           isAdminSiteRequestsOpen ||
           isResourcesHubOpen ||
           isAssessmentBankOpen ||
+          isDomainCommunityOpen ||
           isPresentationModeOpen ||
           schoolAccessPrompt.isOpen ||
           meetingCheckinState.isOpen
@@ -5149,13 +5263,22 @@ function MainKnowledgeBaseApp() {
         allPosts={filteredPosts}
         canEdit={canEditCurrentSiteSheets}
         isLocked={activePost ? checkPostLocked(activePost) : false}
+        requireXimenLock={isDomainCommunityLocked}
         isSchoolAuthorized={isSchoolAuthorized}
         onRequestSchoolSignIn={() =>
           openSchoolAccessModal(
-            '登入 Google 教師帳號解鎖文章',
-            activePost
-              ? `即將解鎖限定文章：「${activePost.title}」`
-              : undefined,
+            isDomainCommunityLocked
+              ? '登入西門教師帳號解鎖「領域社群」'
+              : '登入 Google 教師帳號解鎖文章',
+            isDomainCommunityLocked
+              ? activePost
+                ? `「${activePost.title}」屬於西門國小「領域社群」專區，請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖。`
+                : '請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖。'
+              : activePost
+                ? `即將解鎖限定文章：「${activePost.title}」`
+                : undefined,
+            false,
+            isDomainCommunityLocked,
           )
         }
         onOpenMeetingCheckin={
@@ -5364,11 +5487,14 @@ function MainKnowledgeBaseApp() {
         reasonDescription={schoolAccessPrompt.reasonDescription}
         user={user}
         isSchoolAuthorized={isSchoolAuthorized}
+        isXimenAuthorized={isXimenAuthorized}
+        requireXimenDomain={Boolean(schoolAccessPrompt.requireXimenDomain)}
         isTeacherAdmin={isTeacherAdmin}
         isSigningIn={isSigningIn}
         authError={galleryAuthError}
         onClearAuthError={() => setGalleryAuthError(null)}
         onSchoolSignIn={handleSchoolSignIn}
+        onXimenSignIn={handleXimenSignIn}
         onAdminSignIn={async () => {
           await handleSignIn();
           setSchoolAccessPrompt((prev) => ({...prev, isOpen: false}));
@@ -5572,6 +5698,118 @@ function MainKnowledgeBaseApp() {
           siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
         }
       />
+
+      {/* Standalone Domain Community Block Page (Locked to @hmes.tp.edu.tw Ximen Teachers) */}
+      {!isPersonalSite && (
+        <DomainCommunityModal
+          isOpen={isDomainCommunityOpen}
+          onClose={() => {
+            setCustomQrTarget(null);
+            setIsDomainCommunityOpen(false);
+            if (window.location.hash === '#community') {
+              history.replaceState(
+                null,
+                '',
+                window.location.pathname + window.location.search,
+              );
+            }
+          }}
+          siteTitle={siteSettings.siteTitle}
+          channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
+          spreadsheetId={resolveActiveTargetSheetId()}
+          posts={posts}
+          filteredPosts={filteredPosts}
+          topicGroups={topicGroups}
+          availableCategories={availableCategories}
+          categoryCounts={categoryCounts}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          selectedYear={selectedYear}
+          onSelectYear={setSelectedYear}
+          availableYears={availableYears}
+          yearCounts={yearCounts}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          onResetFilters={() => {
+            setSearchQuery('');
+            setSelectedYear('全部年度');
+            setSelectedCategory('全部分類');
+          }}
+          includeDrafts={includeDrafts}
+          onToggleIncludeDrafts={setIncludeDrafts}
+          canShowDraftsToggle={canEditCurrentSiteSheets}
+          isLocked={isDomainCommunityLocked}
+          user={user}
+          isSigningIn={isSigningIn}
+          authError={galleryAuthError}
+          onClearAuthError={() => setGalleryAuthError(null)}
+          onRequestXimenSignIn={() => {
+            void handleXimenSignIn();
+          }}
+          onOpenMeetingCheckin={
+            isMeetingsEnabled
+              ? () =>
+                  setMeetingCheckinState({
+                    isOpen: true,
+                    audienceMode: 'teacher',
+                  })
+              : undefined
+          }
+          onSelectPost={(targetPost) => setActivePost(targetPost)}
+          checkPostLocked={checkPostLocked}
+          onOpenQuickSwipeDeck={() => {
+            const deck = buildChannelSwipeDeck({
+              activeChannel: 'journal',
+              featuredPosts: featuredSpotlightPosts,
+              topicGroups,
+              checkPostLocked,
+              visibleResources,
+              publishedAssessmentQuestions,
+              assessmentGradeFilter,
+              assessmentTabName,
+              isXimenLocked,
+              isClass403Locked,
+              isDomainCommunityLocked,
+              enabledChannels: personalVisibleChannels,
+              channelLabelOverrides: personalChannelLabelOverrides,
+              classBoardItems,
+              onSelectPost: setActivePost,
+              onOpenResourcesHub: handleOpenResourcesHub,
+              onOpenAssessmentBank: handleOpenAssessmentBank,
+              onOpenXimenStage: openXimenStage,
+              onOpenClass403Stage: openClass403Stage,
+              onOpenClassBoard: handleOpenClassBoard,
+              onOpenDomainCommunity: handleOpenDomainCommunity,
+              onRequestXimenSignIn: () => void handleXimenSignIn(),
+            });
+            setImmersiveSwipe({
+              isOpen: true,
+              scopeLabel: deck.scopeLabel,
+              groups: deck.groups,
+              topicIndex: 0,
+              cardIndex: 0,
+            });
+          }}
+          onOpenShareQr={(url, title) => {
+            setCustomQrTarget({url, title});
+            setSiteQrTargetMode('current');
+            setSiteQrMode('modal');
+          }}
+          onRefreshSync={handleRefreshSync}
+          isSyncing={isSyncing}
+          canEdit={canEditCurrentSiteSheets}
+          onOpenEditor={() => openDrawer('editor')}
+          onOpenRssImport={() => openDrawer('rss')}
+          disableEscapeClose={
+            siteQrMode === 'modal' ||
+            Boolean(activePost) ||
+            meetingCheckinState.isOpen ||
+            immersiveSwipe.isOpen ||
+            isDrawerOpen ||
+            Boolean(confirmState?.isOpen)
+          }
+        />
+      )}
 
       <PresentationModeModal
         isOpen={isPresentationModeOpen}

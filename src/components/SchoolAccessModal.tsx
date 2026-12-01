@@ -23,11 +23,14 @@ interface SchoolAccessModalProps {
   reasonDescription?: string;
   user: User | null;
   isSchoolAuthorized: boolean;
+  isXimenAuthorized?: boolean;
+  requireXimenDomain?: boolean;
   isTeacherAdmin: boolean;
   isSigningIn: boolean;
   authError: string | null;
   onClearAuthError: () => void;
   onSchoolSignIn: () => void;
+  onXimenSignIn?: () => void;
   onAdminSignIn: () => void;
   onSignOut: () => void;
   onClose: () => void;
@@ -47,11 +50,14 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
   reasonDescription,
   user,
   isSchoolAuthorized,
+  isXimenAuthorized = false,
+  requireXimenDomain = false,
   isTeacherAdmin,
   isSigningIn,
   authError,
   onClearAuthError,
   onSchoolSignIn,
+  onXimenSignIn,
   onAdminSignIn,
   onSignOut,
   onClose,
@@ -204,6 +210,43 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
             </div>
           )}
 
+          {requireXimenDomain && !isXimenAuthorized && (
+            <div className="p-4 sm:p-5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <Lock className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
+                <div className="min-w-0 space-y-1 text-xs sm:text-sm">
+                  <div className="font-bold text-stone-950">
+                    「領域社群」僅限西門國小教師（@hmes.tp.edu.tw）開啟
+                  </div>
+                  <p className="text-xs text-amber-900 leading-relaxed">
+                    {user?.email
+                      ? `您目前登入的帳號（${user.email}）可用於申請個人教學網站與一般登入；若要解鎖西門國小「領域社群」共備內容，請切換為 @hmes.tp.edu.tw 校內教師 Google 帳號。`
+                      : '此專區彙整西門國小社群共備議程與內部資料，請登入 @hmes.tp.edu.tw 西門教師 Google 帳號解鎖瀏覽。'}
+                  </p>
+                </div>
+              </div>
+              {onXimenSignIn && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onXimenSignIn}
+                    disabled={isSigningIn}
+                    className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isSigningIn
+                        ? '登入驗證中...'
+                        : user
+                          ? '切換為西門教師帳號（@hmes.tp.edu.tw）'
+                          : '登入西門教師帳號（@hmes.tp.edu.tw）'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {!isSchoolAuthorized && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="p-4 rounded-xl bg-white border border-[#1E3A8A]/25 flex flex-col justify-between gap-4">
@@ -213,7 +256,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                     <span>方法一：教師 Google 帳號登入</span>
                   </div>
                   <p className="text-xs text-stone-600 leading-relaxed">
-                    不限信箱網域，使用任一 Google 帳號登入即可解鎖限定文章、進行會議簽到並申請個人專屬網頁。
+                    不限信箱網域，使用任一 Google 帳號登入即可進行會議簽到並申請個人專屬網頁。
                   </p>
                 </div>
                 <button
