@@ -43,6 +43,7 @@ import {
   normalizeDriveImageUrl,
   TopicGroup,
 } from '../utils/postFormatting';
+import {InAppBrowserBanner} from './InAppBrowserBanner';
 
 interface DomainCommunityModalProps {
   isOpen: boolean;
@@ -871,6 +872,8 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 </button>
               </div>
             )}
+
+            <InAppBrowserBanner />
 
             <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button

@@ -179,7 +179,8 @@ export async function generateMeetingAttendancePdfBlob(
         ].filter(Boolean);
         return {
           col1: rec.userName,
-          col2: rec.userEmail || '（管理員代登）',
+          col2:
+            rec.userEmail || (isLeave ? '（管理員代登）' : '（現場協助簽到）'),
           col3: noteParts.join('｜'),
           attendanceStatus: status,
           isLeave,

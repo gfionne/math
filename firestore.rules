@@ -486,7 +486,6 @@ service cloud.firestore {
       data.userUid is string && isValidId(data.userUid) &&
       data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
       data.userEmail is string && data.userEmail.size() <= 200 &&
-      (!isAttendancePresent(data) || data.userEmail.size() >= 5) &&
       (!('attendanceStatus' in data) || (data.attendanceStatus is string && data.attendanceStatus in ['出席', '公假', '事假', '病假', '其他請假'])) &&
       (!('leaveNote' in data) || (data.leaveNote is string && data.leaveNote.size() <= 200)) &&
       data.roleOrNote is string && data.roleOrNote.size() <= 120 &&
@@ -723,6 +722,7 @@ service cloud.firestore {
             (isAdmin() || isSchoolMember()) &&
             incoming().userUid == request.auth.uid &&
             request.auth.token.email is string &&
+            request.auth.token.email.size() >= 5 &&
             incoming().userEmail.lower() == request.auth.token.email.lower() &&
             isMeetingWithinWindow(get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data) &&
             (
@@ -732,8 +732,15 @@ service cloud.firestore {
             )
           ) || (
             isAdmin() &&
-            !isAttendancePresent(incoming()) &&
-            incoming().signatureDataUrl == ''
+            (
+              (
+                isAttendancePresent(incoming()) &&
+                incoming().signatureDataUrl.size() >= 22
+              ) || (
+                !isAttendancePresent(incoming()) &&
+                incoming().signatureDataUrl == ''
+              )
+            )
           )
         );
 
@@ -1088,6 +1095,7 @@ service cloud.firestore {
               (isAdmin() || isSchoolMember()) &&
               incoming().userUid == request.auth.uid &&
               request.auth.token.email is string &&
+              request.auth.token.email.size() >= 5 &&
               incoming().userEmail.lower() == request.auth.token.email.lower() &&
               isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) &&
               (
@@ -1097,8 +1105,15 @@ service cloud.firestore {
               )
             ) || (
               (isAdmin() || isTenantSiteOwner(siteSlug)) &&
-              !isAttendancePresent(incoming()) &&
-              incoming().signatureDataUrl == ''
+              (
+                (
+                  isAttendancePresent(incoming()) &&
+                  incoming().signatureDataUrl.size() >= 22
+                ) || (
+                  !isAttendancePresent(incoming()) &&
+                  incoming().signatureDataUrl == ''
+                )
+              )
             )
           );
 

@@ -50,6 +50,7 @@ import {
   migrateLegacyParentMeetingsForAdmin,
   normalizeTeacherAttendanceStatus,
   ParentCheckin,
+  submitAdminProxyTeacherAttendance,
   submitAdminTeacherLeaveRecord,
   submitMeetingCheckin,
   submitParentCheckin,
@@ -66,6 +67,7 @@ import {
 } from '../services/meetingCheckinDb';
 import {SignaturePad} from './SignaturePad';
 import {MeetingNoticeModal} from './MeetingNoticeModal';
+import {InAppBrowserBanner} from './InAppBrowserBanner';
 import {
   generateMeetingAttendancePdfBlob,
   triggerSafeBlobDownload,
@@ -333,6 +335,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [adminLeaveRoleNote, setAdminLeaveRoleNote] = useState('');
   const [adminLeaveNote, setAdminLeaveNote] = useState('');
   const [isSubmittingAdminLeave, setIsSubmittingAdminLeave] = useState(false);
+  const [adminProxyFormMeetingId, setAdminProxyFormMeetingId] = useState<
+    string | null
+  >(null);
+  const [adminProxyName, setAdminProxyName] = useState('');
+  const [adminProxyEmail, setAdminProxyEmail] = useState('');
+  const [adminProxyRoleNote, setAdminProxyRoleNote] = useState('');
+  const [adminProxyNote, setAdminProxyNote] = useState('');
+  const [adminProxySigDataUrl, setAdminProxySigDataUrl] = useState<
+    string | null
+  >(null);
+  const [adminProxyPadNonce, setAdminProxyPadNonce] = useState(0);
+  const [isSubmittingAdminProxy, setIsSubmittingAdminProxy] = useState(false);
   const [confirmDeleteTeacherCheckinId, setConfirmDeleteTeacherCheckinId] =
     useState<string | null>(null);
   const [expandedQrMeetingId, setExpandedQrMeetingId] = useState<string | null>(
@@ -979,6 +993,51 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setDbError(err?.message || '代為登記請假失敗，請稍後再試。');
     } finally {
       setIsSubmittingAdminLeave(false);
+    }
+  };
+
+  const handleAdminAddProxyAttendanceRecord = async (
+    meeting: MeetingSession,
+  ) => {
+    if (!isTeacherAdmin) return;
+    if (!adminProxyName.trim()) {
+      setDbError('請輸入現場與會教師姓名。');
+      return;
+    }
+    if (!adminProxySigDataUrl || !isValidSignatureDataUrl(adminProxySigDataUrl)) {
+      setDbError('請先請教師在平板簽名區內親自手寫簽名後再送出。');
+      return;
+    }
+    setDbError(null);
+    setStatusBanner(null);
+    setIsSubmittingAdminProxy(true);
+    try {
+      await submitAdminProxyTeacherAttendance(
+        {
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          teacherName: adminProxyName.trim(),
+          teacherEmail: adminProxyEmail.trim(),
+          roleOrNote: adminProxyRoleNote.trim(),
+          attendanceNote: adminProxyNote.trim(),
+          signatureDataUrl: adminProxySigDataUrl,
+        },
+        meetingScope,
+      );
+      setStatusBanner(
+        `已為「${adminProxyName.trim()}」完成現場協助簽到（含親筆簽名）！`,
+      );
+      setAdminProxyName('');
+      setAdminProxyEmail('');
+      setAdminProxyRoleNote('');
+      setAdminProxyNote('');
+      setAdminProxySigDataUrl(null);
+      setAdminProxyPadNonce((n) => n + 1);
+      setAdminProxyFormMeetingId(null);
+    } catch (err: any) {
+      setDbError(err?.message || '現場協助簽到失敗，請稍後再試。');
+    } finally {
+      setIsSubmittingAdminProxy(false);
     }
   };
 
@@ -2954,6 +3013,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 </div>
               )}
 
+              <InAppBrowserBanner showCheckinDeskTip />
+
               <div className="space-y-2.5 pt-1">
                 <button
                   type="button"
@@ -4053,6 +4114,43 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                                         <button
                                           type="button"
+                                          onClick={() => {
+                                            setExpandedRosterMeetingId(
+                                              meeting.id,
+                                            );
+                                            setAdminLeaveFormMeetingId(null);
+                                            if (
+                                              adminProxyFormMeetingId ===
+                                              meeting.id
+                                            ) {
+                                              setAdminProxyFormMeetingId(null);
+                                            } else {
+                                              setAdminProxyFormMeetingId(
+                                                meeting.id,
+                                              );
+                                              setAdminProxyName('');
+                                              setAdminProxyEmail('');
+                                              setAdminProxyRoleNote('');
+                                              setAdminProxyNote('');
+                                              setAdminProxySigDataUrl(null);
+                                              setAdminProxyPadNonce(
+                                                (n) => n + 1,
+                                              );
+                                            }
+                                          }}
+                                          className={`px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors ${
+                                            adminProxyFormMeetingId ===
+                                            meeting.id
+                                              ? 'bg-emerald-700 text-white border-emerald-700'
+                                              : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                                          }`}
+                                        >
+                                          <PenTool className="w-3.5 h-3.5" />
+                                          <span>現場協助簽到（平板親簽）</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
                                           disabled={
                                             adminTeacherRoster.length === 0
                                           }
@@ -4221,38 +4319,185 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                               </span>
                                             )}
                                           </div>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              if (
-                                                adminLeaveFormMeetingId ===
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setAdminLeaveFormMeetingId(null);
+                                                if (
+                                                  adminProxyFormMeetingId ===
+                                                  meeting.id
+                                                ) {
+                                                  setAdminProxyFormMeetingId(
+                                                    null,
+                                                  );
+                                                } else {
+                                                  setAdminProxyFormMeetingId(
+                                                    meeting.id,
+                                                  );
+                                                  setAdminProxyName('');
+                                                  setAdminProxyEmail('');
+                                                  setAdminProxyRoleNote('');
+                                                  setAdminProxyNote('');
+                                                  setAdminProxySigDataUrl(null);
+                                                  setAdminProxyPadNonce(
+                                                    (n) => n + 1,
+                                                  );
+                                                }
+                                              }}
+                                              className="px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1"
+                                            >
+                                              <PenTool className="w-3.5 h-3.5" />
+                                              <span>
+                                                {adminProxyFormMeetingId ===
                                                 meeting.id
-                                              ) {
-                                                setAdminLeaveFormMeetingId(
-                                                  null,
-                                                );
-                                              } else {
-                                                setAdminLeaveFormMeetingId(
-                                                  meeting.id,
-                                                );
-                                                setAdminLeaveStatus('公假');
-                                                setAdminLeaveName('');
-                                                setAdminLeaveEmail('');
-                                                setAdminLeaveRoleNote('');
-                                                setAdminLeaveNote('');
-                                              }
-                                            }}
-                                            className="px-2.5 py-1 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1"
-                                          >
-                                            <Plus className="w-3.5 h-3.5" />
-                                            <span>
-                                              {adminLeaveFormMeetingId ===
-                                              meeting.id
-                                                ? '收合請假登記'
-                                                : '代為登記教師請假'}
-                                            </span>
-                                          </button>
+                                                  ? '收合現場協助簽到'
+                                                  : '現場協助簽到（平板親簽）'}
+                                              </span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setAdminProxyFormMeetingId(null);
+                                                if (
+                                                  adminLeaveFormMeetingId ===
+                                                  meeting.id
+                                                ) {
+                                                  setAdminLeaveFormMeetingId(
+                                                    null,
+                                                  );
+                                                } else {
+                                                  setAdminLeaveFormMeetingId(
+                                                    meeting.id,
+                                                  );
+                                                  setAdminLeaveStatus('公假');
+                                                  setAdminLeaveName('');
+                                                  setAdminLeaveEmail('');
+                                                  setAdminLeaveRoleNote('');
+                                                  setAdminLeaveNote('');
+                                                }
+                                              }}
+                                              className="px-2.5 py-1 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1"
+                                            >
+                                              <Plus className="w-3.5 h-3.5" />
+                                              <span>
+                                                {adminLeaveFormMeetingId ===
+                                                meeting.id
+                                                  ? '收合請假登記'
+                                                  : '代為登記教師請假'}
+                                              </span>
+                                            </button>
+                                          </div>
                                         </div>
+
+                                        {adminProxyFormMeetingId ===
+                                          meeting.id && (
+                                          <div className="p-3.5 sm:p-4 bg-emerald-50/55 border-b border-emerald-200 space-y-3 text-xs">
+                                            <div className="space-y-0.5">
+                                              <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+                                                <PenTool className="w-3.5 h-3.5 text-emerald-700" />
+                                                <span>
+                                                  現場協助簽到（適用未帶手機、忘記密碼或無法登入之與會教師）
+                                                </span>
+                                              </div>
+                                              <p className="text-[11px] text-emerald-900/90">
+                                                無需切換或登入對方帳號，請由與會教師直接填寫姓名並於下方簽名欄親筆簽名送出，即正式列為「出席」。
+                                              </p>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                              <input
+                                                type="text"
+                                                maxLength={100}
+                                                value={adminProxyName}
+                                                onChange={(e) =>
+                                                  setAdminProxyName(
+                                                    e.target.value,
+                                                  )
+                                                }
+                                                placeholder="與會教師姓名 *"
+                                                className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                              />
+                                              <input
+                                                type="text"
+                                                maxLength={120}
+                                                value={adminProxyRoleNote}
+                                                onChange={(e) =>
+                                                  setAdminProxyRoleNote(
+                                                    e.target.value,
+                                                  )
+                                                }
+                                                placeholder="職務 / 年段（選填，例：四年級導師）"
+                                                className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                              />
+                                              <input
+                                                type="email"
+                                                maxLength={200}
+                                                value={adminProxyEmail}
+                                                onChange={(e) =>
+                                                  setAdminProxyEmail(
+                                                    e.target.value,
+                                                  )
+                                                }
+                                                placeholder="教師信箱（選填，可留白）"
+                                                className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                              />
+                                              <input
+                                                type="text"
+                                                maxLength={200}
+                                                value={adminProxyNote}
+                                                onChange={(e) =>
+                                                  setAdminProxyNote(
+                                                    e.target.value,
+                                                  )
+                                                }
+                                                placeholder="備註（選填，預設：現場協助簽到）"
+                                                className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                              />
+                                            </div>
+                                            <SignaturePad
+                                              key={`proxy-pad-${meeting.id}-${adminProxyPadNonce}`}
+                                              onChange={setAdminProxySigDataUrl}
+                                              signerLabel={
+                                                adminProxyName.trim() ||
+                                                '與會教師（平板親簽）'
+                                              }
+                                            />
+                                            <div className="flex justify-end gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setAdminProxyFormMeetingId(
+                                                    null,
+                                                  )
+                                                }
+                                                className="px-3 py-1.5 text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
+                                              >
+                                                取消
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={
+                                                  isSubmittingAdminProxy ||
+                                                  !adminProxyName.trim() ||
+                                                  !adminProxySigDataUrl
+                                                }
+                                                onClick={() =>
+                                                  handleAdminAddProxyAttendanceRecord(
+                                                    meeting,
+                                                  )
+                                                }
+                                                className="px-4 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5"
+                                              >
+                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                <span>
+                                                  {isSubmittingAdminProxy
+                                                    ? '寫入出席名冊中...'
+                                                    : '確認完成現場簽到'}
+                                                </span>
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
 
                                         {adminLeaveFormMeetingId ===
                                           meeting.id && (
@@ -4436,7 +4681,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                         <td className="py-2 px-3 font-mono-tabular text-stone-600">
                                                           {rec.userEmail || (
                                                             <span className="text-stone-400">
-                                                              （管理員代登）
+                                                              {recIsLeave
+                                                                ? '（管理員代登）'
+                                                                : '（現場協助簽到）'}
                                                             </span>
                                                           )}
                                                         </td>

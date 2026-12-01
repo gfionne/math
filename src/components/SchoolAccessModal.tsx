@@ -20,6 +20,7 @@ import {
   TeacherSiteApplyPanel,
   TeacherSiteRequestSubmitInput,
 } from './TeacherSiteApplyPanel';
+import {InAppBrowserBanner} from './InAppBrowserBanner';
 
 interface SchoolAccessModalProps {
   isOpen: boolean;
@@ -155,6 +156,8 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
             {reasonDescription ||
               '使用任一已驗證的 Google 帳號登入，即可參與會議簽到、管理個人資料，或申請開啟 1 位教師專屬的個人教學與班網；「領域社群」專區僅限西門國小教師帳號（@hmes.tp.edu.tw）登入瀏覽。'}
           </p>
+
+          {!isSchoolAuthorized && <InAppBrowserBanner showCheckinDeskTip />}
 
           {isSchoolAuthorized && user ? (
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2 text-xs sm:text-sm">

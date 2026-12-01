@@ -1356,6 +1356,78 @@ export async function submitAdminTeacherLeaveRecord(
   }
 }
 
+export async function submitAdminProxyTeacherAttendance(
+  params: {
+    meetingId: string;
+    meetingTitle: string;
+    teacherName: string;
+    teacherEmail?: string;
+    roleOrNote?: string;
+    attendanceNote?: string;
+    signatureDataUrl: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('請先登入管理教師帳號。');
+  }
+
+  const safeMeetingId = params.meetingId.trim().slice(0, 90);
+  const safeName = truncateChars(params.teacherName, 100);
+  if (!safeMeetingId || !safeName) {
+    throw new Error('請填寫與會教師姓名。');
+  }
+
+  if (!isValidSignatureDataUrl(params.signatureDataUrl)) {
+    throw new Error('請先請與會教師於平板簽名框內親自手寫簽名。');
+  }
+
+  const rand = Math.random().toString(36).slice(2, 8);
+  const syntheticUid = `proxy_${Date.now()}_${rand}`;
+  const checkinId = `${safeMeetingId}_${syntheticUid}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const docPath = `${checkinsPath}/${checkinId}`;
+
+  const safeTitle =
+    truncateChars(params.meetingTitle || '社群會議', 160) || '社群會議';
+  const safeEmail = truncateChars(params.teacherEmail || '', 200);
+  const safeNote = truncateChars(params.roleOrNote || '', 120);
+  const safeAttendanceNote =
+    truncateChars(params.attendanceNote || '', 200) || '現場協助簽到';
+
+  const payload: Record<string, unknown> = {
+    meetingId: safeMeetingId,
+    meetingTitle: safeTitle,
+    userUid: syntheticUid,
+    userName: safeName,
+    userEmail: safeEmail,
+    attendanceStatus: '出席',
+    leaveNote: safeAttendanceNote,
+    roleOrNote: safeNote,
+    signatureDataUrl: params.signatureDataUrl,
+    checkedInAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
+
+  try {
+    await setDoc(doc(db, checkinsPath, checkinId), payload);
+    return checkinId;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '現場協助簽到失敗，請確認已登入授權管理帳號且已完成手寫簽名。',
+      );
+    }
+  }
+}
+
 export async function submitParentCheckin(
   params: {
     meetingId: string;
@@ -1761,7 +1833,9 @@ export function buildPrintableMeetingSheetHtml(
         <tr class="${isLeave ? 'leave-row' : ''}">
           <td class="num">${idx + 1}</td>
           <td class="name">${escapeHtml(item.userName)}</td>
-          <td class="email">${escapeHtml(item.userEmail || '（管理員代登）')}</td>
+          <td class="email">${escapeHtml(
+            item.userEmail || (isLeave ? '（管理員代登）' : '（現場協助簽到）'),
+          )}</td>
           <td class="note">${escapeHtml(status)}${combinedNote ? `｜${escapeHtml(combinedNote)}` : ''}</td>
           <td class="sig">${sigCell}</td>
           <td class="time">${escapeHtml(dt)}</td>

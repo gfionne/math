@@ -327,7 +327,7 @@
         },
         "userUid": {
           "type": "string",
-          "description": "Firebase Auth UID of the checking-in teacher (or generated ID when recorded by an admin for an absent teacher).",
+          "description": "Firebase Auth UID of the checking-in teacher (or generated proxy_/leave_ ID when recorded by an admin on behalf of an on-site or absent teacher).",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
@@ -340,7 +340,7 @@
         },
         "userEmail": {
           "type": "string",
-          "description": "Verified institutional or admin email (may be empty string when an admin records leave on behalf of an absent teacher).",
+          "description": "Verified institutional or admin email (may be empty string when an admin records proxy attendance or leave on behalf of a teacher).",
           "maxLength": 200
         },
         "attendanceStatus": {
