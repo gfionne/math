@@ -143,7 +143,7 @@ export function isHmesSchoolEmail(email?: string | null): boolean {
 }
 
 export function formatStudentAccountBlockedMessage(email: string): string {
-  return `偵測到西門國小學生帳號（${email}，學號格式為 hmes1xxxxx / s1xxxxx@hmes.tp.edu.tw）。本登入入口僅供教師使用；學生不需登入即可直接瀏覽首頁文章、教學資源與學力檢測題庫！`;
+  return `偵測到學生帳號（${email}），這裡只能西門教師登入，請切換為教師 Google 帳號重試。`;
 }
 
 export function isSchoolMemberAuthorized(

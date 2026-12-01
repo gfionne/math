@@ -4240,7 +4240,7 @@ function MainKnowledgeBaseApp() {
                   type="button"
                   onClick={() => openSchoolAccessModal()}
                   disabled={isSigningIn}
-                  title="僅限教師與管理員登入；學生免登入即可使用題庫與資源"
+                  title="教師與管理員登入"
                   className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
                   <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
