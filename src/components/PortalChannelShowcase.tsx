@@ -10,7 +10,6 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
-  GalleryHorizontalEnd,
   GraduationCap,
   List,
   Lock,
@@ -282,11 +281,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   activeChannelRef.current = safeActiveChannel;
 
-  const publishedClassBoardCount = useMemo(
-    () => classBoardItems.filter((item) => item.isPublished).length,
-    [classBoardItems],
-  );
-
   const visibleResources = useMemo(() => {
     return resources
       .filter((r) => isTeacherAdmin || r.isPublic)
@@ -350,59 +344,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         onRequestXimenSignIn,
       }),
     [
-      featuredPosts,
-      topicGroups,
-      checkPostLocked,
-      visibleResources,
-      publishedAssessmentQuestions,
-      assessmentGradeFilter,
-      assessmentTabName,
-      isXimenLocked,
-      isClass403Locked,
-      isPersonalSite,
-      isDomainCommunityLocked,
-      enabledChannelIds,
-      channelLabelOverrides,
-      classBoardItems,
-      onSelectPost,
-      onOpenResourcesHub,
-      onOpenAssessmentBank,
-      onOpenXimenStage,
-      onOpenClass403Stage,
-      onOpenClassBoard,
-      onOpenDomainCommunity,
-      onRequestXimenSignIn,
-    ],
-  );
-
-  const currentChannelDeck = useMemo(
-    () =>
-      buildChannelSwipeDeck({
-        activeChannel: safeActiveChannel,
-        featuredPosts,
-        topicGroups,
-        checkPostLocked,
-        visibleResources,
-        publishedAssessmentQuestions,
-        assessmentGradeFilter,
-        assessmentTabName,
-        isXimenLocked,
-        isClass403Locked,
-        isDomainCommunityLocked: !isPersonalSite && isDomainCommunityLocked,
-        enabledChannels: enabledChannelIds,
-        channelLabelOverrides,
-        classBoardItems,
-        onSelectPost,
-        onOpenResourcesHub,
-        onOpenAssessmentBank,
-        onOpenXimenStage,
-        onOpenClass403Stage,
-        onOpenClassBoard,
-        onOpenDomainCommunity,
-        onRequestXimenSignIn,
-      }),
-    [
-      safeActiveChannel,
       featuredPosts,
       topicGroups,
       checkPostLocked,
@@ -989,117 +930,79 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       aria-label="分區知識頻道卡片舞台"
       className="flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto px-4 sm:px-6 overflow-hidden"
     >
-      {/* Sleek Single-Row Major Channel Bar — stays rock-solid under <header> */}
+      {/* Sleek Single-Row Major Channel Bar — Mobile & Tablet only (desktop uses <header> nav to avoid duplication) */}
       <div
         ref={stickyBarRef}
-        className="shrink-0 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-1.5 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200"
+        className="lg:hidden shrink-0 z-20 -mx-4 sm:mx-0 px-3 sm:px-0 py-0.5 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200"
       >
-        <div className="flex items-center justify-between gap-3 min-w-0">
-          <div
-            ref={channelListRef}
-            role="tablist"
-            aria-label="網站主要大類項"
-            className="relative flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth min-w-0 py-1 px-0.5"
-          >
-            {effectiveChannelTabs.map((tab) => {
-              const isActive = safeActiveChannel === tab.id;
-              const tabCount =
-                tab.id === 'journal'
-                  ? filteredPosts.length
-                  : tab.id === 'classboard'
-                    ? publishedClassBoardCount
-                    : tab.id === 'resources'
-                      ? visibleResources.length
-                      : tab.id === 'assessment'
-                        ? publishedAssessmentQuestions.length
-                        : null;
-
-              return (
-                <button
-                  key={tab.id}
-                  ref={(el) => {
-                    channelTabRefs.current[tab.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => scrollToChannel(tab.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowRight') {
-                      e.preventDefault();
-                      stepChannelBy(1);
-                    } else if (e.key === 'ArrowLeft') {
-                      e.preventDefault();
-                      stepChannelBy(-1);
-                    }
-                  }}
-                  className={`relative min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm rounded-lg transition-all duration-200 ease-out whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 active:scale-[0.97] ${
-                    isActive
-                      ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-bold shadow-sm ring-2 ring-[var(--site-primary-ring)]'
-                      : 'text-stone-600 bg-white/60 border border-stone-200/75 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] hover:bg-white font-medium'
-                  }`}
-                >
-                  {tab.id === 'journal' && !isPersonalSite && isDomainCommunityLocked && (
+        <div
+          ref={channelListRef}
+          role="tablist"
+          aria-label="網站主要大類項"
+          className="relative flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth min-w-0"
+        >
+          {effectiveChannelTabs.map((tab) => {
+            const isActive = safeActiveChannel === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  channelTabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => scrollToChannel(tab.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    stepChannelBy(1);
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    stepChannelBy(-1);
+                  }
+                }}
+                className={`relative min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 active:scale-[0.98] ${
+                  isActive
+                    ? 'text-[var(--site-primary)] font-bold'
+                    : 'text-stone-600 hover:text-stone-950 font-medium'
+                }`}
+              >
+                {tab.id === 'journal' &&
+                  !isPersonalSite &&
+                  isDomainCommunityLocked && (
                     <Lock
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? 'text-amber-200' : 'text-amber-700'
-                      }`}
-                    />
-                  )}
-                  {tab.id === 'ximen' && isXimenLocked && (
-                    <Lock
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? 'text-amber-200' : 'text-amber-700'
-                      }`}
-                    />
-                  )}
-                  {tab.id === 'class403' && isClass403Locked && (
-                    <Lock
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? 'text-amber-200' : 'text-amber-700'
-                      }`}
-                    />
-                  )}
-                  <span>{tab.label}</span>
-                  {tabCount !== null && (
-                    <span
-                      className={`font-mono-tabular text-[11px] ${
+                      className={`w-3 h-3 shrink-0 ${
                         isActive
-                          ? 'text-[var(--site-primary-contrast)]/85 font-semibold'
-                          : 'text-stone-400'
+                          ? 'text-[var(--site-primary)]'
+                          : 'text-amber-700'
                       }`}
-                    >
-                      {tabCount}
-                    </span>
-                  )}
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 bottom-0.5 h-[2px] rounded-full bg-[var(--site-primary-contrast)]/80"
                     />
                   )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onOpenQuickSwipeDeck(
-                currentChannelDeck.scopeLabel,
-                currentChannelDeck.groups,
-                0,
-                0,
-              )
-            }
-            disabled={currentChannelDeck.groups.length === 0}
-            title={`開啟「${currentChannelDeck.scopeLabel}」大卡片滑動瀏覽`}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-stone-200 rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] disabled:opacity-40 transition-all whitespace-nowrap shrink-0"
-          >
-            <GalleryHorizontalEnd className="w-3.5 h-3.5 shrink-0" />
-            <span>滑動快覽</span>
-          </button>
+                {tab.id === 'ximen' && isXimenLocked && (
+                  <Lock
+                    className={`w-3 h-3 shrink-0 ${
+                      isActive ? 'text-[var(--site-primary)]' : 'text-amber-700'
+                    }`}
+                  />
+                )}
+                {tab.id === 'class403' && isClass403Locked && (
+                  <Lock
+                    className={`w-3 h-3 shrink-0 ${
+                      isActive ? 'text-[var(--site-primary)]' : 'text-amber-700'
+                    }`}
+                  />
+                )}
+                <span>{tab.label}</span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary)]"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1107,31 +1010,30 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       <div
         ref={stageViewportRef}
         onWheel={handleStageWheel}
-        className="flex-1 min-h-0 flex flex-col justify-between pt-2 pb-2 sm:pt-3 sm:pb-3 relative overflow-hidden"
+        className="flex-1 min-h-0 flex flex-col justify-between pt-2 pb-1.5 sm:pt-3 sm:pb-2.5 relative overflow-hidden"
       >
-        {/* Top Prev-Card Swipe Cue (appears cleanly when past Card 01 or dragging down) */}
-        {prevChannelMeta && (
-          <div className="shrink-0 pb-1.5 flex justify-center">
-            <button
-              type="button"
-              onClick={() => stepChannelBy(-1)}
-              className={`px-3 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                dragEdgeHint === 'prev-ready'
-                  ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold shadow-sm scale-[1.03]'
-                  : dragEdgeHint === 'prev'
-                    ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)]'
-                    : 'text-stone-500 hover:text-[var(--site-primary)] hover:bg-white/80'
-              }`}
-            >
-              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {dragEdgeHint === 'prev-ready'
-                  ? `放開返回：${prevChannelMeta.label}`
-                  : `上一張卡片：${prevChannelMeta.label}`}
-              </span>
-            </button>
-          </div>
-        )}
+        {/* Pull-to-prev feedback cue (shown only while actively pulling down) */}
+        {prevChannelMeta &&
+          (dragEdgeHint === 'prev' || dragEdgeHint === 'prev-ready') && (
+            <div className="shrink-0 pb-1.5 flex justify-center">
+              <button
+                type="button"
+                onClick={() => stepChannelBy(-1)}
+                className={`px-3 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                  dragEdgeHint === 'prev-ready'
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold shadow-sm scale-[1.03]'
+                    : 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)]'
+                }`}
+              >
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {dragEdgeHint === 'prev-ready'
+                    ? `放開返回：${prevChannelMeta.label}`
+                    : `上一張卡片：${prevChannelMeta.label}`}
+                </span>
+              </button>
+            </div>
+          )}
 
         {/* Active Foreground Card Viewport (allows internal scroll only if content exceeds height) */}
         <div
@@ -2323,7 +2225,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {/* Physical Card-Stack Backing Layers + Bottom Card-Deck Switcher */}
         <div className="shrink-0 pt-1">
           {nextChannelMeta && (
-            <div aria-hidden="true" className="pointer-events-none select-none mb-1.5">
+            <div
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none select-none mb-1.5"
+            >
               <div className="h-2 mx-3 sm:mx-6 rounded-b-xl border-x border-b border-stone-300/80 bg-[#F4EFE6]" />
               <div className="h-1.5 mx-6 sm:mx-12 rounded-b-xl border-x border-b border-stone-200/80 bg-[#EAE3D5]/75" />
             </div>
@@ -2334,7 +2239,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => stepChannelBy(-1)}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+                className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-stone-700 bg-white border border-stone-300/80 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
               >
                 <ChevronUp className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">上一張：{prevChannelMeta.label}</span>
@@ -2386,7 +2291,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => stepChannelBy(1)}
-                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97] ${
+                className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97] ${
                   dragEdgeHint === 'next-ready'
                     ? 'bg-[var(--site-primary-hover)] text-[var(--site-primary-contrast)] ring-2 ring-[var(--site-primary-ring)] scale-[1.03] shadow-sm'
                     : dragEdgeHint === 'next'
@@ -2394,7 +2299,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       : 'text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
                 }`}
               >
-                <span>
+                <span className="max-w-[116px] sm:max-w-none truncate">
                   {dragEdgeHint === 'next-ready'
                     ? `放開切換：${nextChannelMeta.label}`
                     : `下一張：${nextChannelMeta.label}`}
@@ -2405,7 +2310,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => scrollToChannel(sectionDescriptors[0]?.channel || 'journal')}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
+                className="min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-[0.97]"
               >
                 <ArrowUp className="w-3.5 h-3.5 shrink-0" />
                 <span>回到第 1 張</span>

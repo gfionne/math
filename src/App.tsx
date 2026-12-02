@@ -20,7 +20,6 @@ import {
   Download,
   ExternalLink,
   FileDown,
-  GalleryHorizontalEnd,
   Globe,
   Lock,
   Maximize2,
@@ -1801,63 +1800,6 @@ function MainKnowledgeBaseApp() {
       setIsAssessmentBankOpen(true);
     },
     [],
-  );
-
-  const activeChannelSwipeDeck = useMemo(
-    () =>
-      buildChannelSwipeDeck({
-        activeChannel: activePortalChannel,
-        featuredPosts: featuredSpotlightPosts,
-        topicGroups,
-        checkPostLocked,
-        visibleResources,
-        publishedAssessmentQuestions,
-        assessmentGradeFilter,
-        assessmentTabName,
-        isXimenLocked,
-        isClass403Locked,
-        isDomainCommunityLocked,
-        enabledChannels: personalVisibleChannels,
-        channelLabelOverrides: personalChannelLabelOverrides,
-        classBoardItems,
-        onSelectPost: setActivePost,
-        onOpenResourcesHub: handleOpenResourcesHub,
-        onOpenAssessmentBank: handleOpenAssessmentBank,
-        onOpenXimenStage: openXimenStage,
-        onOpenClass403Stage: openClass403Stage,
-        onOpenClassBoard: handleOpenClassBoard,
-        onOpenDomainCommunity: handleOpenDomainCommunity,
-        onRequestXimenSignIn: () =>
-          openSchoolAccessModal(
-            '登入西門教師帳號解鎖「領域社群」',
-            '「領域社群」專區僅限西門國小教師（@hmes.tp.edu.tw）開啟瀏覽，請使用校內教師帳號登入。',
-            false,
-            true,
-          ),
-      }),
-    [
-      activePortalChannel,
-      featuredSpotlightPosts,
-      topicGroups,
-      checkPostLocked,
-      visibleResources,
-      publishedAssessmentQuestions,
-      assessmentGradeFilter,
-      assessmentTabName,
-      isXimenLocked,
-      isClass403Locked,
-      isDomainCommunityLocked,
-      personalVisibleChannels,
-      personalChannelLabelOverrides,
-      classBoardItems,
-      handleOpenResourcesHub,
-      handleOpenAssessmentBank,
-      openXimenStage,
-      openClass403Stage,
-      handleOpenClassBoard,
-      handleOpenDomainCommunity,
-      openSchoolAccessModal,
-    ],
   );
 
   const categoryCounts = useMemo(() => {
@@ -3998,7 +3940,7 @@ function MainKnowledgeBaseApp() {
       {/* Responsive Navigation Bar (prevents title crushing or right-edge clipping on mobile) */}
       <header className="shrink-0 sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6">
-          <div className="min-h-[3.25rem] sm:min-h-[3.5rem] lg:min-h-[4rem] py-1.5 lg:py-0 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+          <div className="min-h-[3.25rem] sm:min-h-[3.5rem] lg:min-h-[3.75rem] py-1.5 lg:py-0 flex items-center justify-between gap-2 sm:gap-4 lg:gap-6 min-w-0">
             {/* Zone 1: Back-to-root button (on personal sites) + Brand Wordmark */}
             <div className="flex items-center gap-2 min-w-0">
               {isPersonalSite && (
@@ -4033,16 +3975,22 @@ function MainKnowledgeBaseApp() {
               </a>
             </div>
 
-            {/* Zone 2: Desktop Single-line Major Channel Nav Links */}
+            {/* Zone 2: Desktop Single-line Major Channel Nav Links (hidden on <lg where mobile tab strip takes over) */}
             <nav
               aria-label="主頻道切換"
-              className="hidden lg:flex items-center gap-1 text-xs xl:text-sm font-medium text-stone-600 shrink-0"
+              className="hidden lg:flex items-center gap-1 xl:gap-2 text-xs xl:text-sm font-medium text-stone-600 shrink-0"
             >
-              {PORTAL_MAJOR_CHANNELS.filter(
-                (ch) =>
-                  !personalVisibleChannels ||
-                  personalVisibleChannels.includes(ch.id),
-              ).map((ch) => {
+              {PORTAL_MAJOR_CHANNELS.filter((ch) => {
+                if (personalVisibleChannels) {
+                  if (!personalVisibleChannels.includes(ch.id)) return false;
+                } else if (ch.id === 'classboard') {
+                  return false;
+                }
+                if (ch.id === 'all' && featuredSpotlightPosts.length === 0) {
+                  return false;
+                }
+                return true;
+              }).map((ch) => {
                 const isActive = activePortalChannel === ch.id;
                 const locked =
                   !isPersonalSite &&
@@ -4056,44 +4004,31 @@ function MainKnowledgeBaseApp() {
                     key={ch.id}
                     type="button"
                     onClick={() => selectPortalChannel(ch.id)}
-                    className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 ${
+                    className={`relative px-2.5 py-2 inline-flex items-center gap-1 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold shadow-xs'
-                        : 'text-stone-700 hover:bg-stone-200/60 hover:text-stone-950'
+                        ? 'text-[var(--site-primary)] font-semibold'
+                        : 'text-stone-600 hover:text-stone-950'
                     }`}
                   >
                     {locked && (
                       <Lock
                         className={`w-3 h-3 shrink-0 ${
-                          isActive ? 'text-amber-200' : 'text-amber-700'
+                          isActive
+                            ? 'text-[var(--site-primary)]'
+                            : 'text-amber-700'
                         }`}
                       />
                     )}
                     <span>{displayLabel}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary)]"
+                      />
+                    )}
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => {
-                  setImmersiveSwipe({
-                    isOpen: true,
-                    scopeLabel: activeChannelSwipeDeck.scopeLabel,
-                    groups: activeChannelSwipeDeck.groups,
-                    topicIndex: 0,
-                    cardIndex: 0,
-                  });
-                }}
-                title="針對目前架構分區開啟滑動快覽：左右滑看同組內容、上下滑切換分組"
-                className={`ml-0.5 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0 ${
-                  immersiveSwipe.isOpen
-                    ? 'text-[var(--site-primary)] bg-[var(--site-primary-soft)] font-semibold'
-                    : 'text-stone-800 font-medium'
-                }`}
-              >
-                <GalleryHorizontalEnd className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-                <span>滑動快覽</span>
-              </button>
             </nav>
 
             {/* Zone 3: Consolidated Account Status + Primary Backend Drawer CTA + Sign Out */}
@@ -4110,14 +4045,14 @@ function MainKnowledgeBaseApp() {
                     }}
                     title="顯示本網頁 QR Code，方便現場簡報時聽眾掃碼進入"
                     aria-label="顯示本網頁 QR Code"
-                    className={`inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                    className={`inline-flex px-2 md:px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                       siteQrMode !== 'closed'
                         ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
-                        : 'bg-white text-stone-700 border-stone-300 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
+                        : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
                     }`}
                   >
                     <QrCode className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">網頁 QR</span>
+                    <span className="hidden md:inline">網頁 QR</span>
                   </button>
                 )}
 
@@ -4145,14 +4080,20 @@ function MainKnowledgeBaseApp() {
                           ? '目前授權等級：一般帳號'
                           : '目前授權等級：授權編輯'
                   }
-                  className={`px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                  className={`${
+                    canEditCurrentSiteSheets ||
+                    canManageCurrentSite ||
+                    (!isPersonalSite && isSchoolAuthorized)
+                      ? 'hidden md:inline-flex'
+                      : 'inline-flex'
+                  } px-2 py-1.5 text-xs font-medium rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     canManageCurrentSite
-                      ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)] hover:bg-[var(--site-primary-soft-strong)]'
+                      ? 'text-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
                       : isXimenAuthorized
-                        ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
+                        ? 'text-emerald-800 hover:bg-emerald-50'
                         : isSchoolAuthorized
-                          ? 'bg-sky-50/90 border-sky-200 text-sky-900 hover:bg-sky-100/80'
-                          : 'bg-amber-50/90 border-amber-200 text-amber-800 hover:bg-amber-100/80'
+                          ? 'text-sky-900 hover:bg-sky-50'
+                          : 'text-amber-800 hover:bg-amber-50'
                   }`}
                 >
                   {isXimenAuthorized ? (
@@ -4164,29 +4105,17 @@ function MainKnowledgeBaseApp() {
                       }`}
                     />
                   )}
-                  {canManageCurrentSite ? (
-                    <>
-                      <span className="hidden sm:inline">
-                        {isPersonalSite ? '網站擁有者' : '管理教師'}
-                      </span>
-                      <span className="sm:hidden">管理</span>
-                    </>
-                  ) : isXimenAuthorized ? (
-                    <>
-                      <span className="hidden sm:inline">西門教師</span>
-                      <span className="sm:hidden">西門</span>
-                    </>
-                  ) : isSchoolAuthorized ? (
-                    <>
-                      <span className="hidden sm:inline">一般帳號</span>
-                      <span className="sm:hidden">已登入</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="hidden sm:inline">授權編輯</span>
-                      <span className="sm:hidden">授權</span>
-                    </>
-                  )}
+                  <span>
+                    {canManageCurrentSite
+                      ? isPersonalSite
+                        ? '網站擁有者'
+                        : '管理教師'
+                      : isXimenAuthorized
+                        ? '西門教師'
+                        : isSchoolAuthorized
+                          ? '一般帳號'
+                          : '授權編輯'}
+                  </span>
                 </button>
               )}
 
@@ -4268,7 +4197,7 @@ function MainKnowledgeBaseApp() {
                     {isSigningIn ? '登入中...' : '帳號／管理者登入'}
                   </span>
                   <span className="sm:hidden">
-                    {isSigningIn ? '登入中' : 'Google 登入'}
+                    {isSigningIn ? '登入中' : '登入'}
                   </span>
                 </button>
               )}
