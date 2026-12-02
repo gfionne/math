@@ -6,6 +6,8 @@ import {
   MeetingSession,
   normalizeTeacherAttendanceStatus,
 } from '../services/meetingCheckinDb';
+import {getAccessToken} from '../services/googleAuth';
+import {resolveSignatureImageForCanvas} from '../services/signatureStorage';
 import {JournalPost} from '../types/journal';
 import {formatCategoryDisplay} from './postFormatting';
 
@@ -300,6 +302,9 @@ function createA4Page(): {
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    if (src.startsWith('https://')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -782,12 +787,17 @@ export async function generateMeetingMinutesPdfBlob(
 
     const mtg = config.linkedMeeting;
     const checkins = config.linkedCheckins;
+    const accessToken = getAccessToken();
     const loadedSigs = await Promise.all(
-      checkins.map((rec) =>
-        isValidSignatureDataUrl(rec.signatureDataUrl)
-          ? loadImage(rec.signatureDataUrl)
-          : Promise.resolve(null),
-      ),
+      checkins.map(async (rec) => {
+        if (!isValidSignatureDataUrl(rec.signatureDataUrl)) return null;
+        const safeDataUrl = await resolveSignatureImageForCanvas(
+          rec.signatureDataUrl,
+          accessToken,
+        );
+        if (!safeDataUrl) return null;
+        return loadImage(safeDataUrl);
+      }),
     );
 
     ctx.fillStyle = '#1E3A8A';
@@ -1056,7 +1066,7 @@ function escapeHtml(raw: string): string {
 export function buildPrintableMeetingMinutesHtml(
   post: JournalPost,
   config: MeetingMinutesConfig,
-  options?: {forWord?: boolean},
+  options?: {forWord?: boolean; resolvedSignatures?: Record<string, string>},
 ): string {
   const forWord = Boolean(options?.forWord);
   const blocks = parseJournalMarkdownToMinutesBlocks(post);
@@ -1153,11 +1163,18 @@ export function buildPrintableMeetingMinutesHtml(
                 minute: '2-digit',
                 hour12: false,
               });
-              const sigCell = isValidSignatureDataUrl(rec.signatureDataUrl)
-                ? `<img src="${rec.signatureDataUrl}" alt="${escapeHtml(rec.userName)}" class="sig-img" />`
+              const resolvedImgSrc = rec.signatureDataUrl.startsWith('sheet://')
+                ? options?.resolvedSignatures?.[rec.signatureDataUrl] || ''
+                : isValidSignatureDataUrl(rec.signatureDataUrl)
+                  ? rec.signatureDataUrl
+                  : '';
+              const sigCell = resolvedImgSrc
+                ? `<img src="${escapeHtml(resolvedImgSrc)}" alt="${escapeHtml(rec.userName)}" class="sig-img" />`
                 : isLeave
                   ? `<span class="leave-badge">請假：${escapeHtml(status)}</span>`
-                  : '<span class="muted">（未附簽名）</span>';
+                  : isValidSignatureDataUrl(rec.signatureDataUrl)
+                    ? '<span class="muted">（簽名已存於外部 Sheet）</span>'
+                    : '<span class="muted">（尚未附手寫簽名）</span>';
               return `<tr class="${isLeave ? 'leave-row' : ''}">
                 <td class="center">${idx + 1}</td>
                 <td><strong>${escapeHtml(rec.userName)}</strong></td>

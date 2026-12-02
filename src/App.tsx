@@ -202,6 +202,7 @@ import {
   DataSourceMode,
   JournalPost,
   ResourceGradeBand,
+  SignatureStorageConfig,
   SiteSettings,
   SpreadsheetMeta,
   TeacherSiteConfig,
@@ -663,6 +664,10 @@ function MainKnowledgeBaseApp() {
       autoTitleFromSheet: activeTeacherSite.autoTitleFromSheet,
       lockedCategories: activeTeacherSite.lockedCategories ?? [],
       lockedNavOptions: [],
+      signatureStorageTarget: activeTeacherSite.signatureStorageTarget,
+      signatureSheetId: activeTeacherSite.signatureSheetId,
+      signatureSheetTabName: activeTeacherSite.signatureSheetTabName,
+      signatureDriveFolderName: activeTeacherSite.signatureDriveFolderName,
     });
     setClassBoardTabName(
       activeTeacherSite.classBoardTabName || DEFAULT_CLASS_BOARD_TAB_NAME,
@@ -1528,6 +1533,10 @@ function MainKnowledgeBaseApp() {
                 new Set([...cloudCfg.lockedNavOptions, 'domain-community']),
               )
             : ['meeting-checkin', 'domain-community'],
+          signatureStorageTarget: cloudCfg.signatureStorageTarget,
+          signatureSheetId: cloudCfg.signatureSheetId,
+          signatureSheetTabName: cloudCfg.signatureSheetTabName,
+          signatureDriveFolderName: cloudCfg.signatureDriveFolderName,
         });
 
         if (cloudCfg.hiddenOfficialAssetIds !== undefined) {
@@ -2643,14 +2652,25 @@ function MainKnowledgeBaseApp() {
   const handleSaveSiteSettings = async (
     nextSettings: SiteSettings,
   ): Promise<{success: boolean; message: string}> => {
-    const normalizedSettings: SiteSettings = {
+    const mergedSettings: SiteSettings = {
       ...nextSettings,
       sitePrimaryColor: normalizeHexColor(
         nextSettings.sitePrimaryColor,
         DEFAULT_SITE_PRIMARY_COLOR,
       ),
+      signatureStorageTarget:
+        nextSettings.signatureStorageTarget ??
+        siteSettings.signatureStorageTarget,
+      signatureSheetId:
+        nextSettings.signatureSheetId ?? siteSettings.signatureSheetId,
+      signatureSheetTabName:
+        nextSettings.signatureSheetTabName ??
+        siteSettings.signatureSheetTabName,
+      signatureDriveFolderName:
+        nextSettings.signatureDriveFolderName ??
+        siteSettings.signatureDriveFolderName,
     };
-    setSiteSettings(normalizedSettings);
+    setSiteSettings(mergedSettings);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -2666,14 +2686,18 @@ function MainKnowledgeBaseApp() {
           ...activeTeacherSite,
           spreadsheetId: activeId || activeTeacherSite.spreadsheetId,
           tabName: activeTab || activeTeacherSite.tabName,
-          siteTitle: normalizedSettings.siteTitle,
-          siteSubtitle: normalizedSettings.siteSubtitle,
-          heroHeading: normalizedSettings.heroHeading,
-          heroDescription: normalizedSettings.heroDescription,
-          sitePrimaryColor: normalizedSettings.sitePrimaryColor,
-          autoDynamicTitle: normalizedSettings.autoDynamicTitle,
-          autoTitleFromSheet: normalizedSettings.autoTitleFromSheet,
-          lockedCategories: normalizedSettings.lockedCategories ?? [],
+          siteTitle: mergedSettings.siteTitle,
+          siteSubtitle: mergedSettings.siteSubtitle,
+          heroHeading: mergedSettings.heroHeading,
+          heroDescription: mergedSettings.heroDescription,
+          sitePrimaryColor: mergedSettings.sitePrimaryColor,
+          autoDynamicTitle: mergedSettings.autoDynamicTitle,
+          autoTitleFromSheet: mergedSettings.autoTitleFromSheet,
+          lockedCategories: mergedSettings.lockedCategories ?? [],
+          signatureStorageTarget: mergedSettings.signatureStorageTarget,
+          signatureSheetId: mergedSettings.signatureSheetId,
+          signatureSheetTabName: mergedSettings.signatureSheetTabName,
+          signatureDriveFolderName: mergedSettings.signatureDriveFolderName,
         });
         return {
           success: true,
@@ -2694,7 +2718,7 @@ function MainKnowledgeBaseApp() {
         await saveSharedSiteConfig({
           spreadsheetId: activeId,
           tabName: activeTab,
-          ...normalizedSettings,
+          ...mergedSettings,
           hiddenOfficialAssetIds,
         });
         cloudSynced = true;
@@ -2706,7 +2730,7 @@ function MainKnowledgeBaseApp() {
     const localRes = await saveSiteConfig({
       spreadsheetId: activeId || undefined,
       tabName: activeTab,
-      ...normalizedSettings,
+      ...mergedSettings,
     });
 
     if (cloudSynced) {
@@ -2726,6 +2750,81 @@ function MainKnowledgeBaseApp() {
     }
 
     return localRes;
+  };
+
+  const handleSaveSignatureStorageConfig = async (
+    cfg: SignatureStorageConfig,
+  ): Promise<{success: boolean; message: string}> => {
+    const nextSettings: SiteSettings = {
+      ...siteSettings,
+      signatureStorageTarget: cfg.target,
+      signatureSheetId: (cfg.sheetId || '').trim(),
+      signatureSheetTabName: (cfg.sheetTabName || '').trim() || 'MeetingSignatures',
+      signatureDriveFolderName:
+        (cfg.driveFolderName || '').trim() || 'MeetingSignatures',
+    };
+    setSiteSettings(nextSettings);
+
+    const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
+    const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
+
+    if (isPersonalSite && activeTeacherSite) {
+      if (!isCurrentUserSiteOwner) {
+        return {
+          success: false,
+          message: '僅本個人網站的申請教師本人可變更簽名儲存位置設定。',
+        };
+      }
+      try {
+        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
+          ...activeTeacherSite,
+          signatureStorageTarget: nextSettings.signatureStorageTarget,
+          signatureSheetId: nextSettings.signatureSheetId,
+          signatureSheetTabName: nextSettings.signatureSheetTabName,
+          signatureDriveFolderName: nextSettings.signatureDriveFolderName,
+        });
+        return {
+          success: true,
+          message:
+            cfg.target === 'sheet'
+              ? `已儲存簽名儲存設定：Google Sheet 分頁「${nextSettings.signatureSheetTabName}」`
+              : `已儲存簽名儲存設定：個人 Google 雲端硬碟「PesMath_Journal_Assets/${nextSettings.signatureDriveFolderName}」`,
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          message: err?.message || '儲存個人網站簽名儲存設定失敗。',
+        };
+      }
+    }
+
+    if (!auth.currentUser) {
+      return {
+        success: false,
+        message: '請先登入授權管理員帳號後再儲存設定。',
+      };
+    }
+
+    try {
+      await saveSharedSiteConfig({
+        spreadsheetId: activeId,
+        tabName: activeTab,
+        ...nextSettings,
+        hiddenOfficialAssetIds,
+      });
+      return {
+        success: true,
+        message:
+          cfg.target === 'sheet'
+            ? `已將全站簽名儲存位置設為 Google Sheet 分頁「${nextSettings.signatureSheetTabName}」！`
+            : `已將全站簽名儲存位置設為個人 Google 雲端硬碟「PesMath_Journal_Assets/${nextSettings.signatureDriveFolderName}」！`,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || '同步簽名儲存位置至雲端設定失敗。',
+      };
+    }
   };
 
   const handlePublishDefaultSpreadsheet = async (
@@ -2844,7 +2943,13 @@ function MainKnowledgeBaseApp() {
             token,
           );
           setSheetMeta({...sheetMeta, tabs: updatedTabs});
-          setSiteSettings(nextSettings);
+          setSiteSettings((prev) => ({
+            ...nextSettings,
+            signatureStorageTarget: prev.signatureStorageTarget,
+            signatureSheetId: prev.signatureSheetId,
+            signatureSheetTabName: prev.signatureSheetTabName,
+            signatureDriveFolderName: prev.signatureDriveFolderName,
+          }));
           if (isPersonalSite && activeTeacherSite && isCurrentUserSiteOwner) {
             await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
               ...activeTeacherSite,
@@ -2870,6 +2975,7 @@ function MainKnowledgeBaseApp() {
                 await saveSharedSiteConfig({
                   spreadsheetId: sheetMeta.spreadsheetId,
                   tabName: sheetMeta.activeTab,
+                  ...siteSettings,
                   ...nextSettings,
                   hiddenOfficialAssetIds,
                 });
@@ -5723,6 +5829,10 @@ function MainKnowledgeBaseApp() {
         posts={posts}
         meetingScope={activeMeetingScope}
         siteTitle={siteSettings.siteTitle}
+        siteSettings={siteSettings}
+        defaultSpreadsheetId={resolveActiveTargetSheetId()}
+        hasAccessToken={hasAccessToken}
+        onSaveSignatureStorageConfig={handleSaveSignatureStorageConfig}
         onOpenLinkedPost={(slug) => {
           const found = posts.find((p) => p.slug === slug);
           if (found) {

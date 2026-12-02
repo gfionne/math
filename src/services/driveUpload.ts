@@ -463,3 +463,162 @@ export async function deleteDriveFile(
     return false;
   }
 }
+
+/**
+ * 將 Base64 Data URL 轉成瀏覽器 File 物件，供直接上傳至個人 Google 雲端硬碟
+ */
+export function dataUrlToFile(dataUrl: string, fileName: string): File {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error('無效的簽名圖檔資料格式。');
+  }
+  const mimeType = match[1];
+  const base64 = match[2];
+  const binaryStr = atob(base64);
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return new File([bytes], fileName, {type: mimeType});
+}
+
+/**
+ * 將會議簽到親筆簽名圖檔上傳至教師個人 Google 雲端硬碟：
+ * 路徑為 PesMath_Journal_Assets/{folderName || 'MeetingSignatures'}/{meetingFolder}
+ */
+export async function uploadSignatureImageToDrive(
+  dataUrl: string,
+  accessToken: string,
+  options: {
+    meetingTitle: string;
+    meetingId: string;
+    signerLabel: string;
+    folderName?: string;
+  },
+): Promise<DriveUploadResult> {
+  if (!accessToken) {
+    throw new Error('未取得 Google Drive 授權憑證，請先以教師管理帳號登入授權。');
+  }
+
+  const rootFolderId = await getOrCreatePesMathFolder(accessToken);
+  let targetFolderId = rootFolderId;
+
+  const baseSigFolder =
+    (options.folderName || 'MeetingSignatures')
+      .trim()
+      .replace(/[<>:"/\\|?*]/g, '_')
+      .slice(0, 60) || 'MeetingSignatures';
+
+  if (rootFolderId) {
+    const sigRootId = await getOrCreateFolder(
+      baseSigFolder,
+      accessToken,
+      rootFolderId,
+      'PesMath 會議與學校日親筆簽名圖檔存放資料夾（降低資料庫容量佔用）',
+    );
+    if (sigRootId) {
+      targetFolderId = sigRootId;
+      const cleanedMeetingFolder = (
+        options.meetingTitle ||
+        options.meetingId ||
+        'Meeting'
+      )
+        .trim()
+        .replace(/[<>:"/\\|?*]/g, '_')
+        .slice(0, 60);
+      if (cleanedMeetingFolder) {
+        const subId = await getOrCreateFolder(
+          cleanedMeetingFolder,
+          accessToken,
+          sigRootId,
+          `會議場次簽名圖檔：${cleanedMeetingFolder}`,
+        );
+        if (subId) {
+          targetFolderId = subId;
+        }
+      }
+    }
+  }
+
+  const ext = dataUrl.startsWith('data:image/webp')
+    ? 'webp'
+    : dataUrl.startsWith('data:image/jpeg')
+      ? 'jpg'
+      : 'png';
+  const safeSigner =
+    (options.signerLabel || 'signer')
+      .trim()
+      .replace(/[^\w\-\u4e00-\u9fff]/g, '_')
+      .slice(0, 32) || 'signer';
+  const file = dataUrlToFile(dataUrl, `${safeSigner}.${ext}`);
+
+  return uploadMultipartToFolder(
+    file,
+    accessToken,
+    targetFolderId,
+    'sig',
+    `PesMath 簽到親筆簽名（${options.meetingTitle} - ${options.signerLabel}）`,
+  );
+}
+
+/**
+ * 透過 Google Drive API（或公開縮圖/CDN）讀取雲端硬碟圖片並轉為 Base64 Data URL，
+ * 確保繪製 A4 PDF Canvas 時不會觸發瀏覽器跨域畫布汙染 (CORS Tainted Canvas)。
+ */
+export async function fetchDriveFileAsDataUrl(
+  fileId: string,
+  accessToken?: string | null,
+): Promise<string | null> {
+  if (!fileId) return null;
+
+  const blobToDataUrl = (blob: Blob): Promise<string | null> =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+
+  if (accessToken) {
+    try {
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
+      );
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 0) {
+          return await blobToDataUrl(blob);
+        }
+      }
+    } catch {
+      // Fallback to public CDN below
+    }
+  }
+
+  const publicUrls = [
+    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}`,
+    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w800`,
+  ];
+  for (const url of publicUrls) {
+    try {
+      const res = await fetch(url, {mode: 'cors'});
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size > 0 && blob.type.startsWith('image/')) {
+          return await blobToDataUrl(blob);
+        }
+      }
+    } catch {
+      // Try next fallback
+    }
+  }
+
+  return null;
+}

@@ -207,6 +207,11 @@ export function subscribeSharedSiteConfig(
             .slice(0, 10)
         : undefined;
 
+      const rawSigTarget =
+        d.signatureStorageTarget === 'sheet' || d.signatureStorageTarget === 'drive'
+          ? d.signatureStorageTarget
+          : undefined;
+
       const nextConfig: SharedCloudSiteConfig = {
         spreadsheetId: String(d.spreadsheetId ?? ''),
         tabName: String(d.tabName ?? 'Posts') || 'Posts',
@@ -227,6 +232,20 @@ export function subscribeSharedSiteConfig(
         ...(hiddenIds !== undefined ? {hiddenOfficialAssetIds: hiddenIds} : {}),
         ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
         ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
+        ...(rawSigTarget ? {signatureStorageTarget: rawSigTarget} : {}),
+        ...(typeof d.signatureSheetId === 'string'
+          ? {signatureSheetId: d.signatureSheetId.trim().slice(0, 200)}
+          : {}),
+        ...(typeof d.signatureSheetTabName === 'string'
+          ? {signatureSheetTabName: d.signatureSheetTabName.trim().slice(0, 100)}
+          : {}),
+        ...(typeof d.signatureDriveFolderName === 'string'
+          ? {
+              signatureDriveFolderName: d.signatureDriveFolderName
+                .trim()
+                .slice(0, 80),
+            }
+          : {}),
       };
       writeCachedSharedSiteConfig(nextConfig);
       onUpdate(nextConfig);
@@ -308,6 +327,25 @@ export async function saveSharedSiteConfig(
   }
   if (sanitizedLockedNavOptions !== undefined) {
     payload.lockedNavOptions = sanitizedLockedNavOptions;
+  }
+  if (
+    config.signatureStorageTarget === 'drive' ||
+    config.signatureStorageTarget === 'sheet'
+  ) {
+    payload.signatureStorageTarget = config.signatureStorageTarget;
+  }
+  if (config.signatureSheetId !== undefined) {
+    payload.signatureSheetId = String(config.signatureSheetId).trim().slice(0, 200);
+  }
+  if (config.signatureSheetTabName !== undefined) {
+    payload.signatureSheetTabName = String(config.signatureSheetTabName)
+      .trim()
+      .slice(0, 100);
+  }
+  if (config.signatureDriveFolderName !== undefined) {
+    payload.signatureDriveFolderName = String(config.signatureDriveFolderName)
+      .trim()
+      .slice(0, 80);
   }
 
   writeCachedSharedSiteConfig(config);

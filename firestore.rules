@@ -106,7 +106,11 @@ service cloud.firestore {
         'sitePrimaryColor',
         'hiddenOfficialAssetIds',
         'lockedCategories',
-        'lockedNavOptions'
+        'lockedNavOptions',
+        'signatureStorageTarget',
+        'signatureSheetId',
+        'signatureSheetTabName',
+        'signatureDriveFolderName'
       ]) &&
       data.spreadsheetId is string && data.spreadsheetId.size() <= 200 &&
       data.tabName is string && data.tabName.size() >= 1 && data.tabName.size() <= 100 &&
@@ -150,6 +154,22 @@ service cloud.firestore {
           data.lockedNavOptions[0].size() >= 1 &&
           data.lockedNavOptions[0].size() <= 40
         ))
+      )) &&
+      (!('signatureStorageTarget' in data) || (
+        data.signatureStorageTarget is string &&
+        data.signatureStorageTarget in ['drive', 'sheet']
+      )) &&
+      (!('signatureSheetId' in data) || (
+        data.signatureSheetId is string &&
+        data.signatureSheetId.size() <= 200
+      )) &&
+      (!('signatureSheetTabName' in data) || (
+        data.signatureSheetTabName is string &&
+        data.signatureSheetTabName.size() <= 100
+      )) &&
+      (!('signatureDriveFolderName' in data) || (
+        data.signatureDriveFolderName is string &&
+        data.signatureDriveFolderName.size() <= 80
       ));
     }
 
@@ -250,6 +270,10 @@ service cloud.firestore {
         'enabledChannels',
         'lockedCategories',
         'lockedNavOptions',
+        'signatureStorageTarget',
+        'signatureSheetId',
+        'signatureSheetTabName',
+        'signatureDriveFolderName',
         'createdAt',
         'updatedAt',
         'updatedByUid'
@@ -289,6 +313,22 @@ service cloud.firestore {
           data.lockedNavOptions[0].size() >= 1 &&
           data.lockedNavOptions[0].size() <= 40
         ))
+      )) &&
+      (!('signatureStorageTarget' in data) || (
+        data.signatureStorageTarget is string &&
+        data.signatureStorageTarget in ['drive', 'sheet']
+      )) &&
+      (!('signatureSheetId' in data) || (
+        data.signatureSheetId is string &&
+        data.signatureSheetId.size() <= 200
+      )) &&
+      (!('signatureSheetTabName' in data) || (
+        data.signatureSheetTabName is string &&
+        data.signatureSheetTabName.size() <= 100
+      )) &&
+      (!('signatureDriveFolderName' in data) || (
+        data.signatureDriveFolderName is string &&
+        data.signatureDriveFolderName.size() <= 80
       )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
@@ -455,6 +495,55 @@ service cloud.firestore {
       return !('attendanceStatus' in data) || data.attendanceStatus == '出席';
     }
 
+    function isValidInlineSignatureDataUrl(sig) {
+      return sig is string &&
+        sig.size() >= 22 &&
+        sig.size() <= 200000 &&
+        sig.matches('^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidExternalSignatureRef(sig) {
+      return sig is string &&
+        sig.size() >= 16 &&
+        sig.size() <= 500 &&
+        (
+          sig.matches('^https://(lh3\\.googleusercontent\\.com/d/|drive\\.google\\.com/uc\\?(export=view&)?id=)[A-Za-z0-9_-]{10,120}$') ||
+          sig.matches('^sheet://[A-Za-z0-9_-]{15,120}/[^/\\s]{1,200}/[A-Za-z0-9_-]{4,120}$')
+        );
+    }
+
+    function isValidSignatureValue(sig) {
+      return isValidInlineSignatureDataUrl(sig) || isValidExternalSignatureRef(sig);
+    }
+
+    function isValidExternalSignatureMeta(data) {
+      return (!('signatureStorageType' in data) || (
+          data.signatureStorageType is string &&
+          data.signatureStorageType in ['firestore', 'drive', 'sheet']
+        )) &&
+        (!('signatureDriveFileId' in data) || (
+          data.signatureDriveFileId is string &&
+          data.signatureDriveFileId.size() <= 128
+        )) &&
+        (!('signatureSheetId' in data) || (
+          data.signatureSheetId is string &&
+          data.signatureSheetId.size() <= 200
+        )) &&
+        (!('signatureSheetTab' in data) || (
+          data.signatureSheetTab is string &&
+          data.signatureSheetTab.size() <= 100
+        )) &&
+        (!('signatureArchivedAt' in data) || data.signatureArchivedAt == null || data.signatureArchivedAt is timestamp);
+    }
+
+    function isInlineOnlySignatureMeta(data) {
+      return (!('signatureStorageType' in data) || data.signatureStorageType == 'firestore') &&
+        (!('signatureDriveFileId' in data) || data.signatureDriveFileId == '') &&
+        (!('signatureSheetId' in data) || data.signatureSheetId == '') &&
+        (!('signatureSheetTab' in data) || data.signatureSheetTab == '') &&
+        (!('signatureArchivedAt' in data) || data.signatureArchivedAt == null);
+    }
+
     function isValidMeetingCheckin(data) {
       return data.keys().hasAll([
         'meetingId',
@@ -477,6 +566,11 @@ service cloud.firestore {
         'leaveNote',
         'roleOrNote',
         'signatureDataUrl',
+        'signatureStorageType',
+        'signatureDriveFileId',
+        'signatureSheetId',
+        'signatureSheetTab',
+        'signatureArchivedAt',
         'siteOwnerUid',
         'checkedInAt',
         'updatedAt'
@@ -490,21 +584,18 @@ service cloud.firestore {
       (!('leaveNote' in data) || (data.leaveNote is string && data.leaveNote.size() <= 200)) &&
       data.roleOrNote is string && data.roleOrNote.size() <= 120 &&
       (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      isValidExternalSignatureMeta(data) &&
       data.signatureDataUrl is string &&
       data.signatureDataUrl.size() <= 200000 &&
       (
         (
           isAttendancePresent(data) &&
-          data.signatureDataUrl.size() >= 22 &&
-          data.signatureDataUrl.matches('^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$')
+          isValidSignatureValue(data.signatureDataUrl)
         ) || (
           !isAttendancePresent(data) &&
           (
             data.signatureDataUrl == '' ||
-            (
-              data.signatureDataUrl.size() >= 22 &&
-              data.signatureDataUrl.matches('^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$')
-            )
+            isValidSignatureValue(data.signatureDataUrl)
           )
         )
       ) &&
@@ -530,6 +621,11 @@ service cloud.firestore {
         'parentName',
         'relationshipOrNote',
         'signatureDataUrl',
+        'signatureStorageType',
+        'signatureDriveFileId',
+        'signatureSheetId',
+        'signatureSheetTab',
+        'signatureArchivedAt',
         'siteOwnerUid',
         'checkedInAt',
         'updatedAt'
@@ -540,10 +636,8 @@ service cloud.firestore {
       data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 80 &&
       data.relationshipOrNote is string && data.relationshipOrNote.size() <= 120 &&
       (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
-      data.signatureDataUrl is string &&
-      data.signatureDataUrl.size() >= 22 &&
-      data.signatureDataUrl.size() <= 200000 &&
-      data.signatureDataUrl.matches('^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$') &&
+      isValidExternalSignatureMeta(data) &&
+      isValidSignatureValue(data.signatureDataUrl) &&
       data.checkedInAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -575,7 +669,11 @@ service cloud.firestore {
           'updatedByUid',
           'hiddenOfficialAssetIds',
           'lockedCategories',
-          'lockedNavOptions'
+          'lockedNavOptions',
+          'signatureStorageTarget',
+          'signatureSheetId',
+          'signatureSheetTabName',
+          'signatureDriveFolderName'
         ]);
 
       allow delete: if false;
@@ -726,6 +824,12 @@ service cloud.firestore {
             incoming().userEmail.lower() == request.auth.token.email.lower() &&
             isMeetingWithinWindow(get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data) &&
             (
+              isAdmin() || (
+                isInlineOnlySignatureMeta(incoming()) &&
+                (incoming().signatureDataUrl == '' || isValidInlineSignatureDataUrl(incoming().signatureDataUrl))
+              )
+            ) &&
+            (
               isAttendancePresent(incoming()) ||
               !('allowLeaveReport' in get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data) ||
               get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data.allowLeaveReport == true
@@ -735,7 +839,7 @@ service cloud.firestore {
             (
               (
                 isAttendancePresent(incoming()) &&
-                incoming().signatureDataUrl.size() >= 22
+                isValidSignatureValue(incoming().signatureDataUrl)
               ) || (
                 !isAttendancePresent(incoming()) &&
                 incoming().signatureDataUrl == ''
@@ -760,6 +864,11 @@ service cloud.firestore {
               'roleOrNote',
               'userName',
               'signatureDataUrl',
+              'signatureStorageType',
+              'signatureDriveFileId',
+              'signatureSheetId',
+              'signatureSheetTab',
+              'signatureArchivedAt',
               'updatedAt'
             ])
           ) || (
@@ -771,8 +880,26 @@ service cloud.firestore {
               'roleOrNote',
               'userName',
               'signatureDataUrl',
+              'signatureStorageType',
+              'signatureDriveFileId',
+              'signatureSheetId',
+              'signatureSheetTab',
+              'signatureArchivedAt',
               'updatedAt'
             ]) &&
+            (
+              !incoming().diff(existing()).affectedKeys().hasAny([
+                'signatureDataUrl',
+                'signatureStorageType',
+                'signatureDriveFileId',
+                'signatureSheetId',
+                'signatureSheetTab',
+                'signatureArchivedAt'
+              ]) || (
+                isInlineOnlySignatureMeta(incoming()) &&
+                (incoming().signatureDataUrl == '' || isValidInlineSignatureDataUrl(incoming().signatureDataUrl))
+              )
+            ) &&
             exists(/databases/$(database)/documents/meetings/$(existing().meetingId)) &&
             isMeetingWithinWindow(get(/databases/$(database)/documents/meetings/$(existing().meetingId)).data) &&
             (
@@ -804,6 +931,12 @@ service cloud.firestore {
         incoming().checkedInAt == request.time &&
         incoming().updatedAt == request.time &&
         (
+          isAdmin() || (
+            isValidInlineSignatureDataUrl(incoming().signatureDataUrl) &&
+            isInlineOnlySignatureMeta(incoming())
+          )
+        ) &&
+        (
           (
             exists(/databases/$(database)/documents/parentMeetings/$(incoming().meetingId)) &&
             get(/databases/$(database)/documents/parentMeetings/$(incoming().meetingId)).data.audience == 'parent' &&
@@ -826,6 +959,11 @@ service cloud.firestore {
           'parentName',
           'relationshipOrNote',
           'signatureDataUrl',
+          'signatureStorageType',
+          'signatureDriveFileId',
+          'signatureSheetId',
+          'signatureSheetTab',
+          'signatureArchivedAt',
           'updatedAt'
         ]);
 
@@ -943,6 +1081,10 @@ service cloud.firestore {
               'enabledChannels',
               'lockedCategories',
               'lockedNavOptions',
+              'signatureStorageTarget',
+              'signatureSheetId',
+              'signatureSheetTabName',
+              'signatureDriveFolderName',
               'updatedAt',
               'updatedByUid'
             ])
@@ -965,6 +1107,10 @@ service cloud.firestore {
               'enabledChannels',
               'lockedCategories',
               'lockedNavOptions',
+              'signatureStorageTarget',
+              'signatureSheetId',
+              'signatureSheetTabName',
+              'signatureDriveFolderName',
               'updatedAt',
               'updatedByUid'
             ])
@@ -1099,6 +1245,13 @@ service cloud.firestore {
               incoming().userEmail.lower() == request.auth.token.email.lower() &&
               isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) &&
               (
+                isAdmin() ||
+                isTenantSiteOwner(siteSlug) || (
+                  isInlineOnlySignatureMeta(incoming()) &&
+                  (incoming().signatureDataUrl == '' || isValidInlineSignatureDataUrl(incoming().signatureDataUrl))
+                )
+              ) &&
+              (
                 isAttendancePresent(incoming()) ||
                 !('allowLeaveReport' in get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data) ||
                 get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(incoming().meetingId)).data.allowLeaveReport == true
@@ -1108,7 +1261,7 @@ service cloud.firestore {
               (
                 (
                   isAttendancePresent(incoming()) &&
-                  incoming().signatureDataUrl.size() >= 22
+                  isValidSignatureValue(incoming().signatureDataUrl)
                 ) || (
                   !isAttendancePresent(incoming()) &&
                   incoming().signatureDataUrl == ''
@@ -1135,6 +1288,11 @@ service cloud.firestore {
                 'roleOrNote',
                 'userName',
                 'signatureDataUrl',
+                'signatureStorageType',
+                'signatureDriveFileId',
+                'signatureSheetId',
+                'signatureSheetTab',
+                'signatureArchivedAt',
                 'updatedAt'
               ])
             ) || (
@@ -1146,8 +1304,26 @@ service cloud.firestore {
                 'roleOrNote',
                 'userName',
                 'signatureDataUrl',
+                'signatureStorageType',
+                'signatureDriveFileId',
+                'signatureSheetId',
+                'signatureSheetTab',
+                'signatureArchivedAt',
                 'updatedAt'
               ]) &&
+              (
+                !incoming().diff(existing()).affectedKeys().hasAny([
+                  'signatureDataUrl',
+                  'signatureStorageType',
+                  'signatureDriveFileId',
+                  'signatureSheetId',
+                  'signatureSheetTab',
+                  'signatureArchivedAt'
+                ]) || (
+                  isInlineOnlySignatureMeta(incoming()) &&
+                  (incoming().signatureDataUrl == '' || isValidInlineSignatureDataUrl(incoming().signatureDataUrl))
+                )
+              ) &&
               exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)) &&
               isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId)).data) &&
               (
@@ -1189,6 +1365,13 @@ service cloud.firestore {
           incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
           incoming().checkedInAt == request.time &&
           incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isTenantSiteOwner(siteSlug) || (
+              isValidInlineSignatureDataUrl(incoming().signatureDataUrl) &&
+              isInlineOnlySignatureMeta(incoming())
+            )
+          ) &&
           exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)) &&
           get(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)).data.audience == 'parent' &&
           isMeetingWithinWindow(get(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentMeetings/$(incoming().meetingId)).data);
@@ -1206,6 +1389,11 @@ service cloud.firestore {
             'parentName',
             'relationshipOrNote',
             'signatureDataUrl',
+            'signatureStorageType',
+            'signatureDriveFileId',
+            'signatureSheetId',
+            'signatureSheetTab',
+            'signatureArchivedAt',
             'updatedAt'
           ]);
 

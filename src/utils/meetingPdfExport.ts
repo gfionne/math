@@ -7,6 +7,8 @@ import {
   normalizeTeacherAttendanceStatus,
   ParentCheckin,
 } from '../services/meetingCheckinDb';
+import {getAccessToken} from '../services/googleAuth';
+import {resolveSignatureImageForCanvas} from '../services/signatureStorage';
 
 const PAGE_W = 1240;
 const PAGE_H = 1754;
@@ -41,6 +43,9 @@ interface NormalizedAttendanceRow {
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    if (src.startsWith('https://')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -189,13 +194,18 @@ export async function generateMeetingAttendancePdfBlob(
         };
       });
 
-  // Preload all valid signature images concurrently
+  // Preload all valid signature images concurrently (resolving Drive / Sheet pointers cleanly)
+  const accessToken = getAccessToken();
   const loadedSignatures = await Promise.all(
-    rows.map((rec) =>
-      isValidSignatureDataUrl(rec.signatureDataUrl)
-        ? loadImage(rec.signatureDataUrl)
-        : Promise.resolve(null),
-    ),
+    rows.map(async (rec) => {
+      if (!isValidSignatureDataUrl(rec.signatureDataUrl)) return null;
+      const safeDataUrl = await resolveSignatureImageForCanvas(
+        rec.signatureDataUrl,
+        accessToken,
+      );
+      if (!safeDataUrl) return null;
+      return loadImage(safeDataUrl);
+    }),
   );
 
   const pages: HTMLCanvasElement[] = [];

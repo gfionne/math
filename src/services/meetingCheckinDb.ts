@@ -17,7 +17,8 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import {auth, db} from './googleAuth';
+import {auth, db, getAccessToken} from './googleAuth';
+import {deleteDriveFile} from './driveUpload';
 import {
   handleFirestoreError,
   isFirestoreQuotaError,
@@ -105,6 +106,8 @@ export interface MeetingSession {
   updatedAtMs: number;
 }
 
+export type SignatureStorageType = 'firestore' | 'drive' | 'sheet';
+
 export interface MeetingCheckin {
   id: string;
   meetingId: string;
@@ -116,6 +119,11 @@ export interface MeetingCheckin {
   leaveNote: string;
   roleOrNote: string;
   signatureDataUrl: string;
+  signatureStorageType?: SignatureStorageType;
+  signatureDriveFileId?: string;
+  signatureSheetId?: string;
+  signatureSheetTab?: string;
+  signatureArchivedAtMs?: number | null;
   checkedInAtMs: number;
   updatedAtMs: number;
 }
@@ -128,20 +136,79 @@ export interface ParentCheckin {
   parentName: string;
   relationshipOrNote: string;
   signatureDataUrl: string;
+  signatureStorageType?: SignatureStorageType;
+  signatureDriveFileId?: string;
+  signatureSheetId?: string;
+  signatureSheetTab?: string;
+  signatureArchivedAtMs?: number | null;
   checkedInAtMs: number;
   updatedAtMs: number;
 }
 
 const SIGNATURE_DATA_URL_REGEX =
   /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
+const DRIVE_SIGNATURE_URL_REGEX =
+  /^https:\/\/(lh3\.googleusercontent\.com\/d\/|drive\.google\.com\/uc\?(export=view&)?id=)[A-Za-z0-9_-]{10,120}$/;
+const SHEET_SIGNATURE_REF_REGEX =
+  /^sheet:\/\/[A-Za-z0-9_-]{15,120}\/[^/\s]{1,200}\/[A-Za-z0-9_-]{4,120}$/;
 
-export function isValidSignatureDataUrl(value: unknown): value is string {
+export function isValidInlineSignatureDataUrl(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     value.length >= 22 &&
     value.length <= 200000 &&
     SIGNATURE_DATA_URL_REGEX.test(value)
   );
+}
+
+export function isValidExternalSignatureRef(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length >= 16 &&
+    value.length <= 500 &&
+    (DRIVE_SIGNATURE_URL_REGEX.test(value) ||
+      SHEET_SIGNATURE_REF_REGEX.test(value))
+  );
+}
+
+export function isValidSignatureDataUrl(value: unknown): value is string {
+  return (
+    isValidInlineSignatureDataUrl(value) || isValidExternalSignatureRef(value)
+  );
+}
+
+export function isSignaturePendingOffload(value: unknown): value is string {
+  return isValidInlineSignatureDataUrl(value);
+}
+
+export function estimateSignatureSizeBytes(value: unknown): number {
+  if (typeof value !== 'string' || !value) return 0;
+  return value.length;
+}
+
+export function extractDriveFileIdFromSignatureUrl(url: string): string | null {
+  if (!url) return null;
+  const lh3Match = url.match(
+    /^https:\/\/lh3\.googleusercontent\.com\/d\/([A-Za-z0-9_-]{10,120})/,
+  );
+  if (lh3Match?.[1]) return lh3Match[1];
+  const ucMatch = url.match(
+    /^https:\/\/drive\.google\.com\/uc\?(?:export=view&)?id=([A-Za-z0-9_-]{10,120})/,
+  );
+  if (ucMatch?.[1]) return ucMatch[1];
+  return null;
+}
+
+function resolveSignatureStorageTypeFromDoc(
+  rawType: unknown,
+  signatureUrl: string,
+): SignatureStorageType {
+  if (rawType === 'drive' || rawType === 'sheet' || rawType === 'firestore') {
+    return rawType;
+  }
+  if (signatureUrl.startsWith('sheet://')) return 'sheet';
+  if (signatureUrl.startsWith('https://')) return 'drive';
+  return 'firestore';
 }
 
 export interface CreateMeetingSessionInput {
@@ -623,6 +690,9 @@ export function subscribeMyCheckins(
     (snapshot) => {
       const items: MeetingCheckin[] = snapshot.docs.map((snap) => {
         const d = snap.data();
+        const sigUrl = isValidSignatureDataUrl(d.signatureDataUrl)
+          ? d.signatureDataUrl
+          : '';
         return {
           id: snap.id,
           meetingId: String(d.meetingId ?? ''),
@@ -633,9 +703,20 @@ export function subscribeMyCheckins(
           attendanceStatus: normalizeTeacherAttendanceStatus(d.attendanceStatus),
           leaveNote: String(d.leaveNote ?? ''),
           roleOrNote: String(d.roleOrNote ?? ''),
-          signatureDataUrl: isValidSignatureDataUrl(d.signatureDataUrl)
-            ? d.signatureDataUrl
-            : '',
+          signatureDataUrl: sigUrl,
+          signatureStorageType: resolveSignatureStorageTypeFromDoc(
+            d.signatureStorageType,
+            sigUrl,
+          ),
+          signatureDriveFileId:
+            typeof d.signatureDriveFileId === 'string'
+              ? d.signatureDriveFileId
+              : '',
+          signatureSheetId:
+            typeof d.signatureSheetId === 'string' ? d.signatureSheetId : '',
+          signatureSheetTab:
+            typeof d.signatureSheetTab === 'string' ? d.signatureSheetTab : '',
+          signatureArchivedAtMs: toOptionalTimestampMs(d.signatureArchivedAt),
           checkedInAtMs: toTimestampMs(d.checkedInAt),
           updatedAtMs: toTimestampMs(d.updatedAt),
         };
@@ -682,6 +763,9 @@ export function subscribeAllCheckinsForAdmin(
     (snapshot) => {
       const items: MeetingCheckin[] = snapshot.docs.map((snap) => {
         const d = snap.data();
+        const sigUrl = isValidSignatureDataUrl(d.signatureDataUrl)
+          ? d.signatureDataUrl
+          : '';
         return {
           id: snap.id,
           meetingId: String(d.meetingId ?? ''),
@@ -692,9 +776,20 @@ export function subscribeAllCheckinsForAdmin(
           attendanceStatus: normalizeTeacherAttendanceStatus(d.attendanceStatus),
           leaveNote: String(d.leaveNote ?? ''),
           roleOrNote: String(d.roleOrNote ?? ''),
-          signatureDataUrl: isValidSignatureDataUrl(d.signatureDataUrl)
-            ? d.signatureDataUrl
-            : '',
+          signatureDataUrl: sigUrl,
+          signatureStorageType: resolveSignatureStorageTypeFromDoc(
+            d.signatureStorageType,
+            sigUrl,
+          ),
+          signatureDriveFileId:
+            typeof d.signatureDriveFileId === 'string'
+              ? d.signatureDriveFileId
+              : '',
+          signatureSheetId:
+            typeof d.signatureSheetId === 'string' ? d.signatureSheetId : '',
+          signatureSheetTab:
+            typeof d.signatureSheetTab === 'string' ? d.signatureSheetTab : '',
+          signatureArchivedAtMs: toOptionalTimestampMs(d.signatureArchivedAt),
           checkedInAtMs: toTimestampMs(d.checkedInAt),
           updatedAtMs: toTimestampMs(d.updatedAt),
         };
@@ -744,6 +839,9 @@ export function subscribeAllParentCheckinsForAdmin(
     (snapshot) => {
       const items: ParentCheckin[] = snapshot.docs.map((snap) => {
         const d = snap.data();
+        const sigUrl = isValidSignatureDataUrl(d.signatureDataUrl)
+          ? d.signatureDataUrl
+          : '';
         return {
           id: snap.id,
           meetingId: String(d.meetingId ?? ''),
@@ -751,9 +849,20 @@ export function subscribeAllParentCheckinsForAdmin(
           studentClassAndSeat: String(d.studentClassAndSeat ?? ''),
           parentName: String(d.parentName ?? ''),
           relationshipOrNote: String(d.relationshipOrNote ?? ''),
-          signatureDataUrl: isValidSignatureDataUrl(d.signatureDataUrl)
-            ? d.signatureDataUrl
-            : '',
+          signatureDataUrl: sigUrl,
+          signatureStorageType: resolveSignatureStorageTypeFromDoc(
+            d.signatureStorageType,
+            sigUrl,
+          ),
+          signatureDriveFileId:
+            typeof d.signatureDriveFileId === 'string'
+              ? d.signatureDriveFileId
+              : '',
+          signatureSheetId:
+            typeof d.signatureSheetId === 'string' ? d.signatureSheetId : '',
+          signatureSheetTab:
+            typeof d.signatureSheetTab === 'string' ? d.signatureSheetTab : '',
+          signatureArchivedAtMs: toOptionalTimestampMs(d.signatureArchivedAt),
           checkedInAtMs: toTimestampMs(d.checkedInAt),
           updatedAtMs: toTimestampMs(d.updatedAt),
         };
@@ -1050,6 +1159,16 @@ export async function deleteMeetingSession(
         getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
         getDoc(doc(db, meetingsPath, safeMeetingId)),
       ]);
+    const token = getAccessToken();
+    if (token) {
+      for (const snap of [...teacherSnap.docs, ...parentSnap.docs]) {
+        const fileId = snap.data()?.signatureDriveFileId;
+        if (typeof fileId === 'string' && fileId) {
+          void deleteDriveFile(fileId, token);
+        }
+      }
+    }
+
     const refsToDelete: DocumentReference[] = [
       ...teacherSnap.docs.map((snap) => snap.ref),
       ...parentSnap.docs.map((snap) => snap.ref),
@@ -1215,6 +1334,10 @@ export async function submitMeetingCheckin(
     leaveNote?: string;
     roleOrNote: string;
     signatureDataUrl: string;
+    signatureStorageType?: SignatureStorageType;
+    signatureDriveFileId?: string;
+    signatureSheetId?: string;
+    signatureSheetTab?: string;
     customDisplayName?: string;
   },
   scope?: MeetingTenantScope,
@@ -1250,6 +1373,12 @@ export async function submitMeetingCheckin(
   const safeNote = truncateChars(params.roleOrNote || '', 120);
   const safeLeaveNote = truncateChars(params.leaveNote || '', 200);
 
+  const isExternalSig =
+    !isLeave &&
+    isValidExternalSignatureRef(safeSig) &&
+    (params.signatureStorageType === 'drive' ||
+      params.signatureStorageType === 'sheet');
+
   const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
     meetingTitle: safeTitle,
@@ -1263,6 +1392,22 @@ export async function submitMeetingCheckin(
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (isExternalSig && params.signatureStorageType) {
+    payload.signatureStorageType = params.signatureStorageType;
+    if (params.signatureDriveFileId) {
+      payload.signatureDriveFileId = truncateChars(
+        params.signatureDriveFileId,
+        128,
+      );
+    }
+    if (params.signatureSheetId) {
+      payload.signatureSheetId = truncateChars(params.signatureSheetId, 200);
+    }
+    if (params.signatureSheetTab) {
+      payload.signatureSheetTab = truncateChars(params.signatureSheetTab, 100);
+    }
+    payload.signatureArchivedAt = serverTimestamp();
+  }
   if (scope?.siteSlug && scope?.siteOwnerUid) {
     payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
   }
@@ -1365,6 +1510,11 @@ export async function submitAdminProxyTeacherAttendance(
     roleOrNote?: string;
     attendanceNote?: string;
     signatureDataUrl: string;
+    signatureStorageType?: SignatureStorageType;
+    signatureDriveFileId?: string;
+    signatureSheetId?: string;
+    signatureSheetTab?: string;
+    presetCheckinId?: string;
   },
   scope?: MeetingTenantScope,
 ): Promise<string> {
@@ -1384,7 +1534,11 @@ export async function submitAdminProxyTeacherAttendance(
   }
 
   const rand = Math.random().toString(36).slice(2, 8);
-  const syntheticUid = `proxy_${Date.now()}_${rand}`;
+  const rawPreset = params.presetCheckinId?.trim() || '';
+  const syntheticUid =
+    rawPreset && rawPreset.startsWith(`${safeMeetingId}_`)
+      ? rawPreset.slice(safeMeetingId.length + 1).slice(0, 128)
+      : `proxy_${Date.now()}_${rand}`;
   const checkinId = `${safeMeetingId}_${syntheticUid}`;
   const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
   const docPath = `${checkinsPath}/${checkinId}`;
@@ -1395,6 +1549,11 @@ export async function submitAdminProxyTeacherAttendance(
   const safeNote = truncateChars(params.roleOrNote || '', 120);
   const safeAttendanceNote =
     truncateChars(params.attendanceNote || '', 200) || '現場協助簽到';
+
+  const isExternalSig =
+    isValidExternalSignatureRef(params.signatureDataUrl) &&
+    (params.signatureStorageType === 'drive' ||
+      params.signatureStorageType === 'sheet');
 
   const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
@@ -1409,6 +1568,22 @@ export async function submitAdminProxyTeacherAttendance(
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (isExternalSig && params.signatureStorageType) {
+    payload.signatureStorageType = params.signatureStorageType;
+    if (params.signatureDriveFileId) {
+      payload.signatureDriveFileId = truncateChars(
+        params.signatureDriveFileId,
+        128,
+      );
+    }
+    if (params.signatureSheetId) {
+      payload.signatureSheetId = truncateChars(params.signatureSheetId, 200);
+    }
+    if (params.signatureSheetTab) {
+      payload.signatureSheetTab = truncateChars(params.signatureSheetTab, 100);
+    }
+    payload.signatureArchivedAt = serverTimestamp();
+  }
   if (scope?.siteSlug && scope?.siteOwnerUid) {
     payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
   }
@@ -1436,6 +1611,11 @@ export async function submitParentCheckin(
     parentName: string;
     relationshipOrNote: string;
     signatureDataUrl: string;
+    signatureStorageType?: SignatureStorageType;
+    signatureDriveFileId?: string;
+    signatureSheetId?: string;
+    signatureSheetTab?: string;
+    presetCheckinId?: string;
   },
   scope?: MeetingTenantScope,
 ): Promise<{id: string; checkedInAtMs: number}> {
@@ -1457,11 +1637,21 @@ export async function submitParentCheckin(
   if (!safeParent) {
     throw new Error('請填寫家長姓名或稱謂（例如：王爸爸、陳媽媽）。');
   }
-  if (!isValidSignatureDataUrl(params.signatureDataUrl)) {
+  const isExternalAllowed = Boolean(
+    auth.currentUser &&
+      isValidExternalSignatureRef(params.signatureDataUrl) &&
+      (params.signatureStorageType === 'drive' ||
+        params.signatureStorageType === 'sheet'),
+  );
+  if (
+    !isValidInlineSignatureDataUrl(params.signatureDataUrl) &&
+    !isExternalAllowed
+  ) {
     throw new Error('請先於簽名框內親筆簽名後再送出簽到。');
   }
 
-  const checkinId = generateParentCheckinId();
+  const checkinId =
+    params.presetCheckinId?.trim() || generateParentCheckinId();
   const parentCheckinsPath = resolveMeetingPath(
     PARENT_CHECKINS_COLLECTION,
     scope?.siteSlug,
@@ -1477,6 +1667,22 @@ export async function submitParentCheckin(
     checkedInAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (isExternalAllowed && params.signatureStorageType) {
+    payload.signatureStorageType = params.signatureStorageType;
+    if (params.signatureDriveFileId) {
+      payload.signatureDriveFileId = truncateChars(
+        params.signatureDriveFileId,
+        128,
+      );
+    }
+    if (params.signatureSheetId) {
+      payload.signatureSheetId = truncateChars(params.signatureSheetId, 200);
+    }
+    if (params.signatureSheetTab) {
+      payload.signatureSheetTab = truncateChars(params.signatureSheetTab, 100);
+    }
+    payload.signatureArchivedAt = serverTimestamp();
+  }
   if (scope?.siteSlug && scope?.siteOwnerUid) {
     payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
   }
@@ -1509,6 +1715,14 @@ export async function deleteParentCheckinForAdmin(
   );
   const docPath = `${parentCheckinsPath}/${checkinId}`;
   try {
+    const token = getAccessToken();
+    if (token) {
+      const snap = await getDoc(doc(db, parentCheckinsPath, checkinId));
+      const driveId = snap.data()?.signatureDriveFileId;
+      if (typeof driveId === 'string' && driveId) {
+        void deleteDriveFile(driveId, token);
+      }
+    }
     await deleteDoc(doc(db, parentCheckinsPath, checkinId));
   } catch (error) {
     try {
@@ -1527,6 +1741,10 @@ export async function updateMyCheckinNote(
     roleOrNote: string;
     userName?: string;
     signatureDataUrl?: string;
+    signatureStorageType?: SignatureStorageType;
+    signatureDriveFileId?: string;
+    signatureSheetId?: string;
+    signatureSheetTab?: string;
   },
   scope?: MeetingTenantScope,
 ): Promise<void> {
@@ -1557,10 +1775,41 @@ export async function updateMyCheckinNote(
         : '出席';
     if (params.signatureDataUrl === '' && isTeacherOnLeaveStatus(nextStatus)) {
       updates.signatureDataUrl = '';
+      updates.signatureStorageType = 'firestore';
+      updates.signatureDriveFileId = '';
+      updates.signatureSheetId = '';
+      updates.signatureSheetTab = '';
+      updates.signatureArchivedAt = null;
     } else if (!isValidSignatureDataUrl(params.signatureDataUrl)) {
       throw new Error('手寫簽名影像格式無效，請重新簽署後儲存。');
     } else {
       updates.signatureDataUrl = params.signatureDataUrl;
+      if (
+        isValidExternalSignatureRef(params.signatureDataUrl) &&
+        (params.signatureStorageType === 'drive' ||
+          params.signatureStorageType === 'sheet')
+      ) {
+        updates.signatureStorageType = params.signatureStorageType;
+        updates.signatureDriveFileId = truncateChars(
+          params.signatureDriveFileId || '',
+          128,
+        );
+        updates.signatureSheetId = truncateChars(
+          params.signatureSheetId || '',
+          200,
+        );
+        updates.signatureSheetTab = truncateChars(
+          params.signatureSheetTab || '',
+          100,
+        );
+        updates.signatureArchivedAt = serverTimestamp();
+      } else {
+        updates.signatureStorageType = 'firestore';
+        updates.signatureDriveFileId = '';
+        updates.signatureSheetId = '';
+        updates.signatureSheetTab = '';
+        updates.signatureArchivedAt = null;
+      }
     }
   }
 
@@ -1587,12 +1836,82 @@ export async function cancelMeetingCheckin(
   const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
   const docPath = `${checkinsPath}/${checkinId}`;
   try {
+    const token = getAccessToken();
+    if (token) {
+      const snap = await getDoc(doc(db, checkinsPath, checkinId));
+      const driveId = snap.data()?.signatureDriveFileId;
+      if (typeof driveId === 'string' && driveId) {
+        void deleteDriveFile(driveId, token);
+      }
+    }
     await deleteDoc(doc(db, checkinsPath, checkinId));
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.DELETE, docPath);
     } catch (wrapped) {
       throw formatFriendlyMeetingError(wrapped, '取消簽到失敗。');
+    }
+  }
+}
+
+export interface SignatureReferenceUpdateItem {
+  checkinId: string;
+  audience: MeetingAudience;
+  signatureDataUrl: string;
+  signatureStorageType: 'drive' | 'sheet';
+  signatureDriveFileId?: string;
+  signatureSheetId?: string;
+  signatureSheetTab?: string;
+}
+
+/**
+ * 將已轉存至 Google 雲端硬碟或 Google Sheet 的簽名紀錄回寫 Firestore，
+ * 以輕量外部索引取代原本龐大的 Base64 圖檔資料，顯著降低 Firestore 空間佔用。
+ */
+export async function batchUpdateCheckinSignatureReferencesForAdmin(
+  updates: SignatureReferenceUpdateItem[],
+  scope?: MeetingTenantScope,
+): Promise<void> {
+  if (!auth.currentUser || updates.length === 0) return;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const parentCheckinsPath = resolveMeetingPath(
+    PARENT_CHECKINS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const BATCH_LIMIT = 400;
+
+  try {
+    for (let i = 0; i < updates.length; i += BATCH_LIMIT) {
+      const chunk = updates.slice(i, i + BATCH_LIMIT);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        if (!isValidExternalSignatureRef(item.signatureDataUrl)) continue;
+        const targetCol =
+          item.audience === 'parent' ? parentCheckinsPath : checkinsPath;
+        const docRef = doc(db, targetCol, item.checkinId);
+        batch.update(docRef, {
+          signatureDataUrl: item.signatureDataUrl,
+          signatureStorageType: item.signatureStorageType,
+          signatureDriveFileId: truncateChars(
+            item.signatureDriveFileId || '',
+            128,
+          ),
+          signatureSheetId: truncateChars(item.signatureSheetId || '', 200),
+          signatureSheetTab: truncateChars(item.signatureSheetTab || '', 100),
+          signatureArchivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.UPDATE, checkinsPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '更新 Firestore 外部簽名索引失敗。',
+      );
     }
   }
 }
@@ -1755,10 +2074,23 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function resolveExportSignatureSrc(
+  rawSig: string,
+  resolvedSignatures?: Record<string, string>,
+): string {
+  if (!rawSig) return '';
+  if (rawSig.startsWith('sheet://')) {
+    return resolvedSignatures?.[rawSig] || '';
+  }
+  if (isValidSignatureDataUrl(rawSig)) return rawSig;
+  return '';
+}
+
 export function buildPrintableMeetingSheetHtml(
   meeting: MeetingSession,
   teacherCheckins: MeetingCheckin[],
   parentCheckins: ParentCheckin[] = [],
+  resolvedSignatures?: Record<string, string>,
 ): string {
   const isParent = meeting.audience === 'parent';
   const count = isParent ? parentCheckins.length : teacherCheckins.length;
@@ -1795,9 +2127,15 @@ export function buildPrintableMeetingSheetHtml(
             minute: '2-digit',
             hour12: false,
           });
-          const sigCell = isValidSignatureDataUrl(item.signatureDataUrl)
-            ? `<img src="${item.signatureDataUrl}" alt="${escapeHtml(item.parentName)}親筆簽名" class="sig-img" />`
-            : '<span class="muted">（尚未附手寫簽名）</span>';
+          const imgSrc = resolveExportSignatureSrc(
+            item.signatureDataUrl,
+            resolvedSignatures,
+          );
+          const sigCell = imgSrc
+            ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.parentName)}親筆簽名" class="sig-img" />`
+            : isValidSignatureDataUrl(item.signatureDataUrl)
+              ? '<span class="muted">（簽名已存於外部 Sheet）</span>'
+              : '<span class="muted">（尚未附手寫簽名）</span>';
           return `
         <tr>
           <td class="num">${idx + 1}</td>
@@ -1824,11 +2162,17 @@ export function buildPrintableMeetingSheetHtml(
           const combinedNote = [item.roleOrNote, item.leaveNote]
             .filter((part) => Boolean(part && part.trim()))
             .join('｜');
-          const sigCell = isValidSignatureDataUrl(item.signatureDataUrl)
-            ? `<img src="${item.signatureDataUrl}" alt="${escapeHtml(item.userName)}親筆簽名" class="sig-img" />`
+          const imgSrc = resolveExportSignatureSrc(
+            item.signatureDataUrl,
+            resolvedSignatures,
+          );
+          const sigCell = imgSrc
+            ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.userName)}親筆簽名" class="sig-img" />`
             : isLeave
               ? `<span class="leave-badge">請假：${escapeHtml(status)}</span>`
-              : '<span class="muted">（尚未附手寫簽名）</span>';
+              : isValidSignatureDataUrl(item.signatureDataUrl)
+                ? '<span class="muted">（簽名已存於外部 Sheet）</span>'
+                : '<span class="muted">（尚未附手寫簽名）</span>';
           return `
         <tr class="${isLeave ? 'leave-row' : ''}">
           <td class="num">${idx + 1}</td>

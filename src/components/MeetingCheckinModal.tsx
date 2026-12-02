@@ -11,10 +11,12 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
   FileText,
+  HardDrive,
   History,
   Lock,
   LogOut,
@@ -24,6 +26,8 @@ import {
   Printer,
   QrCode,
   Search,
+  Settings2,
+  Sheet,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -40,8 +44,10 @@ import {
   createMeetingSession,
   deleteMeetingSession,
   deleteParentCheckinForAdmin,
+  estimateSignatureSizeBytes,
   getMeetingCheckinCountdown,
   getMeetingCheckinWindowState,
+  isSignaturePendingOffload,
   isTeacherOnLeaveStatus,
   isValidSignatureDataUrl,
   MeetingCheckin,
@@ -65,14 +71,30 @@ import {
   updateMeetingSession,
   updateMyCheckinNote,
 } from '../services/meetingCheckinDb';
+import {getAccessToken} from '../services/googleAuth';
+import {extractSpreadsheetId} from '../services/sheetsDb';
+import {
+  archiveSingleSignatureToWorkspace,
+  batchArchiveSignaturesToWorkspace,
+  BatchSignatureArchiveItem,
+  DEFAULT_SIGNATURE_DRIVE_FOLDER,
+  DEFAULT_SIGNATURE_SHEET_TAB,
+  resolveSheetSignaturesMap,
+} from '../services/signatureStorage';
 import {SignaturePad} from './SignaturePad';
+import {SignatureImage} from './SignatureImage';
 import {MeetingNoticeModal} from './MeetingNoticeModal';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
 import {
   generateMeetingAttendancePdfBlob,
   triggerSafeBlobDownload,
 } from '../utils/meetingPdfExport';
-import {JournalPost} from '../types/journal';
+import {
+  JournalPost,
+  SignatureStorageConfig,
+  SignatureStorageTarget,
+  SiteSettings,
+} from '../types/journal';
 import {ACADEMIC_YEAR_OPTIONS} from '../data/seedPosts';
 
 const TEACHER_NOTE_STORAGE_KEY = 'pesmath_teacher_checkin_note_v1';
@@ -119,6 +141,12 @@ interface MeetingCheckinModalProps {
   initialMeetingId?: string;
   meetingScope?: MeetingTenantScope;
   siteTitle?: string;
+  siteSettings?: SiteSettings;
+  defaultSpreadsheetId?: string;
+  hasAccessToken?: boolean;
+  onSaveSignatureStorageConfig?: (
+    cfg: SignatureStorageConfig,
+  ) => Promise<{success: boolean; message: string}>;
   onClose: () => void;
   user: User | null;
   isTeacherAdmin: boolean;
@@ -204,6 +232,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   initialMeetingId,
   meetingScope,
   siteTitle,
+  siteSettings,
+  defaultSpreadsheetId,
+  hasAccessToken,
+  onSaveSignatureStorageConfig,
   onClose,
   user,
   isTeacherAdmin,
@@ -387,6 +419,37 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [readyPdfDownload, setReadyPdfDownload] = useState<{
     url: string;
     filename: string;
+  } | null>(null);
+  const [resolvedPreviewSheetSigs, setResolvedPreviewSheetSigs] = useState<
+    Record<string, string>
+  >({});
+
+  // External Signature Storage (Google Drive / Google Sheet) & Batch Offload State
+  const [showSignatureStoragePanel, setShowSignatureStoragePanel] =
+    useState(false);
+  const [sigStorageTarget, setSigStorageTarget] =
+    useState<SignatureStorageTarget>(
+      siteSettings?.signatureStorageTarget || 'drive',
+    );
+  const [sigSheetIdInput, setSigSheetIdInput] = useState<string>(
+    siteSettings?.signatureSheetId || defaultSpreadsheetId || '',
+  );
+  const [sigSheetTabInput, setSigSheetTabInput] = useState<string>(
+    siteSettings?.signatureSheetTabName || DEFAULT_SIGNATURE_SHEET_TAB,
+  );
+  const [sigDriveFolderInput, setSigDriveFolderInput] = useState<string>(
+    siteSettings?.signatureDriveFolderName || DEFAULT_SIGNATURE_DRIVE_FOLDER,
+  );
+  const [isSavingSigStorageCfg, setIsSavingSigStorageCfg] = useState(false);
+  const [confirmBatchArchiveState, setConfirmBatchArchiveState] = useState<{
+    scopeLabel: string;
+    items: BatchSignatureArchiveItem[];
+    estimatedBytes: number;
+  } | null>(null);
+  const [isBatchArchiving, setIsBatchArchiving] = useState(false);
+  const [batchArchiveProgress, setBatchArchiveProgress] = useState<{
+    processed: number;
+    total: number;
   } | null>(null);
 
   const hasMigratedLegacyRef = useRef(false);
@@ -785,6 +848,141 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     [meetings, nowMs],
   );
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setSigStorageTarget(siteSettings?.signatureStorageTarget || 'drive');
+    setSigSheetIdInput(
+      siteSettings?.signatureSheetId || defaultSpreadsheetId || '',
+    );
+    setSigSheetTabInput(
+      siteSettings?.signatureSheetTabName || DEFAULT_SIGNATURE_SHEET_TAB,
+    );
+    setSigDriveFolderInput(
+      siteSettings?.signatureDriveFolderName || DEFAULT_SIGNATURE_DRIVE_FOLDER,
+    );
+  }, [
+    isOpen,
+    siteSettings?.signatureStorageTarget,
+    siteSettings?.signatureSheetId,
+    siteSettings?.signatureSheetTabName,
+    siteSettings?.signatureDriveFolderName,
+    defaultSpreadsheetId,
+  ]);
+
+  useEffect(() => {
+    if (!previewRoster) {
+      setResolvedPreviewSheetSigs({});
+      return;
+    }
+    const refs = [
+      ...previewRoster.teacherCheckins.map((c) => c.signatureDataUrl),
+      ...previewRoster.parentCheckins.map((p) => p.signatureDataUrl),
+    ].filter((s) => Boolean(s && s.startsWith('sheet://')));
+    if (refs.length === 0) {
+      setResolvedPreviewSheetSigs({});
+      return;
+    }
+    let active = true;
+    void resolveSheetSignaturesMap(refs, getAccessToken()).then((map) => {
+      if (active) setResolvedPreviewSheetSigs(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [previewRoster]);
+
+  const effectiveStorageConfig: SignatureStorageConfig = useMemo(
+    () => ({
+      target: sigStorageTarget,
+      sheetId: extractSpreadsheetId(sigSheetIdInput),
+      sheetTabName: sigSheetTabInput.trim() || DEFAULT_SIGNATURE_SHEET_TAB,
+      driveFolderName:
+        sigDriveFolderInput.trim() || DEFAULT_SIGNATURE_DRIVE_FOLDER,
+    }),
+    [
+      sigStorageTarget,
+      sigSheetIdInput,
+      sigSheetTabInput,
+      sigDriveFolderInput,
+    ],
+  );
+
+  const workspaceAccessToken = hasAccessToken ? getAccessToken() : null;
+  const canDirectArchiveToWorkspace =
+    isTeacherAdmin &&
+    Boolean(workspaceAccessToken) &&
+    (effectiveStorageConfig.target === 'drive' ||
+      Boolean(effectiveStorageConfig.sheetId));
+
+  const toBatchArchiveItems = (
+    teacherRows: MeetingCheckin[],
+    parentRows: ParentCheckin[],
+  ): BatchSignatureArchiveItem[] => {
+    const items: BatchSignatureArchiveItem[] = [];
+    for (const c of teacherRows) {
+      if (!isSignaturePendingOffload(c.signatureDataUrl)) continue;
+      items.push({
+        checkinId: c.id,
+        audience: 'teacher',
+        meetingId: c.meetingId,
+        meetingTitle: c.meetingTitle,
+        signerName: c.userName,
+        signerMeta: c.userEmail || c.roleOrNote || '',
+        attendanceStatus: c.attendanceStatus,
+        checkedInAtMs: c.checkedInAtMs,
+        signatureDataUrl: c.signatureDataUrl,
+      });
+    }
+    for (const p of parentRows) {
+      if (!isSignaturePendingOffload(p.signatureDataUrl)) continue;
+      items.push({
+        checkinId: p.id,
+        audience: 'parent',
+        meetingId: p.meetingId,
+        meetingTitle: p.meetingTitle,
+        signerName: `${p.studentClassAndSeat}｜${p.parentName}`,
+        signerMeta: p.relationshipOrNote || '',
+        attendanceStatus: '出席',
+        checkedInAtMs: p.checkedInAtMs,
+        signatureDataUrl: p.signatureDataUrl,
+      });
+    }
+    return items;
+  };
+
+  const signatureStorageStats = useMemo(() => {
+    const pendingTeacher = allCheckins.filter((c) =>
+      isSignaturePendingOffload(c.signatureDataUrl),
+    );
+    const pendingParent = allParentCheckins.filter((p) =>
+      isSignaturePendingOffload(p.signatureDataUrl),
+    );
+    const archivedTeacherCount = allCheckins.filter(
+      (c) =>
+        isValidSignatureDataUrl(c.signatureDataUrl) &&
+        !isSignaturePendingOffload(c.signatureDataUrl),
+    ).length;
+    const archivedParentCount = allParentCheckins.filter(
+      (p) =>
+        isValidSignatureDataUrl(p.signatureDataUrl) &&
+        !isSignaturePendingOffload(p.signatureDataUrl),
+    ).length;
+    let pendingBytes = 0;
+    for (const c of pendingTeacher) {
+      pendingBytes += estimateSignatureSizeBytes(c.signatureDataUrl);
+    }
+    for (const p of pendingParent) {
+      pendingBytes += estimateSignatureSizeBytes(p.signatureDataUrl);
+    }
+    return {
+      pendingTeacher,
+      pendingParent,
+      totalPendingCount: pendingTeacher.length + pendingParent.length,
+      totalArchivedCount: archivedTeacherCount + archivedParentCount,
+      pendingBytes,
+    };
+  }, [allCheckins, allParentCheckins]);
+
   // Auto-expand the first open parent meeting for non-admin parents
   useEffect(() => {
     if (!isOpen || viewTrack !== 'parent' || isTeacherAdmin) return;
@@ -924,6 +1122,48 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setSubmittingMeetingId(meeting.id);
     try {
       saveTeacherNote(teacherNoteInput.trim());
+      let finalSigUrl = sigUrl;
+      let sigStorageType: 'firestore' | 'drive' | 'sheet' = 'firestore';
+      let sigDriveFileId = '';
+      let sigSheetId = '';
+      let sigSheetTab = '';
+      let archivedExternally = false;
+
+      if (!isLeave && canDirectArchiveToWorkspace && workspaceAccessToken && user?.uid) {
+        const expectedCheckinId = `${meeting.id.trim().slice(0, 90)}_${user.uid}`;
+        const signerDisplay =
+          customNameInput.trim() ||
+          user.displayName ||
+          user.email?.split('@')[0] ||
+          '社群教師';
+        try {
+          const archived = await archiveSingleSignatureToWorkspace({
+            audience: 'teacher',
+            checkinId: expectedCheckinId,
+            meetingId: meeting.id,
+            meetingTitle: meeting.title,
+            signerName: signerDisplay,
+            signerMeta: user.email || teacherNoteInput.trim(),
+            attendanceStatus: selectedStatus,
+            checkedInAtMs: Date.now(),
+            signatureDataUrl: sigUrl,
+            storageConfig: effectiveStorageConfig,
+            accessToken: workspaceAccessToken,
+          });
+          finalSigUrl = archived.signatureDataUrl;
+          sigStorageType = archived.signatureStorageType;
+          sigDriveFileId = archived.signatureDriveFileId || '';
+          sigSheetId = archived.signatureSheetId || '';
+          sigSheetTab = archived.signatureSheetTab || '';
+          archivedExternally = true;
+        } catch (archiveErr) {
+          console.warn(
+            'Direct signature archive failed; falling back to Firestore staging:',
+            archiveErr,
+          );
+        }
+      }
+
       await submitMeetingCheckin(
         {
           meetingId: meeting.id,
@@ -931,7 +1171,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           attendanceStatus: selectedStatus,
           leaveNote,
           roleOrNote: teacherNoteInput.trim(),
-          signatureDataUrl: sigUrl,
+          signatureDataUrl: finalSigUrl,
+          signatureStorageType: sigStorageType,
+          signatureDriveFileId: sigDriveFileId,
+          signatureSheetId: sigSheetId,
+          signatureSheetTab: sigSheetTab,
           customDisplayName: customNameInput.trim() || undefined,
         },
         meetingScope,
@@ -950,7 +1194,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setStatusBanner(
         isLeave
           ? `已完成「${meeting.title}」請假登記（${selectedStatus}）！`
-          : `已完成「${meeting.title}」手寫簽名與出席簽到！`,
+          : archivedExternally
+            ? `已完成「${meeting.title}」手寫簽名並直接轉存至 ${
+                sigStorageType === 'sheet'
+                  ? `Google Sheet 分頁「${sigSheetTab}」`
+                  : 'Google 雲端硬碟'
+              }！`
+            : `已完成「${meeting.title}」手寫簽名與出席簽到！`,
       );
     } catch (err: any) {
       setDbError(err?.message || '簽到失敗，請再試一次。');
@@ -1012,6 +1262,44 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setStatusBanner(null);
     setIsSubmittingAdminProxy(true);
     try {
+      const rand = Math.random().toString(36).slice(2, 8);
+      const presetCheckinId = `${meeting.id.trim().slice(0, 90)}_proxy_${Date.now()}_${rand}`;
+      let finalSigUrl = adminProxySigDataUrl;
+      let sigStorageType: 'firestore' | 'drive' | 'sheet' = 'firestore';
+      let sigDriveFileId = '';
+      let sigSheetId = '';
+      let sigSheetTab = '';
+      let archivedExternally = false;
+
+      if (canDirectArchiveToWorkspace && workspaceAccessToken) {
+        try {
+          const archived = await archiveSingleSignatureToWorkspace({
+            audience: 'teacher',
+            checkinId: presetCheckinId,
+            meetingId: meeting.id,
+            meetingTitle: meeting.title,
+            signerName: adminProxyName.trim(),
+            signerMeta: adminProxyEmail.trim() || adminProxyRoleNote.trim(),
+            attendanceStatus: '出席',
+            checkedInAtMs: Date.now(),
+            signatureDataUrl: adminProxySigDataUrl,
+            storageConfig: effectiveStorageConfig,
+            accessToken: workspaceAccessToken,
+          });
+          finalSigUrl = archived.signatureDataUrl;
+          sigStorageType = archived.signatureStorageType;
+          sigDriveFileId = archived.signatureDriveFileId || '';
+          sigSheetId = archived.signatureSheetId || '';
+          sigSheetTab = archived.signatureSheetTab || '';
+          archivedExternally = true;
+        } catch (archiveErr) {
+          console.warn(
+            'Proxy direct signature archive failed; falling back to Firestore staging:',
+            archiveErr,
+          );
+        }
+      }
+
       await submitAdminProxyTeacherAttendance(
         {
           meetingId: meeting.id,
@@ -1020,12 +1308,23 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           teacherEmail: adminProxyEmail.trim(),
           roleOrNote: adminProxyRoleNote.trim(),
           attendanceNote: adminProxyNote.trim(),
-          signatureDataUrl: adminProxySigDataUrl,
+          signatureDataUrl: finalSigUrl,
+          signatureStorageType: sigStorageType,
+          signatureDriveFileId: sigDriveFileId,
+          signatureSheetId: sigSheetId,
+          signatureSheetTab: sigSheetTab,
+          presetCheckinId,
         },
         meetingScope,
       );
       setStatusBanner(
-        `已為「${adminProxyName.trim()}」完成現場協助簽到（含親筆簽名）！`,
+        archivedExternally
+          ? `已為「${adminProxyName.trim()}」完成現場協助簽到並直接轉存至 ${
+              sigStorageType === 'sheet'
+                ? `Google Sheet 分頁「${sigSheetTab}」`
+                : 'Google 雲端硬碟'
+            }！`
+          : `已為「${adminProxyName.trim()}」完成現場協助簽到（含親筆簽名）！`,
       );
       setAdminProxyName('');
       setAdminProxyEmail('');
@@ -1076,6 +1375,44 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setStatusBanner(null);
     setSubmittingParentMeetingId(meeting.id);
     try {
+      const rand = Math.random().toString(36).slice(2, 10);
+      const presetCheckinId = `pchk_${Date.now()}_${rand}`;
+      let finalSigUrl = sigUrl;
+      let sigStorageType: 'firestore' | 'drive' | 'sheet' = 'firestore';
+      let sigDriveFileId = '';
+      let sigSheetId = '';
+      let sigSheetTab = '';
+      let archivedExternally = false;
+
+      if (canDirectArchiveToWorkspace && workspaceAccessToken) {
+        try {
+          const archived = await archiveSingleSignatureToWorkspace({
+            audience: 'parent',
+            checkinId: presetCheckinId,
+            meetingId: meeting.id,
+            meetingTitle: meeting.title,
+            signerName: `${studentVal}｜${parentVal}`,
+            signerMeta: relationVal,
+            attendanceStatus: '出席',
+            checkedInAtMs: Date.now(),
+            signatureDataUrl: sigUrl,
+            storageConfig: effectiveStorageConfig,
+            accessToken: workspaceAccessToken,
+          });
+          finalSigUrl = archived.signatureDataUrl;
+          sigStorageType = archived.signatureStorageType;
+          sigDriveFileId = archived.signatureDriveFileId || '';
+          sigSheetId = archived.signatureSheetId || '';
+          sigSheetTab = archived.signatureSheetTab || '';
+          archivedExternally = true;
+        } catch (archiveErr) {
+          console.warn(
+            'Parent direct signature archive failed; falling back to Firestore staging:',
+            archiveErr,
+          );
+        }
+      }
+
       const res = await submitParentCheckin(
         {
           meetingId: meeting.id,
@@ -1083,7 +1420,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           studentClassAndSeat: studentVal,
           parentName: parentVal,
           relationshipOrNote: relationVal,
-          signatureDataUrl: sigUrl,
+          signatureDataUrl: finalSigUrl,
+          signatureStorageType: sigStorageType,
+          signatureDriveFileId: sigDriveFileId,
+          signatureSheetId: sigSheetId,
+          signatureSheetTab: sigSheetTab,
+          presetCheckinId,
         },
         meetingScope,
       );
@@ -1112,7 +1454,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       }));
       setShowAnotherParentForm((prev) => ({...prev, [meeting.id]: false}));
       setStatusBanner(
-        `已完成「${meeting.title}」家長簽到（${studentVal} · ${parentVal}）！感謝您的蒞臨。`,
+        archivedExternally
+          ? `已完成「${meeting.title}」家長簽到（${studentVal} · ${parentVal}）並轉存至${
+              sigStorageType === 'sheet' ? ' Google Sheet 分頁' : '雲端硬碟'
+            }！`
+          : `已完成「${meeting.title}」家長簽到（${studentVal} · ${parentVal}）！感謝您的蒞臨。`,
       );
     } catch (err: any) {
       setDbError(err?.message || '送出家長簽到失敗，請再試一次。');
@@ -1139,13 +1485,57 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
     setDbError(null);
     try {
+      let finalNextSig = nextSig;
+      let sigStorageType: 'firestore' | 'drive' | 'sheet' | undefined;
+      let sigDriveFileId: string | undefined;
+      let sigSheetId: string | undefined;
+      let sigSheetTab: string | undefined;
+
+      if (
+        !isLeave &&
+        shouldIncludeSig &&
+        nextSig &&
+        canDirectArchiveToWorkspace &&
+        workspaceAccessToken
+      ) {
+        try {
+          const archived = await archiveSingleSignatureToWorkspace({
+            audience: 'teacher',
+            checkinId: checkin.id,
+            meetingId: checkin.meetingId,
+            meetingTitle: checkin.meetingTitle,
+            signerName: checkin.userName,
+            signerMeta: checkin.userEmail || editingNoteDraft.trim(),
+            attendanceStatus: editingStatusDraft,
+            checkedInAtMs: checkin.checkedInAtMs,
+            signatureDataUrl: nextSig,
+            storageConfig: effectiveStorageConfig,
+            accessToken: workspaceAccessToken,
+          });
+          finalNextSig = archived.signatureDataUrl;
+          sigStorageType = archived.signatureStorageType;
+          sigDriveFileId = archived.signatureDriveFileId;
+          sigSheetId = archived.signatureSheetId;
+          sigSheetTab = archived.signatureSheetTab;
+        } catch (archiveErr) {
+          console.warn(
+            'Update signature direct archive failed; storing inline in Firestore:',
+            archiveErr,
+          );
+        }
+      }
+
       await updateMyCheckinNote(
         {
           checkinId: checkin.id,
           attendanceStatus: editingStatusDraft,
           leaveNote: editingLeaveNoteDraft.trim(),
           roleOrNote: editingNoteDraft.trim(),
-          signatureDataUrl: nextSig,
+          signatureDataUrl: finalNextSig,
+          signatureStorageType: sigStorageType,
+          signatureDriveFileId: sigDriveFileId,
+          signatureSheetId: sigSheetId,
+          signatureSheetTab: sigSheetTab,
         },
         meetingScope,
       );
@@ -1469,12 +1859,22 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     window.setTimeout(cleanup, 3000);
   };
 
-  const handleDownloadOfflineHtml = () => {
+  const handleDownloadOfflineHtml = async () => {
     if (!previewRoster) return;
+    setPdfNotice('正在解析簽名圖檔並產生離線 HTML...');
+    const sheetRefs = [
+      ...previewRoster.teacherCheckins.map((c) => c.signatureDataUrl),
+      ...previewRoster.parentCheckins.map((p) => p.signatureDataUrl),
+    ].filter((s) => Boolean(s && s.startsWith('sheet://')));
+    const resolvedSignatures =
+      sheetRefs.length > 0
+        ? await resolveSheetSignaturesMap(sheetRefs, getAccessToken())
+        : undefined;
     const html = buildPrintableMeetingSheetHtml(
       previewRoster.meeting,
       previewRoster.teacherCheckins,
       previewRoster.parentCheckins,
+      resolvedSignatures,
     );
     const blob = new Blob([html], {type: 'text/html;charset=utf-8;'});
     const safeFile = previewRoster.meeting.title
@@ -1482,6 +1882,123 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       .slice(0, 40);
     triggerSafeBlobDownload(blob, `簽到表_含親筆簽名_${safeFile}.html`);
     setPdfNotice('已送出離線可列印 HTML 檔案下載。');
+  };
+
+  const handleSaveSignatureStorageSettings = async () => {
+    if (!isTeacherAdmin || !onSaveSignatureStorageConfig) return;
+    if (
+      effectiveStorageConfig.target === 'sheet' &&
+      !effectiveStorageConfig.sheetId
+    ) {
+      setDbError('選擇「Google Sheet 分頁」時，請先填入目標試算表網址或 ID。');
+      return;
+    }
+    setIsSavingSigStorageCfg(true);
+    setDbError(null);
+    setStatusBanner(null);
+    try {
+      const res = await onSaveSignatureStorageConfig(effectiveStorageConfig);
+      if (res.success) {
+        setStatusBanner(res.message);
+      } else {
+        setDbError(res.message);
+      }
+    } catch (err: any) {
+      setDbError(err?.message || '儲存簽名儲存設定失敗。');
+    } finally {
+      setIsSavingSigStorageCfg(false);
+    }
+  };
+
+  const handleRequestBatchArchive = (
+    scopeLabel: string,
+    teacherRows: MeetingCheckin[],
+    parentRows: ParentCheckin[],
+  ) => {
+    if (!isTeacherAdmin) return;
+    setDbError(null);
+    const items = toBatchArchiveItems(teacherRows, parentRows);
+    if (items.length === 0) {
+      setStatusBanner('目前沒有暫存於 Firestore 的待轉存 Base64 簽名圖檔。');
+      return;
+    }
+    if (
+      effectiveStorageConfig.target === 'sheet' &&
+      !effectiveStorageConfig.sheetId
+    ) {
+      setShowSignatureStoragePanel(true);
+      setDbError('請先於上方「簽名圖檔外部儲存設定」指定目標 Google Sheet 試算表 ID。');
+      return;
+    }
+    if (!workspaceAccessToken) {
+      setShowSignatureStoragePanel(true);
+      setDbError('尚未取得 Google Workspace 寫入憑證，請點擊「重新登入 Google Workspace 授權」後再執行轉存。');
+      return;
+    }
+    const estimatedBytes = items.reduce(
+      (sum, item) => sum + estimateSignatureSizeBytes(item.signatureDataUrl),
+      0,
+    );
+    setConfirmBatchArchiveState({
+      scopeLabel,
+      items,
+      estimatedBytes,
+    });
+  };
+
+  const handleExecuteBatchArchive = async () => {
+    if (!confirmBatchArchiveState) return;
+    const token = getAccessToken();
+    if (!token) {
+      setDbError('Google Workspace 授權憑證已過期，請重新登入教師帳號授權後再試。');
+      setConfirmBatchArchiveState(null);
+      return;
+    }
+
+    setIsBatchArchiving(true);
+    setBatchArchiveProgress({
+      processed: 0,
+      total: confirmBatchArchiveState.items.length,
+    });
+    setDbError(null);
+    setStatusBanner(null);
+
+    try {
+      const result = await batchArchiveSignaturesToWorkspace({
+        items: confirmBatchArchiveState.items,
+        target: effectiveStorageConfig.target,
+        spreadsheetId: effectiveStorageConfig.sheetId,
+        sheetTabName: effectiveStorageConfig.sheetTabName,
+        driveFolderName: effectiveStorageConfig.driveFolderName,
+        accessToken: token,
+        scope: meetingScope,
+        onProgress: (processed, total) => {
+          setBatchArchiveProgress({processed, total});
+        },
+      });
+      const savedKb = Math.max(1, Math.round(result.savedBytes / 1024));
+      const destLabel =
+        effectiveStorageConfig.target === 'sheet'
+          ? `Google Sheet 分頁「${effectiveStorageConfig.sheetTabName}」`
+          : `個人 Google 雲端硬碟（PesMath_Journal_Assets/${effectiveStorageConfig.driveFolderName}）`;
+
+      if (result.archivedCount > 0) {
+        setStatusBanner(
+          `已完成「${confirmBatchArchiveState.scopeLabel}」共 ${result.archivedCount} 筆簽名轉存至${destLabel}，已從 Firestore 清除原始圖檔（釋放約 ${savedKb} KB 資料庫空間）。`,
+        );
+      }
+      if (result.failedCount > 0) {
+        setDbError(
+          `共有 ${result.failedCount} 筆簽名轉存失敗（${result.errors.slice(0, 2).join('；')}），其餘仍保留於 Firestore。`,
+        );
+      }
+      setConfirmBatchArchiveState(null);
+    } catch (err: any) {
+      setDbError(err?.message || '批次轉存簽名圖檔失敗，請稍後再試。');
+    } finally {
+      setIsBatchArchiving(false);
+      setBatchArchiveProgress(null);
+    }
   };
 
   const formatDateTime = (ms: number) =>
@@ -2003,6 +2520,284 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     );
   };
 
+  const renderSignatureStorageManager = () => {
+    if (!isTeacherAdmin) return null;
+    const pendingKb = Math.max(
+      signatureStorageStats.pendingBytes > 0 ? 1 : 0,
+      Math.round(signatureStorageStats.pendingBytes / 1024),
+    );
+    const activeTargetLabel =
+      effectiveStorageConfig.target === 'sheet'
+        ? effectiveStorageConfig.sheetId
+          ? `Google Sheet 分頁（${effectiveStorageConfig.sheetTabName}）`
+          : 'Google Sheet 分頁（尚未填入試算表 ID）'
+        : `個人 Google 雲端硬碟（PesMath_Journal_Assets/${effectiveStorageConfig.driveFolderName}）`;
+
+    return (
+      <section className="bg-white border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 font-bold text-[#1E3A8A]">
+                {effectiveStorageConfig.target === 'sheet' ? (
+                  <Sheet className="w-3.5 h-3.5" />
+                ) : (
+                  <HardDrive className="w-3.5 h-3.5" />
+                )}
+                <span>簽名圖檔外部儲存：{activeTargetLabel}</span>
+              </span>
+            </div>
+            <div className="text-[11px] text-stone-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                Firestore 暫存待轉存：
+                <strong
+                  className={
+                    signatureStorageStats.totalPendingCount > 0
+                      ? 'text-amber-800'
+                      : 'text-emerald-800'
+                  }
+                >
+                  {signatureStorageStats.totalPendingCount} 筆
+                </strong>
+                {signatureStorageStats.totalPendingCount > 0
+                  ? `（約 ${pendingKb} KB）`
+                  : ''}
+              </span>
+              <span className="text-stone-300">|</span>
+              <span>
+                已轉存外部空間：
+                <strong className="text-emerald-800">
+                  {signatureStorageStats.totalArchivedCount} 筆
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {signatureStorageStats.totalPendingCount > 0 && (
+              <button
+                type="button"
+                disabled={isBatchArchiving}
+                onClick={() =>
+                  handleRequestBatchArchive(
+                    '全部待轉存紀錄',
+                    signatureStorageStats.pendingTeacher,
+                    signatureStorageStats.pendingParent,
+                  )
+                }
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-lg inline-flex items-center gap-1.5"
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                <span>
+                  一鍵轉存全部待處理簽名 ({signatureStorageStats.totalPendingCount} 筆)
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSignatureStoragePanel((prev) => !prev)}
+              className={`px-3 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 transition-colors ${
+                showSignatureStoragePanel
+                  ? 'bg-stone-100 text-stone-900 border-stone-300'
+                  : 'bg-[#F7F4EE] text-stone-800 border-stone-200 hover:bg-stone-200/70'
+              }`}
+            >
+              <Settings2 className="w-3.5 h-3.5 text-[#1E3A8A]" />
+              <span>{showSignatureStoragePanel ? '收合儲存設定' : '設定儲存位置'}</span>
+            </button>
+          </div>
+        </div>
+
+        {confirmBatchArchiveState && (
+          <div className="bg-amber-50/90 border border-amber-300 rounded-xl p-3.5 space-y-2.5 text-xs">
+            <div className="font-bold text-amber-950">
+              確認轉存簽名圖檔至外部空間並清理 Firestore 容量？
+            </div>
+            <p className="text-amber-900 leading-relaxed">
+              即將把「{confirmBatchArchiveState.scopeLabel}」共{' '}
+              <strong>{confirmBatchArchiveState.items.length} 筆</strong>
+              手寫簽名（約{' '}
+              {Math.max(
+                1,
+                Math.round(confirmBatchArchiveState.estimatedBytes / 1024),
+              )}{' '}
+              KB）寫入「{activeTargetLabel}」，並自動清除 Firestore 內的原始 Base64
+              字串（僅保留輕量索引），不影響簽名預覽與 PDF / HTML 匯出。
+            </p>
+            {isBatchArchiving && batchArchiveProgress && (
+              <div className="text-[#1E3A8A] font-semibold font-mono-tabular">
+                正在轉存簽名圖檔中...（{batchArchiveProgress.processed} /{' '}
+                {batchArchiveProgress.total} 筆）
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isBatchArchiving}
+                onClick={() => setConfirmBatchArchiveState(null)}
+                className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={isBatchArchiving}
+                onClick={handleExecuteBatchArchive}
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-lg inline-flex items-center gap-1.5"
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                <span>
+                  {isBatchArchiving ? '轉存處理中...' : '確認立即轉存並清理空間'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showSignatureStoragePanel && (
+          <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3.5 text-xs">
+            <div className="space-y-1">
+              <div className="font-bold text-stone-900">
+                選擇簽名圖檔外部儲存目標（不再長期佔用 Firestore 文件空間）
+              </div>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                免登入家長或一般校內教師簽到時，簽名會先輕量暫存於 Firestore；管理教師可設定儲存位置並一鍵轉存，或於授權狀態下即時直接轉存。
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSigStorageTarget('drive')}
+                className={`p-3 rounded-xl border-2 text-left transition-all space-y-1 ${
+                  sigStorageTarget === 'drive'
+                    ? 'border-[#1E3A8A] bg-white shadow-xs'
+                    : 'border-stone-200 bg-white/60 hover:border-stone-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-bold text-stone-900">
+                  <HardDrive className="w-4 h-4 text-[#1E3A8A]" />
+                  <span>個人 Google 雲端硬碟</span>
+                </div>
+                <p className="text-[11px] text-stone-600 leading-relaxed">
+                  自動存放於教師雲端硬碟{' '}
+                  <span className="font-mono-tabular">
+                    PesMath_Journal_Assets/{sigDriveFolderInput || 'MeetingSignatures'}
+                  </span>{' '}
+                  依場次建置子資料夾保存原圖。
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSigStorageTarget('sheet')}
+                className={`p-3 rounded-xl border-2 text-left transition-all space-y-1 ${
+                  sigStorageTarget === 'sheet'
+                    ? 'border-[#1E3A8A] bg-white shadow-xs'
+                    : 'border-stone-200 bg-white/60 hover:border-stone-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-bold text-stone-900">
+                  <Sheet className="w-4 h-4 text-emerald-700" />
+                  <span>指定 Google Sheet 分頁</span>
+                </div>
+                <p className="text-[11px] text-stone-600 leading-relaxed">
+                  將簽名圖檔自動壓縮優化後寫入指定試算表分頁，僅保留輕量{' '}
+                  <span className="font-mono-tabular">sheet://</span> 索引於資料庫。
+                </p>
+              </button>
+            </div>
+
+            {sigStorageTarget === 'drive' ? (
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-stone-700">
+                  雲端硬碟資料夾名稱（位於 PesMath_Journal_Assets 下）
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={sigDriveFolderInput}
+                  onChange={(e) => setSigDriveFolderInput(e.target.value)}
+                  placeholder={DEFAULT_SIGNATURE_DRIVE_FOLDER}
+                  className="w-full h-9 px-3 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[11px] font-semibold text-stone-700">
+                      目標 Google Sheet 網址或試算表 ID *
+                    </label>
+                    {defaultSpreadsheetId && (
+                      <button
+                        type="button"
+                        onClick={() => setSigSheetIdInput(defaultSpreadsheetId)}
+                        className="text-[11px] font-semibold text-[#1E3A8A] hover:underline"
+                      >
+                        帶入網站目前試算表
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={sigSheetIdInput}
+                    onChange={(e) => setSigSheetIdInput(e.target.value)}
+                    placeholder="貼上 Google Sheet 網址或試算表 ID"
+                    className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-stone-700">
+                    簽名儲存分頁名稱
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={sigSheetTabInput}
+                    onChange={(e) => setSigSheetTabInput(e.target.value)}
+                    placeholder={DEFAULT_SIGNATURE_SHEET_TAB}
+                    className="w-full h-9 px-3 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {!workspaceAccessToken && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-[11px] text-amber-950">
+                <span>
+                  目前尚未取得 Google Sheets／Drive 寫入憑證（一般登入僅讀取身份）。請點右側重新授權以執行寫入與轉存。
+                </span>
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={onAdminSignIn}
+                  className="px-2.5 py-1 font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-md shrink-0"
+                >
+                  {isSigningIn ? '授權中...' : 'Google Workspace 授權登入'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {onSaveSignatureStorageConfig && (
+                <button
+                  type="button"
+                  disabled={isSavingSigStorageCfg}
+                  onClick={handleSaveSignatureStorageSettings}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-900 disabled:opacity-60 rounded-lg"
+                >
+                  {isSavingSigStorageCfg ? '儲存設定中...' : '儲存簽名儲存位置設定'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/60 backdrop-blur-xs flex justify-center p-2.5 sm:p-6"
@@ -2178,6 +2973,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     </button>
                   </div>
                 </section>
+
+                {renderSignatureStorageManager()}
 
                 <div className="space-y-3">
                   <div
@@ -2520,6 +3317,30 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       <FileText className="w-3.5 h-3.5" />
                                       <span>列印通知單</span>
                                     </button>
+
+                                    {(() => {
+                                      const pendingParentCount = adminParentRoster.filter((r) =>
+                                        isSignaturePendingOffload(r.signatureDataUrl),
+                                      ).length;
+                                      if (pendingParentCount === 0) return null;
+                                      return (
+                                        <button
+                                          type="button"
+                                          disabled={isBatchArchiving}
+                                          onClick={() =>
+                                            handleRequestBatchArchive(
+                                              meeting.title,
+                                              [],
+                                              adminParentRoster,
+                                            )
+                                          }
+                                          className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
+                                        >
+                                          <CloudUpload className="w-3.5 h-3.5" />
+                                          <span>轉存簽名 ({pendingParentCount})</span>
+                                        </button>
+                                      );
+                                    })()}
                                 </div>
 
                                 {renderAdminScheduleAndDeleteControls(meeting)}
@@ -2668,7 +3489,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                   rec.signatureDataUrl,
                                                 ) ? (
                                                   <div className="inline-flex bg-white border border-stone-200 rounded px-2 py-1">
-                                                    <img
+                                                    <SignatureImage
                                                       src={rec.signatureDataUrl}
                                                       alt={`${rec.parentName}親筆簽名`}
                                                       className="h-9 w-24 object-contain"
@@ -3087,6 +3908,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   </button>
                 </div>
               </section>
+
+              {isTeacherAdmin && renderSignatureStorageManager()}
 
               {/* Teacher Check-in Navigation Tabs */}
               <div className="space-y-3">
@@ -3604,7 +4427,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             <span className="text-[10px] font-medium text-stone-500">
                                               本人親筆簽名存證
                                             </span>
-                                            <img
+                                            <SignatureImage
                                               src={myRecord.signatureDataUrl}
                                               alt={`${myRecord.userName}親筆簽名`}
                                               className="h-12 w-32 object-contain"
@@ -4212,6 +5035,30 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             <FileText className="w-3.5 h-3.5" />
                                             <span>列印通知單</span>
                                           </button>
+
+                                          {(() => {
+                                            const pendingTeacherCount = adminTeacherRoster.filter((r) =>
+                                              isSignaturePendingOffload(r.signatureDataUrl),
+                                            ).length;
+                                            if (pendingTeacherCount === 0) return null;
+                                            return (
+                                              <button
+                                                type="button"
+                                                disabled={isBatchArchiving}
+                                                onClick={() =>
+                                                  handleRequestBatchArchive(
+                                                    meeting.title,
+                                                    adminTeacherRoster,
+                                                    [],
+                                                  )
+                                                }
+                                                className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
+                                              >
+                                                <CloudUpload className="w-3.5 h-3.5" />
+                                                <span>轉存簽名 ({pendingTeacherCount})</span>
+                                              </button>
+                                            );
+                                          })()}
                                       </div>
 
                                       {renderAdminScheduleAndDeleteControls(
@@ -4702,7 +5549,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                             rec.signatureDataUrl,
                                                           ) ? (
                                                             <div className="inline-flex bg-white border border-stone-200 rounded px-2 py-1">
-                                                              <img
+                                                              <SignatureImage
                                                                 src={
                                                                   rec.signatureDataUrl
                                                                 }
@@ -4840,7 +5687,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                             </div>
                             {isValidSignatureDataUrl(item.signatureDataUrl) ? (
                               <div className="shrink-0 bg-[#FBF9F5] border border-stone-200 rounded-lg px-2.5 py-1.5 self-start sm:self-center">
-                                <img
+                                <SignatureImage
                                   src={item.signatureDataUrl}
                                   alt={`${item.userName}親筆簽名`}
                                   className="h-10 w-28 object-contain"
@@ -5319,8 +6166,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           </td>
                           <td className="border border-stone-300 py-1.5 px-2 text-center bg-white">
                             {isValidSignatureDataUrl(rec.signatureDataUrl) ? (
-                              <img
+                              <SignatureImage
                                 src={rec.signatureDataUrl}
+                                resolvedSrc={
+                                  resolvedPreviewSheetSigs[rec.signatureDataUrl]
+                                }
                                 alt={`${rec.parentName}親筆簽名`}
                                 className="h-12 w-32 object-contain mx-auto"
                               />
@@ -5391,8 +6241,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                             </td>
                             <td className="border border-stone-300 py-1.5 px-2 text-center bg-white">
                               {isValidSignatureDataUrl(rec.signatureDataUrl) ? (
-                                <img
+                                <SignatureImage
                                   src={rec.signatureDataUrl}
+                                  resolvedSrc={
+                                    resolvedPreviewSheetSigs[rec.signatureDataUrl]
+                                  }
                                   alt={`${rec.userName}親筆簽名`}
                                   className="h-12 w-32 object-contain mx-auto"
                                 />

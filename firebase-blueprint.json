@@ -74,6 +74,26 @@
         "lockedNavOptions": {
           "type": "array",
           "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins (including 'meeting-checkin' and 'domain-community' which restricts main-site 領域社群 to @hmes.tp.edu.tw Ximen teachers)."
+        },
+        "signatureStorageTarget": {
+          "type": "string",
+          "description": "Preferred external archive target for handwritten meeting signatures ('drive' for teacher Google Drive or 'sheet' for designated Google Sheet tab).",
+          "enum": ["drive", "sheet"]
+        },
+        "signatureSheetId": {
+          "type": "string",
+          "description": "Optional target Google Spreadsheet ID for archiving signatures (defaults to the site's bound spreadsheet when omitted or empty).",
+          "maxLength": 200
+        },
+        "signatureSheetTabName": {
+          "type": "string",
+          "description": "Target Google Sheet tab name used for archiving handwritten signatures (e.g. 'MeetingSignatures').",
+          "maxLength": 100
+        },
+        "signatureDriveFolderName": {
+          "type": "string",
+          "description": "Subfolder name inside PesMath_Journal_Assets on Google Drive for archived handwritten signatures.",
+          "maxLength": 80
         }
       },
       "required": [
@@ -360,8 +380,33 @@
         },
         "signatureDataUrl": {
           "type": "string",
-          "description": "Base64-encoded PNG/WebP/JPEG data URL of the teacher's personal handwritten signature (required when attendanceStatus is '出席'; empty string allowed when on leave).",
+          "description": "Inline Base64 PNG/WebP/JPEG data URL while staged in Firestore, or lightweight external reference URL ('https://lh3.googleusercontent.com/d/...' or 'sheet://{spreadsheetId}/{tab}/{checkinId}') after archival to Google Drive / Sheet (required when attendanceStatus is '出席'; empty string allowed when on leave).",
           "maxLength": 200000
+        },
+        "signatureStorageType": {
+          "type": "string",
+          "description": "Storage location of the signature payload ('firestore', 'drive', or 'sheet').",
+          "enum": ["firestore", "drive", "sheet"]
+        },
+        "signatureDriveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID when archived to the teacher's Google Drive (used for preview/export/cleanup).",
+          "maxLength": 128
+        },
+        "signatureSheetId": {
+          "type": "string",
+          "description": "Google Spreadsheet ID when archived to a designated Google Sheet tab.",
+          "maxLength": 200
+        },
+        "signatureSheetTab": {
+          "type": "string",
+          "description": "Google Sheet tab name storing the signature payload.",
+          "maxLength": 100
+        },
+        "signatureArchivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when the signature was offloaded to Drive or Sheets (or null if reset to Firestore)."
         },
         "siteOwnerUid": {
           "type": "string",
@@ -429,10 +474,35 @@
         },
         "signatureDataUrl": {
           "type": "string",
-          "description": "Base64-encoded PNG/WebP/JPEG data URL of the parent's handwritten signature.",
-          "minLength": 22,
+          "description": "Inline Base64 PNG/WebP/JPEG data URL of the parent's handwritten signature while staged in Firestore, or lightweight external reference ('https://lh3.googleusercontent.com/d/...' or 'sheet://{spreadsheetId}/{tab}/{checkinId}') after archival to Google Drive / Sheet.",
+          "minLength": 16,
           "maxLength": 200000,
-          "pattern": "^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$"
+          "pattern": "^(data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+|https://(lh3\\.googleusercontent\\.com/d/|drive\\.google\\.com/uc\\?(export=view&)?id=)[A-Za-z0-9_-]{10,120}|sheet://[A-Za-z0-9_-]{15,120}/[^/\\s]{1,200}/[A-Za-z0-9_-]{4,120})$"
+        },
+        "signatureStorageType": {
+          "type": "string",
+          "description": "Storage location of the signature payload ('firestore', 'drive', or 'sheet').",
+          "enum": ["firestore", "drive", "sheet"]
+        },
+        "signatureDriveFileId": {
+          "type": "string",
+          "description": "Google Drive file ID when archived to the teacher's Google Drive.",
+          "maxLength": 128
+        },
+        "signatureSheetId": {
+          "type": "string",
+          "description": "Google Spreadsheet ID when archived to a designated Google Sheet tab.",
+          "maxLength": 200
+        },
+        "signatureSheetTab": {
+          "type": "string",
+          "description": "Google Sheet tab name storing the signature payload.",
+          "maxLength": 100
+        },
+        "signatureArchivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when the signature was offloaded to Drive or Sheets."
         },
         "siteOwnerUid": {
           "type": "string",
@@ -690,6 +760,26 @@
         "lockedNavOptions": {
           "type": "array",
           "description": "Optional bounded list of feature option IDs restricted to school members."
+        },
+        "signatureStorageTarget": {
+          "type": "string",
+          "description": "Teacher site's preferred external signature storage target ('drive' or 'sheet').",
+          "enum": ["drive", "sheet"]
+        },
+        "signatureSheetId": {
+          "type": "string",
+          "description": "Optional target Google Spreadsheet ID for archiving signatures on this teacher site.",
+          "maxLength": 200
+        },
+        "signatureSheetTabName": {
+          "type": "string",
+          "description": "Target Google Sheet tab name for archiving signatures on this teacher site.",
+          "maxLength": 100
+        },
+        "signatureDriveFolderName": {
+          "type": "string",
+          "description": "Subfolder name in the teacher's Google Drive for archived signatures.",
+          "maxLength": 80
         },
         "createdAt": {
           "type": "string",

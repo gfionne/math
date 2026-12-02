@@ -41,6 +41,7 @@ import {getAccessToken} from '../services/googleAuth';
 import {isAssessmentTabName} from '../services/assessmentDb';
 import {isClassBoardTabName} from '../services/classBoardDb';
 import {uploadImageToGoogleDrive} from '../services/driveUpload';
+import {isSignatureTabName} from '../services/signatureStorage';
 import {DEFAULT_TEACHER_SITE_CHANNELS} from '../services/teacherSitesDb';
 import {RichFormatEditor} from './RichFormatEditor';
 import {
@@ -1045,7 +1046,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             tab.title.toLowerCase() !== 'settings' &&
                             tab.title.toLowerCase() !== 'resources' &&
                             !isClassBoardTabName(tab.title) &&
-                            !isAssessmentTabName(tab.title),
+                            !isAssessmentTabName(tab.title) &&
+                            !isSignatureTabName(tab.title),
                         )
                         .map((tab) => (
                           <button
@@ -1066,7 +1068,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           t.title.toLowerCase() === 'resources' ||
                           t.title.toLowerCase() === 'settings' ||
                           isClassBoardTabName(t.title) ||
-                          isAssessmentTabName(t.title),
+                          isAssessmentTabName(t.title) ||
+                          isSignatureTabName(t.title),
                       ) && (
                         <span className="text-[11px] text-stone-400">
                           （含自動同步分頁：
@@ -1076,7 +1079,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 t.title.toLowerCase() === 'resources' ||
                                 t.title.toLowerCase() === 'settings' ||
                                 isClassBoardTabName(t.title) ||
-                                isAssessmentTabName(t.title),
+                                isAssessmentTabName(t.title) ||
+                                isSignatureTabName(t.title),
                             )
                             .map((t) => t.title)
                             .join(' · ')}

@@ -19,6 +19,9 @@ import {
   subscribeAllCheckinsForAdmin,
   subscribeMeetings,
 } from '../services/meetingCheckinDb';
+import {getAccessToken} from '../services/googleAuth';
+import {resolveSheetSignaturesMap} from '../services/signatureStorage';
+import {SignatureImage} from './SignatureImage';
 import {JournalPost} from '../types/journal';
 import {
   buildPrintableMeetingMinutesHtml,
@@ -245,9 +248,22 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     window.setTimeout(cleanup, 3000);
   };
 
-  const handleDownloadWord = () => {
+  const resolveAttachmentSheetSignatures = async (): Promise<
+    Record<string, string>
+  > => {
+    const refs = currentConfig.linkedCheckins
+      .map((c) => c.signatureDataUrl)
+      .filter((s) => Boolean(s && s.startsWith('sheet://')));
+    if (refs.length === 0) return {};
+    return resolveSheetSignaturesMap(refs, getAccessToken());
+  };
+
+  const handleDownloadWord = async () => {
+    setExportNotice('正在解析簽名圖檔並產製 Word 文件...');
+    const resolvedSignatures = await resolveAttachmentSheetSignatures();
     const html = buildPrintableMeetingMinutesHtml(post, currentConfig, {
       forWord: true,
+      resolvedSignatures,
     });
     const blob = new Blob(['\uFEFF' + html], {
       type: 'application/msword;charset=utf-8',
@@ -256,9 +272,12 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     setExportNotice('已下載 Word 可編輯文件（.doc），可直接以 Word 或 Google 文件微調後列印核章。');
   };
 
-  const handleDownloadHtml = () => {
+  const handleDownloadHtml = async () => {
+    setExportNotice('正在解析簽名圖檔並產製離線 HTML...');
+    const resolvedSignatures = await resolveAttachmentSheetSignatures();
     const html = buildPrintableMeetingMinutesHtml(post, currentConfig, {
       forWord: false,
+      resolvedSignatures,
     });
     const blob = new Blob([html], {type: 'text/html;charset=utf-8;'});
     triggerSafeBlobDownload(blob, `會議記錄_${safeFileBase}.html`);
@@ -904,7 +923,7 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
                             </td>
                             <td className="border border-stone-300 py-1 px-2 text-center bg-white">
                               {isValidSignatureDataUrl(rec.signatureDataUrl) ? (
-                                <img
+                                <SignatureImage
                                   src={rec.signatureDataUrl}
                                   alt={`${rec.userName}親筆簽名`}
                                   className="h-10 w-28 object-contain mx-auto"

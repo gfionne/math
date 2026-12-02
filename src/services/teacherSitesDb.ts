@@ -255,6 +255,25 @@ function mapDocToTeacherSiteConfig(
     enabledChannels: sanitizeEnabledChannels(d.enabledChannels),
     ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
     ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
+    ...(d.signatureStorageTarget === 'drive' ||
+    d.signatureStorageTarget === 'sheet'
+      ? {signatureStorageTarget: d.signatureStorageTarget}
+      : {}),
+    ...(typeof d.signatureSheetId === 'string' && d.signatureSheetId.trim()
+      ? {signatureSheetId: d.signatureSheetId.trim().slice(0, 200)}
+      : {}),
+    ...(typeof d.signatureSheetTabName === 'string' &&
+    d.signatureSheetTabName.trim()
+      ? {signatureSheetTabName: d.signatureSheetTabName.trim().slice(0, 100)}
+      : {}),
+    ...(typeof d.signatureDriveFolderName === 'string' &&
+    d.signatureDriveFolderName.trim()
+      ? {
+          signatureDriveFolderName: d.signatureDriveFolderName
+            .trim()
+            .slice(0, 80),
+        }
+      : {}),
     createdAtMs: toTimestampMs(d.createdAt),
     updatedAtMs: toTimestampMs(d.updatedAt),
     updatedByUid: String(d.updatedByUid ?? ''),
@@ -875,7 +894,7 @@ export async function saveTeacherSiteConfig(
       ).slice(0, 10)
     : [];
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     ownerName: truncateChars(config.ownerName || '教師', 80),
     spreadsheetId: truncateChars(config.spreadsheetId || '', 200),
     tabName: truncateChars(config.tabName || 'Posts', 100) || 'Posts',
@@ -898,6 +917,28 @@ export async function saveTeacherSiteConfig(
     updatedAt: serverTimestamp(),
     updatedByUid: uid,
   };
+
+  if (
+    config.signatureStorageTarget === 'drive' ||
+    config.signatureStorageTarget === 'sheet'
+  ) {
+    payload.signatureStorageTarget = config.signatureStorageTarget;
+  }
+  if (config.signatureSheetId !== undefined) {
+    payload.signatureSheetId = truncateChars(config.signatureSheetId || '', 200);
+  }
+  if (config.signatureSheetTabName !== undefined) {
+    payload.signatureSheetTabName = truncateChars(
+      config.signatureSheetTabName || 'MeetingSignatures',
+      100,
+    );
+  }
+  if (config.signatureDriveFolderName !== undefined) {
+    payload.signatureDriveFolderName = truncateChars(
+      config.signatureDriveFolderName || 'MeetingSignatures',
+      80,
+    );
+  }
 
   try {
     await updateDoc(doc(db, TEACHER_SITES_COLLECTION, siteSlug), payload);

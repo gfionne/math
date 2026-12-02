@@ -53,6 +53,15 @@ export interface ConfirmActionState {
   onConfirm: () => Promise<void> | void;
 }
 
+export type SignatureStorageTarget = 'drive' | 'sheet';
+
+export interface SignatureStorageConfig {
+  target: SignatureStorageTarget;
+  sheetId?: string;
+  sheetTabName?: string;
+  driveFolderName?: string;
+}
+
 export interface SiteSettings {
   siteTitle: string;
   siteSubtitle: string;
@@ -63,6 +72,10 @@ export interface SiteSettings {
   autoTitleFromSheet: boolean;
   lockedCategories?: string[];
   lockedNavOptions?: string[];
+  signatureStorageTarget?: SignatureStorageTarget;
+  signatureSheetId?: string;
+  signatureSheetTabName?: string;
+  signatureDriveFolderName?: string;
 }
 
 export type ResourceGradeBand =
