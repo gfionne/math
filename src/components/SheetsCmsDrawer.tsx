@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  CalendarCheck,
   Check,
   CheckCircle2,
   Copy,
@@ -16,12 +17,14 @@ import {
   Lock,
   LogOut,
   Palette,
+  QrCode,
   RefreshCw,
   Image,
   RotateCcw,
   Rss,
   Save,
   Sheet,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Type,
@@ -147,6 +150,13 @@ interface SheetsCmsDrawerProps {
   isTeacherAdmin?: boolean;
   pendingSiteRequestsCount?: number;
   onOpenAdminSiteRequests?: () => void;
+  // Unified Portal Actions inside Backend Drawer
+  canManageCurrentSite?: boolean;
+  canEditCurrentSiteSheets?: boolean;
+  isMeetingsEnabled?: boolean;
+  onOpenMeetingCheckin?: () => void;
+  onOpenSiteQr?: () => void;
+  onOpenSchoolAccess?: () => void;
 }
 
 const EMPTY_FORM: JournalPost = {
@@ -243,7 +253,16 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   isTeacherAdmin = false,
   pendingSiteRequestsCount = 0,
   onOpenAdminSiteRequests,
+  canManageCurrentSite = false,
+  canEditCurrentSiteSheets = true,
+  isMeetingsEnabled = true,
+  onOpenMeetingCheckin,
+  onOpenSiteQr,
+  onOpenSchoolAccess,
 }) => {
+  const canUseAdminCmsTabs = Boolean(
+    canManageCurrentSite || canEditCurrentSiteSheets,
+  );
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [sheetInput, setSheetInput] = useState('');
   const [publicTabInput, setPublicTabInput] = useState('');
@@ -400,9 +419,17 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab(initialTab);
+      if (
+        !canUseAdminCmsTabs &&
+        initialTab !== 'sheets' &&
+        initialTab !== 'teacher-site'
+      ) {
+        setActiveTab(!isPersonalSite ? 'teacher-site' : 'sheets');
+      } else {
+        setActiveTab(initialTab);
+      }
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, canUseAdminCmsTabs, isPersonalSite]);
 
   useEffect(() => {
     if (editingPost) {
@@ -686,10 +713,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               id="cms-drawer-title"
               className="font-editorial text-lg sm:text-xl font-semibold text-stone-950"
             >
-              Google Sheets 資料庫與發布中心
+              {canUseAdminCmsTabs ? '管理後台與工具中心' : '個人網站與功能後台'}
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              連結 Google 試算表作為無伺服器後端，或匯出靜態檔案部署至 GitHub Pages
+              {canUseAdminCmsTabs
+                ? '整合內容編修、Google Sheets 試算表、會議／QR 管理與網站審核'
+                : '集中管理個人教學網站申請、會議簽到與分享 QR Code'}
             </p>
           </div>
           <button
@@ -702,59 +731,163 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           </button>
         </div>
 
+        {/* Consolidated Quick Actions Toolbar (replaces header clutter) */}
+        <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center gap-2 shrink-0">
+          {canManageCurrentSite && !hasAccessToken && (
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={isSigningIn}
+              className="px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-60 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Sheet className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {isSigningIn
+                  ? '授權中...'
+                  : isPersonalSite
+                    ? '授權試算表讀寫'
+                    : '授權後台試算表'}
+              </span>
+            </button>
+          )}
+
+          {isMeetingsEnabled && onOpenMeetingCheckin && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenMeetingCheckin();
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>{canManageCurrentSite ? '會議／QR 管理' : '會議簽到紀錄'}</span>
+            </button>
+          )}
+
+          {!isPersonalSite && isTeacherAdmin && onOpenAdminSiteRequests && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAdminSiteRequests();
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                pendingSiteRequestsCount > 0
+                  ? 'text-amber-950 bg-amber-50 border-amber-300 hover:bg-amber-100'
+                  : 'text-stone-700 bg-white border-stone-300 hover:bg-stone-50'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>網站審核</span>
+              {pendingSiteRequestsCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white font-mono-tabular text-[10px] font-bold">
+                  {pendingSiteRequestsCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {onOpenSiteQr && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSiteQr();
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 hover:bg-stone-50 hover:text-[var(--site-primary)] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <QrCode className="w-3.5 h-3.5 shrink-0" />
+              <span>網頁 QR</span>
+            </button>
+          )}
+
+          {!isPersonalSite && mySite && onOpenMySite && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenMySite(mySite.siteSlug);
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>前往我的網站</span>
+            </button>
+          )}
+
+          {onOpenSchoolAccess && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSchoolAccess();
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>帳號與權限</span>
+            </button>
+          )}
+        </div>
+
         {/* Segmented Tab Bar */}
         <div className="px-4 sm:px-6 py-3 bg-[#F7F4EE] border-b border-stone-200 flex items-center gap-2 overflow-x-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('sheets')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'sheets'
-                ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                : 'text-stone-600 hover:text-stone-950'
-            }`}
-          >
-            <Sheet className="w-3.5 h-3.5" />
-            <span>Google Sheets 連線</span>
-          </button>
+          {canUseAdminCmsTabs && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('sheets')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'sheets'
+                    ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <Sheet className="w-3.5 h-3.5" />
+                <span>Google Sheets 連線</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('editor')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'editor'
-                ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                : 'text-stone-600 hover:text-stone-950'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>文章管理 ({posts.length})</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('editor')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'editor'
+                    ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>文章管理 ({posts.length})</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('rss')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'rss'
-                ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                : 'text-stone-600 hover:text-stone-950'
-            }`}
-          >
-            <Rss className="w-3.5 h-3.5" />
-            <span>RSS / Blogger 匯入</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('rss')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'rss'
+                    ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <Rss className="w-3.5 h-3.5" />
+                <span>RSS / Blogger 匯入</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'settings'
-                ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                : 'text-stone-600 hover:text-stone-950'
-            }`}
-          >
-            <Type className="w-3.5 h-3.5" />
-            <span>網站標題設定</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'settings'
+                    ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <Type className="w-3.5 h-3.5" />
+                <span>網站標題設定</span>
+              </button>
+            </>
+          )}
 
           {!isPersonalSite && (
             <button
@@ -767,24 +900,34 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               }`}
             >
               <Globe className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-              <span>{mySite ? '我的個人網站' : '我要申請網站'}</span>
-              {mySite ? (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
-                  已開通
-                </span>
-              ) : mySiteRequest?.status === 'pending' ? (
-                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
-                  審核中
-                </span>
-              ) : (
-                <span className="px-1.5 py-0.5 rounded bg-[var(--site-primary-soft)] text-[var(--site-primary)] text-[10px] font-semibold">
-                  可申請
-                </span>
-              )}
+              <span>
+                {mySite
+                  ? '我的個人網站 · 已開通'
+                  : mySiteRequest?.status === 'pending'
+                    ? '我要申請網站 · 審核中'
+                    : mySiteRequest?.status === 'rejected'
+                      ? '重新申請個人網站'
+                      : '我要申請網站'}
+              </span>
             </button>
           )}
 
-          {!isPersonalSite && (
+          {!canUseAdminCmsTabs && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('sheets')}
+              className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'sheets'
+                  ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-950'
+              }`}
+            >
+              <Sheet className="w-3.5 h-3.5" />
+              <span>Google Sheets 授權與建立</span>
+            </button>
+          )}
+
+          {!isPersonalSite && canUseAdminCmsTabs && (
             <button
               type="button"
               onClick={() => setActiveTab('architecture')}
@@ -802,41 +945,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
 
         {/* Drawer Body */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-6">
-          {!isPersonalSite && !mySite && activeTab !== 'teacher-site' && (
-            <div className="p-4 bg-white border border-[var(--site-primary-border)] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-              <div className="space-y-1 min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--site-primary)]">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {mySiteRequest?.status === 'pending'
-                      ? '您的專屬教學與班級網站申請已同步至 Firebase 審核清單'
-                      : mySiteRequest?.status === 'rejected'
-                        ? '您先前提交的網站申請需調整後重新送審'
-                        : '尚未持有教師專屬個人網站嗎？'}
-                  </span>
-                </div>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  {mySiteRequest?.status === 'pending'
-                    ? `申請網址代碼「?site=${mySiteRequest.requestedSlug}」，管理員審核開通後即可連結自己的 Google Sheet 獨立營運。`
-                    : '校內教師每人可申請 1 個獨立教學專欄與班級網站，提交後將同步至 Firebase 網站申請清單供管理員審核。'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('teacher-site')}
-                className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Globe className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {mySiteRequest?.status === 'pending'
-                    ? '查看申請進度'
-                    : mySiteRequest?.status === 'rejected'
-                      ? '修改並重新申請'
-                      : '我要申請網站'}
-                </span>
-              </button>
-            </div>
-          )}
 
           {syncError && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900 leading-relaxed">
