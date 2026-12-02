@@ -40,7 +40,6 @@ import {ArticleDeckModal} from './components/ArticleDeckModal';
 import {ArticleReaderModal} from './components/ArticleReaderModal';
 import {ClassBoardModal} from './components/ClassBoardModal';
 import {ConfirmActionModal} from './components/ConfirmActionModal';
-import {FeaturedSpotlight} from './components/FeaturedSpotlight';
 import {
   Class403Tab,
   InteractiveEmbedModal,
@@ -4927,103 +4926,84 @@ function MainKnowledgeBaseApp() {
                 </section>
               )}
 
-              {/* Compact Editorial Masthead + Desktop Featured Spotlight */}
-              <section className="rounded-2xl border border-stone-200/90 bg-white px-4 sm:px-6 py-3 sm:py-4">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
-                  {/* Left Column: Brand Masthead */}
-                  <div
-                    className={`${
-                      featuredSpotlightPosts.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
-                    } min-w-0 flex flex-col justify-center gap-1.5`}
-                  >
-                    {isPersonalSite && activeTeacherSite && (
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--site-primary)]">
-                        <Globe className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          教師專屬空間 · {activeTeacherSite.ownerName} 老師
-                        </span>
+              {/* Compact Editorial Masthead */}
+              <section className="rounded-2xl border border-stone-200/90 bg-white px-4 sm:px-6 py-3.5 sm:py-4">
+                <div className="min-w-0 flex flex-col justify-center gap-1.5">
+                  {isPersonalSite && activeTeacherSite && (
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--site-primary)]">
+                      <Globe className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        教師專屬空間 · {activeTeacherSite.ownerName} 老師
+                      </span>
+                    </div>
+                  )}
+                  {siteSettings.siteSubtitle.trim() && (
+                    <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
+                      {siteSettings.siteSubtitle}
+                    </p>
+                  )}
+                  <h1 className="font-editorial text-xl sm:text-3xl lg:text-[34px] font-semibold text-stone-950 leading-[1.2] text-balance break-words">
+                    {siteSettings.heroHeading}
+                  </h1>
+                  {siteSettings.heroDescription.trim() && (
+                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-3xl break-words">
+                      {siteSettings.heroDescription}
+                    </p>
+                  )}
+
+                  {isPersonalSite &&
+                    activeTeacherSite?.enabledChannels.classBoard !== false && (
+                      <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenClassBoard('聯絡簿')}
+                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                          <span>聯絡簿</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenClassBoard('最新消息')}
+                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+                          <span>最新消息</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenClassBoard('行事曆')}
+                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>行事曆</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenClassBoard('檔案下載')}
+                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-indigo-700" />
+                          <span>檔案下載</span>
+                        </button>
+                        {activeTeacherSite?.enabledChannels.meetings ===
+                          true && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMeetingCheckinState({
+                                isOpen: true,
+                                audienceMode: 'teacher',
+                              })
+                            }
+                            className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <CalendarCheck className="w-3.5 h-3.5" />
+                            <span>會議簽到與紀錄</span>
+                          </button>
+                        )}
                       </div>
                     )}
-                    {siteSettings.siteSubtitle.trim() && (
-                      <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
-                        {siteSettings.siteSubtitle}
-                      </p>
-                    )}
-                    <h1 className="font-editorial text-xl sm:text-3xl lg:text-[36px] font-semibold text-stone-950 leading-[1.2] text-balance break-words">
-                      {siteSettings.heroHeading}
-                    </h1>
-                    {siteSettings.heroDescription.trim() && (
-                      <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-2xl break-words">
-                        {siteSettings.heroDescription}
-                      </p>
-                    )}
-
-                    {isPersonalSite &&
-                      activeTeacherSite?.enabledChannels.classBoard !== false && (
-                        <div className="pt-2 flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenClassBoard('聯絡簿')}
-                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            <BookOpen className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-                            <span>聯絡簿</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenClassBoard('最新消息')}
-                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            <Megaphone className="w-3.5 h-3.5 text-amber-600" />
-                            <span>最新消息</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenClassBoard('行事曆')}
-                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>行事曆</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenClassBoard('檔案下載')}
-                            className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            <FileDown className="w-3.5 h-3.5 text-indigo-700" />
-                            <span>檔案下載</span>
-                          </button>
-                          {activeTeacherSite?.enabledChannels.meetings ===
-                            true && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMeetingCheckinState({
-                                  isOpen: true,
-                                  audienceMode: 'teacher',
-                                })
-                              }
-                              className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
-                            >
-                              <CalendarCheck className="w-3.5 h-3.5" />
-                              <span>會議簽到與紀錄</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                  </div>
-
-                  {/* Right Column: Curated Featured Spotlight Showcase (Desktop lg+ only) */}
-                  {featuredSpotlightPosts.length > 0 ? (
-                    <div className="hidden lg:flex lg:col-span-5 min-w-0">
-                      <FeaturedSpotlight
-                        posts={featuredSpotlightPosts}
-                        onSelectPost={(post) => setActivePost(post)}
-                        checkPostLocked={checkPostLocked}
-                        onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
-                      />
-                    </div>
-                  ) : null}
                 </div>
               </section>
             </>
