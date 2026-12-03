@@ -47,6 +47,7 @@ import {
   LoadedEbookEpub,
   parseEpubBuffer,
 } from '../utils/epubLoader';
+import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -75,7 +76,7 @@ interface EbookViewerModalProps {
 }
 
 type ViewerMode = 'pdf' | 'epub' | 'markdown' | 'iframe' | 'notes-only';
-type PdfViewLayout = 'single' | 'spread' | 'scroll';
+type PdfViewLayout = 'flipbook' | 'single' | 'spread' | 'scroll';
 type SidebarTab = 'toc' | 'thumbs' | 'bookmarks';
 type TocGroupMode = 'order' | 'grade' | 'category';
 
@@ -998,6 +999,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const touchStartRef = useRef<{x: number; y: number} | null>(null);
   const pendingPageRef = useRef<number | null>(null);
+  const pdfFlipHandleRef = useRef<PdfFlipBookHandle | null>(null);
   const pdfTextCacheRef = useRef<Map<number, string>>(new Map());
   const epubTextCacheRef = useRef<Map<number, string>>(new Map());
 
@@ -1008,11 +1010,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
   // Reading Theme & Layout states
   const [readingTheme, setReadingTheme] = useState<EbookReadingTheme>('paper');
-  const [pdfLayout, setPdfLayout] = useState<PdfViewLayout>(() =>
-    typeof window !== 'undefined' && window.innerWidth >= 1024
-      ? 'spread'
-      : 'single',
-  );
+  const [pdfLayout, setPdfLayout] = useState<PdfViewLayout>('flipbook');
   const [flipState, setFlipState] = useState<{
     dir: 'next' | 'prev' | 'none';
     key: number;
@@ -1022,6 +1020,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pdfOutline, setPdfOutline] = useState<PdfOutlineNode[]>([]);
   const [numPages, setNumPages] = useState(0);
+  const [pdfPageAspect, setPdfPageAspect] = useState(0.72);
+  const [flipBookPosition, setFlipBookPosition] = useState({idx: 0, total: 2});
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -1434,6 +1434,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         return;
       }
 
+      try {
+        const firstPage = await loadedDoc.getPage(1);
+        const vp1 = firstPage.getViewport({scale: 1});
+        if (!cancelled && vp1.width > 0 && vp1.height > 0) {
+          setPdfPageAspect(
+            Math.max(0.62, Math.min(1.65, vp1.width / vp1.height)),
+          );
+        }
+      } catch {
+        // keep default aspect ratio
+      }
+      if (cancelled) return;
+
       setPdfDoc(loadedDoc);
       setNumPages(loadedDoc.numPages);
       setPdfLoading(false);
@@ -1717,6 +1730,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     (target: number) => {
       if (numPages <= 0) return;
       const clamped = Math.max(1, Math.min(numPages, target));
+      if (effectivePdfLayout === 'flipbook') {
+        setCurrentPage(clamped);
+        pdfFlipHandleRef.current?.flipToPdfPage(clamped);
+        return;
+      }
       if (effectivePdfLayout === 'scroll') {
         setCurrentPage(clamped);
         const targetEl = document.getElementById(`pdf-scroll-page-${clamped}`);
@@ -1926,10 +1944,18 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       if (activeMode === 'pdf' && numPages > 0 && effectivePdfLayout !== 'scroll') {
         if (e.key === 'ArrowRight' || e.key === 'PageDown') {
           e.preventDefault();
-          goToPage(currentPage + stepAmount);
+          if (effectivePdfLayout === 'flipbook') {
+            pdfFlipHandleRef.current?.flipNext();
+          } else {
+            goToPage(currentPage + stepAmount);
+          }
         } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
           e.preventDefault();
-          goToPage(currentPage - stepAmount);
+          if (effectivePdfLayout === 'flipbook') {
+            pdfFlipHandleRef.current?.flipPrev();
+          } else {
+            goToPage(currentPage - stepAmount);
+          }
         }
       } else if (activeMode === 'epub' && epubBook && epubBook.chapters.length > 0) {
         if (e.key === 'ArrowRight' || e.key === 'PageDown') {
@@ -2092,12 +2118,18 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     totalUnits > 0 ? Math.round((currentUnitNumber / totalUnits) * 100) : 0;
 
   const isPrevDisabled =
-    activeMode === 'pdf' ? currentPage <= 1 : epubChapterIdx <= 0;
+    activeMode === 'pdf'
+      ? effectivePdfLayout === 'flipbook'
+        ? flipBookPosition.idx <= 0
+        : currentPage <= 1
+      : epubChapterIdx <= 0;
   const isNextDisabled =
     activeMode === 'pdf'
-      ? isSpreadActive
-        ? currentPage + 1 >= numPages
-        : currentPage >= numPages
+      ? effectivePdfLayout === 'flipbook'
+        ? flipBookPosition.idx >= flipBookPosition.total - 1
+        : isSpreadActive
+          ? currentPage + 1 >= numPages
+          : currentPage >= numPages
       : !epubBook || epubChapterIdx >= epubBook.chapters.length - 1;
 
   const flipAnimationClass =
@@ -2143,7 +2175,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start || e.changedTouches.length !== 1) return;
-    if (effectivePdfLayout === 'scroll' && activeMode === 'pdf') return;
+    if (
+      (effectivePdfLayout === 'scroll' || effectivePdfLayout === 'flipbook') &&
+      activeMode === 'pdf'
+    ) {
+      return;
+    }
     const viewportZoomed =
       typeof window !== 'undefined' &&
       (window.visualViewport?.scale ?? 1) > 1.05;
@@ -2280,7 +2317,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               </button>
             )}
 
-            {/* PDF Reading Style (Single / Spread Book / Continuous Scroll) + Zoom */}
+            {/* PDF Reading Style (FlipBook / Single / Spread / Scroll) + Zoom */}
             {activeMode === 'pdf' && numPages > 0 && (
               <>
                 <div
@@ -2288,6 +2325,26 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   role="group"
                   aria-label="電子書展示樣式"
                 >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoomFactor(1);
+                      setPdfLayout('flipbook');
+                    }}
+                    className={`min-h-[32px] px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                      effectivePdfLayout === 'flipbook'
+                        ? isDark
+                          ? 'bg-zinc-950 text-blue-300 font-semibold'
+                          : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                        : isDark
+                          ? 'text-stone-300 hover:text-white'
+                          : 'text-stone-600 hover:text-stone-950'
+                    }`}
+                    title="擬真翻頁電子書模式（可拖曳書角翻頁）"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">擬真翻頁</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPdfLayout('single')}
@@ -2350,11 +2407,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={zoomFactor <= 0.75}
-                    onClick={() =>
+                    onClick={() => {
+                      if (effectivePdfLayout === 'flipbook') {
+                        setPdfLayout(canSpread ? 'spread' : 'single');
+                      }
                       setZoomFactor((z) =>
                         Math.max(0.75, +(z - 0.25).toFixed(2)),
-                      )
-                    }
+                      );
+                    }}
                     aria-label="縮小"
                     className="min-h-[32px] min-w-[30px] sm:min-w-[32px] rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
                   >
@@ -2371,11 +2431,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={zoomFactor >= 3}
-                    onClick={() =>
+                    onClick={() => {
+                      if (effectivePdfLayout === 'flipbook') {
+                        setPdfLayout(canSpread ? 'spread' : 'single');
+                      }
                       setZoomFactor((z) =>
                         Math.min(3, +(z + 0.25).toFixed(2)),
-                      )
-                    }
+                      );
+                    }}
                     aria-label="放大"
                     className="min-h-[32px] min-w-[30px] sm:min-w-[32px] rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
                   >
@@ -3376,6 +3439,21 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     )}
                   </div>
                 </div>
+              ) : pdfDoc && effectivePdfLayout === 'flipbook' ? (
+                <PdfFlipBookStage
+                  pdfDoc={pdfDoc}
+                  numPages={numPages}
+                  pageAspect={pdfPageAspect}
+                  resource={resource}
+                  initialPage={currentPage > 1 ? currentPage : initialPage}
+                  stageSize={stageSize}
+                  theme={readingTheme}
+                  handleRef={pdfFlipHandleRef}
+                  onPageChange={(pdfPage, flipIdx, totalFlipPages) => {
+                    setCurrentPage(pdfPage);
+                    setFlipBookPosition({idx: flipIdx, total: totalFlipPages});
+                  }}
+                />
               ) : pdfDoc && effectivePdfLayout === 'scroll' ? (
                 <div className="flex-1 overflow-auto px-2 sm:px-4 py-4 sm:py-6">
                   <div className="w-max min-w-full flex flex-col items-center gap-5">
@@ -3805,13 +3883,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={isPrevDisabled}
-                    onClick={() =>
-                      activeMode === 'pdf'
-                        ? goToPage(1)
-                        : goToEpubChapter(0)
-                    }
+                    onClick={() => {
+                      if (activeMode === 'pdf') {
+                        if (effectivePdfLayout === 'flipbook') {
+                          pdfFlipHandleRef.current?.flipToCover();
+                        } else {
+                          goToPage(1);
+                        }
+                      } else {
+                        goToEpubChapter(0);
+                      }
+                    }}
                     aria-label="跳至第一頁"
-                    title="首頁 / 第一章"
+                    title="封面 / 第一章"
                     className="min-h-[34px] min-w-[34px] rounded-md hover:bg-black/5 disabled:opacity-30 inline-flex items-center justify-center"
                   >
                     <ChevronsLeft className="w-4 h-4" />
@@ -3819,11 +3903,17 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={isPrevDisabled}
-                    onClick={() =>
-                      activeMode === 'pdf'
-                        ? goToPage(currentPage - stepAmount)
-                        : goToEpubChapter(epubChapterIdx - 1)
-                    }
+                    onClick={() => {
+                      if (activeMode === 'pdf') {
+                        if (effectivePdfLayout === 'flipbook') {
+                          pdfFlipHandleRef.current?.flipPrev();
+                        } else {
+                          goToPage(currentPage - stepAmount);
+                        }
+                      } else {
+                        goToEpubChapter(epubChapterIdx - 1);
+                      }
+                    }}
                     aria-label={activeMode === 'pdf' ? '上一頁' : '上一章'}
                     className="min-h-[34px] min-w-[34px] rounded-md hover:bg-black/5 disabled:opacity-30 inline-flex items-center justify-center"
                   >
@@ -3857,11 +3947,17 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={isNextDisabled}
-                    onClick={() =>
-                      activeMode === 'pdf'
-                        ? goToPage(currentPage + stepAmount)
-                        : goToEpubChapter(epubChapterIdx + 1)
-                    }
+                    onClick={() => {
+                      if (activeMode === 'pdf') {
+                        if (effectivePdfLayout === 'flipbook') {
+                          pdfFlipHandleRef.current?.flipNext();
+                        } else {
+                          goToPage(currentPage + stepAmount);
+                        }
+                      } else {
+                        goToEpubChapter(epubChapterIdx + 1);
+                      }
+                    }}
                     aria-label={activeMode === 'pdf' ? '下一頁' : '下一章'}
                     className="min-h-[34px] min-w-[34px] rounded-md hover:bg-black/5 disabled:opacity-30 inline-flex items-center justify-center"
                   >
@@ -3870,14 +3966,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <button
                     type="button"
                     disabled={isNextDisabled}
-                    onClick={() =>
-                      activeMode === 'pdf'
-                        ? goToPage(numPages)
-                        : epubBook &&
-                          goToEpubChapter(epubBook.chapters.length - 1)
-                    }
+                    onClick={() => {
+                      if (activeMode === 'pdf') {
+                        if (effectivePdfLayout === 'flipbook') {
+                          pdfFlipHandleRef.current?.flipToBackCover();
+                        } else {
+                          goToPage(numPages);
+                        }
+                      } else if (epubBook) {
+                        goToEpubChapter(epubBook.chapters.length - 1);
+                      }
+                    }}
                     aria-label="跳至最後一頁"
-                    title="末頁 / 最末章"
+                    title="封底 / 最末章"
                     className="min-h-[34px] min-w-[34px] rounded-md hover:bg-black/5 disabled:opacity-30 inline-flex items-center justify-center"
                   >
                     <ChevronsRight className="w-4 h-4" />

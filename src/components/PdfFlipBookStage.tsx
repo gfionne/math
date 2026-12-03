@@ -1,0 +1,823 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import HTMLFlipBook from 'react-pageflip';
+import * as pdfjsLib from 'pdfjs-dist';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+} from 'lucide-react';
+import {TeachingResource} from '../types/journal';
+import {EbookReadingTheme} from '../utils/epubLoader';
+
+interface FlipBookBoundsRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  pageWidth: number;
+}
+
+interface FlipBookControllerInternal {
+  isPointOnCorners?: (pt: {x: number; y: number}) => boolean;
+  flipPrev?: (corner?: 'top' | 'bottom') => void;
+  flip?: (pt: {x: number; y: number}) => void;
+  __pesPatchedLeftFlip?: boolean;
+}
+
+interface FlipBookRenderInternal {
+  getRect: () => FlipBookBoundsRect;
+  getOrientation: () => 'portrait' | 'landscape';
+  convertToBook: (pt: {x: number; y: number}) => {x: number; y: number};
+}
+
+export interface PdfFlipBookHandle {
+  flipToPdfPage: (pageNumber: number) => void;
+  flipToCover: () => void;
+  flipToBackCover: () => void;
+  flipNext: () => void;
+  flipPrev: () => void;
+}
+
+interface FlipBookApi {
+  flipNext: (corner?: 'top' | 'bottom') => void;
+  flipPrev: (corner?: 'top' | 'bottom') => void;
+  flip: (page: number, corner?: 'top' | 'bottom') => void;
+  turnToPage: (page: number) => void;
+  getPageCount: () => number;
+  getCurrentPageIndex: () => number;
+  getOrientation: () => 'portrait' | 'landscape';
+  getFlipController?: () => FlipBookControllerInternal | undefined;
+  getRender?: () => FlipBookRenderInternal | undefined;
+}
+
+interface FlipBookComponentRef {
+  pageFlip: () => FlipBookApi | undefined;
+}
+
+interface PdfFlipContextValue {
+  activePdfPage: number;
+  theme: EbookReadingTheme;
+  onJumpToCover: () => void;
+}
+
+const PdfFlipContext = createContext<PdfFlipContextValue>({
+  activePdfPage: 1,
+  theme: 'paper',
+  onJumpToCover: () => {},
+});
+
+interface PdfFlipPageLeafProps {
+  pdfDoc: pdfjsLib.PDFDocumentProxy;
+  pageNumber: number;
+  numPages: number;
+  isRightPageInSpread: boolean;
+  resourceTitle: string;
+}
+
+const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
+  ({pdfDoc, pageNumber, numPages, isRightPageInSpread, resourceTitle}) => {
+    const {activePdfPage, theme} = useContext(PdfFlipContext);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const renderedOnceRef = useRef(false);
+    const [rendering, setRendering] = useState(true);
+
+    // Render pages within +-5 of current spread; release distant canvases on large books (> 24 pages)
+    const distance = Math.abs(pageNumber - activePdfPage);
+    const shouldMountRender =
+      numPages <= 24
+        ? distance <= 5 || renderedOnceRef.current
+        : distance <= 5;
+
+    useEffect(() => {
+      if (!shouldMountRender) {
+        const canvas = canvasRef.current;
+        if (canvas && numPages > 24 && distance > 9) {
+          canvas.width = 0;
+          canvas.height = 0;
+          renderedOnceRef.current = false;
+          setRendering(true);
+        }
+        return;
+      }
+
+      if (renderedOnceRef.current) {
+        setRendering(false);
+        return;
+      }
+
+      let cancelled = false;
+      let renderTask: ReturnType<pdfjsLib.PDFPageProxy['render']> | null = null;
+      setRendering(true);
+
+      void (async () => {
+        try {
+          const page = await pdfDoc.getPage(pageNumber);
+          if (cancelled) return;
+
+          const baseViewport = page.getViewport({scale: 1});
+          const nativeDpr =
+            typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+          const targetLongEdge = Math.min(1800, 1100 * Math.min(nativeDpr, 2));
+          const longEdge = Math.max(baseViewport.width, baseViewport.height);
+          let renderScale = Math.max(
+            1.5,
+            targetLongEdge / Math.max(1, longEdge),
+          );
+
+          const maxPixels = 3_600_000;
+          const totalPixels =
+            baseViewport.width *
+            renderScale *
+            (baseViewport.height * renderScale);
+          if (totalPixels > maxPixels) {
+            renderScale *= Math.sqrt(maxPixels / totalPixels);
+          }
+
+          const viewport = page.getViewport({scale: renderScale});
+          const canvas = canvasRef.current;
+          if (!canvas || cancelled) return;
+
+          canvas.width = Math.max(1, Math.round(viewport.width));
+          canvas.height = Math.max(1, Math.round(viewport.height));
+
+          const ctx =
+            canvas.getContext('2d', {alpha: false}) || canvas.getContext('2d');
+          if (!ctx) return;
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          renderTask = page.render({
+            canvas,
+            canvasContext: ctx,
+            viewport,
+          });
+          await renderTask.promise;
+          if (!cancelled) {
+            renderedOnceRef.current = true;
+            setRendering(false);
+          }
+        } catch (err: unknown) {
+          const name = (err as {name?: string})?.name;
+          if (name !== 'RenderingCancelledException' && !cancelled) {
+            setRendering(false);
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+        try {
+          renderTask?.cancel();
+        } catch {
+          // ignore
+        }
+      };
+    }, [pdfDoc, pageNumber, numPages, shouldMountRender, distance]);
+
+    const isDark = theme === 'dark';
+    const isSepia = theme === 'sepia';
+    const paperClass = isDark
+      ? 'bg-zinc-900 border-zinc-700 text-stone-200'
+      : isSepia
+        ? 'bg-[#FBF5E6] border-[#DECFAF] text-stone-900'
+        : 'bg-[#FFFDF9] border-stone-200 text-stone-900';
+
+    const filterStyle: React.CSSProperties = isSepia
+      ? {filter: 'sepia(0.16) brightness(0.98)'}
+      : isDark
+        ? {filter: 'brightness(0.88) contrast(1.04)'}
+        : {};
+
+    return (
+      <div
+        className={`w-full h-full border relative overflow-hidden flex flex-col select-none ${paperClass}`}
+      >
+        {/* Inner Spine Gutter Shadow */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 w-7 z-10 ${
+            isRightPageInSpread
+              ? 'left-0 bg-gradient-to-r from-stone-900/[0.08] via-stone-900/[0.02] to-transparent'
+              : 'right-0 bg-gradient-to-l from-stone-900/[0.08] via-stone-900/[0.02] to-transparent'
+          }`}
+        />
+
+        {/* Subtle Dog-Ear Corner Indicators */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute bottom-0 left-0 w-6 h-6 z-10 bg-gradient-to-tr from-stone-400/20 via-stone-300/10 to-transparent ${
+            isRightPageInSpread ? 'lg:hidden' : ''
+          }`}
+        />
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute bottom-0 right-0 w-6 h-6 z-10 bg-gradient-to-tl from-stone-400/20 via-stone-300/10 to-transparent ${
+            isRightPageInSpread ? '' : 'lg:hidden'
+          }`}
+        />
+
+        {/* PDF Canvas Container */}
+        <div className="relative flex-1 min-h-0 flex items-center justify-center p-1.5 sm:p-2">
+          <canvas
+            ref={canvasRef}
+            style={filterStyle}
+            className="max-w-full max-h-full w-auto h-auto object-contain block"
+          />
+          {rendering && (
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 ${
+                isDark ? 'bg-zinc-900/80' : 'bg-[#FFFDF9]/80'
+              }`}
+            >
+              <Loader2 className="w-5 h-5 animate-spin text-[#1E3A8A]" />
+              <span className="text-[11px] font-mono-tabular opacity-65">
+                載入第 {pageNumber} 頁…
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Minimal Running Folio */}
+        <div
+          className={`relative z-10 px-3 sm:px-4 py-1 border-t flex items-center justify-between text-[10px] font-mono-tabular shrink-0 ${
+            isDark
+              ? 'border-zinc-800 text-stone-400'
+              : isSepia
+                ? 'border-[#DFD2B5] text-stone-600'
+                : 'border-stone-200/80 text-stone-500'
+          }`}
+        >
+          <span className="truncate max-w-[55%] opacity-80">
+            {resourceTitle}
+          </span>
+          <span className="font-semibold">
+            {pageNumber} / {numPages}
+          </span>
+        </div>
+      </div>
+    );
+  },
+);
+
+const PdfFillerLeaf: React.FC<{resource: TeachingResource}> = ({resource}) => {
+  const {theme} = useContext(PdfFlipContext);
+  const isDark = theme === 'dark';
+  const isSepia = theme === 'sepia';
+
+  return (
+    <div
+      className={`w-full h-full border relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 select-none ${
+        isDark
+          ? 'bg-zinc-900 border-zinc-700 text-stone-200'
+          : isSepia
+            ? 'bg-[#FBF5E6] border-[#DECFAF] text-stone-800'
+            : 'bg-[#FFFDF9] border-stone-200 text-stone-800'
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-stone-900/[0.06] to-transparent"
+      />
+      <div className="space-y-3">
+        <div className="text-[11px] font-mono-tabular uppercase tracking-wider opacity-60">
+          教學備註頁 · Notes
+        </div>
+        <h3 className="font-editorial text-lg font-bold">{resource.title}</h3>
+        <p className="text-xs sm:text-sm leading-relaxed opacity-85">
+          {resource.summary || '本冊內容到此結束，下一頁為電子書封底。'}
+        </p>
+      </div>
+      <div className="text-[11px] font-mono-tabular opacity-60 border-t border-current/15 pt-2.5 flex items-center justify-between">
+        <span>{resource.gradeBand}</span>
+        <span>點擊右角翻至封底 →</span>
+      </div>
+    </div>
+  );
+};
+
+const PdfBackCoverLeaf: React.FC<{
+  resource: TeachingResource;
+  numPages: number;
+}> = ({resource, numPages}) => {
+  const {theme, onJumpToCover} = useContext(PdfFlipContext);
+  const isDark = theme === 'dark';
+  const isSepia = theme === 'sepia';
+
+  return (
+    <div
+      className={`w-full h-full border relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 select-none ${
+        isDark
+          ? 'bg-zinc-900 border-zinc-700 text-stone-100'
+          : isSepia
+            ? 'bg-[#F5EBD4] text-stone-900 border-[#D8C7A4]'
+            : 'bg-[#F7F4EE] text-stone-900 border-stone-300'
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-black/[0.06] to-transparent"
+      />
+
+      <div className="relative z-10 space-y-3.5">
+        <div
+          className={`text-xs font-mono-tabular font-semibold ${
+            isDark ? 'text-blue-300' : 'text-[#1E3A8A]'
+          }`}
+        >
+          電子書閱讀完畢 · 全書共 {numPages} 頁
+        </div>
+        <h3 className="font-editorial text-xl font-bold">{resource.title}</h3>
+        {resource.summary && (
+          <p className="text-xs sm:text-sm opacity-80 leading-relaxed">
+            {resource.summary}
+          </p>
+        )}
+      </div>
+
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="relative z-10 pt-4 border-t border-current/15 flex items-center justify-between gap-2 text-xs"
+      >
+        <span className="font-mono-tabular opacity-70">{resource.author}</span>
+        <button
+          type="button"
+          onClick={onJumpToCover}
+          className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/25 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>回到電子書封面</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface PdfFlipBookStageProps {
+  pdfDoc: pdfjsLib.PDFDocumentProxy;
+  numPages: number;
+  pageAspect: number;
+  resource: TeachingResource;
+  initialPage?: number | null;
+  stageSize: {width: number; height: number};
+  theme: EbookReadingTheme;
+  onPageChange: (
+    pdfPage: number,
+    flipIdx: number,
+    totalFlipPages: number,
+  ) => void;
+  handleRef?: React.MutableRefObject<PdfFlipBookHandle | null>;
+}
+
+export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
+  pdfDoc,
+  numPages,
+  pageAspect,
+  resource,
+  initialPage,
+  stageSize,
+  theme,
+  onPageChange,
+  handleRef,
+}) => {
+  const flipBookRef = useRef<FlipBookComponentRef | null>(null);
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+
+  const needsFillerPage = numPages % 2 === 1;
+  // Index 0 = Front Cover, 1..numPages = PDF pages, optional filler, last = Back Cover
+  const totalBookPages = 1 + numPages + (needsFillerPage ? 1 : 0) + 1;
+
+  const initialFlipIdx =
+    initialPage && initialPage >= 1 && initialPage <= numPages
+      ? initialPage
+      : 0;
+
+  const [currentFlipIdx, setCurrentFlipIdx] = useState(initialFlipIdx);
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(
+    stageSize.width >= 768 ? 'landscape' : 'portrait',
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const activePdfPage =
+    currentFlipIdx <= 0
+      ? 1
+      : currentFlipIdx > numPages
+        ? numPages
+        : currentFlipIdx;
+
+  useEffect(() => {
+    setCurrentFlipIdx(initialFlipIdx);
+    onPageChangeRef.current(
+      initialFlipIdx <= 0 ? 1 : initialFlipIdx,
+      initialFlipIdx,
+      totalBookPages,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resource.id, pdfDoc, totalBookPages]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const ensureLeftFlipPatched = useCallback(() => {
+    const pf = flipBookRef.current?.pageFlip();
+    const controller = pf?.getFlipController?.();
+    const render = pf?.getRender?.();
+    if (!controller || !render || controller.__pesPatchedLeftFlip) return;
+
+    controller.__pesPatchedLeftFlip = true;
+
+    controller.isPointOnCorners = (pt: {x: number; y: number}) => {
+      const bounds = render.getRect();
+      const pageWidth = bounds.pageWidth;
+      const threshold =
+        Math.sqrt(pageWidth * pageWidth + bounds.height * bounds.height) / 5;
+      const bookPt = render.convertToBook(pt);
+      const isPortrait = render.getOrientation() === 'portrait';
+      const leftStart = isPortrait ? pageWidth : 0;
+
+      const inYCorner =
+        bookPt.y > 0 &&
+        bookPt.y < bounds.height &&
+        (bookPt.y < threshold || bookPt.y > bounds.height - threshold);
+      const inLeftCorner =
+        bookPt.x >= leftStart && bookPt.x < leftStart + threshold;
+      const inRightCorner =
+        bookPt.x > bounds.width - threshold && bookPt.x <= bounds.width;
+
+      return inYCorner && (inLeftCorner || inRightCorner);
+    };
+
+    controller.flipPrev = (corner: 'top' | 'bottom' = 'top') => {
+      const bounds = render.getRect();
+      const isPortrait = render.getOrientation() === 'portrait';
+      const targetX = isPortrait
+        ? bounds.left + bounds.pageWidth + 10
+        : bounds.left + 10;
+      const targetY = corner === 'top' ? 1 : Math.max(1, bounds.height - 2);
+      controller.flip?.({x: targetX, y: targetY});
+    };
+  }, []);
+
+  const syncPageState = useCallback(
+    (idx: number) => {
+      setCurrentFlipIdx(idx);
+      const pdfPage = idx <= 0 ? 1 : idx > numPages ? numPages : idx;
+      onPageChangeRef.current(pdfPage, idx, totalBookPages);
+    },
+    [numPages, totalBookPages],
+  );
+
+  const handleFlip = useCallback(
+    (e: {data?: number}) => {
+      if (typeof e?.data === 'number') {
+        syncPageState(e.data);
+      }
+    },
+    [syncPageState],
+  );
+
+  const handleInit = useCallback(
+    (e: {data?: {page?: number; mode?: 'portrait' | 'landscape'}}) => {
+      ensureLeftFlipPatched();
+      if (typeof e?.data?.page === 'number') {
+        syncPageState(e.data.page);
+      }
+      if (e?.data?.mode === 'portrait' || e?.data?.mode === 'landscape') {
+        setOrientation(e.data.mode);
+      }
+    },
+    [ensureLeftFlipPatched, syncPageState],
+  );
+
+  const handleOrientationChange = useCallback(
+    (e: {data?: 'portrait' | 'landscape'}) => {
+      ensureLeftFlipPatched();
+      if (e?.data === 'portrait' || e?.data === 'landscape') {
+        setOrientation(e.data);
+      }
+    },
+    [ensureLeftFlipPatched],
+  );
+
+  const flipPrev = useCallback(() => {
+    ensureLeftFlipPatched();
+    flipBookRef.current?.pageFlip()?.flipPrev('bottom');
+  }, [ensureLeftFlipPatched]);
+
+  const flipNext = useCallback(() => {
+    ensureLeftFlipPatched();
+    flipBookRef.current?.pageFlip()?.flipNext('bottom');
+  }, [ensureLeftFlipPatched]);
+
+  const flipToIndex = useCallback(
+    (targetIdx: number) => {
+      ensureLeftFlipPatched();
+      const clamped = Math.max(0, Math.min(totalBookPages - 1, targetIdx));
+      const pf = flipBookRef.current?.pageFlip();
+      if (!pf) return;
+      const current = pf.getCurrentPageIndex();
+      if (Math.abs(clamped - current) > 12) {
+        pf.turnToPage(clamped);
+        syncPageState(clamped);
+      } else {
+        pf.flip(clamped, 'bottom');
+      }
+    },
+    [ensureLeftFlipPatched, totalBookPages, syncPageState],
+  );
+
+  useEffect(() => {
+    if (!handleRef) return;
+    handleRef.current = {
+      flipToPdfPage: (pageNumber: number) => {
+        const clamped = Math.max(1, Math.min(numPages, Math.floor(pageNumber)));
+        flipToIndex(clamped);
+      },
+      flipToCover: () => flipToIndex(0),
+      flipToBackCover: () => flipToIndex(totalBookPages - 1),
+      flipNext,
+      flipPrev,
+    };
+    return () => {
+      handleRef.current = null;
+    };
+  }, [handleRef, numPages, totalBookPages, flipToIndex, flipNext, flipPrev]);
+
+  const contextValue = useMemo<PdfFlipContextValue>(
+    () => ({
+      activePdfPage,
+      theme,
+      onJumpToCover: () => flipToIndex(0),
+    }),
+    [activePdfPage, theme, flipToIndex],
+  );
+
+  const safeAspect = Math.max(0.62, Math.min(1.65, pageAspect || 0.72));
+  const basePageWidth = safeAspect > 1.05 ? 560 : 450;
+  const basePageHeight = Math.round(basePageWidth / safeAspect);
+
+  const isWideStage = stageSize.width >= 768;
+  const availW = Math.max(260, stageSize.width - (isWideStage ? 112 : 44));
+  const availH = Math.max(300, stageSize.height - (isWideStage ? 72 : 52));
+  const maxSingleW = isWideStage ? availW / 2 : availW;
+  const fittedSingleH = Math.floor(
+    Math.min(availH, maxSingleW / safeAspect),
+  );
+  const fittedSingleW = Math.floor(fittedSingleH * safeAspect);
+
+  const isDark = theme === 'dark';
+  const isSepia = theme === 'sepia';
+
+  const isAtStart = currentFlipIdx <= 0;
+  const isAtEnd =
+    orientation === 'landscape'
+      ? currentFlipIdx >= totalBookPages - 2
+      : currentFlipIdx >= totalBookPages - 1;
+
+  const spreadLabel = (() => {
+    if (currentFlipIdx === 0) return '封面';
+    if (currentFlipIdx >= totalBookPages - 1) return '封底';
+    if (currentFlipIdx > numPages) return '閱讀筆記頁';
+    if (orientation === 'landscape') {
+      const leftPdf =
+        currentFlipIdx % 2 === 1 ? currentFlipIdx : currentFlipIdx - 1;
+      const rightPdf = leftPdf + 1 <= numPages ? leftPdf + 1 : null;
+      return rightPdf ? `第 ${leftPdf}–${rightPdf} 頁` : `第 ${leftPdf} 頁`;
+    }
+    return `第 ${activePdfPage} 頁`;
+  })();
+
+  // IMPORTANT: Direct children of HTMLFlipBook MUST be native <div> elements (for ref capture),
+  // and this array MUST remain stable across page flips because react-pageflip uses renderOnlyPageLengthChange={true}.
+  const bookPages = useMemo(() => {
+    const pages: React.ReactElement[] = [];
+
+    // 0: Hardcover Front Cover
+    pages.push(
+      <div
+        key={`pdf-cover-front-${resource.id}`}
+        data-density="hard"
+        className="w-full h-full bg-[#162756] text-white border border-[#0F1B3D] shadow-inner relative overflow-hidden flex flex-col justify-between p-5 sm:p-8 select-none"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
+        />
+
+        <div className="relative z-10 space-y-3.5 pl-2">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular text-blue-200 tracking-wide">
+            <span>{resource.resourceType}</span>
+            <span aria-hidden="true">·</span>
+            <span>{resource.gradeBand}</span>
+            <span aria-hidden="true">·</span>
+            <span>{resource.publishedAt}</span>
+          </div>
+
+          <h2 className="font-editorial text-xl sm:text-2xl font-bold leading-snug text-white text-balance">
+            {resource.title}
+          </h2>
+
+          {resource.summary && (
+            <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed line-clamp-5">
+              {resource.summary}
+            </p>
+          )}
+        </div>
+
+        <div className="relative z-10 pl-2 pt-4 border-t border-white/15 flex items-end justify-between gap-3">
+          <div className="text-xs text-blue-100/85 space-y-0.5">
+            <div className="text-[11px] text-blue-200/75">
+              {resource.author} · 全書共 {numPages} 頁
+            </div>
+            <div className="font-semibold text-white">
+              PesMath 擬真翻頁電子書
+            </div>
+          </div>
+          <div className="text-right text-[11px] text-amber-200 font-medium flex items-center gap-1 shrink-0">
+            <span>點擊右下書角翻頁</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </div>
+        </div>
+      </div>,
+    );
+
+    // 1..numPages: PDF Pages wrapped in native <div>
+    for (let p = 1; p <= numPages; p++) {
+      pages.push(
+        <div
+          key={`pdf-leaf-${resource.id}-${p}`}
+          data-density="soft"
+          className="w-full h-full"
+        >
+          <PdfFlipPageLeaf
+            pdfDoc={pdfDoc}
+            pageNumber={p}
+            numPages={numPages}
+            isRightPageInSpread={p % 2 === 0}
+            resourceTitle={resource.title}
+          />
+        </div>,
+      );
+    }
+
+    // Optional filler page if numPages is odd so Back Cover closes neatly on left
+    if (needsFillerPage) {
+      pages.push(
+        <div
+          key={`pdf-filler-${resource.id}`}
+          data-density="soft"
+          className="w-full h-full"
+        >
+          <PdfFillerLeaf resource={resource} />
+        </div>,
+      );
+    }
+
+    // Back Cover
+    pages.push(
+      <div
+        key={`pdf-cover-back-${resource.id}`}
+        data-density="hard"
+        className="w-full h-full"
+      >
+        <PdfBackCoverLeaf resource={resource} numPages={numPages} />
+      </div>,
+    );
+
+    return pages;
+  }, [resource, numPages, pdfDoc, needsFillerPage]);
+
+  return (
+    <PdfFlipContext.Provider value={contextValue}>
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* Subtle FlipBook Guidance Bar matching 領域社群 */}
+        <div
+          className={`px-3 sm:px-5 py-1.5 border-b flex items-center justify-between gap-2 text-xs shrink-0 ${
+            isDark
+              ? 'bg-zinc-900/90 border-zinc-800 text-stone-300'
+              : isSepia
+                ? 'bg-[#FBF5E6]/90 border-[#DFD2B5] text-stone-700'
+                : 'bg-white/90 border-stone-200 text-stone-600'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <BookOpen
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
+              }`}
+            />
+            <span
+              className={`font-semibold shrink-0 ${
+                isDark ? 'text-stone-100' : 'text-stone-900'
+              }`}
+            >
+              擬真翻頁電子書模式
+            </span>
+            <span className="hidden md:inline truncate opacity-75">
+              · 滑鼠移至書角可預覽摺角，點擊書角或左右拖曳即可翻頁
+            </span>
+          </div>
+          <span className="font-mono-tabular font-semibold shrink-0 text-[11px]">
+            {spreadLabel}
+          </span>
+        </div>
+
+        {/* FlipBook Interactive Stage */}
+        <div className="flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-5 overflow-hidden">
+          {/* Left Floating Page-Turn Button */}
+          <button
+            type="button"
+            disabled={isAtStart}
+            onClick={flipPrev}
+            aria-label="翻至上一頁"
+            title="翻至上一頁 (←)"
+            className={`flex absolute left-1.5 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full border items-center justify-center shadow-md transition-all disabled:opacity-25 disabled:pointer-events-none ${
+              isDark
+                ? 'bg-zinc-900/90 border-zinc-700 text-stone-100 hover:bg-zinc-800'
+                : 'bg-white/90 border-stone-200 text-stone-800 hover:bg-white hover:scale-105'
+            }`}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div
+            className="flex items-center justify-center w-full h-full"
+            style={{
+              maxWidth: `${isWideStage ? fittedSingleW * 2 : fittedSingleW}px`,
+              maxHeight: `${fittedSingleH}px`,
+            }}
+          >
+            <HTMLFlipBook
+              key={`pdf-flipbook-${resource.id}-${numPages}`}
+              ref={flipBookRef}
+              width={basePageWidth}
+              height={basePageHeight}
+              size="stretch"
+              minWidth={240}
+              maxWidth={720}
+              minHeight={240}
+              maxHeight={820}
+              startPage={initialFlipIdx}
+              drawShadow={true}
+              flippingTime={prefersReducedMotion ? 1 : 720}
+              usePortrait={true}
+              startZIndex={0}
+              autoSize={true}
+              maxShadowOpacity={0.42}
+              showCover={true}
+              mobileScrollSupport={true}
+              swipeDistance={28}
+              clickEventForward={true}
+              useMouseEvents={true}
+              showPageCorners={true}
+              disableFlipByClick={true}
+              renderOnlyPageLengthChange={true}
+              onFlip={handleFlip}
+              onInit={handleInit}
+              onChangeOrientation={handleOrientationChange}
+              className="mx-auto shadow-2xl rounded-sm"
+              style={{margin: '0 auto'}}
+            >
+              {bookPages}
+            </HTMLFlipBook>
+          </div>
+
+          {/* Right Floating Page-Turn Button */}
+          <button
+            type="button"
+            disabled={isAtEnd}
+            onClick={flipNext}
+            aria-label="翻至下一頁"
+            title="翻至下一頁 (→)"
+            className={`flex absolute right-1.5 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full border items-center justify-center shadow-md transition-all disabled:opacity-25 disabled:pointer-events-none ${
+              isDark
+                ? 'bg-zinc-900/90 border-zinc-700 text-stone-100 hover:bg-zinc-800'
+                : 'bg-white/90 border-stone-200 text-stone-800 hover:bg-white hover:scale-105'
+            }`}
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+    </PdfFlipContext.Provider>
+  );
+};
