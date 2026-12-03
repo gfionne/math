@@ -641,7 +641,7 @@ export const TeachingResourcesHubModal: React.FC<
 }) => {
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<HubViewMode>('directory');
+  const [viewMode, setViewMode] = useState<HubViewMode>('cards');
   const [activeSectionId, setActiveSectionId] = useState<
     Exclude<TypeFilter, '全部類型'> | null
   >(null);
@@ -2017,28 +2017,26 @@ export const TeachingResourcesHubModal: React.FC<
               <button
                 type="button"
                 onClick={() => setViewMode('directory')}
-                className={`h-7.5 px-2 sm:px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'directory'
                     ? 'bg-white text-[#1E3A8A] shadow-2xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
                 <List className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">目錄</span>
-                <span className="hidden sm:inline">一目了然目錄</span>
+                <span>目錄</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`h-7.5 px-2 sm:px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'cards'
                     ? 'bg-white text-[#1E3A8A] shadow-2xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">卡片</span>
-                <span className="hidden sm:inline">圖文卡片</span>
+                <span>卡片</span>
               </button>
             </div>
           </div>
