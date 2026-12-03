@@ -1229,6 +1229,12 @@ export const TeachingResourcesHubModal: React.FC<
           const folderLabel = editorState.draft.gradeBand || '教學資源';
           const uploaded = await onUploadResourceFile(stagedFile, folderLabel);
           cleanUrl = uploaded.webViewLink;
+          setStagedFile(null);
+          setUploadNotice(null);
+          setEditorState((prev) => ({
+            ...prev,
+            draft: {...prev.draft, resourceUrl: cleanUrl},
+          }));
         } finally {
           setIsUploadingFile(false);
         }
@@ -1263,7 +1269,13 @@ export const TeachingResourcesHubModal: React.FC<
         setViewingEbook(payload);
       }
     } catch (err: any) {
-      setFormError(err?.message || '儲存教學資源失敗，請再試一次。');
+      const rawMsg = String(err?.message || '').trim();
+      const friendlyMsg =
+        rawMsg.toLowerCase() === 'failed to fetch' ||
+        rawMsg.toLowerCase().includes('load failed')
+          ? '連線至 Google 雲端服務失敗（Failed to fetch），請確認網路連線正常或關閉阻擋連線的擴充套件後，再按一次發布按鈕。'
+          : rawMsg || '儲存教學資源失敗，請再試一次。';
+      setFormError(friendlyMsg);
     } finally {
       setIsSavingDraft(false);
     }

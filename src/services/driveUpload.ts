@@ -119,25 +119,61 @@ function inferUploadMimeType(file: File): string {
   return 'application/octet-stream';
 }
 
+async function readFileBytesSafely(file: File): Promise<ArrayBuffer | null> {
+  // Read files up to 25MB into memory upfront to prevent Chrome's ERR_UPLOAD_FILE_CHANGED ("Failed to fetch")
+  if (file.size > 25 * 1024 * 1024) {
+    return null;
+  }
+  try {
+    return await file.arrayBuffer();
+  } catch {
+    throw new Error(
+      '無法讀取您選取的本機檔案（可能位於雲端同步資料夾、檔案已移動或權限受限），請將檔案存到本機後重新選取。',
+    );
+  }
+}
+
+function formatDriveNetworkError(err: unknown, stage: string): Error {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (
+    msg.toLowerCase().includes('failed to fetch') ||
+    msg.toLowerCase().includes('networkerror') ||
+    msg.toLowerCase().includes('load failed')
+  ) {
+    return new Error(
+      `${stage}時網路連線失敗（Failed to fetch）。請確認網路連線正常、暫時關閉可能阻擋 Google Drive API 的瀏覽器擴充套件，或改貼 Google Drive 分享連結。`,
+    );
+  }
+  return err instanceof Error ? err : new Error(msg || `${stage}失敗`);
+}
+
 async function uploadResumableToFolder(
   file: File,
   accessToken: string,
   metadata: Record<string, unknown>,
+  preloadedBytes?: ArrayBuffer | null,
 ): Promise<{id: string; name?: string; webViewLink?: string}> {
   const mimeType = inferUploadMimeType(file);
-  const initRes = await fetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Type': mimeType,
-        'X-Upload-Content-Length': String(file.size || 0),
+  let initRes: Response;
+  try {
+    initRes = await fetch(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': mimeType,
+          'X-Upload-Content-Length': String(
+            preloadedBytes ? preloadedBytes.byteLength : file.size || 0,
+          ),
+        },
+        body: JSON.stringify(metadata),
       },
-      body: JSON.stringify(metadata),
-    },
-  );
+    );
+  } catch (err) {
+    throw formatDriveNetworkError(err, '建立 Google Drive 上傳工作階段');
+  }
 
   if (!initRes.ok) {
     const errorJson = await initRes.json().catch(() => ({}));
@@ -152,13 +188,18 @@ async function uploadResumableToFolder(
     throw new Error('Google Drive 未回傳 Resumable Upload 上傳位置。');
   }
 
-  const putRes = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': mimeType,
-    },
-    body: file,
-  });
+  let putRes: Response;
+  try {
+    putRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': mimeType,
+      },
+      body: preloadedBytes ?? file,
+    });
+  } catch (err) {
+    throw formatDriveNetworkError(err, '傳送檔案至 Google Drive');
+  }
 
   if (!putRes.ok) {
     const errorJson = await putRes.json().catch(() => ({}));
@@ -191,6 +232,8 @@ async function uploadMultipartToFolder(
     metadata.parents = [folderId];
   }
 
+  const preloadedBytes = await readFileBytesSafely(file);
+
   const attemptUploadOnce = async (): Promise<{
     id: string;
     name?: string;
@@ -198,15 +241,16 @@ async function uploadMultipartToFolder(
   }> => {
     // Files > 3.5MB use resumable upload (multipart API hard-caps at 5MB)
     if (file.size > 3.5 * 1024 * 1024) {
-      return uploadResumableToFolder(file, accessToken, metadata);
+      return uploadResumableToFolder(file, accessToken, metadata, preloadedBytes);
     }
 
-    const boundary = `-------PesMathDriveBoundary${Date.now().toString(36)}`;
-    const delimiter = `\r\n--${boundary}\r\n`;
+    // Must be lowercase because Blob.type converts MIME parameters to lowercase per File API spec
+    const boundary = `-------pesmathdriveboundary${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    const contentTypeHeader = `multipart/related; boundary=${boundary}`;
     const closeDelimiter = `\r\n--${boundary}--`;
 
     const metadataPart =
-      delimiter +
+      `--${boundary}\r\n` +
       'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
       JSON.stringify(metadata) +
       '\r\n';
@@ -216,26 +260,47 @@ async function uploadMultipartToFolder(
       `Content-Type: ${mimeType}\r\n\r\n`;
 
     const multipartBlob = new Blob(
-      [metadataPart, fileHeader, file, closeDelimiter],
-      {type: `multipart/related; boundary=${boundary}`},
+      [metadataPart, fileHeader, preloadedBytes ?? file, closeDelimiter],
+      {type: contentTypeHeader},
     );
 
-    const uploadRes = await fetch(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+    let uploadRes: Response;
+    try {
+      uploadRes = await fetch(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': contentTypeHeader,
+          },
+          body: multipartBlob,
         },
-        body: multipartBlob,
-      },
-    );
+      );
+    } catch (err) {
+      // Fallback once to resumable upload in case multipart POST was blocked or aborted
+      try {
+        return await uploadResumableToFolder(
+          file,
+          accessToken,
+          metadata,
+          preloadedBytes,
+        );
+      } catch {
+        throw formatDriveNetworkError(err, '上傳檔案至 Google Drive');
+      }
+    }
 
     if (!uploadRes.ok) {
       const errorJson = await uploadRes.json().catch(() => ({}));
       const status = uploadRes.status;
       if (status === 413 || status === 400) {
-        return uploadResumableToFolder(file, accessToken, metadata);
+        return uploadResumableToFolder(
+          file,
+          accessToken,
+          metadata,
+          preloadedBytes,
+        );
       }
       throw new Error(
         errorJson?.error?.message ||
