@@ -20,6 +20,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  MoreHorizontal,
   PanelLeft,
   QrCode,
   RefreshCw,
@@ -1007,6 +1008,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const touchStartRef = useRef<{x: number; y: number} | null>(null);
   const pendingPageRef = useRef<number | null>(null);
   const pdfFlipHandleRef = useRef<PdfFlipBookHandle | null>(null);
@@ -1088,6 +1090,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const [bookmarks, setBookmarks] = useState<number[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showNotesDrawer, setShowNotesDrawer] = useState(false);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const activeMode: ViewerMode =
@@ -1278,6 +1281,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setSelectedTocId(matchedInitialToc?.id ?? null);
     setIframeTargetPage(targetStartPage > 1 ? targetStartPage : null);
     setShowNotesDrawer(false);
+    setShowToolsMenu(false);
     setShowSearchDrawer(false);
     setSearchQuery('');
     setSubmittedSearchQuery('');
@@ -1297,6 +1301,28 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
   }, [resource?.id, resource?.resourceUrl, initialPage]);
+
+  // Close tools overflow menu on outside pointerdown or Escape
+  useEffect(() => {
+    if (!showToolsMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        toolsMenuRef.current &&
+        !toolsMenuRef.current.contains(e.target as Node)
+      ) {
+        setShowToolsMenu(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowToolsMenu(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showToolsMenu]);
 
   // Keep pageInput synced with currentPage
   useEffect(() => {
@@ -2486,119 +2512,110 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       aria-modal="true"
       aria-labelledby="ebook-viewer-title"
     >
-      {/* Top Reader Control Bar */}
+      {/* Top Reader Control Bar — clean 1-row desktop / 2-row mobile */}
       <header className={`border-b px-3 sm:px-5 py-2 shrink-0 ${chromeBgClass}`}>
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Back + Title + Clean Unboxed Metadata */}
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+          {/* Row 1 (Mobile) / Left (Desktop): Back + Title + Mobile Close */}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={handleClose}
+                className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${subtlePanelClass}`}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>返回</span>
+              </button>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BookOpen
+                    className={`w-4 h-4 shrink-0 hidden sm:block ${
+                      isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
+                    }`}
+                  />
+                  <h2
+                    id="ebook-viewer-title"
+                    className={`font-editorial text-sm sm:text-base font-bold truncate max-w-[200px] sm:max-w-[280px] lg:max-w-[340px] ${
+                      isDark ? 'text-white' : 'text-stone-950'
+                    }`}
+                  >
+                    {resource.title}
+                  </h2>
+                </div>
+                <div
+                  className={`hidden lg:flex items-center gap-1.5 text-xs ${
+                    isDark ? 'text-stone-400' : 'text-stone-500'
+                  }`}
+                >
+                  <span
+                    className={`font-semibold ${
+                      isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
+                    }`}
+                  >
+                    {source.formatLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{resource.gradeBand}</span>
+                  {activeMode === 'pdf' && numPages > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">共 {numPages} 頁</span>
+                    </>
+                  )}
+                  {activeMode === 'epub' && epubBook && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">
+                        共 {epubBook.chapters.length} 章
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile pinned close button (keeps Row 1 self-contained) */}
             <button
               type="button"
               onClick={handleClose}
-              className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${subtlePanelClass}`}
+              className={`md:hidden min-h-[36px] min-w-[36px] p-1.5 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'text-stone-400 hover:text-white hover:bg-zinc-800'
+                  : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100'
+              }`}
+              aria-label="關閉電子書檢視器"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>返回</span>
+              <X className="w-5 h-5" />
             </button>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <BookOpen
-                  className={`w-4 h-4 shrink-0 hidden sm:block ${
-                    isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
-                  }`}
-                />
-                <h2
-                  id="ebook-viewer-title"
-                  className={`font-editorial text-sm sm:text-base font-bold truncate max-w-[160px] sm:max-w-[280px] lg:max-w-[360px] ${
-                    isDark ? 'text-white' : 'text-stone-950'
-                  }`}
-                >
-                  {resource.title}
-                </h2>
-              </div>
-              <div
-                className={`hidden md:flex items-center gap-1.5 text-xs ${
-                  isDark ? 'text-stone-400' : 'text-stone-500'
-                }`}
-              >
-                <span
-                  className={`font-semibold ${
-                    isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
-                  }`}
-                >
-                  {source.formatLabel}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{resource.gradeBand}</span>
-                {activeMode === 'pdf' && numPages > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">共 {numPages} 頁</span>
-                  </>
-                )}
-                {activeMode === 'epub' && epubBook && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">
-                      共 {epubBook.chapters.length} 章
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
           </div>
 
-          {/* Center / Right Controls */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* TOC / Sidebar toggle */}
-            {showTocButton && (
-              <button
-                type="button"
-                onClick={() => setShowSidebar((v) => !v)}
-                className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  showSidebar
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                    : btnNeutralClass
-                }`}
-                title="開啟或關閉目錄 / 縮圖 / 書籤"
-              >
-                {activeMode === 'pdf' ? (
-                  <PanelLeft className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <List className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="hidden lg:inline">目錄</span>
-              </button>
-            )}
+          {/* Row 2 (Mobile) / Right (Desktop): Core Controls + Overflow Tools Menu */}
+          <div className="flex items-center justify-between md:justify-end gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {/* TOC / Sidebar toggle */}
+              {showTocButton && (
+                <button
+                  type="button"
+                  onClick={() => setShowSidebar((v) => !v)}
+                  className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    showSidebar
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                      : btnNeutralClass
+                  }`}
+                  title="開啟或關閉目錄 / 縮圖 / 書籤"
+                >
+                  {activeMode === 'pdf' ? (
+                    <PanelLeft className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <List className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>目錄</span>
+                </button>
+              )}
 
-            {/* Full-Text Search Button */}
-            {canSearchContent && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSearchDrawer((prev) => {
-                    const next = !prev;
-                    if (next) {
-                      window.setTimeout(() => searchInputRef.current?.focus(), 40);
-                    }
-                    return next;
-                  });
-                }}
-                className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  showSearchDrawer
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                    : btnNeutralClass
-                }`}
-                title="全文關鍵字查詢 (Ctrl+F)"
-              >
-                <Search className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">查詢</span>
-              </button>
-            )}
-
-            {/* PDF Reading Style ([捲動閱讀 | 電子書翻頁] matching 領域社群) + Zoom */}
-            {activeMode === 'pdf' && numPages > 0 && (
-              <>
+              {/* PDF Reading Style ([捲動閱讀 | 電子書翻頁]) */}
+              {activeMode === 'pdf' && numPages > 0 && (
                 <div
                   className={`inline-flex items-center gap-0.5 p-0.5 border rounded-lg shrink-0 ${subtlePanelClass}`}
                   role="group"
@@ -2645,310 +2662,434 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     <span>電子書翻頁</span>
                   </button>
                 </div>
-
-                {/* Zoom controls */}
-                <div
-                  className={`flex items-center gap-0.5 p-0.5 border rounded-lg ${subtlePanelClass}`}
-                >
-                  <button
-                    type="button"
-                    disabled={zoomFactor <= 0.75}
-                    onClick={() => {
-                      if (effectivePdfLayout === 'flipbook') {
-                        setPdfLayout(canSpread ? 'spread' : 'single');
-                      }
-                      setZoomFactor((z) =>
-                        Math.max(0.75, +(z - 0.25).toFixed(2)),
-                      );
-                    }}
-                    aria-label="縮小"
-                    className="min-h-[32px] min-w-[30px] sm:min-w-[32px] rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
-                  >
-                    <ZoomOut className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoomFactor(1);
-                      if (pdfLayout === 'single' || pdfLayout === 'spread') {
-                        setPdfLayout('flipbook');
-                      }
-                    }}
-                    title="重設為自動適應翻頁視窗"
-                    className="min-h-[32px] px-1.5 sm:px-2 text-xs font-mono-tabular font-medium hover:bg-black/5 rounded-md whitespace-nowrap"
-                  >
-                    {Math.round(zoomFactor * 100)}%
-                  </button>
-                  <button
-                    type="button"
-                    disabled={zoomFactor >= 3}
-                    onClick={() => {
-                      if (effectivePdfLayout === 'flipbook') {
-                        setPdfLayout(canSpread ? 'spread' : 'single');
-                      }
-                      setZoomFactor((z) =>
-                        Math.min(3, +(z + 0.25).toFixed(2)),
-                      );
-                    }}
-                    aria-label="放大"
-                    className="min-h-[32px] min-w-[30px] sm:min-w-[32px] rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* Copy Share Link matching 領域社群 */}
-            {shareLinkUrl && (
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${btnNeutralClass}`}
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    <span>已複製連結</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
-                    <span>複製分享連結</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            {/* Font size selector for EPUB and Markdown books */}
-            {((activeMode === 'epub' && epubBook) ||
-              (activeMode === 'markdown' && mdText)) && (
-              <div
-                className={`hidden sm:flex items-center gap-0.5 p-0.5 border rounded-lg ${subtlePanelClass}`}
-                role="group"
-                aria-label="閱讀字級調整"
-              >
-                <span className="px-1.5 opacity-60">
-                  <Type className="w-3.5 h-3.5" />
-                </span>
-                {(
-                  [
-                    {size: 15, label: '小'},
-                    {size: 18, label: '中'},
-                    {size: 21, label: '大'},
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.size}
-                    type="button"
-                    onClick={() => setReaderFontSize(opt.size)}
-                    className={`min-h-[32px] px-2 text-xs rounded-md transition-colors ${
-                      readerFontSize === opt.size
-                        ? isDark
-                          ? 'bg-zinc-950 text-blue-300 font-semibold'
-                          : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                        : ''
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Reading Theme Switcher (Paper / Sepia / Night) */}
-            {activeMode !== 'notes-only' && (
-              <div
-                className={`flex items-center gap-0.5 p-0.5 border rounded-lg ${subtlePanelClass}`}
-                role="group"
-                aria-label="閱讀色調主題"
-              >
-                <button
-                  type="button"
-                  onClick={() => setReadingTheme('paper')}
-                  title="米白紙本樣式"
-                  aria-label="米白紙本樣式"
-                  className={`min-h-[32px] px-2 py-1 text-xs rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    readingTheme === 'paper'
-                      ? isDark
-                        ? 'bg-zinc-950 text-blue-300 font-semibold'
-                        : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                      : ''
-                  }`}
-                >
-                  <Sun className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">紙本</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReadingTheme('sepia')}
-                  title="暖黃護眼樣式"
-                  aria-label="暖黃護眼樣式"
-                  className={`min-h-[32px] px-2 py-1 text-xs rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    readingTheme === 'sepia'
-                      ? 'bg-[#FBF5E6] text-[#7C2D12] font-semibold shadow-2xs'
-                      : ''
-                  }`}
-                >
-                  <span className="w-3 h-3 rounded-full bg-[#E6D3A7] border border-amber-700/40 shrink-0" />
-                  <span className="hidden xl:inline">護眼</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReadingTheme('dark')}
-                  title="夜間深色樣式"
-                  aria-label="夜間深色樣式"
-                  className={`min-h-[32px] px-2 py-1 text-xs rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                    readingTheme === 'dark'
-                      ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
-                      : ''
-                  }`}
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">夜間</span>
-                </button>
-              </div>
-            )}
-
-            {/* Bookmark Toggle */}
-            {canBookmark && (
-              <button
-                type="button"
-                onClick={toggleCurrentBookmark}
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
-                  isCurrentBookmarked
-                    ? 'bg-amber-600 text-white border-amber-600'
-                    : btnNeutralClass
-                }`}
-                title={isCurrentBookmarked ? '移除此頁書籤' : '將目前頁面加入書籤'}
-                aria-label={isCurrentBookmarked ? '移除書籤' : '加入書籤'}
-              >
-                <Bookmark
-                  className="w-3.5 h-3.5 shrink-0"
-                  fill={isCurrentBookmarked ? 'currentColor' : 'none'}
-                />
-              </button>
-            )}
-
-            {/* HTML5 / iframe reload button (also retries PDF direct load when in fallback) */}
-            {activeMode === 'iframe' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (source.mode === 'pdf' && pdfCorsFallback) {
-                    setPdfCorsFallback(false);
-                    setPdfError(null);
-                    return;
-                  }
-                  setIframeLoading(true);
-                  setIframeKey((k) => k + 1);
-                }}
-                className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap ${btnNeutralClass}`}
-                title="重新載入電子書頁面"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden lg:inline">重載</span>
-              </button>
-            )}
-
-            {/* Teaching Notes Toggle */}
-            {resource.content && activeMode !== 'notes-only' && (
-              <button
-                type="button"
-                onClick={() => setShowNotesDrawer((v) => !v)}
-                className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  showNotesDrawer
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                    : btnNeutralClass
-                }`}
-              >
-                <StickyNote className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline">教學導讀</span>
-              </button>
-            )}
-
-            {/* Fullscreen toggle */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className={`inline-flex min-h-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 whitespace-nowrap transition-colors ${
-                isFullscreen
-                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                  : btnNeutralClass
-              }`}
-              title={isFullscreen ? '退出全螢幕' : '全螢幕閱讀'}
-              aria-pressed={isFullscreen}
-            >
-              {isFullscreen ? (
-                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="hidden xl:inline">
-                {isFullscreen ? '退出' : '全螢幕'}
-              </span>
-            </button>
 
-            {/* Share QR */}
-            {onOpenShareQr && (
+              {/* Full-Text Search Button (Desktop inline; inside menu on mobile) */}
+              {canSearchContent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSearchDrawer((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`hidden md:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                    showSearchDrawer
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                      : btnNeutralClass
+                  }`}
+                  title="全文關鍵字查詢 (Ctrl+F)"
+                >
+                  <Search className="w-3.5 h-3.5 shrink-0" />
+                  <span>查詢</span>
+                </button>
+              )}
+
+              {/* Copy Share Link (Desktop inline; inside menu on mobile) */}
+              {shareLinkUrl && (
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className={`hidden lg:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-medium border rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>已複製連結</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 shrink-0" />
+                      <span>複製分享連結</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {/* HTML5 / iframe reload button */}
+              {activeMode === 'iframe' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (source.mode === 'pdf' && pdfCorsFallback) {
+                      setPdfCorsFallback(false);
+                      setPdfError(null);
+                      return;
+                    }
+                    setIframeLoading(true);
+                    setIframeKey((k) => k + 1);
+                  }}
+                  className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+                  title="重新載入電子書頁面"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>重載</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Direct Download button (Desktop inline; inside menu on mobile) */}
+              {source.downloadUrl && (
+                <a
+                  href={source.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download={
+                    source.downloadExt
+                      ? `${resource.title}.${source.downloadExt}`
+                      : undefined
+                  }
+                  className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] items-center gap-1.5 whitespace-nowrap transition-colors shrink-0"
+                  title={`下載原檔 (.${source.downloadExt || 'file'})`}
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>下載</span>
+                </a>
+              )}
+
+              {/* Overflow Tools Menu (Zoom, Theme, Search, Copy Link, Bookmark, Notes, QR, Fullscreen, Download) */}
+              <div ref={toolsMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowToolsMenu((v) => !v)}
+                  className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    showToolsMenu
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                      : btnNeutralClass
+                  }`}
+                  aria-expanded={showToolsMenu}
+                  aria-label="更多閱讀工具與設定"
+                  title="更多閱讀工具（縮放、主題、書籤、下載、分享）"
+                >
+                  <MoreHorizontal className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">工具</span>
+                </button>
+
+                {showToolsMenu && (
+                  <div
+                    className={`absolute right-0 mt-1.5 w-64 rounded-xl border shadow-xl p-3 z-50 space-y-2.5 ${chromeBgClass}`}
+                  >
+                    {/* Zoom controls for PDF */}
+                    {activeMode === 'pdf' && numPages > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium opacity-70">
+                          頁面縮放
+                        </div>
+                        <div
+                          className={`flex items-center justify-between gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                        >
+                          <button
+                            type="button"
+                            disabled={zoomFactor <= 0.75}
+                            onClick={() => {
+                              if (effectivePdfLayout === 'flipbook') {
+                                setPdfLayout(canSpread ? 'spread' : 'single');
+                              }
+                              setZoomFactor((z) =>
+                                Math.max(0.75, +(z - 0.25).toFixed(2)),
+                              );
+                            }}
+                            aria-label="縮小"
+                            className="min-h-[32px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
+                          >
+                            <ZoomOut className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setZoomFactor(1);
+                              if (
+                                pdfLayout === 'single' ||
+                                pdfLayout === 'spread'
+                              ) {
+                                setPdfLayout('flipbook');
+                              }
+                            }}
+                            className="min-h-[32px] px-2 text-xs font-mono-tabular font-semibold hover:bg-black/5 rounded-md"
+                          >
+                            {Math.round(zoomFactor * 100)}%
+                          </button>
+                          <button
+                            type="button"
+                            disabled={zoomFactor >= 3}
+                            onClick={() => {
+                              if (effectivePdfLayout === 'flipbook') {
+                                setPdfLayout(canSpread ? 'spread' : 'single');
+                              }
+                              setZoomFactor((z) =>
+                                Math.min(3, +(z + 0.25).toFixed(2)),
+                              );
+                            }}
+                            aria-label="放大"
+                            className="min-h-[32px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
+                          >
+                            <ZoomIn className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Font size selector for EPUB / Markdown */}
+                    {((activeMode === 'epub' && epubBook) ||
+                      (activeMode === 'markdown' && mdText)) && (
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium opacity-70">
+                          閱讀字級
+                        </div>
+                        <div
+                          className={`grid grid-cols-3 gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                        >
+                          {(
+                            [
+                              {size: 15, label: '小'},
+                              {size: 18, label: '中'},
+                              {size: 21, label: '大'},
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.size}
+                              type="button"
+                              onClick={() => setReaderFontSize(opt.size)}
+                              className={`min-h-[30px] text-xs rounded-md transition-colors ${
+                                readerFontSize === opt.size
+                                  ? isDark
+                                    ? 'bg-zinc-950 text-blue-300 font-semibold'
+                                    : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                                  : ''
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Reading Theme Switcher */}
+                    {activeMode !== 'notes-only' && (
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium opacity-70">
+                          閱讀色調
+                        </div>
+                        <div
+                          className={`grid grid-cols-3 gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setReadingTheme('paper')}
+                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                              readingTheme === 'paper'
+                                ? isDark
+                                  ? 'bg-zinc-950 text-blue-300 font-semibold'
+                                  : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                                : ''
+                            }`}
+                          >
+                            <Sun className="w-3.5 h-3.5" />
+                            <span>紙本</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReadingTheme('sepia')}
+                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                              readingTheme === 'sepia'
+                                ? 'bg-[#FBF5E6] text-[#7C2D12] font-semibold shadow-2xs'
+                                : ''
+                            }`}
+                          >
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#E6D3A7] border border-amber-700/40 shrink-0" />
+                            <span>護眼</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReadingTheme('dark')}
+                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                              readingTheme === 'dark'
+                                ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
+                                : ''
+                            }`}
+                          >
+                            <Moon className="w-3.5 h-3.5" />
+                            <span>夜間</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div
+                      className={`pt-1.5 border-t space-y-1 ${
+                        isDark ? 'border-zinc-800' : 'border-stone-200'
+                      }`}
+                    >
+                      {canSearchContent && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowToolsMenu(false);
+                            setShowSearchDrawer((prev) => {
+                              const next = !prev;
+                              if (next) {
+                                window.setTimeout(
+                                  () => searchInputRef.current?.focus(),
+                                  40,
+                                );
+                              }
+                              return next;
+                            });
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <Search className="w-3.5 h-3.5 shrink-0" />
+                          <span>全文關鍵字查詢</span>
+                        </button>
+                      )}
+
+                      {canBookmark && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            toggleCurrentBookmark();
+                            setShowToolsMenu(false);
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <Bookmark
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isCurrentBookmarked ? 'text-amber-600' : ''
+                            }`}
+                            fill={isCurrentBookmarked ? 'currentColor' : 'none'}
+                          />
+                          <span>
+                            {isCurrentBookmarked
+                              ? '移除此頁書籤'
+                              : '將此頁加入書籤'}
+                          </span>
+                        </button>
+                      )}
+
+                      {resource.content && activeMode !== 'notes-only' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowNotesDrawer((v) => !v);
+                            setShowToolsMenu(false);
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <StickyNote className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {showNotesDrawer ? '關閉教學導讀' : '查看教學導讀'}
+                          </span>
+                        </button>
+                      )}
+
+                      {shareLinkUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleCopyShareLink();
+                            setShowToolsMenu(false);
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          {copiedLink ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {copiedLink ? '已複製分享連結' : '複製分享連結'}
+                          </span>
+                        </button>
+                      )}
+
+                      {onOpenShareQr && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowToolsMenu(false);
+                            onOpenShareQr(
+                              source.rawUrl || hubShareUrl,
+                              resource.title,
+                            );
+                          }}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <QrCode className="w-3.5 h-3.5 shrink-0" />
+                          <span>產生分享 QR Code</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleFullscreen();
+                          setShowToolsMenu(false);
+                        }}
+                        className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                      >
+                        {isFullscreen ? (
+                          <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{isFullscreen ? '退出全螢幕' : '全螢幕閱讀'}</span>
+                      </button>
+
+                      {source.downloadUrl && (
+                        <a
+                          href={source.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={
+                            source.downloadExt
+                              ? `${resource.title}.${source.downloadExt}`
+                              : undefined
+                          }
+                          onClick={() => setShowToolsMenu(false)}
+                          className="sm:hidden w-full min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#1E3A8A] hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>下載原檔 (.{source.downloadExt || 'file'})</span>
+                        </a>
+                      )}
+
+                      {source.rawUrl && (
+                        <a
+                          href={source.rawUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setShowToolsMenu(false)}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>於新分頁開啟</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop close button */}
               <button
                 type="button"
-                onClick={() =>
-                  onOpenShareQr(source.rawUrl || hubShareUrl, resource.title)
-                }
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center justify-center ${btnNeutralClass}`}
-                title="分享資源 QR Code"
-                aria-label="分享資源 QR Code"
+                onClick={handleClose}
+                className={`hidden md:inline-flex min-h-[36px] min-w-[36px] p-1.5 rounded-lg items-center justify-center ${
+                  isDark
+                    ? 'text-stone-400 hover:text-white hover:bg-zinc-800'
+                    : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100'
+                }`}
+                aria-label="關閉電子書檢視器"
               >
-                <QrCode className="w-3.5 h-3.5" />
+                <X className="w-5 h-5" />
               </button>
-            )}
-
-            {/* Direct Download button */}
-            {source.downloadUrl && (
-              <a
-                href={source.downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                download={
-                  source.downloadExt
-                    ? `${resource.title}.${source.downloadExt}`
-                    : undefined
-                }
-                className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                title={`下載原檔 (.${source.downloadExt || 'file'})`}
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">下載</span>
-              </a>
-            )}
-
-            {/* External Fallback */}
-            {source.rawUrl && (!source.downloadUrl || activeMode === 'iframe') && (
-              <a
-                href={source.rawUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`min-h-[38px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap ${btnNeutralClass}`}
-                title="於新分頁開啟原始頁面"
-              >
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden lg:inline">另開</span>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={handleClose}
-              className={`min-h-[38px] min-w-[38px] p-1.5 rounded-lg inline-flex items-center justify-center ${
-                isDark
-                  ? 'text-stone-400 hover:text-white hover:bg-zinc-800'
-                  : 'text-stone-500 hover:text-stone-900 hover:bg-stone-100'
-              }`}
-              aria-label="關閉電子書檢視器"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            </div>
           </div>
         </div>
       </header>
@@ -3531,26 +3672,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           onTouchEnd={handleStageTouchEnd}
           className={`flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden transition-colors ${stageBgClass}`}
         >
-          {/* Active Chapter Breadcrumb & Quick Prev/Next Chapter Strip */}
+          {/* Active Chapter Breadcrumb & Quick Prev/Next Chapter Strip (desktop only; keeps mobile ultra-clean) */}
           {activeTocEntry &&
             (activeMode === 'pdf' || activeMode === 'iframe') && (
               <div
-                className={`px-3 sm:px-4 py-1.5 border-b flex items-center justify-between gap-2 text-xs shrink-0 ${chromeBgClass}`}
+                className={`hidden md:flex px-4 py-1 border-b items-center justify-between gap-2 text-xs shrink-0 ${chromeBgClass}`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  {!showSidebar && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSidebarTab('toc');
-                        setShowSidebar(true);
-                      }}
-                      className={`px-2 py-1 rounded border text-[11px] font-medium inline-flex items-center gap-1 shrink-0 ${btnNeutralClass}`}
-                    >
-                      <PanelLeft className="w-3 h-3" />
-                      <span>展開目錄</span>
-                    </button>
-                  )}
                   <span className="truncate">
                     <span className="font-semibold">
                       {activeTocEntry.order ? `${activeTocEntry.order} · ` : ''}

@@ -577,7 +577,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
   const isWideStage = stageSize.width >= 768;
   const availW = Math.max(260, stageSize.width - (isWideStage ? 112 : 44));
-  const availH = Math.max(300, stageSize.height - (isWideStage ? 72 : 52));
+  const availH = Math.max(300, stageSize.height - (isWideStage ? 40 : 24));
   const maxSingleW = isWideStage ? availW / 2 : availW;
   const fittedSingleH = Math.floor(
     Math.min(availH, maxSingleW / safeAspect),
@@ -585,26 +585,12 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const fittedSingleW = Math.floor(fittedSingleH * safeAspect);
 
   const isDark = theme === 'dark';
-  const isSepia = theme === 'sepia';
 
   const isAtStart = currentFlipIdx <= 0;
   const isAtEnd =
     orientation === 'landscape'
       ? currentFlipIdx >= totalBookPages - 2
       : currentFlipIdx >= totalBookPages - 1;
-
-  const spreadLabel = (() => {
-    if (currentFlipIdx === 0) return '封面';
-    if (currentFlipIdx >= totalBookPages - 1) return '封底';
-    if (currentFlipIdx > numPages) return '閱讀筆記頁';
-    if (orientation === 'landscape') {
-      const leftPdf =
-        currentFlipIdx % 2 === 1 ? currentFlipIdx : currentFlipIdx - 1;
-      const rightPdf = leftPdf + 1 <= numPages ? leftPdf + 1 : null;
-      return rightPdf ? `第 ${leftPdf}–${rightPdf} 頁` : `第 ${leftPdf} 頁`;
-    }
-    return `第 ${activePdfPage} 頁`;
-  })();
 
   // IMPORTANT: Direct children of HTMLFlipBook MUST be native <div> elements (for ref capture),
   // and this array MUST remain stable across page flips because react-pageflip uses renderOnlyPageLengthChange={true}.
@@ -709,40 +695,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   return (
     <PdfFlipContext.Provider value={contextValue}>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* Subtle FlipBook Guidance Bar matching 領域社群 */}
-        <div
-          className={`px-3 sm:px-5 py-1.5 border-b flex items-center justify-between gap-2 text-xs shrink-0 ${
-            isDark
-              ? 'bg-zinc-900/90 border-zinc-800 text-stone-300'
-              : isSepia
-                ? 'bg-[#FBF5E6]/90 border-[#DFD2B5] text-stone-700'
-                : 'bg-white/90 border-stone-200 text-stone-600'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <BookOpen
-              className={`w-3.5 h-3.5 shrink-0 ${
-                isDark ? 'text-blue-400' : 'text-[#1E3A8A]'
-              }`}
-            />
-            <span
-              className={`font-semibold shrink-0 ${
-                isDark ? 'text-stone-100' : 'text-stone-900'
-              }`}
-            >
-              擬真翻頁電子書模式
-            </span>
-            <span className="hidden md:inline truncate opacity-75">
-              · 滑鼠移至書角可預覽摺角，點擊書角或左右拖曳即可翻頁
-            </span>
-          </div>
-          <span className="font-mono-tabular font-semibold shrink-0 text-[11px]">
-            {spreadLabel}
-          </span>
-        </div>
-
         {/* FlipBook Interactive Stage */}
-        <div className="flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-5 overflow-hidden">
+        <div className="flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-4 overflow-hidden">
           {/* Left Floating Page-Turn Button */}
           <button
             type="button"
