@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   AlertCircle,
   ArrowLeft,
@@ -49,7 +48,16 @@ import {
 } from '../utils/epubLoader';
 import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+function getPdfjsWorkerUrl(): string {
+  if (typeof window === 'undefined') return './pdfjs/pdf.worker.min.mjs';
+  const base =
+    typeof document !== 'undefined' && document.baseURI
+      ? document.baseURI
+      : window.location.href;
+  return new URL('pdfjs/pdf.worker.min.mjs', base).toString();
+}
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = getPdfjsWorkerUrl();
 
 function getPdfjsAssetBaseUrl(folder: 'cmaps' | 'standard_fonts'): string {
   if (typeof window === 'undefined') return `./pdfjs/${folder}/`;
@@ -63,6 +71,8 @@ function getPdfjsAssetBaseUrl(folder: 'cmaps' | 'standard_fonts'): string {
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
     './assets/ebooks/constructed-response-math.pdf',
+  '1ulefjKBs05u5mIfkzBw0q2HLO4uXyl3M':
+    './assets/ebooks/steam-education-guide.pdf',
 };
 
 interface EbookViewerModalProps {
@@ -190,12 +200,12 @@ function resolveEbookSource(
       const fileId = extractDriveFileId(trimmed);
       if (fileId) {
         const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
-        const isConstructedResponseTitle = normalizedTitle.includes(
-          '建構反應題融入數學領域素養教學活動設計',
-        );
-        const mirroredLocalUrl = isConstructedResponseTitle
-          ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
-          : undefined;
+        const mirroredLocalUrl =
+          fileId === '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv'
+            ? normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')
+              ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
+              : undefined
+            : LOCAL_DRIVE_PDF_MIRRORS[fileId];
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
         return {
           mode: 'pdf',
@@ -1363,47 +1373,40 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       | {
           kind: 'fetch-bytes';
           url: string;
+          label: string;
           headers?: Record<string, string>;
           isProxy?: boolean;
+          isLocalMirror?: boolean;
         }
       | {
           kind: 'pdfjs-url';
           url: string;
+          label: string;
           httpHeaders?: Record<string, string>;
           isProxy?: boolean;
         };
 
     const candidates: PdfCandidate[] = [];
+    const isStaticGithubPages =
+      typeof window !== 'undefined' &&
+      window.location.hostname.toLowerCase().endsWith('github.io');
 
     if (source.driveFileId) {
       const remoteDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
         source.driveFileId,
       )}&export=download&confirm=t`;
 
-      // 1. Local pre-bundled mirror if configured
+      // 1. Local pre-bundled mirror if configured (works instantly on both static GitHub Pages & Node server)
       if (source.embedUrl && source.embedUrl !== remoteDownloadUrl) {
         candidates.push({
-          kind: 'pdfjs-url',
-          url: resolveSafeUrl(source.embedUrl),
-        });
-      }
-
-      // 2. Authenticated Google Drive REST v3 direct stream (works on both AI Studio and static sites)
-      const oauthToken = getAccessToken();
-      if (oauthToken) {
-        candidates.push({
           kind: 'fetch-bytes',
-          url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
-            source.driveFileId,
-          )}?alt=media`,
-          headers: {Authorization: `Bearer ${oauthToken}`},
+          url: resolveSafeUrl(source.embedUrl),
+          label: 'local-mirror',
+          isLocalMirror: true,
         });
       }
 
-      // 3. Same-origin server proxy (/api/drive-pdf/:fileId) using single streamed fetch
-      const isStaticGithubPages =
-        typeof window !== 'undefined' &&
-        window.location.hostname.toLowerCase().endsWith('github.io');
+      // 2. Same-origin server proxy (/api/drive-pdf/:fileId) FIRST on Node hosts (handles public ?usp=drive_link files without a wasted OAuth 404)
       if (!isStaticGithubPages && typeof window !== 'undefined') {
         const proxyUrl = new URL(
           `/api/drive-pdf/${encodeURIComponent(source.driveFileId)}`,
@@ -1412,7 +1415,21 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         candidates.push({
           kind: 'fetch-bytes',
           url: proxyUrl,
+          label: 'server-proxy',
           isProxy: true,
+        });
+      }
+
+      // 3. Authenticated Google Drive REST v3 direct stream (rescues restricted school files & works on static hosts for app-uploaded files)
+      const oauthToken = getAccessToken();
+      if (oauthToken) {
+        candidates.push({
+          kind: 'fetch-bytes',
+          url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            source.driveFileId,
+          )}?alt=media`,
+          label: 'drive-oauth',
+          headers: {Authorization: `Bearer ${oauthToken}`},
         });
       }
 
@@ -1421,12 +1438,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         candidates.push({
           kind: 'pdfjs-url',
           url: remoteDownloadUrl,
+          label: 'drive-direct',
         });
       }
     } else {
       candidates.push({
         kind: 'pdfjs-url',
         url: resolveSafeUrl(source.embedUrl),
+        label: 'direct-url',
       });
     }
 
@@ -1439,6 +1458,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     > => {
       const res = await fetch(url, {
         headers,
+        credentials: isProxy ? 'same-origin' : 'omit',
         signal: abortController.signal,
       });
 
@@ -1531,80 +1551,119 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     void (async () => {
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
       let lastErr: unknown = null;
-      let proxyError: {status?: number; name?: string} | null = null;
+      let lastStage: 'fetch' | 'pdfjs' = 'fetch';
+      let proxyError: {
+        status?: number;
+        name?: string;
+        message?: string;
+        stage: 'fetch' | 'pdfjs';
+      } | null = null;
+      const attemptLogs: string[] = [];
 
       for (const candidate of candidates) {
         if (cancelled) return;
         setPdfLoadProgress(null);
 
-        try {
-          let task: pdfjsLib.PDFDocumentLoadingTask;
+        const maxTries = candidate.isProxy ? 2 : 1;
+        for (let tryIdx = 0; tryIdx < maxTries; tryIdx++) {
+          if (cancelled) return;
+          let stage: 'fetch' | 'pdfjs' = 'fetch';
+          try {
+            let task: pdfjsLib.PDFDocumentLoadingTask;
 
-          if (candidate.kind === 'fetch-bytes') {
-            const fetched = await fetchPdfBytes(
-              candidate.url,
-              candidate.headers,
-              candidate.isProxy,
-            );
-            if (cancelled) return;
+            if (candidate.kind === 'fetch-bytes') {
+              const fetched = await fetchPdfBytes(
+                candidate.url,
+                candidate.headers,
+                candidate.isProxy,
+              );
+              if (cancelled) return;
 
-            if (fetched.kind === 'bytes') {
-              task = pdfjsLib.getDocument({
-                data: fetched.data,
-                cMapUrl,
-                cMapPacked: true,
-                standardFontDataUrl,
-              });
+              stage = 'pdfjs';
+              if (fetched.kind === 'bytes') {
+                task = pdfjsLib.getDocument({
+                  data: fetched.data,
+                  cMapUrl,
+                  cMapPacked: true,
+                  standardFontDataUrl,
+                });
+              } else {
+                task = pdfjsLib.getDocument({
+                  url: candidate.url,
+                  httpHeaders: candidate.headers,
+                  cMapUrl,
+                  cMapPacked: true,
+                  standardFontDataUrl,
+                });
+              }
             } else {
+              stage = 'pdfjs';
               task = pdfjsLib.getDocument({
                 url: candidate.url,
-                httpHeaders: candidate.headers,
+                httpHeaders: candidate.httpHeaders,
                 cMapUrl,
                 cMapPacked: true,
                 standardFontDataUrl,
               });
+              task.onProgress = ({
+                loaded,
+                total,
+              }: {
+                loaded: number;
+                total: number;
+              }) => {
+                if (cancelled) return;
+                setPdfLoadProgress({loaded, total});
+              };
             }
-          } else {
-            task = pdfjsLib.getDocument({
-              url: candidate.url,
-              httpHeaders: candidate.httpHeaders,
-              cMapUrl,
-              cMapPacked: true,
-              standardFontDataUrl,
-            });
-            task.onProgress = ({
-              loaded,
-              total,
-            }: {
-              loaded: number;
-              total: number;
-            }) => {
-              if (cancelled) return;
-              setPdfLoadProgress({loaded, total});
-            };
-          }
 
-          activeLoadingTask = task;
-          const doc = await task.promise;
-          if (cancelled) {
-            void doc.cleanup().catch(() => {});
-            return;
-          }
-          loadedDoc = doc;
-          break;
-        } catch (err) {
-          lastErr = err;
-          if (candidate.isProxy) {
-            proxyError = {
-              status: (err as {status?: number})?.status,
-              name: (err as {name?: string})?.name,
+            activeLoadingTask = task;
+            const doc = await task.promise;
+            if (cancelled) {
+              void doc.cleanup().catch(() => {});
+              return;
+            }
+            loadedDoc = doc;
+            break;
+          } catch (err) {
+            lastErr = err;
+            lastStage = stage;
+            const typedErr = err as {
+              status?: number;
+              name?: string;
+              message?: string;
             };
-          }
-          if (activeLoadingTask) {
-            void activeLoadingTask.destroy().catch(() => {});
-            activeLoadingTask = null;
+            attemptLogs.push(
+              `${candidate.label}[${stage}]: ${typedErr?.status ?? typedErr?.name ?? 'err'} ${typedErr?.message || ''}`.trim(),
+            );
+            if (candidate.isProxy) {
+              proxyError = {
+                status: typedErr?.status,
+                name: typedErr?.name,
+                message: typedErr?.message,
+                stage,
+              };
+            }
+            if (activeLoadingTask) {
+              void activeLoadingTask.destroy().catch(() => {});
+              activeLoadingTask = null;
+            }
+            const shouldRetryProxy =
+              candidate.isProxy &&
+              tryIdx === 0 &&
+              stage === 'fetch' &&
+              (typedErr?.status === 502 ||
+                typedErr?.status === 503 ||
+                typedErr?.status === 504 ||
+                !typedErr?.status);
+            if (shouldRetryProxy && !cancelled) {
+              await new Promise((r) => window.setTimeout(r, 500));
+              continue;
+            }
+            break;
           }
         }
+        if (loadedDoc) break;
       }
 
       if (cancelled) return;
@@ -1612,12 +1671,17 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       if (!loadedDoc) {
         console.warn(
           'PDF.js load failed across all candidates, switching to embedded frame fallback:',
+          attemptLogs,
           lastErr,
         );
-        const authoritativeErr = proxyError || (lastErr as {status?: number; name?: string});
+        const authoritativeErr =
+          proxyError ||
+          (lastErr as {status?: number; name?: string; message?: string});
         const errStatus = authoritativeErr?.status;
         const errName = authoritativeErr?.name || '';
-        const isExplicitAuthError = errStatus === 401 || errStatus === 403;
+        const errStage = proxyError ? proxyError.stage : lastStage;
+        const isExplicitAuthError =
+          errStage === 'fetch' && (errStatus === 401 || errStatus === 403);
         const isPermissionOrHtmlError =
           isExplicitAuthError || errName === 'InvalidPDFException';
         setPdfLoading(false);
@@ -1630,13 +1694,20 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           );
           return;
         }
+        const detailCode = errStatus
+          ? `HTTP ${errStatus}`
+          : errStage === 'pdfjs'
+            ? `PDF 解析例外（${errName || 'Worker'}）`
+            : isStaticGithubPages
+              ? '靜態網站跨域限制（CORP/CORS）'
+              : authoritativeErr?.message || '連線逾時';
         setPdfCorsFallback(true);
         setPdfError(
           source.driveFileId
             ? isPermissionOrHtmlError
               ? '此雲端 PDF 尚未設為公開檢視或非標準 PDF 格式，已切換為 Google 雲端預覽框。'
-              : '受限於手機或靜態網站對 Google 雲端硬碟的跨網域安全原則（CORP），目前改以 Google 雲端預覽框開啟；請直接於預覽框切換頁碼或點「另開檔案」。'
-            : '無法透過輕量 Canvas 解析此遠端 PDF（可能受限於跨網域 CORS 設定），已自動切換為內嵌文件框預覽。',
+              : `目前改以 Google 雲端預覽框開啟（${detailCode}）；請直接於預覽框切換頁碼或點「另開檔案」。`
+            : `無法透過輕量 Canvas 解析此遠端 PDF（${detailCode}），已自動切換為內嵌文件框預覽。`,
         );
         return;
       }

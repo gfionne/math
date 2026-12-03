@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -33,7 +32,15 @@ import {
   GeneratedArticleDeck,
 } from '../utils/slideDeckExport';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  typeof window !== 'undefined'
+    ? new URL(
+        'pdfjs/pdf.worker.min.mjs',
+        typeof document !== 'undefined' && document.baseURI
+          ? document.baseURI
+          : window.location.href,
+      ).toString()
+    : './pdfjs/pdf.worker.min.mjs';
 
 interface ArticleDeckModalProps {
   post: JournalPost | null;

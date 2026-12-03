@@ -28,7 +28,7 @@ export default defineConfig(() => {
           }
         },
       },
-      // Expose pdfjs-dist cmaps & standard_fonts so CJK (Traditional Chinese) PDFs render accurately on both dev and static GitHub Pages
+      // Expose pdfjs-dist worker, cmaps & standard_fonts so CJK (Traditional Chinese) PDFs render accurately on both dev and static GitHub Pages
       {
         name: 'pdfjs-cjk-assets',
         configureServer(server) {
@@ -36,6 +36,21 @@ export default defineConfig(() => {
           server.middlewares.use('/pdfjs', (req, res, next) => {
             const rawPath = decodeURIComponent((req.url || '').split('?')[0]);
             const cleanRel = rawPath.replace(/^\/+/, '');
+            if (cleanRel === 'pdf.worker.min.mjs') {
+              const workerFile = path.resolve(
+                pdfjsRoot,
+                'build/pdf.worker.min.mjs',
+              );
+              if (!fs.existsSync(workerFile)) {
+                next();
+                return;
+              }
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              fs.createReadStream(workerFile).pipe(res);
+              return;
+            }
             if (
               !cleanRel.startsWith('cmaps/') &&
               !cleanRel.startsWith('standard_fonts/')
@@ -53,12 +68,7 @@ export default defineConfig(() => {
               return;
             }
             res.statusCode = 200;
-            res.setHeader(
-              'Content-Type',
-              cleanRel.endsWith('.bcmap')
-                ? 'application/octet-stream'
-                : 'application/octet-stream',
-            );
+            res.setHeader('Content-Type', 'application/octet-stream');
             res.setHeader('Cache-Control', 'public, max-age=86400');
             fs.createReadStream(targetFile).pipe(res);
           });
@@ -73,6 +83,12 @@ export default defineConfig(() => {
             if (fs.existsSync(distDir) && fs.existsSync(srcFolder)) {
               fs.cpSync(srcFolder, destFolder, {recursive: true, force: true});
             }
+          }
+          const srcWorker = path.join(pdfjsRoot, 'build/pdf.worker.min.mjs');
+          const destWorker = path.join(distDir, 'pdfjs/pdf.worker.min.mjs');
+          if (fs.existsSync(distDir) && fs.existsSync(srcWorker)) {
+            fs.mkdirSync(path.dirname(destWorker), {recursive: true});
+            fs.copyFileSync(srcWorker, destWorker);
           }
         },
       },

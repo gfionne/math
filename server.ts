@@ -634,7 +634,24 @@ async function startServer() {
     }
   };
 
+  const applyDrivePdfCorsHeaders = (res: Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'Content-Length, Content-Range, Accept-Ranges, Content-Type',
+    );
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  };
+
+  app.options('/api/drive-pdf/:fileId', (_req: Request, res: Response) => {
+    applyDrivePdfCorsHeaders(res);
+    res.status(204).end();
+  });
+
   app.get('/api/drive-pdf/:fileId', async (req: Request, res: Response) => {
+    applyDrivePdfCorsHeaders(res);
     const fileId = String(req.params.fileId || '').trim();
     if (!/^[a-zA-Z0-9_-]{10,120}$/.test(fileId)) {
       res.status(400).json({error: '無效的 Google Drive 檔案代碼'});
