@@ -13,6 +13,7 @@ import {
   getCategoryAccent,
   TopicGroup,
 } from './postFormatting';
+import {isResourceEbookReadable} from './ebookToc';
 
 export type PortalMajorChannel =
   | 'all'
@@ -301,8 +302,7 @@ function mapResourceToDeckCard(
   res: TeachingResource,
   onOpenResourcesHub: (resource?: TeachingResource) => void,
 ): SwipeDeckCard {
-  const isEbook =
-    res.resourceType === '電子書' || /\.pdf(\b|$)/i.test(res.resourceUrl || '');
+  const isEbook = isResourceEbookReadable(res);
   return {
     id: `res-${res.id}`,
     accentBarClass: isEbook ? 'bg-[#1E3A8A]' : 'bg-amber-700',

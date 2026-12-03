@@ -693,3 +693,73 @@ export function findActiveTocEntry(
     (secondPageNumber ? checkPage(secondPageNumber) : null)
   );
 }
+
+export function isPdfOrDriveFileUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (/^data:application\/pdf/i.test(trimmed)) return true;
+  if (/\.pdf(?:[?#].*)?$/i.test(trimmed)) return true;
+  try {
+    const base =
+      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const parsed = new URL(trimmed, base);
+    if (/\.pdf$/i.test(parsed.pathname)) return true;
+    if (
+      parsed.hostname.includes('drive.google.com') ||
+      parsed.hostname.includes('drive.usercontent.google.com')
+    ) {
+      if (parsed.pathname.includes('/folders/')) return false;
+      if (/\/file\/d\/[a-zA-Z0-9_-]+/i.test(parsed.pathname)) return true;
+      const idParam = parsed.searchParams.get('id');
+      if (idParam && /^[a-zA-Z0-9_-]+$/.test(idParam)) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export function isEmbeddedReaderDocumentUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (isPdfOrDriveFileUrl(trimmed)) return true;
+  if (/\.(epub|md|markdown)(?:[?#].*)?$/i.test(trimmed)) return true;
+  try {
+    const base =
+      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const parsed = new URL(trimmed, base);
+    if (/\.(epub|md|markdown)$/i.test(parsed.pathname)) return true;
+    if (
+      parsed.hostname.includes('docs.google.com') &&
+      /\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/[a-zA-Z0-9_-]+/i.test(
+        parsed.pathname,
+      )
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export function isResourceEbookReadable(
+  resource?: Pick<
+    TeachingResource,
+    'resourceType' | 'resourceUrl' | 'content'
+  > | null,
+): boolean {
+  if (!resource) return false;
+  const url = (resource.resourceUrl || '').trim();
+  const isInteractive =
+    url.includes('ximen-scratch.html') || url.includes('class-403.html');
+  if (isInteractive) return false;
+  if (isEmbeddedReaderDocumentUrl(url)) return true;
+  return (
+    resource.resourceType === '電子書' &&
+    Boolean(url || (resource.content && resource.content.trim()))
+  );
+}
+

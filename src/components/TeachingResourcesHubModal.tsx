@@ -53,6 +53,9 @@ import {
   CONSTRUCTED_RESPONSE_BOOK_META,
   enrichTeachingResourceMetadata,
   isConstructedResponseBookResource,
+  isEmbeddedReaderDocumentUrl,
+  isPdfOrDriveFileUrl,
+  isResourceEbookReadable,
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
 import {EbookViewerModal} from './EbookViewerModal';
@@ -129,36 +132,6 @@ function isInternalInteractiveHtmlUrl(rawUrl?: string): boolean {
     trimmed.includes('ximen-scratch.html') ||
     trimmed.includes('class-403.html')
   );
-}
-
-function isPdfOrDriveFileUrl(rawUrl?: string): boolean {
-  if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return false;
-  if (/^data:application\/pdf/i.test(trimmed)) return true;
-  if (/\.pdf(?:[?#].*)?$/i.test(trimmed)) return true;
-  try {
-    const base =
-      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
-    const parsed = new URL(trimmed, base);
-    if (/\.pdf$/i.test(parsed.pathname)) return true;
-    if (parsed.hostname.includes('drive.google.com')) {
-      if (parsed.pathname.includes('/folders/')) return false;
-      if (/\/file\/d\/[a-zA-Z0-9_-]+/i.test(parsed.pathname)) return true;
-      const idParam = parsed.searchParams.get('id');
-      if (idParam && /^[a-zA-Z0-9_-]+$/.test(idParam)) return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-function isEmbeddedReaderDocumentUrl(rawUrl?: string): boolean {
-  if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
-  if (isPdfOrDriveFileUrl(trimmed)) return true;
-  return /\.(epub|md|markdown)(?:[?#].*)?$/i.test(trimmed);
 }
 
 function parseTopicTags(raw: string): string[] {
@@ -746,9 +719,7 @@ export const TeachingResourcesHubModal: React.FC<
   useEffect(() => {
     if (!isOpen || !initialOpenResource) return;
     const enriched = enrichTeachingResourceMetadata(initialOpenResource);
-    const isPdfOrEbook =
-      enriched.resourceType === '電子書' ||
-      /\.pdf(\?|#|$)/i.test(enriched.resourceUrl || '');
+    const isPdfOrEbook = isResourceEbookReadable(enriched);
     if (isPdfOrEbook) {
       setReadingResource(null);
       setViewingEbookInitialPage(null);
@@ -1327,10 +1298,7 @@ export const TeachingResourcesHubModal: React.FC<
       const isInteractive = isInternalInteractiveHtmlUrl(res.resourceUrl);
       const isEbook = res.resourceType === '電子書';
       const isPdfFile = isPdfOrDriveFileUrl(res.resourceUrl);
-      const isReaderDocument = isEmbeddedReaderDocumentUrl(res.resourceUrl);
-      const openInEbookReader =
-        (isEbook && (hasValidUrl || Boolean(res.content))) ||
-        (hasValidUrl && isReaderDocument);
+      const openInEbookReader = isResourceEbookReadable(res);
       const resolvedShareUrl =
         hasValidUrl && !isInteractive && typeof window !== 'undefined'
           ? new URL(res.resourceUrl!, window.location.href).toString()
@@ -1418,13 +1386,7 @@ export const TeachingResourcesHubModal: React.FC<
                 className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {isEbook
-                    ? '閱讀電子書'
-                    : isPdfFile
-                      ? '站內閱讀 PDF'
-                      : '開啟文件'}
-                </span>
+                <span>閱讀電子書</span>
               </button>
             ) : (
               hasValidUrl &&
@@ -1598,12 +1560,8 @@ export const TeachingResourcesHubModal: React.FC<
                 }
                 className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
               >
-                <FileText className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {isPdfOrDriveFileUrl(post.embedUrl)
-                    ? '閱讀 PDF'
-                    : '閱讀附件'}
-                </span>
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>閱讀電子書</span>
               </button>
             ) : (
               <a
@@ -1634,12 +1592,7 @@ export const TeachingResourcesHubModal: React.FC<
       const tags = parseTopicTags(res.topicTags);
       const hasValidUrl = isSafeExternalOrLocalUrl(res.resourceUrl);
       const isInteractive = isInternalInteractiveHtmlUrl(res.resourceUrl);
-      const isEbook = res.resourceType === '電子書';
-      const isPdfFile = isPdfOrDriveFileUrl(res.resourceUrl);
-      const isReaderDocument = isEmbeddedReaderDocumentUrl(res.resourceUrl);
-      const openInEbookReader =
-        (isEbook && (hasValidUrl || Boolean(res.content))) ||
-        (hasValidUrl && isReaderDocument);
+      const openInEbookReader = isResourceEbookReadable(res);
       const resolvedShareUrl =
         hasValidUrl && !isInteractive && typeof window !== 'undefined'
           ? new URL(res.resourceUrl!, window.location.href).toString()
@@ -1737,13 +1690,7 @@ export const TeachingResourcesHubModal: React.FC<
                   className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isEbook
-                      ? '閱讀電子書'
-                      : isPdfFile
-                        ? '站內閱讀 PDF'
-                        : '站內開啟文件'}
-                  </span>
+                  <span>閱讀電子書</span>
                 </button>
               ) : (
                 hasValidUrl &&
@@ -1905,12 +1852,8 @@ export const TeachingResourcesHubModal: React.FC<
                   }
                   className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isPdfOrDriveFileUrl(post.embedUrl)
-                      ? '站內閱讀 PDF'
-                      : '站內閱讀附件'}
-                  </span>
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>閱讀電子書</span>
                 </button>
               ) : (
                 <a
@@ -2481,11 +2424,7 @@ export const TeachingResourcesHubModal: React.FC<
 
             <div className="px-5 py-3.5 bg-[#FBF9F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
-                {((readingResource.resourceType === '電子書' &&
-                  (isSafeExternalOrLocalUrl(readingResource.resourceUrl) ||
-                    Boolean(readingResource.content))) ||
-                  (isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&
-                    isEmbeddedReaderDocumentUrl(readingResource.resourceUrl))) ? (
+                {isResourceEbookReadable(readingResource) ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -2496,13 +2435,7 @@ export const TeachingResourcesHubModal: React.FC<
                     className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>
-                      {readingResource.resourceType === '電子書'
-                        ? '開啟內嵌電子書閱讀器'
-                        : isPdfOrDriveFileUrl(readingResource.resourceUrl)
-                          ? '站內閱讀 PDF'
-                          : '站內閱讀文件'}
-                    </span>
+                    <span>閱讀電子書</span>
                   </button>
                 ) : (
                   isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&
@@ -2657,20 +2590,43 @@ export const TeachingResourcesHubModal: React.FC<
                     onChange={handleResourceFileChange}
                     className="hidden"
                   />
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-stone-900">
                         {stagedFile
                           ? `已選檔案：${stagedFile.name}`
-                          : '第 1 步：選取或拖曳 PDF / EPUB 檔案（支援 10MB+）'}
+                          : isEmbeddedReaderDocumentUrl(
+                                editorState.draft.resourceUrl,
+                              )
+                            ? '目前已連結／上傳電子書檔案（列表將顯示「閱讀電子書」）'
+                            : '第 1 步：選取或拖曳 PDF / EPUB 檔案（支援 10MB+）'}
                       </div>
                       <div className="text-[11px] text-stone-600 mt-0.5">
                         {stagedFile
-                          ? `${(stagedFile.size / (1024 * 1024)).toFixed(1)} MB · 發布時自動依「適用年段」歸檔至 Google 雲端硬碟`
-                          : '選好檔案即自動帶入標題；若要貼外部網址亦可直接在下方輸入'}
+                          ? `${(stagedFile.size / (1024 * 1024)).toFixed(1)} MB · 發布時將上傳至雲端並統一顯示「閱讀電子書」`
+                          : isEmbeddedReaderDocumentUrl(
+                                editorState.draft.resourceUrl,
+                              )
+                            ? '可直接點右側「閱讀電子書」預覽，或選擇新檔案覆蓋更新'
+                            : '選好檔案即自動帶入標題，發布後不論分類皆統一顯示「閱讀電子書」'}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {!stagedFile &&
+                        isEmbeddedReaderDocumentUrl(
+                          editorState.draft.resourceUrl,
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingEbook({...editorState.draft});
+                            }}
+                            className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>閱讀電子書</span>
+                          </button>
+                        )}
                       {stagedFile && (
                         <button
                           type="button"
@@ -2690,7 +2646,14 @@ export const TeachingResourcesHubModal: React.FC<
                         className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Upload className="w-3.5 h-3.5 shrink-0" />
-                        <span>{stagedFile ? '更換檔案' : '選擇 PDF'}</span>
+                        <span>
+                          {stagedFile ||
+                          isEmbeddedReaderDocumentUrl(
+                            editorState.draft.resourceUrl,
+                          )
+                            ? '更換檔案'
+                            : '選擇檔案'}
+                        </span>
                       </button>
                     </div>
                   </div>

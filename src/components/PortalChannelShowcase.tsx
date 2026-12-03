@@ -33,6 +33,7 @@ import {
   formatCategoryDisplay,
   TopicGroup,
 } from '../utils/postFormatting';
+import {isResourceEbookReadable} from '../utils/ebookToc';
 import {
   buildChannelSwipeDeck,
   CLASS403_CARDS,
@@ -764,9 +765,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   }, [selectedCategory, viewMode, safeActiveChannel]);
 
   const renderResourceCard = (res: TeachingResource) => {
-    const isEbook =
-      res.resourceType === '電子書' ||
-      /\.pdf(\b|$)/i.test(res.resourceUrl || '');
+    const isEbook = isResourceEbookReadable(res);
     return (
       <div
         key={res.id}
