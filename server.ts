@@ -2,9 +2,8 @@ import 'dotenv/config';
 import express, {type Request, type Response} from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
-import {Readable} from 'node:stream';
-import type {ReadableStream as NodeReadableStream} from 'node:stream/web';
 import {fileURLToPath} from 'node:url';
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
 
@@ -418,6 +417,223 @@ async function startServer() {
     }
   });
 
+  const DRIVE_PDF_CACHE_TTL_MS = 30 * 60 * 1000;
+  const DRIVE_PDF_MAX_FILE_BYTES = 35 * 1024 * 1024;
+  const DRIVE_PDF_MAX_CACHE_BYTES = 100 * 1024 * 1024;
+
+  type DrivePdfCacheEntry = {
+    buffer: Buffer;
+    cachedAt: number;
+  };
+  type DrivePdfFetchResult =
+    | {kind: 'buffer'; buffer: Buffer}
+    | {kind: 'too-large'}
+    | {kind: 'error'; status: number; error: string};
+
+  const drivePdfCache = new Map<string, DrivePdfCacheEntry>();
+  const drivePdfInFlight = new Map<string, Promise<DrivePdfFetchResult>>();
+  let drivePdfCacheTotalBytes = 0;
+
+  const isAllowedGoogleRedirectHost = (hostname: string): boolean => {
+    const h = hostname.toLowerCase();
+    return (
+      h === 'drive.google.com' ||
+      h === 'drive.usercontent.google.com' ||
+      h.endsWith('.googleusercontent.com') ||
+      h.endsWith('.google.com')
+    );
+  };
+
+  const setDrivePdfCache = (fileId: string, buffer: Buffer): void => {
+    const prev = drivePdfCache.get(fileId);
+    if (prev) {
+      drivePdfCacheTotalBytes -= prev.buffer.byteLength;
+      drivePdfCache.delete(fileId);
+    }
+    while (
+      drivePdfCache.size > 0 &&
+      drivePdfCacheTotalBytes + buffer.byteLength > DRIVE_PDF_MAX_CACHE_BYTES
+    ) {
+      const oldestKey = drivePdfCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldestEntry = drivePdfCache.get(oldestKey);
+      if (oldestEntry) {
+        drivePdfCacheTotalBytes -= oldestEntry.buffer.byteLength;
+      }
+      drivePdfCache.delete(oldestKey);
+    }
+    if (buffer.byteLength <= DRIVE_PDF_MAX_CACHE_BYTES) {
+      drivePdfCache.set(fileId, {buffer, cachedAt: Date.now()});
+      drivePdfCacheTotalBytes += buffer.byteLength;
+    }
+  };
+
+  const getCachedDrivePdf = (fileId: string): Buffer | null => {
+    const entry = drivePdfCache.get(fileId);
+    if (!entry) return null;
+    if (Date.now() - entry.cachedAt > DRIVE_PDF_CACHE_TTL_MS) {
+      drivePdfCacheTotalBytes -= entry.buffer.byteLength;
+      drivePdfCache.delete(fileId);
+      return null;
+    }
+    // Refresh LRU order
+    drivePdfCache.delete(fileId);
+    drivePdfCache.set(fileId, entry);
+    return entry.buffer;
+  };
+
+  const requestDriveHttps = (
+    targetUrl: string,
+    headers: Record<string, string> = {},
+    redirectsLeft = 5,
+  ): Promise<http.IncomingMessage> => {
+    return new Promise((resolve, reject) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(targetUrl);
+      } catch {
+        reject(new Error('Invalid Drive URL'));
+        return;
+      }
+      if (parsed.protocol !== 'https:' || !isAllowedGoogleRedirectHost(parsed.hostname)) {
+        reject(new Error('Disallowed redirect host'));
+        return;
+      }
+
+      const req = https.get(
+        parsed,
+        {
+          family: 4,
+          headers: {
+            'User-Agent': 'Mozilla/5.0',
+            ...headers,
+          },
+          timeout: 60000,
+        },
+        (upstreamRes) => {
+          const code = upstreamRes.statusCode || 0;
+          const loc = upstreamRes.headers.location;
+          if (
+            [301, 302, 303, 307, 308].includes(code) &&
+            loc &&
+            redirectsLeft > 0
+          ) {
+            upstreamRes.resume();
+            const nextUrl = new URL(loc, parsed).toString();
+            requestDriveHttps(nextUrl, headers, redirectsLeft - 1)
+              .then(resolve)
+              .catch(reject);
+            return;
+          }
+          resolve(upstreamRes);
+        },
+      );
+
+      req.on('timeout', () => {
+        req.destroy(new Error('Drive upstream timeout'));
+      });
+      req.on('error', reject);
+    });
+  };
+
+  const fetchDrivePdfToCache = async (fileId: string): Promise<DrivePdfFetchResult> => {
+    const cached = getCachedDrivePdf(fileId);
+    if (cached) {
+      return {kind: 'buffer', buffer: cached};
+    }
+
+    const existingPromise = drivePdfInFlight.get(fileId);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const promise = (async (): Promise<DrivePdfFetchResult> => {
+      const candidateUrls = [
+        `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`,
+        `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}&confirm=t`,
+      ];
+
+      for (const candidateUrl of candidateUrls) {
+        try {
+          const upstream = await requestDriveHttps(candidateUrl);
+          const status = upstream.statusCode || 502;
+          const contentType = String(
+            upstream.headers['content-type'] || '',
+          ).toLowerCase();
+          const contentLength = Number(upstream.headers['content-length'] || 0);
+
+          if (status >= 400 || contentType.includes('text/html')) {
+            upstream.resume();
+            if (status === 401 || status === 403 || contentType.includes('text/html')) {
+              return {
+                kind: 'error',
+                status: status >= 400 ? status : 403,
+                error: '此 Google Drive 檔案尚未設為公開檢視或非直接 PDF 檔。',
+              };
+            }
+            continue;
+          }
+
+          if (contentLength > DRIVE_PDF_MAX_FILE_BYTES) {
+            upstream.destroy();
+            return {kind: 'too-large'};
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          let exceededMax = false;
+
+          await new Promise<void>((resolve, reject) => {
+            upstream.on('data', (chunk: Buffer) => {
+              totalBytes += chunk.length;
+              if (totalBytes > DRIVE_PDF_MAX_FILE_BYTES) {
+                exceededMax = true;
+                upstream.destroy();
+                resolve();
+                return;
+              }
+              chunks.push(chunk);
+            });
+            upstream.on('end', () => resolve());
+            upstream.on('error', (err) => reject(err));
+          });
+
+          if (exceededMax) {
+            return {kind: 'too-large'};
+          }
+
+          const buffer = Buffer.concat(chunks, totalBytes);
+          const headText = buffer.subarray(0, 1024).toString('latin1');
+          if (!headText.includes('%PDF-')) {
+            return {
+              kind: 'error',
+              status: 403,
+              error: '此 Google Drive 檔案尚未設為公開檢視或非直接 PDF 檔。',
+            };
+          }
+
+          setDrivePdfCache(fileId, buffer);
+          return {kind: 'buffer', buffer};
+        } catch {
+          // Try next candidate URL
+        }
+      }
+
+      return {
+        kind: 'error',
+        status: 502,
+        error: '代理讀取雲端 PDF 逾時或失敗。',
+      };
+    })();
+
+    drivePdfInFlight.set(fileId, promise);
+    try {
+      return await promise;
+    } finally {
+      drivePdfInFlight.delete(fileId);
+    }
+  };
+
   app.get('/api/drive-pdf/:fileId', async (req: Request, res: Response) => {
     const fileId = String(req.params.fileId || '').trim();
     if (!/^[a-zA-Z0-9_-]{10,120}$/.test(fileId)) {
@@ -425,54 +641,98 @@ async function startServer() {
       return;
     }
 
-    const targetUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
-    const forwardHeaders: Record<string, string> = {};
-    const rangeHeader = req.headers.range;
-    if (typeof rangeHeader === 'string' && /^bytes=\d+-\d*$/i.test(rangeHeader.trim())) {
-      forwardHeaders.Range = rangeHeader.trim();
-    }
-
     try {
-      const upstream = await fetch(targetUrl, {
-        headers: forwardHeaders,
-        redirect: 'follow',
-        signal: AbortSignal.timeout(45000),
-      });
+      const result = await fetchDrivePdfToCache(fileId);
 
-      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
-      if (!upstream.ok || contentType.includes('text/html')) {
-        res.status(upstream.ok ? 403 : upstream.status).json({
+      if (result.kind === 'buffer') {
+        const buffer = result.buffer;
+        const totalSize = buffer.byteLength;
+        const rangeHeader = String(req.headers.range || '').trim();
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+
+        if (rangeHeader) {
+          const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/i);
+          if (match) {
+            const start = match[1] ? Number(match[1]) : 0;
+            const end = match[2]
+              ? Math.min(totalSize - 1, Number(match[2]))
+              : totalSize - 1;
+
+            if (
+              Number.isInteger(start) &&
+              Number.isInteger(end) &&
+              start >= 0 &&
+              start <= end &&
+              start < totalSize
+            ) {
+              const slice = buffer.subarray(start, end + 1);
+              res.status(206);
+              res.setHeader(
+                'Content-Range',
+                `bytes ${start}-${end}/${totalSize}`,
+              );
+              res.setHeader('Content-Length', String(slice.byteLength));
+              if (req.method === 'HEAD') {
+                res.end();
+              } else {
+                res.send(slice);
+              }
+              return;
+            }
+          }
+        }
+
+        res.status(200);
+        res.setHeader('Content-Length', String(totalSize));
+        if (req.method === 'HEAD') {
+          res.end();
+        } else {
+          res.send(buffer);
+        }
+        return;
+      }
+
+      if (result.kind === 'error') {
+        res.status(result.status).json({error: result.error});
+        return;
+      }
+
+      // Stream very large PDFs (>35MB) directly via IPv4 HTTPS
+      const targetUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+      const forwardHeaders: Record<string, string> = {};
+      const rangeHeader = req.headers.range;
+      if (typeof rangeHeader === 'string' && /^bytes=\d+-\d*$/i.test(rangeHeader.trim())) {
+        forwardHeaders.Range = rangeHeader.trim();
+      }
+      const upstream = await requestDriveHttps(targetUrl, forwardHeaders);
+      const status = upstream.statusCode || 502;
+      const contentType = String(upstream.headers['content-type'] || '').toLowerCase();
+      if (status >= 400 || contentType.includes('text/html')) {
+        upstream.resume();
+        res.status(status >= 400 ? status : 403).json({
           error: '此 Google Drive 檔案尚未設為公開檢視或非直接 PDF 檔。',
         });
         return;
       }
 
-      res.status(upstream.status);
+      res.status(status);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'public, max-age=3600');
-      const contentLength = upstream.headers.get('content-length');
+      const contentLength = upstream.headers['content-length'];
       if (contentLength) res.setHeader('Content-Length', contentLength);
-      const contentRange = upstream.headers.get('content-range');
+      const contentRange = upstream.headers['content-range'];
       if (contentRange) res.setHeader('Content-Range', contentRange);
 
-      if (!upstream.body) {
-        const buf = Buffer.from(await upstream.arrayBuffer());
-        res.send(buf);
+      if (req.method === 'HEAD') {
+        upstream.destroy();
+        res.end();
         return;
       }
-
-      const nodeStream = Readable.fromWeb(
-        upstream.body as unknown as NodeReadableStream<Uint8Array>,
-      );
-      nodeStream.on('error', () => {
-        if (!res.headersSent) {
-          res.status(502).end();
-        } else {
-          res.end();
-        }
-      });
-      nodeStream.pipe(res);
+      upstream.pipe(res);
     } catch {
       if (!res.headersSent) {
         res.status(502).json({error: '代理讀取雲端 PDF 逾時或失敗。'});

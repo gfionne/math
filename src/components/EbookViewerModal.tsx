@@ -6,11 +6,12 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Columns2,
+  Copy,
   Download,
   ExternalLink,
   FileText,
@@ -24,10 +25,9 @@ import {
   QrCode,
   RefreshCw,
   RotateCcw,
-  Rows3,
+  ScrollText,
   Search,
   ShieldCheck,
-  Square,
   StickyNote,
   Sun,
   Type,
@@ -1078,9 +1078,22 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const [bookmarks, setBookmarks] = useState<number[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showNotesDrawer, setShowNotesDrawer] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const activeMode: ViewerMode =
     source.mode === 'pdf' && pdfCorsFallback ? 'iframe' : source.mode;
+
+  const shareLinkUrl = source.rawUrl || hubShareUrl || '';
+  const handleCopyShareLink = async () => {
+    if (!shareLinkUrl || typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(shareLinkUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Clipboard fallback ignored cleanly
+    }
+  };
 
   const mdHeadings = useMemo(
     () => (activeMode === 'markdown' && mdText ? extractMarkdownHeadings(mdText) : []),
@@ -1270,6 +1283,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setEpubChapterSrcDoc('');
     setMdText('');
     setMdError(null);
+    setCopiedLink(false);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
   }, [resource?.id, resource?.resourceUrl, initialPage]);
@@ -1305,7 +1319,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     return () => observer.disconnect();
   }, [resource, showSidebar, showNotesDrawer, showSearchDrawer, activeMode]);
 
-  // Load PDF document when in PDF mode (supports direct Drive CORS stream + authenticated Drive API + optional server proxy)
+  // Load PDF document when in PDF mode (supports local mirrors + direct Drive OAuth stream + same-origin server proxy)
   useEffect(() => {
     if (!resource || source.mode !== 'pdf' || pdfCorsFallback) {
       setPdfDoc(null);
@@ -1317,6 +1331,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     }
 
     let cancelled = false;
+    const abortController = new AbortController();
     let activeLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
     setPdfLoading(true);
     setPdfLoadProgress(null);
@@ -1328,66 +1343,248 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
     const cMapUrl = getPdfjsAssetBaseUrl('cmaps');
     const standardFontDataUrl = getPdfjsAssetBaseUrl('standard_fonts');
+    const baseHref =
+      typeof document !== 'undefined' && document.baseURI
+        ? document.baseURI
+        : typeof window !== 'undefined'
+          ? window.location.href
+          : 'http://localhost/';
 
-    const candidates: Array<{
-      url: string;
-      httpHeaders?: Record<string, string>;
-    }> = [{url: source.embedUrl}];
+    const resolveSafeUrl = (rawUrl: string): string => {
+      if (/^(data|blob):/i.test(rawUrl)) return rawUrl;
+      try {
+        return new URL(rawUrl, baseHref).toString();
+      } catch {
+        return rawUrl;
+      }
+    };
+
+    type PdfCandidate =
+      | {
+          kind: 'fetch-bytes';
+          url: string;
+          headers?: Record<string, string>;
+          isProxy?: boolean;
+        }
+      | {
+          kind: 'pdfjs-url';
+          url: string;
+          httpHeaders?: Record<string, string>;
+          isProxy?: boolean;
+        };
+
+    const candidates: PdfCandidate[] = [];
 
     if (source.driveFileId) {
       const remoteDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
         source.driveFileId,
       )}&export=download&confirm=t`;
-      if (source.embedUrl !== remoteDownloadUrl) {
-        candidates.push({url: remoteDownloadUrl});
+
+      // 1. Local pre-bundled mirror if configured
+      if (source.embedUrl && source.embedUrl !== remoteDownloadUrl) {
+        candidates.push({
+          kind: 'pdfjs-url',
+          url: resolveSafeUrl(source.embedUrl),
+        });
       }
+
+      // 2. Authenticated Google Drive REST v3 direct stream (works on both AI Studio and static sites)
       const oauthToken = getAccessToken();
       if (oauthToken) {
         candidates.push({
+          kind: 'fetch-bytes',
           url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
             source.driveFileId,
           )}?alt=media`,
-          httpHeaders: {Authorization: `Bearer ${oauthToken}`},
+          headers: {Authorization: `Bearer ${oauthToken}`},
         });
       }
+
+      // 3. Same-origin server proxy (/api/drive-pdf/:fileId) using single streamed fetch
       const isStaticGithubPages =
         typeof window !== 'undefined' &&
         window.location.hostname.toLowerCase().endsWith('github.io');
-      if (!isStaticGithubPages) {
+      if (!isStaticGithubPages && typeof window !== 'undefined') {
+        const proxyUrl = new URL(
+          `/api/drive-pdf/${encodeURIComponent(source.driveFileId)}`,
+          window.location.origin,
+        ).toString();
         candidates.push({
-          url: `./api/drive-pdf/${encodeURIComponent(source.driveFileId)}`,
+          kind: 'fetch-bytes',
+          url: proxyUrl,
+          isProxy: true,
         });
       }
+
+      // 4. Last-resort direct download URL only on static hosts without /api/drive-pdf
+      if (isStaticGithubPages) {
+        candidates.push({
+          kind: 'pdfjs-url',
+          url: remoteDownloadUrl,
+        });
+      }
+    } else {
+      candidates.push({
+        kind: 'pdfjs-url',
+        url: resolveSafeUrl(source.embedUrl),
+      });
     }
+
+    const fetchPdfBytes = async (
+      url: string,
+      headers?: Record<string, string>,
+      isProxy?: boolean,
+    ): Promise<
+      {kind: 'bytes'; data: Uint8Array} | {kind: 'too-large'}
+    > => {
+      const res = await fetch(url, {
+        headers,
+        signal: abortController.signal,
+      });
+
+      if (!res.ok) {
+        const err = new Error(`PDF fetch failed (HTTP ${res.status})`) as Error & {
+          status?: number;
+          isProxy?: boolean;
+        };
+        err.status = res.status;
+        err.isProxy = isProxy;
+        throw err;
+      }
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        const err = new Error('Response is HTML instead of PDF') as Error & {
+          name: string;
+          status?: number;
+          isProxy?: boolean;
+        };
+        err.name = 'InvalidPDFException';
+        err.status = 403;
+        err.isProxy = isProxy;
+        throw err;
+      }
+
+      const contentLengthHeader = Number(res.headers.get('content-length') || 0);
+      const MAX_BUFFERED_BYTES = 45 * 1024 * 1024;
+      if (contentLengthHeader > MAX_BUFFERED_BYTES) {
+        void res.body?.cancel().catch(() => {});
+        return {kind: 'too-large'};
+      }
+
+      let bytes: Uint8Array;
+      if (!res.body) {
+        const buf = await res.arrayBuffer();
+        bytes = new Uint8Array(buf);
+      } else {
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let loaded = 0;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          if (cancelled) {
+            void reader.cancel().catch(() => {});
+            throw new Error('Cancelled');
+          }
+          if (value && value.byteLength > 0) {
+            loaded += value.byteLength;
+            if (loaded > MAX_BUFFERED_BYTES) {
+              void reader.cancel().catch(() => {});
+              return {kind: 'too-large'};
+            }
+            chunks.push(value);
+            setPdfLoadProgress({
+              loaded,
+              total: contentLengthHeader > 0 ? contentLengthHeader : 0,
+            });
+          }
+        }
+        bytes = new Uint8Array(loaded);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+      }
+
+      const headSlice = bytes.subarray(0, Math.min(1024, bytes.byteLength));
+      let headText = '';
+      for (let i = 0; i < headSlice.length; i++) {
+        headText += String.fromCharCode(headSlice[i]);
+      }
+      if (!headText.includes('%PDF-')) {
+        const err = new Error('Invalid PDF header') as Error & {
+          name: string;
+          status?: number;
+          isProxy?: boolean;
+        };
+        err.name = 'InvalidPDFException';
+        err.status = 403;
+        err.isProxy = isProxy;
+        throw err;
+      }
+
+      return {kind: 'bytes', data: bytes};
+    };
 
     void (async () => {
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
       let lastErr: unknown = null;
+      let proxyError: {status?: number; name?: string} | null = null;
 
       for (const candidate of candidates) {
         if (cancelled) return;
         setPdfLoadProgress(null);
-        const task = pdfjsLib.getDocument({
-          url: candidate.url,
-          httpHeaders: candidate.httpHeaders,
-          cMapUrl,
-          cMapPacked: true,
-          standardFontDataUrl,
-        });
-        activeLoadingTask = task;
-
-        task.onProgress = ({
-          loaded,
-          total,
-        }: {
-          loaded: number;
-          total: number;
-        }) => {
-          if (cancelled) return;
-          setPdfLoadProgress({loaded, total});
-        };
 
         try {
+          let task: pdfjsLib.PDFDocumentLoadingTask;
+
+          if (candidate.kind === 'fetch-bytes') {
+            const fetched = await fetchPdfBytes(
+              candidate.url,
+              candidate.headers,
+              candidate.isProxy,
+            );
+            if (cancelled) return;
+
+            if (fetched.kind === 'bytes') {
+              task = pdfjsLib.getDocument({
+                data: fetched.data,
+                cMapUrl,
+                cMapPacked: true,
+                standardFontDataUrl,
+              });
+            } else {
+              task = pdfjsLib.getDocument({
+                url: candidate.url,
+                httpHeaders: candidate.headers,
+                cMapUrl,
+                cMapPacked: true,
+                standardFontDataUrl,
+              });
+            }
+          } else {
+            task = pdfjsLib.getDocument({
+              url: candidate.url,
+              httpHeaders: candidate.httpHeaders,
+              cMapUrl,
+              cMapPacked: true,
+              standardFontDataUrl,
+            });
+            task.onProgress = ({
+              loaded,
+              total,
+            }: {
+              loaded: number;
+              total: number;
+            }) => {
+              if (cancelled) return;
+              setPdfLoadProgress({loaded, total});
+            };
+          }
+
+          activeLoadingTask = task;
           const doc = await task.promise;
           if (cancelled) {
             void doc.cleanup().catch(() => {});
@@ -1397,7 +1594,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           break;
         } catch (err) {
           lastErr = err;
-          void task.destroy().catch(() => {});
+          if (candidate.isProxy) {
+            proxyError = {
+              status: (err as {status?: number})?.status,
+              name: (err as {name?: string})?.name,
+            };
+          }
+          if (activeLoadingTask) {
+            void activeLoadingTask.destroy().catch(() => {});
+            activeLoadingTask = null;
+          }
         }
       }
 
@@ -1408,8 +1614,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           'PDF.js load failed across all candidates, switching to embedded frame fallback:',
           lastErr,
         );
-        const errStatus = (lastErr as {status?: number})?.status;
-        const errName = (lastErr as {name?: string})?.name || '';
+        const authoritativeErr = proxyError || (lastErr as {status?: number; name?: string});
+        const errStatus = authoritativeErr?.status;
+        const errName = authoritativeErr?.name || '';
         const isExplicitAuthError = errStatus === 401 || errStatus === 403;
         const isPermissionOrHtmlError =
           isExplicitAuthError || errName === 'InvalidPDFException';
@@ -1487,6 +1694,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (activeLoadingTask) {
         void activeLoadingTask.destroy().catch(() => {});
       }
@@ -2317,86 +2525,53 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               </button>
             )}
 
-            {/* PDF Reading Style (FlipBook / Single / Spread / Scroll) + Zoom */}
+            {/* PDF Reading Style ([捲動閱讀 | 電子書翻頁] matching 領域社群) + Zoom */}
             {activeMode === 'pdf' && numPages > 0 && (
               <>
                 <div
-                  className={`flex items-center gap-0.5 p-0.5 border rounded-lg ${subtlePanelClass}`}
+                  className={`inline-flex items-center gap-0.5 p-0.5 border rounded-lg shrink-0 ${subtlePanelClass}`}
                   role="group"
-                  aria-label="電子書展示樣式"
+                  aria-label="電子書閱讀顯示方式"
                 >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoomFactor(1);
+                      setPdfLayout('scroll');
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      effectivePdfLayout === 'scroll'
+                        ? isDark
+                          ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
+                          : 'bg-white text-[var(--site-primary,#1E3A8A)] font-semibold shadow-2xs'
+                        : isDark
+                          ? 'text-stone-300 hover:text-white'
+                          : 'text-stone-600 hover:text-stone-950'
+                    }`}
+                    title="連續捲動閱讀所有頁面"
+                  >
+                    <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                    <span>捲動閱讀</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       setZoomFactor(1);
                       setPdfLayout('flipbook');
                     }}
-                    className={`min-h-[32px] px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                       effectivePdfLayout === 'flipbook'
                         ? isDark
-                          ? 'bg-zinc-950 text-blue-300 font-semibold'
-                          : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
+                          ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
+                          : 'bg-white text-[var(--site-primary,#1E3A8A)] font-semibold shadow-2xs'
                         : isDark
                           ? 'text-stone-300 hover:text-white'
                           : 'text-stone-600 hover:text-stone-950'
                     }`}
-                    title="擬真翻頁電子書模式（可拖曳書角翻頁）"
+                    title="擬真電子書翻頁模式（可點擊書角或拖曳翻頁）"
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">擬真翻頁</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPdfLayout('single')}
-                    className={`min-h-[32px] px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                      effectivePdfLayout === 'single'
-                        ? isDark
-                          ? 'bg-zinc-950 text-blue-300 font-semibold'
-                          : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                        : isDark
-                          ? 'text-stone-300 hover:text-white'
-                          : 'text-stone-600 hover:text-stone-950'
-                    }`}
-                    title="單頁翻頁閱讀"
-                  >
-                    <Square className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">單頁</span>
-                  </button>
-                  {canSpread && (
-                    <button
-                      type="button"
-                      onClick={() => setPdfLayout('spread')}
-                      className={`min-h-[32px] px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                        effectivePdfLayout === 'spread'
-                          ? isDark
-                            ? 'bg-zinc-950 text-blue-300 font-semibold'
-                            : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                          : isDark
-                            ? 'text-stone-300 hover:text-white'
-                            : 'text-stone-600 hover:text-stone-950'
-                      }`}
-                      title="雙頁書本翻頁模式"
-                    >
-                      <Columns2 className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">雙頁</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPdfLayout('scroll')}
-                    className={`min-h-[32px] px-2 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                      effectivePdfLayout === 'scroll'
-                        ? isDark
-                          ? 'bg-zinc-950 text-blue-300 font-semibold'
-                          : 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                        : isDark
-                          ? 'text-stone-300 hover:text-white'
-                          : 'text-stone-600 hover:text-stone-950'
-                    }`}
-                    title="連續直向捲動閱讀"
-                  >
-                    <Rows3 className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">捲動</span>
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>電子書翻頁</span>
                   </button>
                 </div>
 
@@ -2422,8 +2597,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setZoomFactor(1)}
-                    title="重設為自動適應視窗大小"
+                    onClick={() => {
+                      setZoomFactor(1);
+                      if (pdfLayout === 'single' || pdfLayout === 'spread') {
+                        setPdfLayout('flipbook');
+                      }
+                    }}
+                    title="重設為自動適應翻頁視窗"
                     className="min-h-[32px] px-1.5 sm:px-2 text-xs font-mono-tabular font-medium hover:bg-black/5 rounded-md whitespace-nowrap"
                   >
                     {Math.round(zoomFactor * 100)}%
@@ -2446,6 +2626,27 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </button>
                 </div>
               </>
+            )}
+
+            {/* Copy Share Link matching 領域社群 */}
+            {shareLinkUrl && (
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>已複製連結</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <span>複製分享連結</span>
+                  </>
+                )}
+              </button>
             )}
 
             {/* Font size selector for EPUB and Markdown books */}
@@ -2558,11 +2759,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               </button>
             )}
 
-            {/* HTML5 / iframe reload button */}
+            {/* HTML5 / iframe reload button (also retries PDF direct load when in fallback) */}
             {activeMode === 'iframe' && (
               <button
                 type="button"
                 onClick={() => {
+                  if (source.mode === 'pdf' && pdfCorsFallback) {
+                    setPdfCorsFallback(false);
+                    setPdfError(null);
+                    return;
+                  }
                   setIframeLoading(true);
                   setIframeKey((k) => k + 1);
                 }}
