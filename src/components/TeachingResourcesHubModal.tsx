@@ -1327,22 +1327,15 @@ export const TeachingResourcesHubModal: React.FC<
                 ? '筆記'
                 : '教案';
 
-      const handlePrimaryTitleClick = () => {
-        if (openInEbookReader) {
-          setViewingEbook(res);
-        } else if (isInteractive && hasValidUrl) {
-          onOpenEmbedStage(res.resourceUrl!, res.title);
-        } else if (res.content) {
-          setReadingResource(res);
-        } else if (hasValidUrl && typeof window !== 'undefined') {
-          window.open(res.resourceUrl, '_blank', 'noopener,noreferrer');
-        }
+      const handleOpenDetailOrPrimary = () => {
+        setReadingResource(res);
       };
 
       return (
         <div
           key={entry.key}
-          className="px-4 py-3.5 hover:bg-[#FBF9F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          onClick={handleOpenDetailOrPrimary}
+          className="px-4 py-3.5 hover:bg-[#FBF9F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group"
         >
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1373,8 +1366,11 @@ export const TeachingResourcesHubModal: React.FC<
               )}
               <button
                 type="button"
-                onClick={handlePrimaryTitleClick}
-                className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 hover:text-[#1E3A8A] transition-colors leading-snug"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenDetailOrPrimary();
+                }}
+                className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors leading-snug"
               >
                 {res.title}
               </button>
@@ -1390,7 +1386,10 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div
+            className="flex flex-wrap items-center gap-1.5 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
             {openInEbookReader ? (
               <button
                 type="button"
@@ -1482,7 +1481,8 @@ export const TeachingResourcesHubModal: React.FC<
     return (
       <div
         key={entry.key}
-        className="px-4 py-3.5 hover:bg-[#FBF9F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        onClick={() => onOpenPost(post)}
+        className="px-4 py-3.5 hover:bg-[#FBF9F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer group"
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -1505,8 +1505,11 @@ export const TeachingResourcesHubModal: React.FC<
             )}
             <button
               type="button"
-              onClick={() => onOpenPost(post)}
-              className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 hover:text-[#1E3A8A] transition-colors leading-snug"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenPost(post);
+              }}
+              className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors leading-snug"
             >
               {post.title}
             </button>
@@ -1525,7 +1528,10 @@ export const TeachingResourcesHubModal: React.FC<
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div
+          className="flex flex-wrap items-center gap-1.5 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={() => onOpenPost(post)}
@@ -1612,7 +1618,8 @@ export const TeachingResourcesHubModal: React.FC<
 
       return (
         <article
-          className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${cardFocusClasses}`}
+          onClick={() => setReadingResource(res)}
+          className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
@@ -1643,25 +1650,16 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
 
             <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
-              {openInEbookReader ? (
-                <button
-                  type="button"
-                  onClick={() => setViewingEbook(res)}
-                  className="text-left hover:text-[#1E3A8A] transition-colors"
-                >
-                  {res.title}
-                </button>
-              ) : res.content ? (
-                <button
-                  type="button"
-                  onClick={() => setReadingResource(res)}
-                  className="text-left hover:text-[#1E3A8A] transition-colors"
-                >
-                  {res.title}
-                </button>
-              ) : (
-                res.title
-              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReadingResource(res);
+                }}
+                className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
+              >
+                {res.title}
+              </button>
             </h3>
 
             <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
@@ -1683,7 +1681,10 @@ export const TeachingResourcesHubModal: React.FC<
               <span className="font-mono-tabular shrink-0">{res.publishedAt}</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              onClick={(e) => e.stopPropagation()}
+            >
               {res.content && (
                 <button
                   type="button"
@@ -1772,7 +1773,8 @@ export const TeachingResourcesHubModal: React.FC<
 
     return (
       <article
-        className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${cardFocusClasses}`}
+        onClick={() => onOpenPost(post)}
+        className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
@@ -1801,7 +1803,16 @@ export const TeachingResourcesHubModal: React.FC<
           </div>
 
           <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
-            {post.title}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenPost(post);
+              }}
+              className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
+            >
+              {post.title}
+            </button>
           </h3>
 
           <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
@@ -1817,7 +1828,10 @@ export const TeachingResourcesHubModal: React.FC<
             <span className="font-mono-tabular shrink-0">{post.publishedAt}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={() => onOpenPost(post)}
