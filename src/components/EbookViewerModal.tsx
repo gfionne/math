@@ -2573,7 +2573,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       ref={containerRef}
       className={`fixed inset-0 flex flex-col overflow-hidden ${
         isDark ? 'bg-zinc-950' : 'bg-[#FBF9F5]'
-      } ${isFullscreen ? 'z-[80]' : 'z-50'}`}
+      } ${isFullscreen ? 'z-[80]' : 'z-[60]'}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="ebook-viewer-title"
@@ -4720,9 +4720,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               {renderNotes ? (
                 renderNotes(resource.content)
               ) : (
-                <div className="text-sm whitespace-pre-wrap leading-relaxed">
-                  {resource.content}
-                </div>
+                <MarkdownBookView
+                  content={resource.content}
+                  fontSizePx={14}
+                  theme={readingTheme}
+                />
               )}
             </div>
           </aside>

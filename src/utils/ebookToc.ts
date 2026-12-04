@@ -1,4 +1,4 @@
-import {ResourceGradeBand, TeachingResource} from '../types/journal';
+import {JournalPost, ResourceGradeBand, TeachingResource} from '../types/journal';
 
 export interface EbookTocEntry {
   id: string;
@@ -761,5 +761,23 @@ export function isResourceEbookReadable(
     resource.resourceType === '電子書' &&
     Boolean(url || (resource.content && resource.content.trim()))
   );
+}
+
+export function journalPostToEbookResource(post: JournalPost): TeachingResource {
+  return {
+    id: post.slug || `post-${post.publishedAt}`,
+    title: post.title,
+    gradeBand: '跨年級通用',
+    resourceType: '電子書',
+    sourceOrigin: '研習筆記',
+    topicTags: post.category,
+    summary: post.summary || '',
+    content: post.content || '',
+    resourceUrl: post.embedUrl,
+    author: post.author,
+    publishedAt: post.publishedAt,
+    isPublic: post.status === 'Published',
+    isPinned: Boolean(post.isFeatured),
+  };
 }
 

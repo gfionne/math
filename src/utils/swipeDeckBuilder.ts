@@ -13,7 +13,10 @@ import {
   getCategoryAccent,
   TopicGroup,
 } from './postFormatting';
-import {isResourceEbookReadable} from './ebookToc';
+import {
+  isEmbeddedReaderDocumentUrl,
+  isResourceEbookReadable,
+} from './ebookToc';
 
 export type PortalMajorChannel =
   | 'all'
@@ -204,6 +207,7 @@ export interface SwipeDeckCard {
   embedLabel?: string;
   embedProvider?: string;
   onAction: () => void;
+  onOpenEbook?: () => void;
 }
 
 export interface SwipeDeckGroup {
@@ -230,6 +234,7 @@ export interface BuildSwipeDeckParams {
   channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
   classBoardItems?: ClassBoardItem[];
   onSelectPost: (post: JournalPost) => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
   onOpenResourcesHub: (resource?: TeachingResource) => void;
   onOpenAssessmentBank: (grade?: string | null, questionId?: string | null) => void;
   onOpenXimenStage: (tab: XimenTabId) => void;
@@ -259,11 +264,18 @@ function mapJournalPostToDeckCard(
   checkPostLocked: (post: JournalPost) => boolean,
   onSelectPost: (post: JournalPost) => void,
   requireXimenLock = false,
+  onOpenPostEbook?: (post: JournalPost) => void,
 ): SwipeDeckCard {
   const isLocked = checkPostLocked(post);
   const accent = getCategoryAccent(post.category || groupTopic);
   const readMins = estimateReadMinutes(post.content || post.summary);
   const embedMeta = post.embedUrl ? inferEmbedProvider(post.embedUrl) : null;
+  const canOpenEbook = Boolean(
+    !isLocked &&
+      post.embedUrl &&
+      onOpenPostEbook &&
+      isEmbeddedReaderDocumentUrl(post.embedUrl),
+  );
   return {
     id: `post-${post.slug}-${post.rowIndex ?? post.publishedAt}`,
     accentBarClass: accent.barClass,
@@ -295,6 +307,7 @@ function mapJournalPostToDeckCard(
     embedLabel: post.embedLabel || '檢視雲端教案與附件',
     embedProvider: embedMeta?.provider,
     onAction: () => onSelectPost(post),
+    onOpenEbook: canOpenEbook && onOpenPostEbook ? () => onOpenPostEbook(post) : undefined,
   };
 }
 
@@ -443,6 +456,7 @@ export function buildChannelSwipeDeck(
     channelLabelOverrides,
     classBoardItems = [],
     onSelectPost,
+    onOpenPostEbook,
     onOpenResourcesHub,
     onOpenAssessmentBank,
     onOpenXimenStage,
@@ -517,7 +531,14 @@ export function buildChannelSwipeDeck(
         accentBarClass: acc.barClass,
         accentTextClass: acc.textClass,
         cards: g.posts.map((p) =>
-          mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
+          mapJournalPostToDeckCard(
+            p,
+            g.topic,
+            checkPostLocked,
+            onSelectPost,
+            false,
+            onOpenPostEbook,
+          ),
         ),
       };
     });
@@ -698,6 +719,7 @@ export function buildChannelSwipeDeck(
           checkPostLocked,
           onSelectPost,
           isDomainCommunityLocked,
+          onOpenPostEbook,
         ),
       ),
     });
@@ -722,7 +744,14 @@ export function buildChannelSwipeDeck(
           accentBarClass: acc.barClass,
           accentTextClass: acc.textClass,
           cards: g.posts.map((p) =>
-            mapJournalPostToDeckCard(p, g.topic, checkPostLocked, onSelectPost),
+            mapJournalPostToDeckCard(
+              p,
+              g.topic,
+              checkPostLocked,
+              onSelectPost,
+              false,
+              onOpenPostEbook,
+            ),
           ),
         });
       }

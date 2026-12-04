@@ -61,6 +61,8 @@ import {TeachingResourcesHubModal} from './components/TeachingResourcesHubModal'
 import {AssessmentBankModal} from './components/AssessmentBankModal';
 import {TopicSwipeDeckModal} from './components/TopicSwipeDeckModal';
 import {DomainCommunityModal} from './components/DomainCommunityModal';
+import {EbookViewerModal} from './components/EbookViewerModal';
+import {journalPostToEbookResource} from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
 import {
   buildChannelSwipeDeck,
@@ -490,6 +492,9 @@ function MainKnowledgeBaseApp() {
     useState<string | null>(null);
   const [isPresentationModeOpen, setIsPresentationModeOpen] = useState(false);
   const [isDomainCommunityOpen, setIsDomainCommunityOpen] = useState(false);
+  const [viewingPostEbook, setViewingPostEbook] = useState<JournalPost | null>(
+    null,
+  );
   const handledQueryStageRef = useRef(false);
 
   const isPersonalSite = Boolean(activeSiteSlug);
@@ -736,6 +741,17 @@ function MainKnowledgeBaseApp() {
       (!isPersonalSite && !isXimenAuthorized) ||
       isPostLocked(post, lockedCategories, isSchoolAuthorized),
     [isPersonalSite, isXimenAuthorized, lockedCategories, isSchoolAuthorized],
+  );
+
+  const handleOpenPostEbook = useCallback(
+    (post: JournalPost) => {
+      if (checkPostLocked(post)) {
+        setActivePost(post);
+        return;
+      }
+      setViewingPostEbook(post);
+    },
+    [checkPostLocked],
   );
 
   const openSchoolAccessModal = useCallback(
@@ -2472,6 +2488,69 @@ function MainKnowledgeBaseApp() {
       });
       setEditingPost(null);
     }
+  };
+
+  const handleQuickPublishCommunityPost = async (post: JournalPost) => {
+    const targetId = resolveActiveTargetSheetId();
+    let token = getAccessToken();
+
+    if (targetId) {
+      if (!token) {
+        const authResult = await handleSignIn();
+        token = authResult?.accessToken || getAccessToken();
+        if (!token) {
+          throw new Error(
+            '尚未完成 Google Sheets 寫入授權，本次資料尚未儲存至雲端試算表（表單內容已保留，請完成 Google 授權後再點擊「一鍵上傳並發布」）。',
+          );
+        }
+      }
+
+      setIsSyncing(true);
+      setSyncError(null);
+      try {
+        const activeMeta =
+          sheetMeta && sheetMeta.spreadsheetId === targetId
+            ? sheetMeta
+            : await fetchSpreadsheetMeta(targetId, token);
+        const targetTab =
+          publicTabName ||
+          activeMeta.activeTab ||
+          activeMeta.tabs[0]?.title ||
+          DEFAULT_PUBLIC_SHEET_TAB ||
+          'Posts';
+        await appendPostToSheet(
+          activeMeta.spreadsheetId,
+          targetTab,
+          post,
+          token,
+        );
+        const refreshed = await fetchPostsFromSheetsApi(
+          activeMeta.spreadsheetId,
+          targetTab,
+          token,
+        );
+        setSheetMeta({
+          ...activeMeta,
+          activeTab: targetTab,
+        });
+        setDataSourceMode('sheets-api');
+        setPosts(refreshed);
+        return;
+      } catch (err: any) {
+        if (isSheetsAuthExpired(err)) {
+          clearAccessToken();
+          setHasAccessToken(false);
+          throw new Error(
+            'Google Sheets 登入授權已過期，請重新授權 Google 帳號後再點擊發布（表單內容已保留）。',
+          );
+        }
+        throw err;
+      } finally {
+        setIsSyncing(false);
+      }
+    }
+
+    setPosts((prev) => [post, ...prev]);
   };
 
   const handleDeletePost = (post: JournalPost) => {
@@ -4434,6 +4513,7 @@ function MainKnowledgeBaseApp() {
           }
           isInteractionPaused={
             Boolean(activePost) ||
+            Boolean(viewingPostEbook) ||
             immersiveSwipe.isOpen ||
             interactiveStage.isOpen ||
             isDrawerOpen ||
@@ -5174,6 +5254,7 @@ function MainKnowledgeBaseApp() {
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
             onSelectPost={(p) => setActivePost(p)}
+            onOpenPostEbook={handleOpenPostEbook}
             checkPostLocked={checkPostLocked}
             onOpenQuickSwipeDeck={(scopeLabel, groups, topicIndex, cardIndex) =>
               setImmersiveSwipe({
@@ -5213,6 +5294,7 @@ function MainKnowledgeBaseApp() {
         isOpen={immersiveSwipe.isOpen}
         isSuspended={
           Boolean(activePost) ||
+          Boolean(viewingPostEbook) ||
           interactiveStage.isOpen ||
           isClassBoardOpen ||
           isAdminSiteRequestsOpen ||
@@ -5233,6 +5315,7 @@ function MainKnowledgeBaseApp() {
           setImmersiveSwipe((prev) => ({...prev, isOpen: false}))
         }
         onSelectPost={(p) => setActivePost(p)}
+        onOpenPostEbook={handleOpenPostEbook}
       />
 
       {/* Article Full-Text Reader Modal */}
@@ -5278,6 +5361,7 @@ function MainKnowledgeBaseApp() {
           }
         }}
         onSelectPost={(p) => setActivePost(p)}
+        onOpenPostEbook={handleOpenPostEbook}
         onEditPost={(p) => {
           setActivePost(null);
           openDrawer('editor', p);
@@ -5303,6 +5387,7 @@ function MainKnowledgeBaseApp() {
           canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
         }
         disableEscapeClose={
+          Boolean(viewingPostEbook) ||
           siteQrMode === 'modal' ||
           Boolean(canManageCurrentSite && deckModalPost) ||
           Boolean(canManageCurrentSite && minutesModalPost)
@@ -5467,6 +5552,13 @@ function MainKnowledgeBaseApp() {
           setSiteQrMode('modal');
         }}
         onOpenSchoolAccess={() => openSchoolAccessModal()}
+        onUploadAttachmentFile={handleUploadResourceFile}
+        onPreviewEbook={handleOpenPostEbook}
+        disableEscapeClose={
+          Boolean(viewingPostEbook) ||
+          siteQrMode === 'modal' ||
+          Boolean(confirmState?.isOpen)
+        }
       />
 
       {/* @hmes.tp.edu.tw Community Teacher & Admin Access Modal */}
@@ -5751,6 +5843,7 @@ function MainKnowledgeBaseApp() {
               : undefined
           }
           onSelectPost={(targetPost) => setActivePost(targetPost)}
+          onOpenPostEbook={handleOpenPostEbook}
           checkPostLocked={checkPostLocked}
           onOpenQuickSwipeDeck={() => {
             const deck = buildChannelSwipeDeck({
@@ -5769,6 +5862,7 @@ function MainKnowledgeBaseApp() {
               channelLabelOverrides: personalChannelLabelOverrides,
               classBoardItems,
               onSelectPost: setActivePost,
+              onOpenPostEbook: handleOpenPostEbook,
               onOpenResourcesHub: handleOpenResourcesHub,
               onOpenAssessmentBank: handleOpenAssessmentBank,
               onOpenXimenStage: openXimenStage,
@@ -5792,10 +5886,17 @@ function MainKnowledgeBaseApp() {
           }}
           onRefreshSync={handleRefreshSync}
           isSyncing={isSyncing}
-          canEdit={canEditCurrentSiteSheets}
+          canEdit={canEditCurrentSiteSheets || canManageCurrentSite || isXimenAuthorized}
+          hasAccessToken={hasAccessToken}
+          defaultAuthorName={
+            activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+          }
+          onUploadAttachmentFile={handleUploadResourceFile}
+          onQuickPublishPost={handleQuickPublishCommunityPost}
           onOpenEditor={() => openDrawer('editor')}
           onOpenRssImport={() => openDrawer('rss')}
           disableEscapeClose={
+            Boolean(viewingPostEbook) ||
             siteQrMode === 'modal' ||
             Boolean(activePost) ||
             meetingCheckinState.isOpen ||
@@ -5805,6 +5906,28 @@ function MainKnowledgeBaseApp() {
           }
         />
       )}
+
+      {/* Standalone Ebook / PDF Flipbook Reader for Journal & Domain Community Posts */}
+      <EbookViewerModal
+        resource={
+          viewingPostEbook ? journalPostToEbookResource(viewingPostEbook) : null
+        }
+        onClose={() => {
+          setCustomQrTarget(null);
+          setViewingPostEbook(null);
+        }}
+        onOpenShareQr={(url, title) => {
+          setCustomQrTarget({url, title});
+          setSiteQrTargetMode('current');
+          setSiteQrMode('modal');
+        }}
+        hubShareUrl={
+          viewingPostEbook && typeof window !== 'undefined'
+            ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(viewingPostEbook.slug)}`
+            : ''
+        }
+        onRequestSchoolSignIn={handleSignIn}
+      />
 
       <PresentationModeModal
         isOpen={isPresentationModeOpen}

@@ -15,12 +15,15 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarCheck,
+  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   FileText,
+  Globe,
   LayoutGrid,
   List,
+  Loader2,
   Lock,
   Plus,
   QrCode,
@@ -28,19 +31,25 @@ import {
   Search,
   ShieldCheck,
   Table2,
+  Upload,
   Video,
   X,
 } from 'lucide-react';
-import {JournalPost} from '../types/journal';
+import {JournalPost, PostStatus} from '../types/journal';
+import {ACADEMIC_YEAR_OPTIONS, CATEGORY_OPTIONS} from '../data/seedPosts';
 import {isHmesStudentEmail} from '../services/googleAuth';
+import {DriveUploadResult} from '../services/driveUpload';
 import {inferEmbedProvider} from '../services/sheetsDb';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
   estimateReadMinutes,
+  formatCategories,
   formatCategoryDisplay,
   getCategoryAccent,
   groupPostsByTopic,
   normalizeAcademicYear,
   normalizeDriveImageUrl,
+  parseCategories,
   TopicGroup,
 } from '../utils/postFormatting';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
@@ -76,12 +85,20 @@ interface DomainCommunityModalProps {
   onRequestXimenSignIn: () => void;
   onOpenMeetingCheckin?: () => void;
   onSelectPost: (post: JournalPost) => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenQuickSwipeDeck?: () => void;
   onOpenShareQr: (url: string, title: string) => void;
   onRefreshSync: () => void;
   isSyncing: boolean;
   canEdit: boolean;
+  hasAccessToken?: boolean;
+  defaultAuthorName?: string;
+  onUploadAttachmentFile?: (
+    file: File,
+    categoryFolder?: string,
+  ) => Promise<DriveUploadResult>;
+  onQuickPublishPost?: (post: JournalPost) => Promise<void>;
   onOpenEditor: () => void;
   onOpenRssImport: () => void;
   disableEscapeClose?: boolean;
@@ -119,11 +136,16 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   onRequestXimenSignIn,
   onOpenMeetingCheckin,
   onSelectPost,
+  onOpenPostEbook,
   checkPostLocked,
   onOpenShareQr,
   onRefreshSync,
   isSyncing,
   canEdit,
+  hasAccessToken = false,
+  defaultAuthorName = '西門數學領域教師',
+  onUploadAttachmentFile,
+  onQuickPublishPost,
   onOpenEditor,
   onOpenRssImport,
   disableEscapeClose = false,
@@ -139,6 +161,33 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   const [verticalDragY, setVerticalDragY] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [showMobileSearch, setShowMobileSearch] = useState(false);
+
+  // Streamlined Quick PDF / Ebook Upload Modal State
+  const [isQuickPdfModalOpen, setIsQuickPdfModalOpen] = useState(false);
+  const [stagedPdfFile, setStagedPdfFile] = useState<File | null>(null);
+  const [isDraggingPdfDrop, setIsDraggingPdfDrop] = useState(false);
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
+  const [isSavingQuickPost, setIsSavingQuickPost] = useState(false);
+  const [quickPdfError, setQuickPdfError] = useState<string | null>(null);
+  const [quickPdfNotice, setQuickPdfNotice] = useState<string | null>(null);
+  const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [quickPostDraft, setQuickPostDraft] = useState<{
+    title: string;
+    category: string;
+    academicYear: string;
+    status: PostStatus;
+    summary: string;
+    embedUrl: string;
+    embedLabel: string;
+  }>({
+    title: '',
+    category: '領域會議',
+    academicYear: ACADEMIC_YEAR_OPTIONS[0] || '114 學年度',
+    status: 'Published',
+    summary: '',
+    embedUrl: '',
+    embedLabel: '',
+  });
 
   // Refs for top synced category ribbon & animated indicator
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
@@ -467,11 +516,16 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !disableEscapeClose) {
+      if (e.key === 'Escape') {
+        if (disableEscapeClose) return;
+        if (isQuickPdfModalOpen) {
+          setIsQuickPdfModalOpen(false);
+          return;
+        }
         onClose();
         return;
       }
-      if (isLocked || viewMode !== 'cards') return;
+      if (isLocked || viewMode !== 'cards' || isQuickPdfModalOpen) return;
       const activeTag = (e.target as HTMLElement)?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
         return;
@@ -495,6 +549,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   }, [
     isOpen,
     disableEscapeClose,
+    isQuickPdfModalOpen,
     onClose,
     isLocked,
     viewMode,
@@ -503,6 +558,135 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     scrollToCard,
     switchTopic,
   ]);
+
+  const quickCategoryOptions = useMemo(() => {
+    const set = new Set<string>(CATEGORY_OPTIONS);
+    availableCategories.forEach((c) => {
+      if (c && c !== '全部分類') set.add(c);
+    });
+    return Array.from(set);
+  }, [availableCategories]);
+
+  const handleOpenQuickPdfModal = useCallback(() => {
+    const preferredCat =
+      selectedCategory && selectedCategory !== '全部分類'
+        ? selectedCategory
+        : currentGroup?.topic || '領域會議';
+    const preferredYear =
+      selectedYear && selectedYear !== '全部年度'
+        ? selectedYear
+        : ACADEMIC_YEAR_OPTIONS[0] || '114 學年度';
+    setStagedPdfFile(null);
+    setQuickPdfError(null);
+    setQuickPdfNotice(null);
+    setQuickPostDraft({
+      title: '',
+      category: preferredCat,
+      academicYear: preferredYear,
+      status: 'Published',
+      summary: '',
+      embedUrl: '',
+      embedLabel: '',
+    });
+    setIsQuickPdfModalOpen(true);
+  }, [selectedCategory, selectedYear, currentGroup?.topic]);
+
+  const stageSelectedPdfIntoDraft = (file: File) => {
+    setStagedPdfFile(file);
+    setQuickPdfError(null);
+    const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim();
+    setQuickPostDraft((prev) => ({
+      ...prev,
+      title: prev.title.trim() ? prev.title : cleanTitle,
+      embedLabel: prev.embedLabel.trim() ? prev.embedLabel : cleanTitle,
+    }));
+    setQuickPdfNotice(
+      `已選取「${file.name}」（${(file.size / (1024 * 1024)).toFixed(1)} MB），點擊下方「一鍵上傳並發布」即完成雲端存檔與電子書上架。`,
+    );
+  };
+
+  const handleSubmitQuickPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onQuickPublishPost) return;
+    const cleanTitle = quickPostDraft.title.trim();
+    if (!cleanTitle) {
+      setQuickPdfError('請輸入文章／電子書標題。');
+      return;
+    }
+    if (!stagedPdfFile && !quickPostDraft.embedUrl.trim()) {
+      setQuickPdfError('請選取 PDF / EPUB 檔案，或貼上雲端檔案連結。');
+      return;
+    }
+
+    setQuickPdfError(null);
+    setIsSavingQuickPost(true);
+    try {
+      let resolvedUrl = quickPostDraft.embedUrl.trim();
+      let resolvedLabel = quickPostDraft.embedLabel.trim() || cleanTitle;
+
+      if (stagedPdfFile) {
+        if (!onUploadAttachmentFile) {
+          throw new Error('目前環境尚未啟用檔案上傳服務，請貼上雲端檔案連結。');
+        }
+        setIsUploadingPdf(true);
+        const primaryCat =
+          parseCategories(quickPostDraft.category)[0] || '領域社群';
+        const uploaded = await onUploadAttachmentFile(
+          stagedPdfFile,
+          primaryCat,
+        );
+        resolvedUrl = uploaded.webViewLink;
+        resolvedLabel =
+          quickPostDraft.embedLabel.trim() ||
+          uploaded.name.replace(/\.[^/.]+$/, '') ||
+          cleanTitle;
+        setIsUploadingPdf(false);
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const slugBase = cleanTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 32);
+      const uniqueSlug = `${slugBase || 'community-ebook'}-${Date.now().toString(36).slice(-4)}`;
+      const categoryDisplay =
+        formatCategories(parseCategories(quickPostDraft.category)) ||
+        '領域會議';
+
+      const newPost: JournalPost = {
+        slug: uniqueSlug,
+        title: cleanTitle,
+        summary:
+          quickPostDraft.summary.trim() ||
+          `${quickPostDraft.academicYear} · ${categoryDisplay}｜點擊「閱讀電子書」可開啟擬真翻頁或捲動閱讀。`,
+        content: quickPostDraft.summary.trim()
+          ? `## ${cleanTitle}\n\n${quickPostDraft.summary.trim()}`
+          : `## ${cleanTitle}\n\n本篇收錄「${categoryDisplay}」相關檔案與紀錄，歡迎點擊上方或下方「閱讀電子書」瀏覽完整文件內容。`,
+        category: categoryDisplay,
+        academicYear:
+          normalizeAcademicYear(quickPostDraft.academicYear) ||
+          quickPostDraft.academicYear,
+        publishedAt: today,
+        author: user?.displayName || defaultAuthorName,
+        isFeatured: false,
+        status: quickPostDraft.status,
+        coverImageUrl: '',
+        embedUrl: resolvedUrl,
+        embedLabel: resolvedLabel,
+      };
+
+      await onQuickPublishPost(newPost);
+      setIsQuickPdfModalOpen(false);
+      setStagedPdfFile(null);
+      setQuickPdfNotice(null);
+    } catch (err: any) {
+      setQuickPdfError(err?.message || '上傳或發布文章失敗，請再試一次。');
+    } finally {
+      setIsUploadingPdf(false);
+      setIsSavingQuickPost(false);
+    }
+  };
 
   const communityShareUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -732,11 +916,22 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   </button>
                 )}
 
+                {canEdit && onQuickPublishPost && (
+                  <button
+                    type="button"
+                    onClick={handleOpenQuickPdfModal}
+                    className="min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>上傳 PDF</span>
+                  </button>
+                )}
+
                 {canEdit && (
                   <button
                     type="button"
                     onClick={onOpenEditor}
-                    className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />
                     <span>新增文章</span>
@@ -1171,16 +1366,31 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                       <span>限西門教師</span>
                                     </span>
                                   ) : post.embedUrl ? (
-                                    <a
-                                      href={post.embedUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      onClick={(e) => e.stopPropagation()}
-                                      className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
-                                    >
-                                      <FileText className="w-3.5 h-3.5" />
-                                      <span>開啟附件</span>
-                                    </a>
+                                    onOpenPostEbook &&
+                                    isEmbeddedReaderDocumentUrl(post.embedUrl) ? (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onOpenPostEbook(post);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] transition-colors"
+                                      >
+                                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                        <span>閱讀電子書</span>
+                                      </button>
+                                    ) : (
+                                      <a
+                                        href={post.embedUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
+                                      >
+                                        <FileText className="w-3.5 h-3.5" />
+                                        <span>開啟附件</span>
+                                      </a>
+                                    )
                                   ) : (
                                     <span>—</span>
                                   )}
@@ -1225,6 +1435,16 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   </p>
                   {canEdit && (
                     <div className="flex flex-wrap items-center justify-center gap-3">
+                      {onQuickPublishPost && (
+                        <button
+                          type="button"
+                          onClick={handleOpenQuickPdfModal}
+                          className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>上傳 PDF / 電子書</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={onOpenEditor}
@@ -1459,6 +1679,12 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           ? inferEmbedProvider(post.embedUrl)
                           : null;
                         const providerLabel = embedMeta?.provider;
+                        const canOpenPostEbook = Boolean(
+                          !locked &&
+                            post.embedUrl &&
+                            onOpenPostEbook &&
+                            isEmbeddedReaderDocumentUrl(post.embedUrl),
+                        );
                         const postAccent = getCategoryAccent(
                           post.category || currentGroup.topic,
                         );
@@ -1510,22 +1736,40 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (isActive) onSelectPost(post);
+                                    if (!isActive) return;
+                                    if (canOpenPostEbook && onOpenPostEbook) {
+                                      onOpenPostEbook(post);
+                                    } else {
+                                      onSelectPost(post);
+                                    }
                                   }}
                                   className="w-full bg-[#F7F4EE] border-b border-stone-200 px-5 py-3.5 flex items-center gap-3 text-left shrink-0 hover:bg-[#EFEAE0] transition-colors"
                                 >
                                   <div className="w-9 h-9 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
-                                    {renderEmbedIcon(providerLabel)}
+                                    {canOpenPostEbook ? (
+                                      <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
+                                    ) : (
+                                      renderEmbedIcon(providerLabel)
+                                    )}
                                   </div>
                                   <div className="min-w-0 flex-1">
                                     <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
-                                      {providerLabel}
+                                      {canOpenPostEbook
+                                        ? `${providerLabel} · 電子書`
+                                        : providerLabel}
                                     </div>
                                     <div className="text-xs sm:text-sm font-semibold text-stone-900 truncate mt-0.5">
-                                      {post.embedLabel || '檢視雲端教案與附件'}
+                                      {post.embedLabel ||
+                                        (canOpenPostEbook
+                                          ? '點擊開啟電子書閱讀'
+                                          : '檢視雲端教案與附件')}
                                     </div>
                                   </div>
-                                  <ExternalLink className="w-4 h-4 text-stone-400 shrink-0" />
+                                  {canOpenPostEbook ? (
+                                    <BookOpen className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
+                                  ) : (
+                                    <ExternalLink className="w-4 h-4 text-stone-400 shrink-0" />
+                                  )}
                                 </button>
                               ) : null}
 
@@ -1584,8 +1828,21 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center gap-2">
-                                    {post.embedUrl &&
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {canOpenPostEbook &&
+                                      onOpenPostEbook &&
+                                      isActive && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenPostEbook(post)}
+                                          className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                                        >
+                                          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                          <span>閱讀電子書</span>
+                                        </button>
+                                      )}
+                                    {!canOpenPostEbook &&
+                                      post.embedUrl &&
                                       /^https?:\/\//i.test(post.embedUrl) &&
                                       isActive && (
                                         <a
@@ -1607,7 +1864,11 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                           scrollToCard(idx);
                                         }
                                       }}
-                                      className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                                      className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                                        canOpenPostEbook && isActive
+                                          ? 'text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)]'
+                                          : 'text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
+                                      }`}
                                     >
                                       <span>
                                         {isActive ? '閱讀全文' : '看這篇'}
@@ -1687,6 +1948,318 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Sub-Modal: Streamlined Quick Upload PDF / Ebook for Domain Community */}
+      {isQuickPdfModalOpen && canEdit && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="community-pdf-upload-title"
+          onClick={() => setIsQuickPdfModalOpen(false)}
+        >
+          <div
+            className="bg-white border border-stone-200 rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2
+                  id="community-pdf-upload-title"
+                  className="font-editorial text-lg font-bold text-stone-950"
+                >
+                  快速上傳領域社群 PDF / 電子書
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {!spreadsheetId
+                    ? '尚未連結試算表，將儲存於本機工作階段'
+                    : hasAccessToken
+                      ? '發布後將自動上傳檔案（若有）並寫入雲端文章試算表，支援電子書擬真翻頁閱讀'
+                      : '按下「一鍵上傳並發布」時將先引導完成 Google 帳號授權'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsQuickPdfModalOpen(false)}
+                className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center"
+                aria-label="關閉上傳視窗"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitQuickPdf}
+              className="flex-1 overflow-y-auto p-5 space-y-4"
+            >
+              {quickPdfError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900">
+                  {quickPdfError}
+                </div>
+              )}
+
+              {/* Step 1: Drop / Select PDF or EPUB */}
+              {onUploadAttachmentFile && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingPdfDrop(true);
+                  }}
+                  onDragLeave={() => setIsDraggingPdfDrop(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingPdfDrop(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) stageSelectedPdfIntoDraft(f);
+                  }}
+                  className={`p-3.5 rounded-xl border-2 border-dashed transition-colors space-y-2 ${
+                    isDraggingPdfDrop
+                      ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
+                      : stagedPdfFile
+                        ? 'bg-emerald-50/70 border-emerald-400'
+                        : 'bg-[#F7F4EE] border-stone-300'
+                  }`}
+                >
+                  <input
+                    ref={pdfFileInputRef}
+                    type="file"
+                    accept=".pdf,.epub,.md,.markdown,.html,.htm"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) stageSelectedPdfIntoDraft(f);
+                    }}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-stone-900">
+                        {stagedPdfFile
+                          ? `已選檔案：${stagedPdfFile.name}`
+                          : '第 1 步：選取或拖曳 PDF / EPUB 檔案（支援 10MB+）'}
+                      </div>
+                      <div className="text-[11px] text-stone-600 mt-0.5">
+                        {stagedPdfFile
+                          ? `${(stagedPdfFile.size / (1024 * 1024)).toFixed(1)} MB · 發布後將自動顯示「閱讀電子書」`
+                          : '選好檔案即自動帶入文章標題，發布後可使用電子書翻頁與捲動模式閱讀'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {stagedPdfFile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStagedPdfFile(null);
+                            setQuickPdfNotice(null);
+                          }}
+                          className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
+                        >
+                          取消選檔
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => pdfFileInputRef.current?.click()}
+                        disabled={isUploadingPdf || isSavingQuickPost}
+                        className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <span>{stagedPdfFile ? '更換檔案' : '選擇檔案'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  {quickPdfNotice && (
+                    <div className="text-[11px] text-emerald-900 font-medium">
+                      {quickPdfNotice}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Step 2: Category & Academic Year & Visibility */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-800 mb-1.5">
+                    第 2 步：選擇主題分類 *
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickCategoryOptions.map((cat) => {
+                      const selected = parseCategories(quickPostDraft.category);
+                      const active = selected.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? selected.length > 1
+                                ? selected.filter((c) => c !== cat)
+                                : selected
+                              : [...selected, cat];
+                            setQuickPostDraft((prev) => ({
+                              ...prev,
+                              category: formatCategories(next),
+                            }));
+                          }}
+                          className={`min-h-[34px] px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
+                            active
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-stone-500'
+                          }`}
+                        >
+                          {active ? `✓ ${cat}` : `+ ${cat}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      所屬學年度
+                    </label>
+                    <select
+                      value={quickPostDraft.academicYear}
+                      onChange={(e) =>
+                        setQuickPostDraft((prev) => ({
+                          ...prev,
+                          academicYear: e.target.value,
+                        }))
+                      }
+                      className="w-full min-h-[38px] px-3 py-1.5 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    >
+                      {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      發布權限
+                    </label>
+                    <select
+                      value={quickPostDraft.status}
+                      onChange={(e) =>
+                        setQuickPostDraft((prev) => ({
+                          ...prev,
+                          status: e.target.value as PostStatus,
+                        }))
+                      }
+                      className="w-full min-h-[38px] px-3 py-1.5 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    >
+                      <option value="Published">Published（公開發布）</option>
+                      <option value="Restricted">
+                        Restricted（限教師帳號觀看）
+                      </option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 3: Title, Optional URL, Summary */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-800 mb-1">
+                    第 3 步：文章 / 電子書標題 *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={quickPostDraft.title}
+                    onChange={(e) =>
+                      setQuickPostDraft((prev) => ({
+                        ...prev,
+                        title: e.target.value,
+                      }))
+                    }
+                    placeholder="選檔後自動帶入檔名，亦可自行修改"
+                    className="w-full min-h-[40px] px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                </div>
+
+                {!stagedPdfFile && (
+                  <div>
+                    <label className="block text-xs font-medium text-stone-700 mb-1">
+                      Google Drive PDF / 電子書網址（若未選擇上方檔案，可直接貼網址）
+                    </label>
+                    <div className="relative">
+                      <Globe className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={quickPostDraft.embedUrl}
+                        onChange={(e) =>
+                          setQuickPostDraft((prev) => ({
+                            ...prev,
+                            embedUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="https://drive.google.com/file/d/... 或 .pdf 連結"
+                        className="w-full min-h-[38px] pl-10 pr-3.5 py-1.5 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-700 mb-1">
+                    一句話說明 / 導讀簡介（選填）
+                  </label>
+                  <input
+                    type="text"
+                    value={quickPostDraft.summary}
+                    onChange={(e) =>
+                      setQuickPostDraft((prev) => ({
+                        ...prev,
+                        summary: e.target.value,
+                      }))
+                    }
+                    placeholder="例如：114 學年度五年級分數除法共備教案與課堂回饋"
+                    className="w-full min-h-[38px] px-3.5 py-1.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-stone-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickPdfModalOpen(false)}
+                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingQuickPost}
+                  className="min-h-[40px] px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {isUploadingPdf ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>檔案上傳雲端中...</span>
+                    </>
+                  ) : isSavingQuickPost ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>寫入社群文章中...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>
+                        {stagedPdfFile ? '一鍵上傳並發布' : '立即發布電子書'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

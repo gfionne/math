@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {
   ArrowUpRight,
+  BookOpen,
   ExternalLink,
   FileText,
   Lock,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {inferEmbedProvider} from '../services/sheetsDb';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
   estimateReadMinutes,
   extractGoogleDriveFileId,
@@ -22,6 +24,7 @@ import {
 interface ArticleCardProps {
   post: JournalPost;
   onSelect: (post: JournalPost) => void;
+  onOpenEbook?: (post: JournalPost) => void;
   isLocked?: boolean;
   lockAudienceLabel?: string;
   spotlightMode?: boolean;
@@ -30,6 +33,7 @@ interface ArticleCardProps {
 export const ArticleCard: React.FC<ArticleCardProps> = ({
   post,
   onSelect,
+  onOpenEbook,
   isLocked = false,
   lockAudienceLabel,
   spotlightMode = false,
@@ -45,6 +49,12 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       : normalizedCover;
 
   const embedMeta = post.embedUrl ? inferEmbedProvider(post.embedUrl) : null;
+  const isEbookAttachment = Boolean(
+    !isLocked &&
+      post.embedUrl &&
+      onOpenEbook &&
+      isEmbeddedReaderDocumentUrl(post.embedUrl),
+  );
   const readMins = estimateReadMinutes(post.content || post.summary);
   const hasCover = Boolean(!isLocked && normalizedCover && !imgFailed);
   const accent = getCategoryAccent(post.category);
@@ -116,19 +126,35 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           />
         </div>
       ) : post.embedUrl && embedMeta ? (
-        <div className="w-full shrink-0 bg-[#F7F4EE] border-b border-stone-200 px-5 py-4 flex items-center gap-3 group-hover:bg-[#EFEAE0] transition-colors">
+        <div
+          onClick={(e) => {
+            if (isEbookAttachment && onOpenEbook) {
+              e.stopPropagation();
+              onOpenEbook(post);
+            }
+          }}
+          className="w-full shrink-0 bg-[#F7F4EE] border-b border-stone-200 px-5 py-4 flex items-center gap-3 group-hover:bg-[#EFEAE0] transition-colors"
+        >
           <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 group-hover:border-[var(--site-primary-border)] flex items-center justify-center shrink-0 transition-colors">
-            {renderEmbedIcon()}
+            {isEbookAttachment ? (
+              <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
+            ) : (
+              renderEmbedIcon()
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
-              {embedMeta.provider}
+              {isEbookAttachment ? `${embedMeta.provider} · 電子書` : embedMeta.provider}
             </div>
             <div className="text-sm font-semibold text-stone-900 group-hover:text-[var(--site-primary)] truncate mt-0.5 transition-colors">
-              {post.embedLabel || '檢視雲端教案與附件'}
+              {post.embedLabel || (isEbookAttachment ? '點擊開啟電子書閱讀' : '檢視雲端教案與附件')}
             </div>
           </div>
-          <ExternalLink className="w-4 h-4 text-stone-400 group-hover:text-[var(--site-primary)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
+          {isEbookAttachment ? (
+            <BookOpen className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
+          ) : (
+            <ExternalLink className="w-4 h-4 text-stone-400 group-hover:text-[var(--site-primary)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
+          )}
         </div>
       ) : null}
 
@@ -202,31 +228,46 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </p>
         </div>
 
-        <div className="pt-3.5 border-t border-stone-200/80 flex items-center justify-between gap-4 text-xs">
-          <div className="text-stone-500 truncate">
+        <div className="pt-3.5 border-t border-stone-200/80 flex items-center justify-between gap-2 text-xs">
+          <div className="text-stone-500 truncate min-w-0">
             <span className="font-medium text-stone-700">{post.author}</span>
             <span className="mx-1.5" aria-hidden="true">·</span>
             <span className="font-mono-tabular">{post.publishedAt}</span>
           </div>
-          <span
-            className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ${
-              spotlightMode
-                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
-                : 'text-[var(--site-primary)] px-2 py-1 -mr-2 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)]'
-            }`}
-          >
-            {isLocked ? (
-              <>
-                <Lock className="w-3.5 h-3.5" />
-                <span>請登入觀看</span>
-              </>
-            ) : (
-              <>
-                <span>{spotlightMode ? '閱讀本期焦點' : '閱讀全文'}</span>
-                <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isEbookAttachment && onOpenEbook && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenEbook(post);
+                }}
+                className="px-2.5 py-1 rounded-md font-semibold bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1 whitespace-nowrap transition-colors shadow-2xs"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>電子書</span>
+              </button>
             )}
-          </span>
+            <span
+              className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ${
+                spotlightMode
+                  ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                  : 'text-[var(--site-primary)] px-2 py-1 -mr-2 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)]'
+              }`}
+            >
+              {isLocked ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>請登入觀看</span>
+                </>
+              ) : (
+                <>
+                  <span>{spotlightMode ? '閱讀本期焦點' : '閱讀全文'}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </>
+              )}
+            </span>
+          </div>
         </div>
       </div>
     </article>

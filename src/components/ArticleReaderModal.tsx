@@ -29,6 +29,7 @@ import {
   normalizeDriveImageUrl,
   normalizeMarkdownDriveImages,
 } from '../utils/postFormatting';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 
 interface ArticleReaderModalProps {
   post: JournalPost | null;
@@ -43,6 +44,7 @@ interface ArticleReaderModalProps {
   onSelectPost: (post: JournalPost) => void;
   onEditPost: (post: JournalPost) => void;
   onOpenFullEmbed?: (url: string, title: string, initialTab?: 'map' | 'gallery') => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
   onOpenShareQr?: () => void;
   onGenerateDeck?: (post: JournalPost) => void;
   onExportMeetingMinutes?: (post: JournalPost) => void;
@@ -274,6 +276,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onSelectPost,
   onEditPost,
   onOpenFullEmbed,
+  onOpenPostEbook,
   onOpenShareQr,
   onGenerateDeck,
   onExportMeetingMinutes,
@@ -446,6 +449,20 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {!isLocked &&
+                !isEmbedLocked &&
+                onOpenPostEbook &&
+                isEmbeddedReaderDocumentUrl(post.embedUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPostEbook(post)}
+                    className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>閱讀 PDF 電子書</span>
+                  </button>
+                )}
 
               <button
                 type="button"
@@ -703,6 +720,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               isSchoolAuthorized={isSchoolAuthorized}
               onRequestSchoolSignIn={onRequestSchoolSignIn}
               onOpenFullEmbed={onOpenFullEmbed}
+              onOpenPostEbook={onOpenPostEbook}
             />
           ) : (
             <>
@@ -813,6 +831,17 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {onOpenPostEbook &&
+                              isEmbeddedReaderDocumentUrl(post.embedUrl) && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPostEbook(post)}
+                                  className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                  <span>閱讀電子書（擬真翻頁）</span>
+                                </button>
+                              )}
                             {inlineEmbedUrl && (
                               <button
                                 type="button"
@@ -849,7 +878,12 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                               href={post.embedUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                              className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                                onOpenPostEbook &&
+                                isEmbeddedReaderDocumentUrl(post.embedUrl)
+                                  ? 'text-stone-700 bg-white border border-stone-300 hover:bg-stone-50'
+                                  : 'text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
+                              }`}
                             >
                               <span>
                                 {embedMeta.provider === '站內互動網頁'

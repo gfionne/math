@@ -33,7 +33,10 @@ import {
   formatCategoryDisplay,
   TopicGroup,
 } from '../utils/postFormatting';
-import {isResourceEbookReadable} from '../utils/ebookToc';
+import {
+  isEmbeddedReaderDocumentUrl,
+  isResourceEbookReadable,
+} from '../utils/ebookToc';
 import {
   buildChannelSwipeDeck,
   CLASS403_CARDS,
@@ -77,6 +80,7 @@ interface PortalChannelShowcaseProps {
   viewMode: 'swipe' | 'grid' | 'list';
   onChangeViewMode: (mode: 'swipe' | 'grid' | 'list') => void;
   onSelectPost: (post: JournalPost) => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenQuickSwipeDeck: (
     scopeLabel: string,
@@ -179,6 +183,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   viewMode,
   onChangeViewMode,
   onSelectPost,
+  onOpenPostEbook,
   checkPostLocked,
   onOpenQuickSwipeDeck,
   onOpenPresentationMode,
@@ -336,6 +341,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         channelLabelOverrides,
         classBoardItems,
         onSelectPost,
+        onOpenPostEbook,
         onOpenResourcesHub,
         onOpenAssessmentBank,
         onOpenXimenStage,
@@ -360,6 +366,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       channelLabelOverrides,
       classBoardItems,
       onSelectPost,
+      onOpenPostEbook,
       onOpenResourcesHub,
       onOpenAssessmentBank,
       onOpenXimenStage,
@@ -1082,6 +1089,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           <ArticleCard
                             post={post}
                             onSelect={onSelectPost}
+                            onOpenEbook={onOpenPostEbook}
                             isLocked={checkPostLocked(post)}
                             lockAudienceLabel={
                               !isPersonalSite && isDomainCommunityLocked
@@ -1406,6 +1414,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         <ArticleCard
                           post={post}
                           onSelect={onSelectPost}
+                          onOpenEbook={onOpenPostEbook}
                           isLocked={checkPostLocked(post)}
                         />
                       </div>
@@ -1558,16 +1567,31 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                         <span>已鎖定 · 限校內教師</span>
                                       </span>
                                     ) : post.embedUrl ? (
-                                      <a
-                                        href={post.embedUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
-                                      >
-                                        <FileText className="w-3.5 h-3.5" />
-                                        <span>開啟附件</span>
-                                      </a>
+                                      onOpenPostEbook &&
+                                      isEmbeddedReaderDocumentUrl(post.embedUrl) ? (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onOpenPostEbook(post);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] transition-colors"
+                                        >
+                                          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                          <span>閱讀電子書</span>
+                                        </button>
+                                      ) : (
+                                        <a
+                                          href={post.embedUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
+                                        >
+                                          <FileText className="w-3.5 h-3.5" />
+                                          <span>開啟附件</span>
+                                        </a>
+                                      )
                                     ) : (
                                       <span>—</span>
                                     )}

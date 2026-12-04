@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {inferEmbedProvider} from '../services/sheetsDb';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
   estimateReadMinutes,
   formatCategoryDisplay,
@@ -33,6 +35,7 @@ interface TopicSwipeDeckModalProps {
   initialCardIndex: number;
   onClose: () => void;
   onSelectPost?: (post: JournalPost) => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
   checkPostLocked?: (post: JournalPost) => boolean;
 }
 
@@ -46,6 +49,7 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
   initialCardIndex,
   onClose,
   onSelectPost,
+  onOpenPostEbook,
   checkPostLocked,
 }) => {
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -101,11 +105,18 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
             embedLabel: post.embedLabel || '檢視雲端教案與附件',
             embedProvider: embedMeta?.provider,
             onAction: () => onSelectPost?.(post),
+            onOpenEbook:
+              !isLocked &&
+              post.embedUrl &&
+              onOpenPostEbook &&
+              isEmbeddedReaderDocumentUrl(post.embedUrl)
+                ? () => onOpenPostEbook(post)
+                : undefined,
           };
         }),
       };
     });
-  }, [deckGroups, groups, checkPostLocked, onSelectPost]);
+  }, [deckGroups, groups, checkPostLocked, onSelectPost, onOpenPostEbook]);
 
   const dragRef = useRef<{
     isDown: boolean;
@@ -743,22 +754,40 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (isActive) card.onAction();
+                              if (!isActive) return;
+                              if (card.onOpenEbook) {
+                                card.onOpenEbook();
+                              } else {
+                                card.onAction();
+                              }
                             }}
                             className="w-full bg-[#F7F4EE] border-b border-stone-200 px-6 py-4 flex items-center gap-3.5 text-left shrink-0 hover:bg-[#EFEAE0] transition-colors"
                           >
                             <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
-                              {renderEmbedIcon(providerLabel)}
+                              {card.onOpenEbook ? (
+                                <BookOpen className="w-4 h-4 text-[#1E3A8A]" />
+                              ) : (
+                                renderEmbedIcon(providerLabel)
+                              )}
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
-                                {providerLabel}
+                                {card.onOpenEbook
+                                  ? `${providerLabel} · 電子書`
+                                  : providerLabel}
                               </div>
                               <div className="text-sm font-semibold text-stone-900 truncate mt-0.5">
-                                {card.embedLabel || '檢視雲端教案與附件'}
+                                {card.embedLabel ||
+                                  (card.onOpenEbook
+                                    ? '點擊開啟電子書閱讀'
+                                    : '檢視雲端教案與附件')}
                               </div>
                             </div>
-                            <ExternalLink className="w-4 h-4 text-stone-400 shrink-0" />
+                            {card.onOpenEbook ? (
+                              <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                            ) : (
+                              <ExternalLink className="w-4 h-4 text-stone-400 shrink-0" />
+                            )}
                           </button>
                         ) : null}
 
@@ -820,7 +849,17 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
                             </div>
 
                             <div className="flex items-center gap-2">
-                              {!card.isLocked &&
+                              {!card.isLocked && card.onOpenEbook && isActive ? (
+                                <button
+                                  type="button"
+                                  onClick={card.onOpenEbook}
+                                  className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  <BookOpen className="w-3.5 h-3.5" />
+                                  <span>閱讀電子書</span>
+                                </button>
+                              ) : (
+                                !card.isLocked &&
                                 card.embedUrl &&
                                 /^https?:\/\//i.test(card.embedUrl) &&
                                 isActive && (
@@ -833,7 +872,8 @@ export const TopicSwipeDeckModal: React.FC<TopicSwipeDeckModalProps> = ({
                                     <span>雲端附件</span>
                                     <ExternalLink className="w-3.5 h-3.5" />
                                   </a>
-                                )}
+                                )
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {

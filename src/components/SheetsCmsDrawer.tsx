@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarCheck,
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   FileText,
   FolderGit2,
   Globe,
+  Loader2,
   Lock,
   LogOut,
   Palette,
@@ -43,7 +45,11 @@ import {
 import {getAccessToken} from '../services/googleAuth';
 import {isAssessmentTabName} from '../services/assessmentDb';
 import {isClassBoardTabName} from '../services/classBoardDb';
-import {uploadImageToGoogleDrive} from '../services/driveUpload';
+import {
+  DriveUploadResult,
+  uploadImageToGoogleDrive,
+} from '../services/driveUpload';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {isSignatureTabName} from '../services/signatureStorage';
 import {DEFAULT_TEACHER_SITE_CHANNELS} from '../services/teacherSitesDb';
 import {RichFormatEditor} from './RichFormatEditor';
@@ -157,6 +163,12 @@ interface SheetsCmsDrawerProps {
   onOpenMeetingCheckin?: () => void;
   onOpenSiteQr?: () => void;
   onOpenSchoolAccess?: () => void;
+  onUploadAttachmentFile?: (
+    file: File,
+    categoryFolder?: string,
+  ) => Promise<DriveUploadResult>;
+  onPreviewEbook?: (post: JournalPost) => void;
+  disableEscapeClose?: boolean;
 }
 
 const EMPTY_FORM: JournalPost = {
@@ -259,6 +271,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onOpenMeetingCheckin,
   onOpenSiteQr,
   onOpenSchoolAccess,
+  onUploadAttachmentFile,
+  onPreviewEbook,
+  disableEscapeClose = false,
 }) => {
   const canUseAdminCmsTabs = Boolean(
     canManageCurrentSite || canEditCurrentSiteSheets,
@@ -360,6 +375,48 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [triedThumbnailFallback, setTriedThumbnailFallback] = useState(false);
   const [autoConvertedDriveUrl, setAutoConvertedDriveUrl] = useState(false);
 
+  // Attachment PDF / EPUB upload to Google Drive
+  const attachmentFileInputRef = React.useRef<HTMLInputElement>(null);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [attachmentUploadMsg, setAttachmentUploadMsg] = useState<string | null>(
+    null,
+  );
+  const [attachmentUploadError, setAttachmentUploadError] = useState<
+    string | null
+  >(null);
+  const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
+
+  const handleUploadAttachmentToDrive = async (file: File) => {
+    if (!onUploadAttachmentFile) return;
+    setIsUploadingAttachment(true);
+    setAttachmentUploadError(null);
+    setAttachmentUploadMsg(
+      `正在上傳「${file.name}」（${(file.size / (1024 * 1024)).toFixed(1)} MB）至 Google Drive...`,
+    );
+    try {
+      const folderLabel =
+        parseCategories(formState.category)[0] || '領域社群';
+      const res = await onUploadAttachmentFile(file, folderLabel);
+      const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim();
+      setFormState((prev) => ({
+        ...prev,
+        embedUrl: res.webViewLink,
+        embedLabel: prev.embedLabel?.trim() ? prev.embedLabel : cleanTitle,
+        title: prev.title.trim() ? prev.title : cleanTitle,
+      }));
+      setAttachmentUploadMsg(
+        `已上傳「${res.name}」並自動連結，文章發布後即可直接以「閱讀電子書」擬真翻頁開啟！`,
+      );
+    } catch (err: any) {
+      setAttachmentUploadError(
+        err?.message || 'PDF / 電子書檔案上傳至 Google Drive 失敗。',
+      );
+      setAttachmentUploadMsg(null);
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
   const handleCoverUrlChange = (val: string) => {
     const trimmed = val.trim();
     const driveId = extractGoogleDriveFileId(trimmed);
@@ -443,6 +500,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       });
       setCoverImgFailed(false);
       setTriedThumbnailFallback(false);
+      setAttachmentUploadMsg(null);
+      setAttachmentUploadError(null);
       setIsNewPost(false);
       setActiveTab('editor');
     }
@@ -456,7 +515,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   }, [sheetMeta, publicSheetId]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || disableEscapeClose) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -464,7 +523,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, disableEscapeClose, onClose]);
 
   const availableEditorCategories = React.useMemo(() => {
     const set = new Set<string>(CATEGORY_OPTIONS);
@@ -1721,10 +1780,106 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     />
                   </div>
 
+                  {onUploadAttachmentFile && (
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDraggingAttachment(true);
+                      }}
+                      onDragLeave={() => setIsDraggingAttachment(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDraggingAttachment(false);
+                        const f = e.dataTransfer.files?.[0];
+                        if (f) void handleUploadAttachmentToDrive(f);
+                      }}
+                      className={`sm:col-span-2 min-w-0 max-w-full p-4 rounded-xl border-2 border-dashed transition-colors space-y-2.5 ${
+                        isDraggingAttachment
+                          ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
+                          : isEmbeddedReaderDocumentUrl(formState.embedUrl)
+                            ? 'bg-emerald-50/50 border-emerald-300'
+                            : 'bg-[#F7F4EE] border-stone-300'
+                      }`}
+                    >
+                      <input
+                        ref={attachmentFileInputRef}
+                        type="file"
+                        accept=".pdf,.epub,.md,.markdown,.html,.htm"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) void handleUploadAttachmentToDrive(f);
+                        }}
+                        className="hidden"
+                      />
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+                            <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                            <span>
+                              上傳 PDF / 電子書檔案至 Google Drive（支援 10MB+）
+                            </span>
+                          </span>
+                          <p className="text-[11px] text-stone-600 mt-0.5 leading-relaxed">
+                            選擇或拖曳 PDF / EPUB 檔案自動上傳並設為公開檢視，領域社群文章將支援「電子書擬真翻頁／捲動閱讀」。
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {onPreviewEbook &&
+                            isEmbeddedReaderDocumentUrl(formState.embedUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => onPreviewEbook(formState)}
+                                className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
+                              >
+                                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                <span>閱讀電子書預覽</span>
+                              </button>
+                            )}
+                          <button
+                            type="button"
+                            disabled={isUploadingAttachment}
+                            onClick={() =>
+                              attachmentFileInputRef.current?.click()
+                            }
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
+                          >
+                            {isUploadingAttachment ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <Upload className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isUploadingAttachment
+                                ? '上傳至 Drive 中...'
+                                : isEmbeddedReaderDocumentUrl(
+                                      formState.embedUrl,
+                                    )
+                                  ? '更換 PDF / 電子書'
+                                  : '選擇或拖曳 PDF'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {attachmentUploadMsg && (
+                        <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
+                          {attachmentUploadMsg}
+                        </div>
+                      )}
+                      {attachmentUploadError && (
+                        <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900">
+                          {attachmentUploadError}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                       <label className="block text-xs font-medium text-stone-700">
-                        嵌入資源連結（Drive / Forms / 站內 HTML）
+                        嵌入資源連結（Drive / PDF / Forms / 站內 HTML）
                       </label>
                       <button
                         type="button"
@@ -1748,7 +1903,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       onChange={(e) =>
                         setFormState({...formState, embedUrl: e.target.value})
                       }
-                      placeholder="https://drive.google.com/... 或 ./ximen-scratch.html"
+                      placeholder="https://drive.google.com/... 或 .pdf 連結"
                       className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                     />
                   </div>

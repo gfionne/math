@@ -19,6 +19,7 @@ import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
+import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 
 interface FlipBookBoundsRect {
   left: number;
@@ -64,6 +65,7 @@ interface ArticleFlipBookProps {
   isSchoolAuthorized?: boolean;
   onRequestSchoolSignIn?: () => void;
   onOpenFullEmbed?: (url: string, title: string, initialTab?: 'map' | 'gallery') => void;
+  onOpenPostEbook?: (post: JournalPost) => void;
 }
 
 type BookPaperTheme = 'paper' | 'sepia';
@@ -263,6 +265,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
   isSchoolAuthorized = false,
   onRequestSchoolSignIn,
   onOpenFullEmbed,
+  onOpenPostEbook,
 }) => {
   const flipBookRef = useRef<FlipBookComponentRef | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
@@ -697,6 +700,17 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {isEmbeddedReaderDocumentUrl(post.embedUrl) &&
+                      onOpenPostEbook && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPostEbook(post)}
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>閱讀電子書</span>
+                        </button>
+                      )}
                     {embedMeta.provider === '站內互動網頁' && onOpenFullEmbed && (
                       <button
                         type="button"
@@ -716,7 +730,12 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
                       href={post.embedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5"
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 ${
+                        isEmbeddedReaderDocumentUrl(post.embedUrl) &&
+                        onOpenPostEbook
+                          ? 'text-stone-700 bg-[#F7F4EE] border border-stone-300 hover:bg-stone-200/70'
+                          : 'text-white bg-[#1E3A8A] hover:bg-[#172554]'
+                      }`}
                     >
                       <span>開啟資源連結</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -766,6 +785,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
     isSchoolAuthorized,
     onRequestSchoolSignIn,
     onOpenFullEmbed,
+    onOpenPostEbook,
     flipToPage,
   ]);
 
