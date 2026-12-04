@@ -28,7 +28,7 @@ export default defineConfig(() => {
           }
         },
       },
-      // Expose pdfjs-dist worker, cmaps & standard_fonts so CJK (Traditional Chinese) PDFs render accurately on both dev and static GitHub Pages
+      // Expose pdfjs-dist legacy worker (Safari/iOS compatible), cmaps, standard_fonts, wasm & iccs
       {
         name: 'pdfjs-cjk-assets',
         configureServer(server) {
@@ -39,7 +39,7 @@ export default defineConfig(() => {
             if (cleanRel === 'pdf.worker.min.mjs') {
               const workerFile = path.resolve(
                 pdfjsRoot,
-                'build/pdf.worker.min.mjs',
+                'legacy/build/pdf.worker.min.mjs',
               );
               if (!fs.existsSync(workerFile)) {
                 next();
@@ -53,7 +53,9 @@ export default defineConfig(() => {
             }
             if (
               !cleanRel.startsWith('cmaps/') &&
-              !cleanRel.startsWith('standard_fonts/')
+              !cleanRel.startsWith('standard_fonts/') &&
+              !cleanRel.startsWith('wasm/') &&
+              !cleanRel.startsWith('iccs/')
             ) {
               next();
               return;
@@ -67,8 +69,15 @@ export default defineConfig(() => {
               next();
               return;
             }
+            const ext = path.extname(targetFile).toLowerCase();
+            const contentType =
+              ext === '.wasm'
+                ? 'application/wasm'
+                : ext === '.js' || ext === '.mjs'
+                  ? 'text/javascript; charset=utf-8'
+                  : 'application/octet-stream';
             res.statusCode = 200;
-            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('Content-Type', contentType);
             res.setHeader('Cache-Control', 'public, max-age=86400');
             fs.createReadStream(targetFile).pipe(res);
           });
@@ -77,14 +86,17 @@ export default defineConfig(() => {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
           const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
-          for (const folder of ['cmaps', 'standard_fonts']) {
+          for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
             const srcFolder = path.join(pdfjsRoot, folder);
             const destFolder = path.join(distDir, 'pdfjs', folder);
             if (fs.existsSync(distDir) && fs.existsSync(srcFolder)) {
               fs.cpSync(srcFolder, destFolder, {recursive: true, force: true});
             }
           }
-          const srcWorker = path.join(pdfjsRoot, 'build/pdf.worker.min.mjs');
+          const srcWorker = path.join(
+            pdfjsRoot,
+            'legacy/build/pdf.worker.min.mjs',
+          );
           const destWorker = path.join(distDir, 'pdfjs/pdf.worker.min.mjs');
           if (fs.existsSync(distDir) && fs.existsSync(srcWorker)) {
             fs.mkdirSync(path.dirname(destWorker), {recursive: true});

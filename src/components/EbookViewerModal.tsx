@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   AlertCircle,
   ArrowLeft,
@@ -49,18 +49,27 @@ import {
 } from '../utils/epubLoader';
 import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
 
+const PDFJS_WORKER_CACHE_KEY = 'legacy-6.5.438';
+
 function getPdfjsWorkerUrl(): string {
-  if (typeof window === 'undefined') return './pdfjs/pdf.worker.min.mjs';
+  if (typeof window === 'undefined') {
+    return `./pdfjs/pdf.worker.min.mjs?v=${PDFJS_WORKER_CACHE_KEY}`;
+  }
   const base =
     typeof document !== 'undefined' && document.baseURI
       ? document.baseURI
       : window.location.href;
-  return new URL('pdfjs/pdf.worker.min.mjs', base).toString();
+  return new URL(
+    `pdfjs/pdf.worker.min.mjs?v=${PDFJS_WORKER_CACHE_KEY}`,
+    base,
+  ).toString();
 }
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = getPdfjsWorkerUrl();
 
-function getPdfjsAssetBaseUrl(folder: 'cmaps' | 'standard_fonts'): string {
+function getPdfjsAssetBaseUrl(
+  folder: 'cmaps' | 'standard_fonts' | 'wasm' | 'iccs',
+): string {
   if (typeof window === 'undefined') return `./pdfjs/${folder}/`;
   const base =
     typeof document !== 'undefined' && document.baseURI
@@ -1386,6 +1395,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
     const cMapUrl = getPdfjsAssetBaseUrl('cmaps');
     const standardFontDataUrl = getPdfjsAssetBaseUrl('standard_fonts');
+    const wasmUrl = getPdfjsAssetBaseUrl('wasm');
+    const iccUrl = getPdfjsAssetBaseUrl('iccs');
     const baseHref =
       typeof document !== 'undefined' && document.baseURI
         ? document.baseURI
@@ -1619,6 +1630,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   cMapUrl,
                   cMapPacked: true,
                   standardFontDataUrl,
+                  wasmUrl,
+                  iccUrl,
                 });
               } else {
                 task = pdfjsLib.getDocument({
@@ -1627,6 +1640,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   cMapUrl,
                   cMapPacked: true,
                   standardFontDataUrl,
+                  wasmUrl,
+                  iccUrl,
                 });
               }
             } else {
@@ -1637,6 +1652,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 cMapUrl,
                 cMapPacked: true,
                 standardFontDataUrl,
+                wasmUrl,
+                iccUrl,
               });
               task.onProgress = ({
                 loaded,

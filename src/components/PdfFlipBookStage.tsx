@@ -8,7 +8,7 @@ import React, {
   useState,
 } from 'react';
 import HTMLFlipBook from 'react-pageflip';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   BookOpen,
   ChevronLeft,

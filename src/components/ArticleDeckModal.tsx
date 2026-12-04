@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -35,12 +35,12 @@ import {
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   typeof window !== 'undefined'
     ? new URL(
-        'pdfjs/pdf.worker.min.mjs',
+        'pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438',
         typeof document !== 'undefined' && document.baseURI
           ? document.baseURI
           : window.location.href,
       ).toString()
-    : './pdfjs/pdf.worker.min.mjs';
+    : './pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438';
 
 interface ArticleDeckModalProps {
   post: JournalPost | null;
