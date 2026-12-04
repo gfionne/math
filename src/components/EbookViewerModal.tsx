@@ -2392,16 +2392,23 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const horizontalPadding = isSpreadActive
     ? 88
     : stageSize.width < 640
-      ? 18
-      : 56;
-  const verticalPadding = stageSize.width < 640 ? 20 : 40;
-  const pageTargetWidth = isSpreadActive
-    ? Math.max(220, (stageSize.width - horizontalPadding - 12) / 2)
-    : Math.max(240, stageSize.width - horizontalPadding);
+      ? 16
+      : 48;
+  const verticalPadding = stageSize.width < 640 ? 16 : 32;
+  const scrollTargetWidth = Math.min(
+    780,
+    Math.max(260, stageSize.width - (stageSize.width < 640 ? 16 : 48)),
+  );
+  const pageTargetWidth =
+    effectivePdfLayout === 'scroll'
+      ? scrollTargetWidth
+      : isSpreadActive
+        ? Math.max(220, (stageSize.width - horizontalPadding - 12) / 2)
+        : Math.max(260, stageSize.width - horizontalPadding);
   const pageTargetHeight =
     effectivePdfLayout === 'scroll'
-      ? Math.max(360, stageSize.height - 24)
-      : Math.max(280, stageSize.height - verticalPadding);
+      ? Math.max(1200, Math.round(scrollTargetWidth / (pdfPageAspect || 0.72)) + 80)
+      : Math.max(420, stageSize.height - verticalPadding);
 
   const handlePageInputSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2573,8 +2580,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     >
       {/* Top Reader Control Bar — hidden in immersive fullscreen; clean 1-row desktop / 2-row mobile */}
       {!isFullscreen && (
-      <header className={`border-b px-3 sm:px-5 py-2 shrink-0 ${chromeBgClass}`}>
-        <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+      <header className={`border-b px-2.5 sm:px-5 py-1.5 md:py-2 shrink-0 ${chromeBgClass}`}>
+        <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 md:gap-2">
           {/* Row 1 (Mobile) / Left (Desktop): Back + Title + Mobile Close */}
           <div className="flex items-center justify-between gap-2 min-w-0 md:flex-1">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
@@ -2832,7 +2839,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
                 {showToolsMenu && (
                   <div
-                    className={`absolute right-0 mt-1.5 w-64 rounded-xl border shadow-xl p-3 z-50 space-y-2.5 ${chromeBgClass}`}
+                    className={`absolute right-0 mt-1.5 w-[min(18.5rem,calc(100vw-1rem))] max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain touch-pan-y rounded-xl border shadow-xl p-2.5 z-50 space-y-2 ${chromeBgClass}`}
                   >
                     {/* Zoom controls for PDF */}
                     {activeMode === 'pdf' && numPages > 0 && (
@@ -2841,7 +2848,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           頁面縮放
                         </div>
                         <div
-                          className={`flex items-center justify-between gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                          className={`flex items-center justify-between gap-1 p-0.5 border rounded-lg ${subtlePanelClass}`}
                         >
                           <button
                             type="button"
@@ -2855,7 +2862,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               );
                             }}
                             aria-label="縮小"
-                            className="min-h-[32px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
+                            className="min-h-[30px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
                           >
                             <ZoomOut className="w-3.5 h-3.5" />
                           </button>
@@ -2870,7 +2877,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                                 setPdfLayout('flipbook');
                               }
                             }}
-                            className="min-h-[32px] px-2 text-xs font-mono-tabular font-semibold hover:bg-black/5 rounded-md"
+                            className="min-h-[30px] px-2 text-xs font-mono-tabular font-semibold hover:bg-black/5 rounded-md"
                           >
                             {Math.round(zoomFactor * 100)}%
                           </button>
@@ -2886,7 +2893,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               );
                             }}
                             aria-label="放大"
-                            className="min-h-[32px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
+                            className="min-h-[30px] flex-1 rounded-md hover:bg-black/5 disabled:opacity-35 inline-flex items-center justify-center"
                           >
                             <ZoomIn className="w-3.5 h-3.5" />
                           </button>
@@ -2902,7 +2909,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           閱讀字級
                         </div>
                         <div
-                          className={`grid grid-cols-3 gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                          className={`grid grid-cols-3 gap-1 p-0.5 border rounded-lg ${subtlePanelClass}`}
                         >
                           {(
                             [
@@ -2915,7 +2922,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               key={opt.size}
                               type="button"
                               onClick={() => setReaderFontSize(opt.size)}
-                              className={`min-h-[30px] text-xs rounded-md transition-colors ${
+                              className={`min-h-[28px] text-xs rounded-md transition-colors ${
                                 readerFontSize === opt.size
                                   ? isDark
                                     ? 'bg-zinc-950 text-blue-300 font-semibold'
@@ -2937,12 +2944,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           閱讀色調
                         </div>
                         <div
-                          className={`grid grid-cols-3 gap-1 p-1 border rounded-lg ${subtlePanelClass}`}
+                          className={`grid grid-cols-3 gap-1 p-0.5 border rounded-lg ${subtlePanelClass}`}
                         >
                           <button
                             type="button"
                             onClick={() => setReadingTheme('paper')}
-                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                            className={`min-h-[30px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
                               readingTheme === 'paper'
                                 ? isDark
                                   ? 'bg-zinc-950 text-blue-300 font-semibold'
@@ -2956,7 +2963,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setReadingTheme('sepia')}
-                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                            className={`min-h-[30px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
                               readingTheme === 'sepia'
                                 ? 'bg-[#FBF5E6] text-[#7C2D12] font-semibold shadow-2xs'
                                 : ''
@@ -2968,7 +2975,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setReadingTheme('dark')}
-                            className={`min-h-[32px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
+                            className={`min-h-[30px] px-2 text-xs rounded-md inline-flex items-center justify-center gap-1 transition-colors ${
                               readingTheme === 'dark'
                                 ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
                                 : ''
@@ -2982,7 +2989,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     )}
 
                     <div
-                      className={`pt-1.5 border-t space-y-1 ${
+                      className={`pt-2 border-t grid grid-cols-2 gap-1.5 ${
                         isDark ? 'border-zinc-800' : 'border-stone-200'
                       }`}
                     >
@@ -3002,10 +3009,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               return next;
                             });
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           <Search className="w-3.5 h-3.5 shrink-0" />
-                          <span>全文關鍵字查詢</span>
+                          <span className="truncate">全文查詢</span>
                         </button>
                       )}
 
@@ -3016,7 +3023,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                             toggleCurrentBookmark();
                             setShowToolsMenu(false);
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           <Bookmark
                             className={`w-3.5 h-3.5 shrink-0 ${
@@ -3024,10 +3031,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                             }`}
                             fill={isCurrentBookmarked ? 'currentColor' : 'none'}
                           />
-                          <span>
-                            {isCurrentBookmarked
-                              ? '移除此頁書籤'
-                              : '將此頁加入書籤'}
+                          <span className="truncate">
+                            {isCurrentBookmarked ? '移除書籤' : '加入書籤'}
                           </span>
                         </button>
                       )}
@@ -3039,11 +3044,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                             setShowNotesDrawer((v) => !v);
                             setShowToolsMenu(false);
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           <StickyNote className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {showNotesDrawer ? '關閉教學導讀' : '查看教學導讀'}
+                          <span className="truncate">
+                            {showNotesDrawer ? '關閉導讀' : '教學導讀'}
                           </span>
                         </button>
                       )}
@@ -3055,15 +3060,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                             void handleCopyShareLink();
                             setShowToolsMenu(false);
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           {copiedLink ? (
                             <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                           ) : (
                             <Copy className="w-3.5 h-3.5 shrink-0" />
                           )}
-                          <span>
-                            {copiedLink ? '已複製分享連結' : '複製分享連結'}
+                          <span className="truncate">
+                            {copiedLink ? '已複製' : '複製連結'}
                           </span>
                         </button>
                       )}
@@ -3078,10 +3083,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               resource.title,
                             );
                           }}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           <QrCode className="w-3.5 h-3.5 shrink-0" />
-                          <span>產生分享 QR Code</span>
+                          <span className="truncate">QR Code</span>
                         </button>
                       )}
 
@@ -3091,14 +3096,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           toggleFullscreen();
                           setShowToolsMenu(false);
                         }}
-                        className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                        className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                       >
                         {isFullscreen ? (
                           <Minimize2 className="w-3.5 h-3.5 shrink-0" />
                         ) : (
                           <Maximize2 className="w-3.5 h-3.5 shrink-0" />
                         )}
-                        <span>{isFullscreen ? '退出全螢幕' : '全螢幕閱讀'}</span>
+                        <span className="truncate">
+                          {isFullscreen ? '退出全螢幕' : '全螢幕閱讀'}
+                        </span>
                       </button>
 
                       {source.downloadUrl && (
@@ -3112,10 +3119,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               : undefined
                           }
                           onClick={() => setShowToolsMenu(false)}
-                          className="lg:hidden w-full min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#1E3A8A] hover:bg-black/5 flex items-center gap-2"
+                          className={`lg:hidden min-h-[34px] px-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 ${
+                            isDark
+                              ? 'bg-blue-950/50 border-blue-800 text-blue-300 hover:bg-blue-950/70'
+                              : 'bg-[#EEF2FF] border-[#C7D2FE] text-[#1E3A8A] hover:bg-[#E0E7FF]'
+                          }`}
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>下載原檔 (.{source.downloadExt || 'file'})</span>
+                          <span className="truncate">下載原檔</span>
                         </a>
                       )}
 
@@ -3125,10 +3136,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => setShowToolsMenu(false)}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium hover:bg-black/5 flex items-center gap-2"
+                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
                         >
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                          <span>於新分頁開啟</span>
+                          <span className="truncate">新分頁開啟</span>
                         </a>
                       )}
                     </div>
@@ -3939,8 +3950,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   }}
                 />
               ) : pdfDoc && effectivePdfLayout === 'scroll' ? (
-                <div className="flex-1 overflow-auto px-2 sm:px-4 py-4 sm:py-6">
-                  <div className="w-max min-w-full flex flex-col items-center gap-5">
+                <div className="flex-1 overflow-auto touch-pan-y overscroll-contain px-2 sm:px-4 py-3 sm:py-5">
+                  <div className="w-max min-w-full flex flex-col items-center gap-4 sm:gap-5">
                     {Array.from({length: numPages}, (_, i) => i + 1).map(
                       (pageNum) => (
                         <div
@@ -4360,7 +4371,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           {/* Bottom Scrubber & Quick Page-Jump Bar (PDF & EPUB multi-unit books; hidden in immersive fullscreen) */}
           {!isFullscreen && totalUnits > 1 && (
             <footer
-              className={`border-t px-3 sm:px-5 py-2 shrink-0 ${chromeBgClass}`}
+              className={`border-t px-2.5 sm:px-5 py-1 md:py-1.5 shrink-0 ${chromeBgClass}`}
             >
               <div className="max-w-4xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="flex items-center gap-1 shrink-0">

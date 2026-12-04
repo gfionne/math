@@ -37,6 +37,7 @@ interface FlipBookRenderInternal {
   getRect: () => FlipBookBoundsRect;
   getOrientation: () => 'portrait' | 'landscape';
   convertToBook: (pt: {x: number; y: number}) => {x: number; y: number};
+  update?: () => void;
 }
 
 export interface PdfFlipBookHandle {
@@ -57,6 +58,7 @@ interface FlipBookApi {
   getOrientation: () => 'portrait' | 'landscape';
   getFlipController?: () => FlipBookControllerInternal | undefined;
   getRender?: () => FlipBookRenderInternal | undefined;
+  getUI?: () => {update?: () => void} | undefined;
 }
 
 interface FlipBookComponentRef {
@@ -229,7 +231,7 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
         />
 
         {/* PDF Canvas Container */}
-        <div className="relative flex-1 min-h-0 flex items-center justify-center p-1.5 sm:p-2">
+        <div className="relative flex-1 min-h-0 flex items-center justify-center p-0.5 sm:p-1">
           <canvas
             ref={canvasRef}
             style={filterStyle}
@@ -251,7 +253,7 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
 
         {/* Minimal Running Folio */}
         <div
-          className={`relative z-10 px-3 sm:px-4 py-1 border-t flex items-center justify-between text-[10px] font-mono-tabular shrink-0 ${
+          className={`relative z-10 px-2.5 sm:px-3 py-0.5 border-t flex items-center justify-between text-[9px] sm:text-[10px] font-mono-tabular shrink-0 ${
             isDark
               ? 'border-zinc-800 text-stone-400'
               : isSepia
@@ -259,7 +261,7 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
                 : 'border-stone-200/80 text-stone-500'
           }`}
         >
-          <span className="truncate max-w-[55%] opacity-80">
+          <span className="truncate max-w-[60%] opacity-80">
             {resourceTitle}
           </span>
           <span className="font-semibold">
@@ -410,6 +412,9 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       : 0;
 
   const [currentFlipIdx, setCurrentFlipIdx] = useState(initialFlipIdx);
+  const currentFlipIdxRef = useRef(initialFlipIdx);
+  currentFlipIdxRef.current = currentFlipIdx;
+
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(
     stageSize.width >= 768 ? 'landscape' : 'portrait',
   );
@@ -423,6 +428,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         : currentFlipIdx;
 
   useEffect(() => {
+    currentFlipIdxRef.current = initialFlipIdx;
     setCurrentFlipIdx(initialFlipIdx);
     onPageChangeRef.current(
       initialFlipIdx <= 0 ? 1 : initialFlipIdx,
@@ -578,15 +584,52 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const safeAspect = Math.max(0.62, Math.min(1.65, pageAspect || 0.72));
   const basePageWidth = safeAspect > 1.05 ? 560 : 450;
   const basePageHeight = Math.round(basePageWidth / safeAspect);
+  const exactBookRatio = basePageWidth / basePageHeight;
 
   const isWideStage = stageSize.width >= 768;
-  const availW = Math.max(160, stageSize.width - (isWideStage ? 96 : 28));
-  const availH = Math.max(140, stageSize.height - (isWideStage ? 28 : 16));
+  const isShortViewport = stageSize.height < 460;
+  const sideGutter = isWideStage ? 76 : stageSize.width >= 480 ? 84 : 16;
+  const availW = Math.max(180, stageSize.width - sideGutter);
+  const availH = Math.max(160, stageSize.height - (isWideStage ? 14 : 10));
   const maxSingleW = isWideStage ? availW / 2 : availW;
-  const fittedSingleH = Math.floor(
-    Math.min(availH, maxSingleW / safeAspect),
-  );
-  const fittedSingleW = Math.floor(fittedSingleH * safeAspect);
+
+  let fittedSingleW: number;
+  let fittedSingleH: number;
+  if (isShortViewport) {
+    // On short landscape phone screens, allow a full legible reading size and smooth vertical scrolling inside the stage.
+    const desiredLegibleH = Math.min(
+      520,
+      Math.floor(maxSingleW / exactBookRatio),
+    );
+    const targetH = Math.max(availH, desiredLegibleH);
+    fittedSingleW = Math.floor(Math.min(maxSingleW, targetH * exactBookRatio));
+    fittedSingleH = Math.round(fittedSingleW / exactBookRatio);
+  } else {
+    const targetMaxH = availH;
+    fittedSingleW = Math.floor(
+      Math.min(maxSingleW, targetMaxH * exactBookRatio),
+    );
+    fittedSingleH = Math.round(fittedSingleW / exactBookRatio);
+    if (fittedSingleH > targetMaxH && fittedSingleW > 120) {
+      fittedSingleW -= 1;
+      fittedSingleH = Math.round(fittedSingleW / exactBookRatio);
+    }
+  }
+
+  const totalBookW = isWideStage ? fittedSingleW * 2 : fittedSingleW;
+  const totalBookH = fittedSingleH;
+  const flipMinWidth = isWideStage
+    ? 100
+    : Math.max(120, Math.floor(fittedSingleW * 0.65));
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      const pf = flipBookRef.current?.pageFlip();
+      pf?.getUI?.()?.update?.();
+      pf?.getRender?.()?.update?.();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [totalBookW, totalBookH, isWideStage]);
 
   const isDark = theme === 'dark';
 
@@ -697,8 +740,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   return (
     <PdfFlipContext.Provider value={contextValue}>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* FlipBook Interactive Stage */}
-        <div className="flex-1 min-h-0 relative flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+        {/* FlipBook Interactive Stage (arrows stay centered in visible viewport; inner stage scrolls vertically on short landscape phones) */}
+        <div className="flex-1 min-h-0 relative overflow-hidden">
           {/* Left Floating Page-Turn Button */}
           <button
             type="button"
@@ -716,45 +759,53 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
           </button>
 
           <div
-            className="flex items-center justify-center w-full h-full"
-            style={{
-              maxWidth: `${isWideStage ? fittedSingleW * 2 : fittedSingleW}px`,
-              maxHeight: `${fittedSingleH}px`,
-            }}
+            className={`w-full h-full ${
+              isShortViewport
+                ? 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y py-2 px-1 sm:px-2'
+                : 'overflow-hidden flex items-center justify-center p-1 sm:p-1.5'
+            }`}
           >
-            <HTMLFlipBook
-              key={`pdf-flipbook-${resource.id}-${numPages}`}
-              ref={flipBookRef}
-              width={basePageWidth}
-              height={basePageHeight}
-              size="stretch"
-              minWidth={120}
-              maxWidth={720}
-              minHeight={120}
-              maxHeight={820}
-              startPage={initialFlipIdx}
-              drawShadow={true}
-              flippingTime={prefersReducedMotion ? 1 : 720}
-              usePortrait={true}
-              startZIndex={0}
-              autoSize={true}
-              maxShadowOpacity={0.42}
-              showCover={true}
-              mobileScrollSupport={true}
-              swipeDistance={28}
-              clickEventForward={true}
-              useMouseEvents={true}
-              showPageCorners={true}
-              disableFlipByClick={true}
-              renderOnlyPageLengthChange={true}
-              onFlip={handleFlip}
-              onInit={handleInit}
-              onChangeOrientation={handleOrientationChange}
-              className="mx-auto shadow-2xl rounded-sm"
-              style={{margin: '0 auto'}}
+            <div
+              className={isShortViewport ? 'mx-auto shrink-0' : 'flex-none'}
+              style={{
+                width: `${totalBookW}px`,
+                height: `${totalBookH}px`,
+              }}
             >
-              {bookPages}
-            </HTMLFlipBook>
+              <HTMLFlipBook
+                key={`pdf-flipbook-${resource.id}-${numPages}-${isWideStage ? 'spread' : 'single'}`}
+                ref={flipBookRef}
+                width={basePageWidth}
+                height={basePageHeight}
+                size="stretch"
+                minWidth={flipMinWidth}
+                maxWidth={960}
+                minHeight={120}
+                maxHeight={1200}
+                startPage={currentFlipIdxRef.current}
+                drawShadow={true}
+                flippingTime={prefersReducedMotion ? 1 : 720}
+                usePortrait={true}
+                startZIndex={0}
+                autoSize={true}
+                maxShadowOpacity={0.42}
+                showCover={true}
+                mobileScrollSupport={true}
+                swipeDistance={28}
+                clickEventForward={true}
+                useMouseEvents={true}
+                showPageCorners={true}
+                disableFlipByClick={true}
+                renderOnlyPageLengthChange={true}
+                onFlip={handleFlip}
+                onInit={handleInit}
+                onChangeOrientation={handleOrientationChange}
+                className="mx-auto shadow-2xl rounded-sm"
+                style={{margin: '0 auto'}}
+              >
+                {bookPages}
+              </HTMLFlipBook>
+            </div>
           </div>
 
           {/* Right Floating Page-Turn Button */}
