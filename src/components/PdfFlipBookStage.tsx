@@ -317,7 +317,7 @@ const PdfBackCoverLeaf: React.FC<{
 
   return (
     <div
-      className={`w-full h-full border relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 select-none ${
+      className={`w-full h-full border relative overflow-hidden flex flex-col justify-between p-4 sm:p-7 select-none ${
         isDark
           ? 'bg-zinc-900 border-zinc-700 text-stone-100'
           : isSepia
@@ -330,17 +330,19 @@ const PdfBackCoverLeaf: React.FC<{
         className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-black/[0.06] to-transparent"
       />
 
-      <div className="relative z-10 space-y-3.5">
+      <div className="relative z-10 space-y-2 sm:space-y-3 min-h-0 overflow-hidden">
         <div
-          className={`text-xs font-mono-tabular font-semibold ${
+          className={`text-[11px] sm:text-xs font-mono-tabular font-semibold ${
             isDark ? 'text-blue-300' : 'text-[#1E3A8A]'
           }`}
         >
           電子書閱讀完畢 · 全書共 {numPages} 頁
         </div>
-        <h3 className="font-editorial text-xl font-bold">{resource.title}</h3>
+        <h3 className="font-editorial text-base sm:text-xl font-bold leading-snug line-clamp-3">
+          {resource.title}
+        </h3>
         {resource.summary && (
-          <p className="text-xs sm:text-sm opacity-80 leading-relaxed">
+          <p className="text-xs sm:text-sm opacity-80 leading-relaxed line-clamp-3 sm:line-clamp-5">
             {resource.summary}
           </p>
         )}
@@ -349,16 +351,18 @@ const PdfBackCoverLeaf: React.FC<{
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
-        className="relative z-10 pt-4 border-t border-current/15 flex items-center justify-between gap-2 text-xs"
+        className="relative z-10 pt-2.5 sm:pt-4 border-t border-current/15 flex items-center justify-between gap-2 text-xs shrink-0"
       >
-        <span className="font-mono-tabular opacity-70">{resource.author}</span>
+        <span className="font-mono-tabular opacity-70 truncate">
+          {resource.author}
+        </span>
         <button
           type="button"
           onClick={onJumpToCover}
-          className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/25 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/25 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           <BookOpen className="w-3.5 h-3.5" />
-          <span>回到電子書封面</span>
+          <span>回到封面</span>
         </button>
       </div>
     </div>
@@ -576,8 +580,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const basePageHeight = Math.round(basePageWidth / safeAspect);
 
   const isWideStage = stageSize.width >= 768;
-  const availW = Math.max(260, stageSize.width - (isWideStage ? 112 : 44));
-  const availH = Math.max(300, stageSize.height - (isWideStage ? 40 : 24));
+  const availW = Math.max(160, stageSize.width - (isWideStage ? 96 : 28));
+  const availH = Math.max(140, stageSize.height - (isWideStage ? 28 : 16));
   const maxSingleW = isWideStage ? availW / 2 : availW;
   const fittedSingleH = Math.floor(
     Math.min(availH, maxSingleW / safeAspect),
@@ -602,45 +606,43 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       <div
         key={`pdf-cover-front-${resource.id}`}
         data-density="hard"
-        className="w-full h-full bg-[#162756] text-white border border-[#0F1B3D] shadow-inner relative overflow-hidden flex flex-col justify-between p-5 sm:p-8 select-none"
+        className="w-full h-full bg-[#162756] text-white border border-[#0F1B3D] shadow-inner relative overflow-hidden flex flex-col justify-between p-3.5 sm:p-6 md:p-8 select-none"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 w-4 sm:w-5 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
         />
 
-        <div className="relative z-10 space-y-3.5 pl-2">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular text-blue-200 tracking-wide">
+        <div className="relative z-10 space-y-1.5 sm:space-y-3 pl-1.5 sm:pl-2 min-h-0 overflow-hidden">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-blue-200 tracking-wide">
             <span>{resource.resourceType}</span>
             <span aria-hidden="true">·</span>
             <span>{resource.gradeBand}</span>
-            <span aria-hidden="true">·</span>
-            <span>{resource.publishedAt}</span>
           </div>
 
-          <h2 className="font-editorial text-xl sm:text-2xl font-bold leading-snug text-white text-balance">
+          <h2 className="font-editorial text-sm sm:text-xl md:text-2xl font-bold leading-snug text-white text-balance line-clamp-3">
             {resource.title}
           </h2>
 
           {resource.summary && (
-            <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed line-clamp-5">
+            <p className="text-[11px] sm:text-sm text-blue-100/90 leading-relaxed line-clamp-2 sm:line-clamp-4">
               {resource.summary}
             </p>
           )}
         </div>
 
-        <div className="relative z-10 pl-2 pt-4 border-t border-white/15 flex items-end justify-between gap-3">
-          <div className="text-xs text-blue-100/85 space-y-0.5">
-            <div className="text-[11px] text-blue-200/75">
-              {resource.author} · 全書共 {numPages} 頁
+        <div className="relative z-10 pl-1.5 sm:pl-2 pt-2 sm:pt-4 border-t border-white/15 flex items-end justify-between gap-2 shrink-0">
+          <div className="text-[11px] sm:text-xs text-blue-100/85 space-y-0.5 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-blue-200/75 truncate">
+              {resource.author} · 共 {numPages} 頁
             </div>
-            <div className="font-semibold text-white">
+            <div className="font-semibold text-white truncate">
               PesMath 擬真翻頁電子書
             </div>
           </div>
-          <div className="text-right text-[11px] text-amber-200 font-medium flex items-center gap-1 shrink-0">
-            <span>點擊右下書角翻頁</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+          <div className="text-right text-[10px] sm:text-[11px] text-amber-200 font-medium flex items-center gap-0.5 shrink-0">
+            <span>點擊書角翻頁</span>
+            <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
         </div>
       </div>,
@@ -726,9 +728,9 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
               width={basePageWidth}
               height={basePageHeight}
               size="stretch"
-              minWidth={240}
+              minWidth={120}
               maxWidth={720}
-              minHeight={240}
+              minHeight={120}
               maxHeight={820}
               startPage={initialFlipIdx}
               drawShadow={true}

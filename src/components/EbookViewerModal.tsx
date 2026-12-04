@@ -1353,7 +1353,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [resource, showSidebar, showNotesDrawer, showSearchDrawer, activeMode]);
+  }, [
+    resource,
+    showSidebar,
+    showNotesDrawer,
+    showSearchDrawer,
+    activeMode,
+    isFullscreen,
+  ]);
 
   // Load PDF document when in PDF mode (supports local mirrors + direct Drive OAuth stream + same-origin server proxy)
   useEffect(() => {
@@ -1980,49 +1987,93 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     };
   }, [showSidebar, sidebarTab, pdfDoc, activeMode, thumbs]);
 
-  // Track fullscreen state (native Fullscreen API + CSS expanded fallback)
+  // Track native Fullscreen API changes cleanly (when browser supports it)
   useEffect(() => {
     if (!resource) return;
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const docWithWebkit = document as Document & {
+        webkitFullscreenElement?: Element | null;
+      };
+      const nativeActive = Boolean(
+        document.fullscreenElement || docWithWebkit.webkitFullscreenElement,
+      );
+      if (nativeActive) {
+        setIsFullscreen(true);
+      } else {
+        setIsFullscreen(false);
+      }
     };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
   }, [resource]);
 
-  const handleClose = useCallback(() => {
+  const exitFullscreen = useCallback(() => {
     setIsFullscreen(false);
-    if (document.fullscreenElement) {
+    const docWithWebkit = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
       void document.exitFullscreen().catch(() => {});
+    } else if (
+      docWithWebkit.webkitFullscreenElement &&
+      typeof docWithWebkit.webkitExitFullscreen === 'function'
+    ) {
+      try {
+        void docWithWebkit.webkitExitFullscreen();
+      } catch {
+        // ignore
+      }
     }
+  }, []);
+
+  const handleClose = useCallback(() => {
+    exitFullscreen();
     onClose();
-  }, [onClose]);
+  }, [exitFullscreen, onClose]);
 
   const toggleFullscreen = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
-      return;
-    }
-    if (isFullscreen) {
-      setIsFullscreen(false);
-      return;
-    }
-    if (typeof el.requestFullscreen === 'function') {
-      void el
-        .requestFullscreen()
-        .then(() => {
-          setIsFullscreen(true);
+    const el = containerRef.current as
+      | (HTMLDivElement & {
+          webkitRequestFullscreen?: () => Promise<void> | void;
         })
-        .catch(() => {
-          setIsFullscreen(true);
-        });
-    } else {
-      setIsFullscreen(true);
+      | null;
+    if (!el) return;
+    if (isFullscreen) {
+      exitFullscreen();
+      return;
     }
-  }, [isFullscreen]);
+
+    // Enter immersive reading mode immediately (hides top/bottom chrome & sidebars even on iOS/iframes)
+    setShowSidebar(false);
+    setShowSearchDrawer(false);
+    setShowNotesDrawer(false);
+    setShowToolsMenu(false);
+    setIsFullscreen(true);
+
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        const res = el.requestFullscreen();
+        if (res && typeof res.catch === 'function') {
+          void res.catch(() => {
+            // CSS immersive fullscreen remains active
+          });
+        }
+      } catch {
+        // CSS immersive fullscreen remains active
+      }
+    } else if (typeof el.webkitRequestFullscreen === 'function') {
+      try {
+        void el.webkitRequestFullscreen();
+      } catch {
+        // CSS immersive fullscreen remains active
+      }
+    }
+  }, [isFullscreen, exitFullscreen]);
 
   const canSpread =
     activeMode === 'pdf' && stageSize.width >= 768 && numPages > 1;
@@ -2231,6 +2282,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   useEffect(() => {
     if (!resource) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen && !showToolsMenu) {
+        e.preventDefault();
+        exitFullscreen();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setShowSearchDrawer(true);
@@ -2285,6 +2341,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     epubBook,
     epubChapterIdx,
     goToEpubChapter,
+    isFullscreen,
+    showToolsMenu,
+    exitFullscreen,
   ]);
 
   const secondPage =
@@ -2512,12 +2571,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       aria-modal="true"
       aria-labelledby="ebook-viewer-title"
     >
-      {/* Top Reader Control Bar — clean 1-row desktop / 2-row mobile */}
+      {/* Top Reader Control Bar — hidden in immersive fullscreen; clean 1-row desktop / 2-row mobile */}
+      {!isFullscreen && (
       <header className={`border-b px-3 sm:px-5 py-2 shrink-0 ${chromeBgClass}`}>
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2">
           {/* Row 1 (Mobile) / Left (Desktop): Back + Title + Mobile Close */}
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0 md:flex-1">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={handleClose}
@@ -2527,7 +2587,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 <span>返回</span>
               </button>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <BookOpen
                     className={`w-4 h-4 shrink-0 hidden sm:block ${
@@ -2536,7 +2596,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   />
                   <h2
                     id="ebook-viewer-title"
-                    className={`font-editorial text-sm sm:text-base font-bold truncate max-w-[200px] sm:max-w-[280px] lg:max-w-[340px] ${
+                    className={`font-editorial text-sm sm:text-base font-bold truncate ${
                       isDark ? 'text-white' : 'text-stone-950'
                     }`}
                   >
@@ -2544,7 +2604,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </h2>
                 </div>
                 <div
-                  className={`hidden lg:flex items-center gap-1.5 text-xs ${
+                  className={`hidden lg:flex items-center gap-1.5 text-xs truncate ${
                     isDark ? 'text-stone-400' : 'text-stone-500'
                   }`}
                 >
@@ -2591,8 +2651,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           </div>
 
           {/* Row 2 (Mobile) / Right (Desktop): Core Controls + Overflow Tools Menu */}
-          <div className="flex items-center justify-between md:justify-end gap-1.5 min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center justify-between md:justify-end gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* TOC / Sidebar toggle */}
               {showTocButton && (
                 <button
@@ -2627,7 +2687,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       setZoomFactor(1);
                       setPdfLayout('scroll');
                     }}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
                       effectivePdfLayout === 'scroll'
                         ? isDark
                           ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
@@ -2647,7 +2707,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       setZoomFactor(1);
                       setPdfLayout('flipbook');
                     }}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
                       effectivePdfLayout === 'flipbook'
                         ? isDark
                           ? 'bg-zinc-950 text-blue-300 font-semibold shadow-2xs'
@@ -2664,7 +2724,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 </div>
               )}
 
-              {/* Full-Text Search Button (Desktop inline; inside menu on mobile) */}
+              {/* Full-Text Search Button (Large screens inline; inside Tools menu on mobile/tablet) */}
               {canSearchContent && (
                 <button
                   type="button"
@@ -2677,7 +2737,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       return next;
                     });
                   }}
-                  className={`hidden md:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`hidden lg:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     showSearchDrawer
                       ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
                       : btnNeutralClass
@@ -2689,12 +2749,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 </button>
               )}
 
-              {/* Copy Share Link (Desktop inline; inside menu on mobile) */}
+              {/* Copy Share Link (Extra-large screens inline; inside Tools menu on smaller screens) */}
               {shareLinkUrl && (
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
-                  className={`hidden lg:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-medium border rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+                  className={`hidden xl:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-medium border rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${btnNeutralClass}`}
                 >
                   {copiedLink ? (
                     <>
@@ -2733,7 +2793,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Direct Download button (Desktop inline; inside menu on mobile) */}
+              {/* Direct Download button (Large screens inline; inside Tools menu on mobile/tablet) */}
               {source.downloadUrl && (
                 <a
                   href={source.downloadUrl}
@@ -2744,7 +2804,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       ? `${resource.title}.${source.downloadExt}`
                       : undefined
                   }
-                  className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] items-center gap-1.5 whitespace-nowrap transition-colors shrink-0"
+                  className="hidden lg:inline-flex min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] items-center gap-1.5 whitespace-nowrap transition-colors shrink-0"
                   title={`下載原檔 (.${source.downloadExt || 'file'})`}
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
@@ -3052,7 +3112,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               : undefined
                           }
                           onClick={() => setShowToolsMenu(false)}
-                          className="sm:hidden w-full min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#1E3A8A] hover:bg-black/5 flex items-center gap-2"
+                          className="lg:hidden w-full min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#1E3A8A] hover:bg-black/5 flex items-center gap-2"
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" />
                           <span>下載原檔 (.{source.downloadExt || 'file'})</span>
@@ -3093,6 +3153,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Reader Body */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
@@ -3672,11 +3733,29 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           onTouchEnd={handleStageTouchEnd}
           className={`flex-1 min-w-0 min-h-0 relative flex flex-col overflow-hidden transition-colors ${stageBgClass}`}
         >
-          {/* Active Chapter Breadcrumb & Quick Prev/Next Chapter Strip (desktop only; keeps mobile ultra-clean) */}
-          {activeTocEntry &&
+          {/* Floating Exit Fullscreen Button when in Immersive Fullscreen Mode */}
+          {isFullscreen && (
+            <button
+              type="button"
+              onClick={exitFullscreen}
+              className={`fixed top-3 right-3 z-[90] px-3 py-1.5 rounded-full border shadow-lg text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-all ${
+                isDark
+                  ? 'bg-zinc-900/90 border-zinc-700 text-stone-100 hover:bg-zinc-800'
+                  : 'bg-white/95 border-stone-300 text-stone-800 hover:bg-white'
+              }`}
+              title="退出全螢幕閱讀 (Esc)"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span>退出全螢幕</span>
+            </button>
+          )}
+
+          {/* Active Chapter Breadcrumb & Quick Prev/Next Chapter Strip (large screens only; hidden in fullscreen & landscape mobile) */}
+          {!isFullscreen &&
+            activeTocEntry &&
             (activeMode === 'pdf' || activeMode === 'iframe') && (
               <div
-                className={`hidden md:flex px-4 py-1 border-b items-center justify-between gap-2 text-xs shrink-0 ${chromeBgClass}`}
+                className={`hidden lg:flex px-4 py-1 border-b items-center justify-between gap-2 text-xs shrink-0 ${chromeBgClass}`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="truncate">
@@ -4278,8 +4357,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             </div>
           )}
 
-          {/* Bottom Scrubber & Quick Page-Jump Bar (PDF & EPUB multi-unit books) */}
-          {totalUnits > 1 && (
+          {/* Bottom Scrubber & Quick Page-Jump Bar (PDF & EPUB multi-unit books; hidden in immersive fullscreen) */}
+          {!isFullscreen && totalUnits > 1 && (
             <footer
               className={`border-t px-3 sm:px-5 py-2 shrink-0 ${chromeBgClass}`}
             >
