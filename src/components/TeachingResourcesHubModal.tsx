@@ -353,6 +353,7 @@ const HubSectionCardDeck: React.FC<HubSectionCardDeckProps> = ({
   const [activeCardIdx, setActiveCardIdx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const programmaticUntilRef = useRef(0);
+  const lastRailLeftRef = useRef(0);
   const dragStateRef = useRef<{
     isDown: boolean;
     startX: number;
@@ -374,6 +375,8 @@ const HubSectionCardDeck: React.FC<HubSectionCardDeckProps> = ({
     if (cards.length === 0) return;
     const baseOffset = cards[0].offsetLeft;
     const railLeft = rail.scrollLeft;
+    if (Math.abs(railLeft - lastRailLeftRef.current) <= 4) return;
+    lastRailLeftRef.current = railLeft;
     let closestIdx = 0;
     let minDiff = Infinity;
     for (let i = 0; i < cards.length; i++) {
@@ -558,10 +561,10 @@ const HubSectionCardDeck: React.FC<HubSectionCardDeckProps> = ({
           onPointerUp={handlePointerUpOrCancel}
           onPointerCancel={handlePointerUpOrCancel}
           onClickCapture={handleClickCapture}
-          className={`flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar pb-1 pt-0.5 select-none items-stretch ${
+          className={`flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar pb-1 pt-0.5 select-none items-stretch [touch-action:pan-x_pan-y] ${
             isDragging
               ? 'cursor-grabbing'
-              : 'snap-x snap-mandatory scroll-smooth cursor-grab'
+              : 'snap-x snap-proximity cursor-grab'
           }`}
         >
           {section.entries.map((entry, idx) => (
@@ -1072,6 +1075,17 @@ export const TeachingResourcesHubModal: React.FC<
       setActiveSectionId((prev) => (prev === sectionId ? prev : sectionId));
     },
     [],
+  );
+
+  const handleChangeViewMode = useCallback(
+    (nextMode: HubViewMode) => {
+      if (nextMode === viewMode) return;
+      scrollSpyLockUntilRef.current = 0;
+      setSectionSlideAnim(null);
+      setActiveSectionId(groupedDirectorySections[0]?.id ?? null);
+      setViewMode(nextMode);
+    },
+    [viewMode, groupedDirectorySections],
   );
 
   if (!isOpen) return null;
@@ -2030,7 +2044,7 @@ export const TeachingResourcesHubModal: React.FC<
             >
               <button
                 type="button"
-                onClick={() => setViewMode('directory')}
+                onClick={() => handleChangeViewMode('directory')}
                 className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'directory'
                     ? 'bg-white text-[#1E3A8A] shadow-2xs'
@@ -2042,7 +2056,7 @@ export const TeachingResourcesHubModal: React.FC<
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('cards')}
+                onClick={() => handleChangeViewMode('cards')}
                 className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'cards'
                     ? 'bg-white text-[#1E3A8A] shadow-2xs'
@@ -2157,8 +2171,12 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </div>
 
-      {/* Main Scrollable Area */}
-      <div ref={scrollAreaRef} className="flex-1 overflow-y-auto">
+      {/* Main Scrollable Area — keyed by viewMode so switching 目錄 <-> 卡片 always starts a clean scrollable viewport */}
+      <div
+        key={`hub-scroll-${viewMode}`}
+        ref={scrollAreaRef}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+      >
         <div
           ref={sectionsWrapperRef}
           className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-44 sm:pb-52 space-y-4 [overflow-anchor:none]"
