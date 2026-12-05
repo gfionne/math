@@ -26,9 +26,73 @@ import {
 } from './firestoreSync';
 
 const MEETINGS_COLLECTION = 'meetings';
+const MEETING_ROSTERS_COLLECTION = 'meetingRosters';
+const TEACHER_ROSTER_PRESETS_COLLECTION = 'teacherRosterPresets';
+const DEFAULT_TEACHER_ROSTER_PRESET_ID = 'default';
+const MAX_TEACHER_ROSTER_SIZE = 100;
 const PARENT_MEETINGS_COLLECTION = 'parentMeetings';
 const CHECKINS_COLLECTION = 'meetingCheckins';
 const PARENT_CHECKINS_COLLECTION = 'parentCheckins';
+
+export interface PresetTeacherEntry {
+  raw: string;
+  name: string;
+  roleOrNote: string;
+}
+
+export function parsePresetTeacherEntry(rawValue: string): PresetTeacherEntry {
+  const cleaned = String(rawValue ?? '')
+    .trim()
+    .slice(0, 80);
+  if (!cleaned) {
+    return {raw: '', name: '', roleOrNote: ''};
+  }
+  const sepIndex = cleaned.search(/[｜|]/);
+  if (sepIndex > 0) {
+    const name = cleaned.slice(0, sepIndex).trim();
+    const roleOrNote = cleaned.slice(sepIndex + 1).trim();
+    if (name) {
+      return {raw: cleaned, name, roleOrNote};
+    }
+  }
+  return {raw: cleaned, name: cleaned, roleOrNote: ''};
+}
+
+export function normalizePresetTeachersList(
+  entries: readonly string[],
+): string[] {
+  const seenNames = new Set<string>();
+  const result: string[] = [];
+  for (const item of entries) {
+    const trimmed = String(item ?? '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, 80);
+    if (!trimmed) continue;
+    const parsed = parsePresetTeacherEntry(trimmed);
+    if (!parsed.name) continue;
+    const key = parsed.name.toLowerCase();
+    if (seenNames.has(key)) continue;
+    seenNames.add(key);
+    result.push(trimmed);
+    if (result.length >= MAX_TEACHER_ROSTER_SIZE) break;
+  }
+  return result;
+}
+
+export function parseTeacherRosterTextInput(rawText: string): string[] {
+  const tokens = String(rawText ?? '').split(/[\r\n,，、;；]+/);
+  return normalizePresetTeachersList(tokens);
+}
+
+export function matchRosterTeacherWithCheckin(
+  entry: PresetTeacherEntry,
+  checkins: readonly MeetingCheckin[],
+): MeetingCheckin | undefined {
+  const target = entry.name.trim().toLowerCase();
+  if (!target) return undefined;
+  return checkins.find((c) => c.userName.trim().toLowerCase() === target);
+}
 
 export interface MeetingTenantScope {
   siteSlug?: string | null;
@@ -224,6 +288,7 @@ export interface CreateMeetingSessionInput {
   allowLeaveReport?: boolean;
   checkinStartAtMs?: number | null;
   checkinEndAtMs?: number | null;
+  presetTeachers?: string[];
 }
 
 export type MeetingWindowStatus = 'open' | 'not-started' | 'ended' | 'closed';
@@ -582,6 +647,186 @@ export function subscribeMeetings(
       }
     },
   );
+}
+
+export function subscribeMeetingRosters(
+  onUpdate: (rostersByMeetingId: Record<string, string[]>) => void,
+  onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
+): Unsubscribe {
+  if (!auth.currentUser) {
+    onUpdate({});
+    return () => {};
+  }
+
+  const rostersPath = resolveMeetingPath(
+    MEETING_ROSTERS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const q = query(collection(db, rostersPath), limit(100));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const map: Record<string, string[]> = {};
+      for (const snap of snapshot.docs) {
+        const d = snap.data() as Record<string, unknown>;
+        const meetingId = String(d.meetingId ?? snap.id).trim();
+        const rawList = Array.isArray(d.teachers)
+          ? d.teachers.filter((item): item is string => typeof item === 'string')
+          : [];
+        if (meetingId) {
+          map[meetingId] = normalizePresetTeachersList(rawList);
+        }
+      }
+      onUpdate(map);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, rostersPath);
+      } catch (wrapped) {
+        onError?.(
+          formatFriendlyMeetingError(wrapped, '讀取會議預設與會教師名單失敗。'),
+        );
+      }
+    },
+  );
+}
+
+export async function saveMeetingRoster(
+  meetingId: string,
+  teachers: readonly string[],
+  scope?: MeetingTenantScope,
+): Promise<string[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('請先登入管理教師帳號。');
+  }
+  const safeMeetingId = meetingId.trim().slice(0, 90);
+  if (!safeMeetingId) {
+    throw new Error('找不到對應的教師會議場次。');
+  }
+
+  const cleanTeachers = normalizePresetTeachersList(teachers);
+  const rostersPath = resolveMeetingPath(
+    MEETING_ROSTERS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${rostersPath}/${safeMeetingId}`;
+  const rosterRef = doc(db, rostersPath, safeMeetingId);
+
+  try {
+    const existingSnap = await getDoc(rosterRef);
+    if (existingSnap.exists()) {
+      await updateDoc(rosterRef, {
+        teachers: cleanTeachers,
+        updatedByUid: currentUser.uid.slice(0, 128),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const payload: Record<string, unknown> = {
+        meetingId: safeMeetingId,
+        teachers: cleanTeachers,
+        updatedByUid: currentUser.uid.slice(0, 128),
+        updatedAt: serverTimestamp(),
+      };
+      if (scope?.siteSlug && scope?.siteOwnerUid) {
+        payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+      }
+      await setDoc(rosterRef, payload);
+    }
+    return cleanTeachers;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '儲存本場次與會教師名單失敗，請確認具備管理權限。',
+      );
+    }
+  }
+}
+
+export async function getDefaultTeacherRosterPreset(
+  scope?: MeetingTenantScope,
+): Promise<string[]> {
+  if (!auth.currentUser) {
+    return [];
+  }
+  const presetsPath = resolveMeetingPath(
+    TEACHER_ROSTER_PRESETS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${presetsPath}/${DEFAULT_TEACHER_ROSTER_PRESET_ID}`;
+  try {
+    const snap = await getDoc(
+      doc(db, presetsPath, DEFAULT_TEACHER_ROSTER_PRESET_ID),
+    );
+    if (!snap.exists()) return [];
+    const d = snap.data() as Record<string, unknown>;
+    const rawList = Array.isArray(d.teachers)
+      ? d.teachers.filter((item): item is string => typeof item === 'string')
+      : [];
+    return normalizePresetTeachersList(rawList);
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '讀取常用教師名單範本失敗。',
+      );
+    }
+  }
+}
+
+export async function saveDefaultTeacherRosterPreset(
+  teachers: readonly string[],
+  scope?: MeetingTenantScope,
+): Promise<string[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('請先登入管理教師帳號。');
+  }
+  const cleanTeachers = normalizePresetTeachersList(teachers);
+  const presetsPath = resolveMeetingPath(
+    TEACHER_ROSTER_PRESETS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${presetsPath}/${DEFAULT_TEACHER_ROSTER_PRESET_ID}`;
+  const presetRef = doc(db, presetsPath, DEFAULT_TEACHER_ROSTER_PRESET_ID);
+
+  try {
+    const existingSnap = await getDoc(presetRef);
+    if (existingSnap.exists()) {
+      await updateDoc(presetRef, {
+        teachers: cleanTeachers,
+        updatedByUid: currentUser.uid.slice(0, 128),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const payload: Record<string, unknown> = {
+        teachers: cleanTeachers,
+        updatedByUid: currentUser.uid.slice(0, 128),
+        updatedAt: serverTimestamp(),
+      };
+      if (scope?.siteSlug && scope?.siteOwnerUid) {
+        payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+      }
+      await setDoc(presetRef, payload);
+    }
+    return cleanTeachers;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '儲存常用教師名單範本失敗。',
+      );
+    }
+  }
 }
 
 /**
@@ -957,6 +1202,16 @@ export async function createMeetingSession(
 
   try {
     await setDoc(doc(db, targetCollection, id), payload);
+    if (
+      safeAudience === 'teacher' &&
+      input.presetTeachers &&
+      input.presetTeachers.length > 0
+    ) {
+      const cleanTeachers = normalizePresetTeachersList(input.presetTeachers);
+      if (cleanTeachers.length > 0) {
+        await saveMeetingRoster(id, cleanTeachers, scope);
+      }
+    }
     return id;
   } catch (error) {
     try {
@@ -1123,6 +1378,10 @@ export async function deleteMeetingSession(
     scope?.siteSlug,
   );
   const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
+  const rostersPath = resolveMeetingPath(
+    MEETING_ROSTERS_COLLECTION,
+    scope?.siteSlug,
+  );
   const docPath = `${targetCollection}/${safeMeetingId}`;
   try {
     const teacherCheckinQuery =
@@ -1152,12 +1411,13 @@ export async function deleteMeetingSession(
             where('meetingId', '==', safeMeetingId),
           );
 
-    const [teacherSnap, parentSnap, dedicatedSnap, legacySnap] =
+    const [teacherSnap, parentSnap, dedicatedSnap, legacySnap, rosterSnap] =
       await Promise.all([
         getDocs(teacherCheckinQuery),
         getDocs(parentCheckinQuery),
         getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
         getDoc(doc(db, meetingsPath, safeMeetingId)),
+        getDoc(doc(db, rostersPath, safeMeetingId)),
       ]);
     const token = getAccessToken();
     if (token) {
@@ -1178,6 +1438,9 @@ export async function deleteMeetingSession(
     }
     if (legacySnap.exists()) {
       refsToDelete.push(legacySnap.ref);
+    }
+    if (rosterSnap.exists()) {
+      refsToDelete.push(rosterSnap.ref);
     }
     await batchDeleteDocumentRefs(refsToDelete);
   } catch (error) {

@@ -908,6 +908,92 @@
         "isRead",
         "createdAt"
       ]
+    },
+    "MeetingRoster": {
+      "title": "MeetingRoster",
+      "description": "Admin-configured expected participating teacher roster for a teacher meeting session (keyed deterministically by {meetingId}), readable by verified school members so attendees can tap their name without typing.",
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "type": "string",
+          "description": "Parent MeetingSession ID.",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teachers": {
+          "type": "array",
+          "description": "Bounded list of non-PII expected teacher display labels (e.g. '王小明' or '王小明｜四年級導師'), max 100 entries.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "siteOwnerUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the owning teacher when stored inside a tenant /teacherSites/{siteSlug}/meetingRosters subcollection.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin or tenant site owner who updated the roster.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "meetingId",
+        "teachers",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "TeacherRosterPreset": {
+      "title": "TeacherRosterPreset",
+      "description": "Reusable default participating teacher roster template ('default') saved by an admin or tenant site owner for 1-click reuse across meetings.",
+      "type": "object",
+      "properties": {
+        "teachers": {
+          "type": "array",
+          "description": "Bounded list of non-PII teacher display labels, max 100 entries.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "siteOwnerUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the owning teacher when stored inside a tenant /teacherSites/{siteSlug}/teacherRosterPresets subcollection.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin or tenant site owner who saved the preset.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "teachers",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -934,6 +1020,18 @@
         "$ref": "#/entities/MeetingSession"
       },
       "description": "Teacher community meeting sessions publicly readable so all teachers (logged in or not) can receive live check-in notices and scan QR codes; created/updated/deleted only by admins."
+    },
+    "/meetingRosters/{meetingId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingRoster"
+      },
+      "description": "Pre-configured participating teacher list per meeting, readable only by verified school members and admins, writable only by admins."
+    },
+    "/teacherRosterPresets/{presetId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherRosterPreset"
+      },
+      "description": "Reusable default teacher roster template ('default') readable and writable only by admins."
     },
     "/parentMeetings/{meetingId}": {
       "schema": {
@@ -970,6 +1068,18 @@
         "$ref": "#/entities/MeetingSession"
       },
       "description": "Tenant-isolated teacher meeting sessions managed exclusively by the owning teacher of {siteSlug} or root admins."
+    },
+    "/teacherSites/{siteSlug}/meetingRosters/{meetingId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingRoster"
+      },
+      "description": "Tenant-isolated pre-configured participating teacher roster for a meeting under {siteSlug}."
+    },
+    "/teacherSites/{siteSlug}/teacherRosterPresets/{presetId}": {
+      "schema": {
+        "$ref": "#/entities/TeacherRosterPreset"
+      },
+      "description": "Tenant-isolated reusable default teacher roster template ('default') under {siteSlug}."
     },
     "/teacherSites/{siteSlug}/parentMeetings/{meetingId}": {
       "schema": {

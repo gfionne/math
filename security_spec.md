@@ -64,3 +64,13 @@
    - Admin creating a notification without an accompanying `pending -> approved/rejected` request transition -> denied (`get/getAfter` mismatch).
    - Another teacher reading/listing `/teacherNotifications` without matching `recipientUid` -> denied.
    - Recipient mutating `newStatus` or `reviewNote` while marking notification read -> denied (`affectedKeys` & immutability).
+
+## 5. Preset Participating Teacher Rosters (`/meetingRosters/{meetingId}`, `/teacherRosterPresets/default`)
+1. **Verified Teacher Isolation**:
+   - `/meetingRosters/{meetingId}` (and tenant `/teacherSites/{siteSlug}/meetingRosters/{meetingId}`) are readable (`get`, `list`) ONLY by `isAdmin() || isSchoolMember()` (students and unauthenticated visitors are blocked).
+   - Writes (`create`, `update`, `delete`) are restricted strictly to `isAdmin()` (or `isTenantSiteOwner(siteSlug)` when the tenant site is active), and `create` requires Master Gate existence of the parent meeting document.
+2. **Bounded Non-PII List**:
+   - `teachers` array is bounded to at most 100 entries (`<= 80` chars each), storing display labels only without email PII.
+3. **Reusable Default Roster Template (`/teacherRosterPresets/default`)**:
+   - Restricted strictly to `presetId == 'default'`, `allow list: if false`, and admin / tenant-site-owner read/write only.
+

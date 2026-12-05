@@ -485,6 +485,55 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidTeacherRosterList(teachers) {
+      return teachers is list &&
+        teachers.size() <= 100 &&
+        (teachers.size() == 0 || (
+          teachers[0] is string &&
+          teachers[0].size() >= 1 &&
+          teachers[0].size() <= 80
+        ));
+    }
+
+    function isValidMeetingRoster(data) {
+      return data.keys().hasAll([
+        'meetingId',
+        'teachers',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'meetingId',
+        'teachers',
+        'siteOwnerUid',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      data.meetingId is string && isValidId(data.meetingId) && data.meetingId.size() <= 90 &&
+      isValidTeacherRosterList(data.teachers) &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherRosterPreset(data) {
+      return data.keys().hasAll([
+        'teachers',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'teachers',
+        'siteOwnerUid',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      isValidTeacherRosterList(data.teachers) &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
+      data.updatedAt is timestamp;
+    }
+
     function isMeetingWithinWindow(meetingData) {
       return meetingData.isOpen == true &&
         (!('checkinStartAt' in meetingData) || meetingData.checkinStartAt == null || request.time >= meetingData.checkinStartAt) &&
@@ -744,6 +793,61 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(meetingId);
+    }
+
+    match /meetingRosters/{meetingId} {
+      // Pre-configured participating teacher roster per meeting: readable only by verified school members/admins (zero public scrape), writable only by admins
+      allow get: if isValidId(meetingId) && (isAdmin() || isSchoolMember());
+      allow list: if isAdmin() || isSchoolMember();
+
+      allow create: if isAdmin() &&
+        isValidId(meetingId) &&
+        isValidMeetingRoster(incoming()) &&
+        incoming().meetingId == meetingId &&
+        exists(/databases/$(database)/documents/meetings/$(meetingId)) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(meetingId) &&
+        isValidMeetingRoster(incoming()) &&
+        incoming().meetingId == existing().meetingId &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'teachers',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(meetingId);
+    }
+
+    match /teacherRosterPresets/{presetId} {
+      // Reusable default participating teacher roster template ('default') managed strictly by admins
+      allow get: if isValidId(presetId) && presetId == 'default' && isAdmin();
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(presetId) &&
+        presetId == 'default' &&
+        isValidTeacherRosterPreset(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(presetId) &&
+        presetId == 'default' &&
+        isValidTeacherRosterPreset(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'teachers',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(presetId) && presetId == 'default';
     }
 
     match /parentMeetings/{meetingId} {
@@ -1157,6 +1261,83 @@ service cloud.firestore {
 
         allow delete: if isValidSiteSlug(siteSlug) &&
           isValidId(meetingId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /meetingRosters/{meetingId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          isSchoolMember()
+        );
+        allow list: if isAdmin() ||
+          (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
+          isSchoolMember();
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingRoster(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().meetingId == meetingId &&
+          exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(meetingId)) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingRoster(incoming()) &&
+          incoming().meetingId == existing().meetingId &&
+          (!('siteOwnerUid' in existing()) || incoming().siteOwnerUid == existing().siteOwnerUid) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'teachers',
+            'updatedByUid',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /teacherRosterPresets/{presetId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(presetId) && presetId == 'default' && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug)
+        );
+        allow list: if false;
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(presetId) &&
+          presetId == 'default' &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidTeacherRosterPreset(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(presetId) &&
+          presetId == 'default' &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidTeacherRosterPreset(incoming()) &&
+          (!('siteOwnerUid' in existing()) || incoming().siteOwnerUid == existing().siteOwnerUid) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'teachers',
+            'updatedByUid',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(presetId) &&
+          presetId == 'default' &&
           (isAdmin() || isTenantSiteOwner(siteSlug));
       }
 
