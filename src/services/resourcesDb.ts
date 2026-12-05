@@ -252,6 +252,8 @@ function rowToResource(
     resourceType,
   );
 
+  const isPinned = parseBool(getCell(['ispinned', '置頂', '精選']), false);
+
   return {
     id,
     title,
@@ -267,8 +269,8 @@ function rowToResource(
     publishedAt:
       getCell(['publishedat', '發布日期', '更新日期', '日期']) ||
       new Date().toISOString().slice(0, 10),
-    isPublic: parseBool(getCell(['ispublic', '公開', '對外公開']), true),
-    isPinned: parseBool(getCell(['ispinned', '置頂', '精選']), false),
+    isPublic: parseBool(getCell(['ispublic', '公開', '對外公開']), true) || isPinned,
+    isPinned,
     rowIndex,
   };
 }

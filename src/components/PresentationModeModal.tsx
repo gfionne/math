@@ -19,7 +19,13 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import {JournalPost} from '../types/journal';
+import {
+  AssessmentQuestion,
+  ClassBoardItem,
+  JournalPost,
+  SpotlightEntry,
+  TeachingResource,
+} from '../types/journal';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   estimateReadMinutes,
@@ -32,19 +38,27 @@ const ROTATION_INTERVAL_MS = 15000;
 interface PresentationModeModalProps {
   isOpen: boolean;
   posts: JournalPost[];
+  spotlightItems?: SpotlightEntry[];
   siteTitle: string;
   checkPostLocked?: (post: JournalPost) => boolean;
   onClose: () => void;
   onSelectPost: (post: JournalPost) => void;
+  onSelectResource?: (resource: TeachingResource) => void;
+  onSelectAssessment?: (question: AssessmentQuestion) => void;
+  onSelectClassBoard?: (item: ClassBoardItem) => void;
 }
 
 export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   isOpen,
   posts,
+  spotlightItems,
   siteTitle,
   checkPostLocked,
   onClose,
   onSelectPost,
+  onSelectResource,
+  onSelectAssessment,
+  onSelectClassBoard,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -58,6 +72,15 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const slides = useMemo<SpotlightEntry[]>(() => {
+    if (spotlightItems && spotlightItems.length > 0) return spotlightItems;
+    return posts.map((p) => ({
+      kind: 'post' as const,
+      id: `post:${p.slug}`,
+      post: p,
+    }));
+  }, [spotlightItems, posts]);
+
   // Reset state cleanly whenever entering Presentation Mode
   useEffect(() => {
     if (!isOpen) return;
@@ -67,13 +90,13 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     setCopiedUrl(false);
   }, [isOpen]);
 
-  // Keep activeIndex in bounds if posts array changes
+  // Keep activeIndex in bounds if slides array changes
   useEffect(() => {
-    if (posts.length > 0 && activeIndex >= posts.length) {
+    if (slides.length > 0 && activeIndex >= slides.length) {
       setActiveIndex(0);
       setRemainingMs(ROTATION_INTERVAL_MS);
     }
-  }, [posts.length, activeIndex]);
+  }, [slides.length, activeIndex]);
 
   // Track native browser fullscreen changes
   useEffect(() => {
@@ -98,14 +121,14 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
   const goToIndex = useCallback(
     (nextIndex: number) => {
-      if (posts.length === 0) return;
+      if (slides.length === 0) return;
       const normalized =
-        ((nextIndex % posts.length) + posts.length) % posts.length;
+        ((nextIndex % slides.length) + slides.length) % slides.length;
       setActiveIndex(normalized);
       setRemainingMs(ROTATION_INTERVAL_MS);
       setCopiedUrl(false);
     },
-    [posts.length],
+    [slides.length],
   );
 
   const handlePrev = useCallback(() => {
@@ -135,7 +158,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
   // 15-second auto-carousel timer using wall-clock timestamps to prevent drift
   useEffect(() => {
-    if (!isOpen || isPaused || posts.length <= 1) return;
+    if (!isOpen || isPaused || slides.length <= 1) return;
 
     let lastTick = Date.now();
     const timer = window.setInterval(() => {
@@ -146,7 +169,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       setRemainingMs((prev) => {
         const next = prev - delta;
         if (next <= 0) {
-          setActiveIndex((idx) => (idx + 1) % posts.length);
+          setActiveIndex((idx) => (idx + 1) % slides.length);
           setCopiedUrl(false);
           return ROTATION_INTERVAL_MS;
         }
@@ -155,7 +178,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }, 100);
 
     return () => window.clearInterval(timer);
-  }, [isOpen, isPaused, posts.length, activeIndex]);
+  }, [isOpen, isPaused, slides.length, activeIndex]);
 
   // Keyboard shortcuts for presenter remote / keyboard control
   useEffect(() => {
@@ -181,12 +204,22 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, handleClose, handleNext, handlePrev, togglePause]);
 
-  const currentPost = posts[activeIndex] ?? posts[0] ?? null;
+  const currentSlide = slides[activeIndex] ?? slides[0] ?? null;
 
   const currentShareUrl = useMemo(() => {
-    if (typeof window === 'undefined' || !currentPost) return '';
-    return `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(currentPost.slug)}`;
-  }, [currentPost]);
+    if (typeof window === 'undefined' || !currentSlide) return '';
+    const base = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+    if (currentSlide.kind === 'post') {
+      return `${base}#post=${encodeURIComponent(currentSlide.post.slug)}`;
+    }
+    if (currentSlide.kind === 'resource') {
+      return `${base}#resources`;
+    }
+    if (currentSlide.kind === 'assessment') {
+      return `${base}#assessment`;
+    }
+    return base;
+  }, [currentSlide]);
 
   // Generate QR code synced strictly to the currently displayed slide's article
   useEffect(() => {
@@ -219,23 +252,110 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     });
   }, [currentShareUrl]);
 
-  if (!isOpen || !currentPost) return null;
+  if (!isOpen || !currentSlide) return null;
 
-  const isLocked = checkPostLocked ? checkPostLocked(currentPost) : false;
-  const normalizedCover = normalizeDriveImageUrl(currentPost.coverImageUrl);
+  const slideMeta = (() => {
+    if (currentSlide.kind === 'post') {
+      const p = currentSlide.post;
+      return {
+        key: currentSlide.id,
+        title: p.title,
+        summary:
+          p.summary ||
+          '點擊閱讀本期精選專欄全文，探索西門數學教育實踐、共備紀錄與課堂教學資源。',
+        categoryText: formatCategoryDisplay(p.category),
+        tagText: p.academicYear,
+        author: p.author,
+        date: p.publishedAt,
+        readLabel: `${estimateReadMinutes(p.content || p.summary)} 分鐘閱讀`,
+        coverImageUrl: p.coverImageUrl || '',
+        embedUrl: p.embedUrl || '',
+        embedLabel: p.embedLabel || '附帶隨課互動網頁與雲端教材',
+        isLocked: checkPostLocked ? checkPostLocked(p) : false,
+        ctaLabel: '開啟此篇文章',
+      };
+    }
+    if (currentSlide.kind === 'resource') {
+      const r = currentSlide.resource;
+      return {
+        key: currentSlide.id,
+        title: r.title,
+        summary: r.summary || '點擊開啟教學資源完整說明、學習單或互動電子書。',
+        categoryText: `教學資源 · ${r.resourceType}`,
+        tagText: r.gradeBand,
+        author: r.author,
+        date: r.publishedAt,
+        readLabel: '公開免登入瀏覽',
+        coverImageUrl: '',
+        embedUrl: r.resourceUrl || '',
+        embedLabel: r.title,
+        isLocked: false,
+        ctaLabel: '開啟教學資源',
+      };
+    }
+    if (currentSlide.kind === 'assessment') {
+      const q = currentSlide.question;
+      return {
+        key: currentSlide.id,
+        title: q.stem,
+        summary: `${q.unitTitle || q.domainTopic} · ${
+          q.questionType === 'single-choice' ? '單選題' : '建構反應題'
+        }（${q.cognitiveLevel} · 難度：${q.difficulty}）｜點擊立即線上作答與檢視解析。`,
+        categoryText: `檢測題庫 · ${q.grade}`,
+        tagText: q.cognitiveLevel,
+        author: q.author,
+        date: q.academicYear,
+        readLabel: '公開免登入練習',
+        coverImageUrl: q.imageUrl || '',
+        embedUrl: '',
+        embedLabel: '',
+        isLocked: false,
+        ctaLabel: '前往作答此題',
+      };
+    }
+    const cb = currentSlide.item;
+    return {
+      key: currentSlide.id,
+      title: cb.title,
+      summary: cb.summary || cb.content || '點擊前往班級網頁檢視詳細公告與檔案。',
+      categoryText: `班網 · ${cb.category}`,
+      tagText: cb.date,
+      author: '班級公告',
+      date: cb.date,
+      readLabel: '公開免登入觀看',
+      coverImageUrl: '',
+      embedUrl: cb.fileUrl || '',
+      embedLabel: cb.fileLabel || cb.title,
+      isLocked: false,
+      ctaLabel: '前往查看班網',
+    };
+  })();
+
+  const handleOpenCurrentSlide = () => {
+    handleClose();
+    if (currentSlide.kind === 'post') {
+      onSelectPost(currentSlide.post);
+    } else if (currentSlide.kind === 'resource') {
+      onSelectResource?.(currentSlide.resource);
+    } else if (currentSlide.kind === 'assessment') {
+      onSelectAssessment?.(currentSlide.question);
+    } else {
+      onSelectClassBoard?.(currentSlide.item);
+    }
+  };
+
+  const isLocked = slideMeta.isLocked;
+  const normalizedCover = normalizeDriveImageUrl(slideMeta.coverImageUrl);
   const hasCover = Boolean(
-    !isLocked && normalizedCover && !failedImageSlugs[currentPost.slug],
+    !isLocked && normalizedCover && !failedImageSlugs[slideMeta.key],
   );
-  const embedMeta = currentPost.embedUrl
-    ? inferEmbedProvider(currentPost.embedUrl)
+  const embedMeta = slideMeta.embedUrl
+    ? inferEmbedProvider(slideMeta.embedUrl)
     : null;
-  const readMins = estimateReadMinutes(
-    currentPost.content || currentPost.summary,
-  );
-  const categoryText = formatCategoryDisplay(currentPost.category);
+  const categoryText = slideMeta.categoryText;
   const secondsLeft = Math.max(1, Math.ceil(remainingMs / 1000));
   const progressFraction =
-    posts.length > 1
+    slides.length > 1
       ? Math.min(1, Math.max(0, 1 - remainingMs / ROTATION_INTERVAL_MS))
       : 1;
   const activeQrDataUrl =
@@ -274,17 +394,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             ·
           </span>
           <span className="text-xs sm:text-sm text-blue-200/90 whitespace-nowrap hidden sm:inline">
-            簡報模式（本期焦點自動輪播）
+            簡報模式（全部精選自動輪播）
           </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {posts.length > 1 && (
+          {slides.length > 1 && (
             <>
               <div className="flex items-center gap-1 text-xs font-mono-tabular text-blue-100/95 px-2.5 py-1.5 rounded-lg bg-white/8 border border-white/12 whitespace-nowrap">
                 <span>
                   {String(activeIndex + 1).padStart(2, '0')} /{' '}
-                  {String(posts.length).padStart(2, '0')}
+                  {String(slides.length).padStart(2, '0')}
                 </span>
                 <span aria-hidden="true" className="text-white/35 mx-1">
                   ·
@@ -382,11 +502,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       <main className="flex-1 min-h-0 w-full max-w-[1380px] mx-auto px-4 sm:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-stretch">
         {/* Left 8 Columns: High-Contrast Archival Slide Card */}
         <article
-          key={currentPost.slug}
-          onClick={() => {
-            handleClose();
-            onSelectPost(currentPost);
-          }}
+          key={slideMeta.key}
+          onClick={handleOpenCurrentSlide}
           className="lg:col-span-8 min-w-0 bg-[#FBF9F5] text-stone-950 rounded-2xl border border-stone-200/80 shadow-2xl overflow-hidden flex flex-col cursor-pointer group"
         >
           {/* Slide Hero Stage */}
@@ -395,13 +512,13 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               <>
                 <img
                   src={normalizedCover}
-                  alt={currentPost.title}
+                  alt={slideMeta.title}
                   draggable={false}
                   referrerPolicy="no-referrer"
                   onError={() =>
                     setFailedImageSlugs((prev) => ({
                       ...prev,
-                      [currentPost.slug]: true,
+                      [slideMeta.key]: true,
                     }))
                   }
                   className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
@@ -515,7 +632,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 ·
               </span>
               <span className="font-mono-tabular text-blue-100">
-                {currentPost.academicYear}
+                {slideMeta.tagText}
               </span>
               {isLocked && (
                 <>
@@ -535,7 +652,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           <div className="p-6 sm:p-8 lg:p-10 flex-1 min-h-0 flex flex-col justify-between gap-5">
             <div className="space-y-4 min-w-0">
               <h1 className="font-editorial text-2xl sm:text-3xl lg:text-[34px] font-bold text-stone-950 leading-[1.28] text-balance line-clamp-3 group-hover:text-[var(--site-primary)] transition-colors">
-                {currentPost.title}
+                {slideMeta.title}
               </h1>
 
               {isLocked ? (
@@ -547,11 +664,10 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               ) : (
                 <>
                   <p className="text-base sm:text-lg lg:text-[19px] text-stone-700 leading-[1.68] line-clamp-4">
-                    {currentPost.summary ||
-                      '點擊閱讀本期精選專欄全文，探索西門數學教育實踐、共備紀錄與課堂教學資源。'}
+                    {slideMeta.summary}
                   </p>
 
-                  {currentPost.embedUrl && embedMeta && (
+                  {slideMeta.embedUrl && embedMeta && (
                     <div className="pt-1">
                       <div className="px-4 py-3 rounded-xl bg-[#F2EDE4] border border-stone-200/90 flex items-center justify-between gap-3 text-sm text-stone-800">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -563,7 +679,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                             ·
                           </span>
                           <span className="truncate font-medium">
-                            {currentPost.embedLabel || '附帶隨課互動網頁與雲端教材'}
+                            {slideMeta.embedLabel}
                           </span>
                         </div>
                       </div>
@@ -577,24 +693,24 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             <div className="pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-stone-600">
               <div className="flex items-center gap-2 min-w-0 truncate">
                 <span className="font-semibold text-stone-900">
-                  {currentPost.author}
+                  {slideMeta.author}
                 </span>
                 <span aria-hidden="true" className="text-stone-400">
                   ·
                 </span>
                 <span className="font-mono-tabular">
-                  {currentPost.publishedAt}
+                  {slideMeta.date}
                 </span>
                 <span aria-hidden="true" className="text-stone-400">
                   ·
                 </span>
                 <span>
-                  {isLocked ? '限登入教師觀看' : `${readMins} 分鐘閱讀`}
+                  {isLocked ? '限登入教師觀看' : slideMeta.readLabel}
                 </span>
               </div>
 
               <span className="px-4 py-2 rounded-lg bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold group-hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
-                <span>開啟此篇文章</span>
+                <span>{slideMeta.ctaLabel}</span>
                 <ArrowRight className="w-4 h-4" />
               </span>
             </div>
@@ -609,7 +725,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               <span>手機掃碼 · 閱讀本篇焦點</span>
             </div>
             <p className="text-xs sm:text-sm text-blue-100/85">
-              掃描下方 QR Code 即可直接前往目前輪播的文章
+              掃描下方 QR Code 即可直接前往目前輪播的精選內容
             </p>
           </div>
 
@@ -617,7 +733,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             {activeQrDataUrl ? (
               <img
                 src={activeQrDataUrl}
-                alt={`掃碼前往「${currentPost.title}」QR Code`}
+                alt={`掃碼前往「${slideMeta.title}」QR Code`}
                 className="w-full h-full object-contain"
               />
             ) : (
@@ -629,10 +745,10 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             <div className="space-y-1">
               <div className="text-[11px] font-mono-tabular text-blue-200/80">
                 當前輪播目標（{String(activeIndex + 1).padStart(2, '0')} /{' '}
-                {String(posts.length).padStart(2, '0')}）
+                {String(slides.length).padStart(2, '0')}）
               </div>
               <div className="text-sm sm:text-base font-bold text-white line-clamp-2 leading-snug px-1">
-                {currentPost.title}
+                {slideMeta.title}
               </div>
             </div>
 
@@ -645,28 +761,27 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 {copiedUrl ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-[#FDE68A]" />
-                    <span>已複製文章連結</span>
+                    <span>已複製精選連結</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>複製此篇連結</span>
+                    <span>複製此則連結</span>
                   </>
                 )}
               </button>
             </div>
 
-            {posts.length > 1 && (
+            {slides.length > 1 && (
               <div
                 className="pt-2 border-t border-white/15 flex items-center justify-center gap-1.5 flex-wrap"
-                aria-label="選擇輪播文章"
+                aria-label="選擇輪播項目"
               >
-                {posts.map((item, idx) => (
+                {slides.map((item, idx) => (
                   <button
-                    key={item.slug}
+                    key={item.id}
                     type="button"
                     onClick={() => goToIndex(idx)}
-                    title={item.title}
                     className={`px-2.5 py-1 rounded-md text-xs font-mono-tabular font-semibold transition-colors ${
                       idx === activeIndex
                         ? 'bg-[#FDE68A] text-[#081433]'

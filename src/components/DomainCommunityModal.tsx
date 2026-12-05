@@ -160,6 +160,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     category: string;
     academicYear: string;
     status: PostStatus;
+    isFeatured: boolean;
     summary: string;
     embedUrl: string;
     embedLabel: string;
@@ -168,6 +169,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     category: '領域會議',
     academicYear: ACADEMIC_YEAR_OPTIONS[0] || '114 學年度',
     status: 'Published',
+    isFeatured: false,
     summary: '',
     embedUrl: '',
     embedLabel: '',
@@ -418,6 +420,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
       category: preferredCat,
       academicYear: preferredYear,
       status: 'Published',
+      isFeatured: false,
       summary: '',
       embedUrl: '',
       embedLabel: '',
@@ -503,8 +506,11 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
           quickPostDraft.academicYear,
         publishedAt: today,
         author: user?.displayName || defaultAuthorName,
-        isFeatured: false,
-        status: quickPostDraft.status,
+        isFeatured: quickPostDraft.isFeatured,
+        status:
+          quickPostDraft.isFeatured && quickPostDraft.status === 'Restricted'
+            ? 'Published'
+            : quickPostDraft.status,
         coverImageUrl: '',
         embedUrl: resolvedUrl,
         embedLabel: resolvedLabel,
@@ -1548,14 +1554,19 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                       發布權限
                     </label>
                     <select
-                      value={quickPostDraft.status}
+                      value={
+                        quickPostDraft.isFeatured
+                          ? 'Published'
+                          : quickPostDraft.status
+                      }
+                      disabled={quickPostDraft.isFeatured}
                       onChange={(e) =>
                         setQuickPostDraft((prev) => ({
                           ...prev,
                           status: e.target.value as PostStatus,
                         }))
                       }
-                      className="w-full min-h-[38px] px-3 py-1.5 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full min-h-[38px] px-3 py-1.5 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] disabled:bg-stone-100 disabled:text-stone-700"
                     >
                       <option value="Published">Published（公開發布）</option>
                       <option value="Restricted">
@@ -1564,6 +1575,25 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                     </select>
                   </div>
                 </div>
+
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#F7F4EE] border border-stone-200 text-xs font-semibold text-stone-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={quickPostDraft.isFeatured}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setQuickPostDraft((prev) => ({
+                        ...prev,
+                        isFeatured: checked,
+                        status: checked ? 'Published' : prev.status,
+                      }));
+                    }}
+                    className="w-4 h-4 accent-[#1E3A8A]"
+                  />
+                  <span>
+                    加入「全部精選」（勾選即開放公開免登入觀看，不用鎖住）
+                  </span>
+                </label>
               </div>
 
               {/* Step 3: Title, Optional URL, Summary */}

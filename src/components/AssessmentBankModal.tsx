@@ -117,6 +117,7 @@ const createEmptyQuestion = (
   difficulty: '中等',
   author: defaultAuthor,
   isPublished: true,
+  isFeatured: false,
 });
 
 function resolveSingleChoiceCorrectIndex(q: AssessmentQuestion): number {
@@ -257,7 +258,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   }, [isOpen, disableEscapeClose, editorState.isOpen, onClose]);
 
   const publishedQuestions = useMemo(
-    () => questions.filter((q) => q.isPublished),
+    () => questions.filter((q) => q.isPublished || q.isFeatured),
     [questions],
   );
 
@@ -580,6 +581,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
         options: paddedOptions,
         hint: q.hint || '',
         imageUrl: q.imageUrl || '',
+        isFeatured: Boolean(q.isFeatured),
       },
     });
   };
@@ -603,6 +605,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
         options: paddedOptions,
         hint: q.hint || '',
         imageUrl: q.imageUrl || '',
+        isFeatured: Boolean(q.isFeatured),
       },
     });
   };
@@ -689,6 +692,8 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       hint: d.hint?.trim() || '',
       imageUrl: d.imageUrl?.trim() ? normalizeDriveImageUrl(d.imageUrl.trim()) : '',
       author: d.author.trim() || defaultAuthorName || 'PesMath 數學領域社群',
+      isFeatured: Boolean(d.isFeatured),
+      isPublished: d.isPublished || Boolean(d.isFeatured),
     };
 
     setIsSavingDraft(true);
@@ -1901,13 +1906,23 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                             <span aria-hidden="true">·</span>
                             <span
                               className={
-                                q.isPublished
+                                q.isPublished || q.isFeatured
                                   ? 'text-emerald-800 font-semibold'
                                   : 'text-amber-800 font-semibold'
                               }
                             >
-                              {q.isPublished ? '已發布' : '草稿（學生不可見）'}
+                              {q.isPublished || q.isFeatured
+                                ? '已發布'
+                                : '草稿（學生不可見）'}
                             </span>
+                            {q.isFeatured && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-semibold text-[#1E3A8A]">
+                                  全部精選（公開）
+                                </span>
+                              </>
+                            )}
                           </div>
                           <p className="text-sm text-stone-900 line-clamp-2 leading-snug">
                             {q.stem}
@@ -2352,10 +2367,20 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                   />
                 </label>
 
-                <label className="flex items-center gap-2 text-xs font-semibold text-stone-800 pt-4 cursor-pointer">
+                <label
+                  className={`flex items-center gap-2 text-xs font-semibold pt-4 ${
+                    editorState.draft.isFeatured
+                      ? 'text-stone-500 cursor-not-allowed'
+                      : 'text-stone-800 cursor-pointer'
+                  }`}
+                >
                   <input
                     type="checkbox"
-                    checked={editorState.draft.isPublished}
+                    checked={
+                      editorState.draft.isPublished ||
+                      Boolean(editorState.draft.isFeatured)
+                    }
+                    disabled={Boolean(editorState.draft.isFeatured)}
                     onChange={(e) =>
                       setEditorState((prev) => ({
                         ...prev,
@@ -2364,9 +2389,35 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                     }
                     className="w-4 h-4 rounded border-stone-300 text-[#1E3A8A]"
                   />
-                  <span>立即公開給學生練習</span>
+                  <span>
+                    {editorState.draft.isFeatured
+                      ? '已自動開放公開練習'
+                      : '立即公開給學生練習'}
+                  </span>
                 </label>
               </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#F7F4EE] border border-stone-200 text-xs font-semibold text-stone-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editorState.draft.isFeatured)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setEditorState((prev) => ({
+                      ...prev,
+                      draft: {
+                        ...prev.draft,
+                        isFeatured: checked,
+                        isPublished: checked ? true : prev.draft.isPublished,
+                      },
+                    }));
+                  }}
+                  className="w-4 h-4 rounded border-stone-300 text-[#1E3A8A]"
+                />
+                <span>
+                  加入「全部精選」（勾選即開放公開免登入練習，不用鎖住）
+                </span>
+              </label>
 
               <div className="pt-4 border-t border-stone-200 flex items-center justify-end gap-2">
                 <button

@@ -140,6 +140,8 @@ function rowToClassBoardItem(
     getCell(['date', '日期', 'startDate', '發布日期']) ||
     new Date().toISOString().slice(0, 10);
 
+  const isPinned = parseBool(getCell(['ispinned', '置頂', '精選']), false);
+
   return {
     id,
     category,
@@ -150,8 +152,8 @@ function rowToClassBoardItem(
     content: getCell(['content', '內容', '詳情']),
     fileUrl: getCell(['fileurl', '連結', '檔案連結', '下載連結']) || undefined,
     fileLabel: getCell(['filelabel', '檔案名稱', '按鈕文字']) || undefined,
-    isPinned: parseBool(getCell(['ispinned', '置頂', '精選']), false),
-    isPublished: parseBool(getCell(['ispublished', '公開', '發布']), true),
+    isPinned,
+    isPublished: parseBool(getCell(['ispublished', '公開', '發布']), true) || isPinned,
     updatedAt: getCell(['updatedat', '更新日期']) || date,
     rowIndex,
   };

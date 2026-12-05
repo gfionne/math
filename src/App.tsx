@@ -199,6 +199,7 @@ import {
   ResourceGradeBand,
   SignatureStorageConfig,
   SiteSettings,
+  SpotlightEntry,
   SpreadsheetMeta,
   TeacherSiteConfig,
   TeacherSiteEnabledChannels,
@@ -721,9 +722,13 @@ function MainKnowledgeBaseApp() {
     !isSchoolAuthorized && lockedNavOptions.includes('class-403');
 
   const checkPostLocked = useCallback(
-    (post: JournalPost) =>
-      (!isPersonalSite && !isXimenAuthorized) ||
-      isPostLocked(post, lockedCategories, isSchoolAuthorized),
+    (post: JournalPost) => {
+      if (post.isFeatured && post.status !== 'Draft') return false;
+      return (
+        (!isPersonalSite && !isXimenAuthorized) ||
+        isPostLocked(post, lockedCategories, isSchoolAuthorized)
+      );
+    },
     [isPersonalSite, isXimenAuthorized, lockedCategories, isSchoolAuthorized],
   );
 
@@ -1763,7 +1768,7 @@ function MainKnowledgeBaseApp() {
 
   const visibleResources = useMemo(() => {
     return resources
-      .filter((r) => canManageCurrentSite || r.isPublic)
+      .filter((r) => canManageCurrentSite || r.isPublic || r.isPinned)
       .filter((r) => {
         if (
           resourceGradeFilter !== '全部年段' &&
@@ -1780,9 +1785,107 @@ function MainKnowledgeBaseApp() {
   }, [resources, canManageCurrentSite, resourceGradeFilter]);
 
   const publishedAssessmentQuestions = useMemo(
-    () => assessmentQuestions.filter((item) => item.isPublished),
+    () =>
+      assessmentQuestions.filter(
+        (item) => item.isPublished || item.isFeatured,
+      ),
     [assessmentQuestions],
   );
+
+  const featuredSpotlightItems = useMemo<SpotlightEntry[]>(() => {
+    const showJournal = personalVisibleChannels
+      ? personalVisibleChannels.includes('journal')
+      : true;
+    const showResources = personalVisibleChannels
+      ? personalVisibleChannels.includes('resources')
+      : true;
+    const showAssessment = personalVisibleChannels
+      ? personalVisibleChannels.includes('assessment')
+      : true;
+    const showClassBoard = personalVisibleChannels
+      ? personalVisibleChannels.includes('classboard')
+      : false;
+
+    const entries: SpotlightEntry[] = [];
+
+    if (showJournal) {
+      posts
+        .filter((p) => p.status !== 'Draft' && p.isFeatured)
+        .forEach((p) => {
+          entries.push({
+            kind: 'post',
+            id: `post:${p.slug}`,
+            post: p,
+          });
+        });
+    }
+
+    if (showResources) {
+      resources
+        .filter((r) => r.isPinned)
+        .forEach((r) => {
+          entries.push({
+            kind: 'resource',
+            id: `resource:${r.id}`,
+            resource: r,
+          });
+        });
+    }
+
+    if (showAssessment) {
+      assessmentQuestions
+        .filter((q) => q.isFeatured)
+        .forEach((q) => {
+          entries.push({
+            kind: 'assessment',
+            id: `assessment:${q.id}`,
+            question: q,
+          });
+        });
+    }
+
+    if (showClassBoard) {
+      classBoardItems
+        .filter((cb) => cb.isPinned)
+        .forEach((cb) => {
+          entries.push({
+            kind: 'classboard',
+            id: `classboard:${cb.id}`,
+            item: cb,
+          });
+        });
+    }
+
+    if (entries.length > 0) {
+      return entries;
+    }
+
+    if (showJournal) {
+      const published = posts.filter((p) => p.status !== 'Draft');
+      const pool = published.length > 0 ? published : posts;
+      return pool.slice(0, 4).map((p) => ({
+        kind: 'post' as const,
+        id: `post:${p.slug}`,
+        post: p,
+      }));
+    }
+
+    if (showClassBoard && classBoardItems.length > 0) {
+      return classBoardItems.slice(0, 4).map((cb) => ({
+        kind: 'classboard' as const,
+        id: `classboard:${cb.id}`,
+        item: cb,
+      }));
+    }
+
+    return [];
+  }, [
+    personalVisibleChannels,
+    posts,
+    resources,
+    assessmentQuestions,
+    classBoardItems,
+  ]);
 
   const handleOpenResourcesHub = useCallback(
     (initialResource?: TeachingResource) => {
@@ -4024,7 +4127,7 @@ function MainKnowledgeBaseApp() {
                   setSelectedCategory('全部分類');
                   setViewMode('cards');
                   const fallbackChannel: PortalMajorChannel =
-                    featuredSpotlightPosts.length > 0
+                    featuredSpotlightItems.length > 0
                       ? 'all'
                       : personalVisibleChannels?.includes('journal') !== false
                         ? 'journal'
@@ -4048,7 +4151,7 @@ function MainKnowledgeBaseApp() {
                 } else if (ch.id === 'classboard') {
                   return false;
                 }
-                if (ch.id === 'all' && featuredSpotlightPosts.length === 0) {
+                if (ch.id === 'all' && featuredSpotlightItems.length === 0) {
                   return false;
                 }
                 return true;
@@ -5199,6 +5302,7 @@ function MainKnowledgeBaseApp() {
             posts={posts}
             filteredPosts={filteredPosts}
             featuredPosts={featuredSpotlightPosts}
+            spotlightItems={featuredSpotlightItems}
             topicGroups={topicGroups}
             availableCategories={availableCategories}
             categoryCounts={categoryCounts}
@@ -5827,12 +5931,29 @@ function MainKnowledgeBaseApp() {
             ? featuredSpotlightPosts
             : filteredPosts
         }
+        spotlightItems={
+          featuredSpotlightItems.length > 0
+            ? featuredSpotlightItems
+            : undefined
+        }
         siteTitle={siteSettings.siteTitle}
         checkPostLocked={checkPostLocked}
         onClose={() => setIsPresentationModeOpen(false)}
         onSelectPost={(targetPost) => {
           setIsPresentationModeOpen(false);
           setActivePost(targetPost);
+        }}
+        onSelectResource={(targetRes) => {
+          setIsPresentationModeOpen(false);
+          handleOpenResourcesHub(targetRes);
+        }}
+        onSelectAssessment={(targetQuestion) => {
+          setIsPresentationModeOpen(false);
+          handleOpenAssessmentBank(targetQuestion.grade, targetQuestion.id);
+        }}
+        onSelectClassBoard={(targetItem) => {
+          setIsPresentationModeOpen(false);
+          handleOpenClassBoard(targetItem.category);
         }}
       />
 

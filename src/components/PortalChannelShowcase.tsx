@@ -29,6 +29,7 @@ import {
   ClassBoardItem,
   JournalPost,
   ResourceGradeBand,
+  SpotlightEntry,
   TeachingResource,
 } from '../types/journal';
 import {formatCategoryDisplay, TopicGroup} from '../utils/postFormatting';
@@ -61,6 +62,7 @@ interface PortalChannelShowcaseProps {
   posts: JournalPost[];
   filteredPosts: JournalPost[];
   featuredPosts: JournalPost[];
+  spotlightItems?: SpotlightEntry[];
   topicGroups?: TopicGroup[];
   availableCategories: string[];
   categoryCounts: Map<string, number>;
@@ -214,6 +216,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   posts,
   filteredPosts,
   featuredPosts,
+  spotlightItems,
   availableCategories,
   categoryCounts,
   selectedCategory,
@@ -275,6 +278,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
   const lastHandledJumpNonceRef = useRef<number>(0);
 
+  const resolvedSpotlightItems: SpotlightEntry[] = useMemo(() => {
+    if (spotlightItems && spotlightItems.length > 0) {
+      return spotlightItems;
+    }
+    return featuredPosts.map((p) => ({
+      kind: 'post' as const,
+      id: `post:${p.slug}`,
+      post: p,
+    }));
+  }, [spotlightItems, featuredPosts]);
+
   const effectiveChannelTabs = useMemo(() => {
     const allowedSet = visibleChannels
       ? new Set<PortalMajorChannel>(visibleChannels)
@@ -288,13 +302,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         ]);
     return PORTAL_MAJOR_CHANNELS.filter((c) => {
       if (!allowedSet.has(c.id)) return false;
-      if (c.id === 'all' && featuredPosts.length === 0) return false;
+      if (c.id === 'all' && resolvedSpotlightItems.length === 0) return false;
       return true;
     }).map((c) => ({
       id: c.id,
       label: channelLabelOverrides?.[c.id] || c.label,
     }));
-  }, [visibleChannels, channelLabelOverrides, featuredPosts.length]);
+  }, [visibleChannels, channelLabelOverrides, resolvedSpotlightItems.length]);
 
   const safeActiveChannel: PortalMajorChannel = useMemo(() => {
     if (effectiveChannelTabs.some((c) => c.id === activeChannel)) {
@@ -325,7 +339,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const visibleResources = useMemo(() => {
     return resources
-      .filter((r) => isTeacherAdmin || r.isPublic)
+      .filter((r) => isTeacherAdmin || r.isPublic || r.isPinned)
       .filter((r) => {
         if (
           resourceGradeFilter !== '全部年段' &&
@@ -342,7 +356,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   }, [resources, isTeacherAdmin, resourceGradeFilter]);
 
   const publishedAssessmentQuestions = useMemo(
-    () => assessmentQuestions.filter((item) => item.isPublished),
+    () =>
+      assessmentQuestions.filter((item) => item.isPublished || item.isFeatured),
     [assessmentQuestions],
   );
 
@@ -418,11 +433,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     });
   }, [selectedCategory, viewMode, safeActiveChannel]);
 
-  const spotlightCount = featuredPosts.length;
-  const spotlightTrackPosts = useMemo(() => {
-    if (spotlightCount <= 1) return featuredPosts;
-    return [...featuredPosts, ...featuredPosts.slice(0, Math.min(2, spotlightCount))];
-  }, [featuredPosts, spotlightCount]);
+  const spotlightCount = resolvedSpotlightItems.length;
+  const spotlightTrackItems = useMemo(() => {
+    if (spotlightCount <= 1) return resolvedSpotlightItems;
+    return [
+      ...resolvedSpotlightItems,
+      ...resolvedSpotlightItems.slice(0, Math.min(2, spotlightCount)),
+    ];
+  }, [resolvedSpotlightItems, spotlightCount]);
 
   // Clamp spotlight index if featuredPosts shrinks
   useEffect(() => {
@@ -500,28 +518,48 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     advanceSpotlightRight,
   ]);
 
-  const renderResourceCard = (res: TeachingResource) => {
+  const renderResourceCard = (res: TeachingResource, spotlightMode = false) => {
     const isEbook = isResourceEbookReadable(res);
     return (
       <article
         key={res.id}
         onClick={() => onOpenResourcesHub(res)}
-        className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+        className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
+          spotlightMode
+            ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
+            : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+        }`}
       >
         <div>
-          <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+          <div
+            className={`w-full transition-all duration-200 ${
+              spotlightMode
+                ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
+                : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+            }`}
+          />
           <div className="p-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
               <span className="font-bold text-[var(--site-primary)] truncate">
-                {res.resourceType}
+                {spotlightMode
+                  ? `教學資源 · ${res.resourceType}`
+                  : res.resourceType}
               </span>
               <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
                 {res.gradeBand}
-                {res.isPinned ? ' · 置頂精選' : ''}
+                {spotlightMode
+                  ? ' · 精選公開'
+                  : res.isPinned
+                    ? ' · 置頂精選'
+                    : ''}
               </span>
             </div>
 
-            <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
+            <h3
+              className={`font-editorial font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors ${
+                spotlightMode ? 'text-xl' : 'text-[19px]'
+              }`}
+            >
               {res.title}
             </h3>
 
@@ -537,7 +575,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           </div>
         </div>
 
-        <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between gap-3 text-xs">
+        <div className="px-5 pb-5 pt-3.5 border-t border-stone-200/80 flex items-center justify-between gap-3 text-xs">
           <span className="text-stone-500 truncate">
             <span className="font-medium text-stone-700">{res.author}</span>
             <span aria-hidden="true" className="mx-1.5">
@@ -545,8 +583,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </span>
             <span className="font-mono-tabular">{res.publishedAt}</span>
           </span>
-          <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-            <span>{isEbook ? '閱讀電子書' : '開啟資源'}</span>
+          <span
+            className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+              spotlightMode
+                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                : 'text-[var(--site-primary)]'
+            }`}
+          >
+            <span>{isEbook ? '閱讀電子書' : '開啟精選資源'}</span>
             <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>
@@ -614,41 +658,132 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     </article>
   );
 
-  const renderAssessmentQuestionCard = (q: AssessmentQuestion, idx: number) => (
+  const renderAssessmentQuestionCard = (
+    q: AssessmentQuestion,
+    idx: number,
+    spotlightMode = false,
+  ) => (
     <article
       key={q.id}
       onClick={() => onOpenAssessmentBank(q.grade, q.id)}
-      className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+      className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
+        spotlightMode
+          ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
+          : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+      }`}
     >
       <div>
-        <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+        <div
+          className={`w-full transition-all duration-200 ${
+            spotlightMode
+              ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
+              : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+          }`}
+        />
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
             <span className="font-bold text-[var(--site-primary)] truncate">
-              {q.grade} · {q.domainTopic}
+              {spotlightMode ? `檢測題庫 · ${q.grade}` : `${q.grade} · ${q.domainTopic}`}
             </span>
             <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
-              #{idx + 1} · {q.cognitiveLevel}
+              {spotlightMode
+                ? `${q.cognitiveLevel} · 精選公開`
+                : `#${idx + 1} · ${q.cognitiveLevel}`}
             </span>
           </div>
           <div className="text-xs font-medium text-stone-500">
             {q.unitTitle || '數學素養評量'} ·{' '}
             {q.questionType === 'single-choice' ? '單選題' : '建構反應題'}
           </div>
-          <h3 className="font-editorial text-[17px] font-bold text-stone-950 leading-[1.45] line-clamp-4 group-hover:text-[var(--site-primary)] transition-colors">
+          <h3
+            className={`font-editorial font-bold text-stone-950 leading-[1.45] line-clamp-4 group-hover:text-[var(--site-primary)] transition-colors ${
+              spotlightMode ? 'text-lg' : 'text-[17px]'
+            }`}
+          >
             {q.stem}
           </h3>
         </div>
       </div>
-      <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
+      <div className="px-5 pb-5 pt-3.5 border-t border-stone-200/80 flex items-center justify-between text-xs">
         <span className="text-stone-500">難度：{q.difficulty}</span>
-        <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-          <span>前往作答</span>
+        <span
+          className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+            spotlightMode
+              ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+              : 'text-[var(--site-primary)]'
+          }`}
+        >
+          <span>立即作答</span>
           <ArrowUpRight className="w-3.5 h-3.5" />
         </span>
       </div>
     </article>
   );
+
+  const renderSpotlightClassBoardCard = (cb: ClassBoardItem) => (
+    <article
+      key={cb.id}
+      onClick={() => onOpenClassBoard?.(cb.category)}
+      className="group h-full cursor-pointer bg-white border border-[#C2D0E8] rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)] active:scale-[0.99]"
+    >
+      <div>
+        <div className="h-1 w-full bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]" />
+        <div className="p-5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
+            <span className="font-bold text-[var(--site-primary)] truncate">
+              {channelLabelOverrides?.classboard || '班網'} · {cb.category}
+            </span>
+            <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
+              {cb.date} · 精選公開
+            </span>
+          </div>
+          <h3 className="font-editorial text-xl font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
+            {cb.title}
+          </h3>
+          <p className="text-sm text-stone-700 leading-[1.65] line-clamp-4">
+            {cb.summary || cb.content || '點擊進入班級網頁檢視完整公告與附件內容。'}
+          </p>
+        </div>
+      </div>
+      <div className="px-5 pb-5 pt-3.5 border-t border-stone-200/80 flex items-center justify-between text-xs">
+        <span className="text-stone-500">
+          {cb.fileLabel ? `附件：${cb.fileLabel}` : '班級公開資訊'}
+        </span>
+        <span className="px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all">
+          <span>前往查看</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </span>
+      </div>
+    </article>
+  );
+
+  const renderSpotlightEntryCard = (entry: SpotlightEntry, idx: number) => {
+    if (entry.kind === 'post') {
+      return (
+        <ArticleCard
+          post={entry.post}
+          onSelect={onSelectPost}
+          onOpenEbook={onOpenPostEbook}
+          isLocked={false}
+          spotlightMode
+        />
+      );
+    }
+    if (entry.kind === 'resource') {
+      return renderResourceCard(entry.resource, true);
+    }
+    if (entry.kind === 'assessment') {
+      return renderAssessmentQuestionCard(entry.question, idx, true);
+    }
+    return renderSpotlightClassBoardCard(entry.item);
+  };
+
+  const getSpotlightTitle = (entry: SpotlightEntry): string => {
+    if (entry.kind === 'post') return entry.post.title;
+    if (entry.kind === 'resource') return entry.resource.title;
+    if (entry.kind === 'assessment') return entry.question.stem;
+    return entry.item.title;
+  };
 
   return (
     <section
@@ -737,13 +872,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {activeDeckIdx === 0 && topHeroSlot}
 
         {/* 01: 全部精選 */}
-        {safeActiveChannel === 'all' && featuredPosts.length > 0 && (
+        {safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0 && (
           <UnifiedSectionFrame
             id="sec-all"
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
-            metaText={`共 ${featuredPosts.length} 篇本期焦點文章${
-              featuredPosts.length > 1 ? ' · 每 5 秒自動往右下一個' : ''
+            metaText={`共 ${resolvedSpotlightItems.length} 則跨專區公開精選（免登入觀看）${
+              resolvedSpotlightItems.length > 1 ? ' · 每 5 秒自動往右下一個' : ''
             }`}
             headerAction={
               <button
@@ -756,20 +891,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             }
           >
-            {featuredPosts.length === 1 ? (
+            {resolvedSpotlightItems.length === 1 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <ArticleCard
-                  post={featuredPosts[0]}
-                  onSelect={onSelectPost}
-                  onOpenEbook={onOpenPostEbook}
-                  isLocked={checkPostLocked(featuredPosts[0])}
-                  spotlightMode
-                  lockAudienceLabel={
-                    !isPersonalSite && isDomainCommunityLocked
-                      ? '已鎖定 · 限西門教師觀看'
-                      : undefined
-                  }
-                />
+                {renderSpotlightEntryCard(resolvedSpotlightItems[0], 0)}
               </div>
             ) : (
               <div
@@ -805,23 +929,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
                     }`}
                   >
-                    {spotlightTrackPosts.map((post, idx) => (
+                    {spotlightTrackItems.map((entry, idx) => (
                       <div
-                        key={`spotlight-${post.slug}-${post.rowIndex ?? idx}-slot-${idx}`}
+                        key={`spotlight-${entry.id}-slot-${idx}`}
                         className="w-full md:w-1/2 shrink-0 px-1.5 sm:px-2 py-1"
                       >
-                        <ArticleCard
-                          post={post}
-                          onSelect={onSelectPost}
-                          onOpenEbook={onOpenPostEbook}
-                          isLocked={checkPostLocked(post)}
-                          spotlightMode
-                          lockAudienceLabel={
-                            !isPersonalSite && isDomainCommunityLocked
-                              ? '已鎖定 · 限西門教師觀看'
-                              : undefined
-                          }
-                        />
+                        {renderSpotlightEntryCard(entry, idx)}
                       </div>
                     ))}
                   </div>
@@ -840,18 +953,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     <div
                       className="flex items-center gap-1.5"
                       role="tablist"
-                      aria-label="精選文章切換指示"
+                      aria-label="精選內容切換指示"
                     >
-                      {featuredPosts.map((post, idx) => {
+                      {resolvedSpotlightItems.map((entry, idx) => {
                         const activeIdx = spotlightSlideIndex % spotlightCount;
                         const isActive = idx === activeIdx;
                         return (
                           <button
-                            key={`spotlight-dot-${post.slug}-${idx}`}
+                            key={`spotlight-dot-${entry.id}-${idx}`}
                             type="button"
                             role="tab"
                             aria-selected={isActive}
-                            aria-label={`顯示第 ${idx + 1} 篇精選：${post.title}`}
+                            aria-label={`顯示第 ${idx + 1} 則精選：${getSpotlightTitle(entry)}`}
                             onClick={() => {
                               setIsSpotlightSnapReset(false);
                               setSpotlightSlideIndex(idx);
@@ -1395,7 +1508,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {CLASSBOARD_CARDS.map((card) => {
                 const catItems = classBoardItems.filter(
-                  (i) => i.isPublished && i.category === card.id,
+                  (i) => (i.isPublished || i.isPinned) && i.category === card.id,
                 );
                 const latest = catItems[0];
                 return renderUnifiedModuleCard(

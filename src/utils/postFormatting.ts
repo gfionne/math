@@ -270,6 +270,7 @@ export function isPostLocked(
   lockedCategories: string[] = [],
   isSchoolAuthorized = false,
 ): boolean {
+  if (post.isFeatured && post.status !== 'Draft') return false;
   if (isSchoolAuthorized) return false;
   if (post.status === 'Restricted') return true;
   if (lockedCategories.length === 0) return false;

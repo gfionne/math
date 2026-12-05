@@ -306,6 +306,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   }, [post?.slug, post?.title, post?.category, post?.embedUrl, post?.content]);
 
   const hasSchoolSignInHandler = Boolean(onRequestSchoolSignIn);
+  const isFeaturedPublic = Boolean(post?.isFeatured && post.status !== 'Draft');
+  const allowCloudAccess = Boolean(isSchoolAuthorized || isFeaturedPublic);
 
   const renderedHtml = useMemo(() => {
     if (!post || isLocked) return '';
@@ -315,8 +317,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       gfm: true,
       breaks: true,
     }) as string;
-    return sanitizeHtml(raw, isSchoolAuthorized, hasSchoolSignInHandler);
-  }, [post, isLocked, isSchoolAuthorized, hasSchoolSignInHandler]);
+    return sanitizeHtml(raw, allowCloudAccess, hasSchoolSignInHandler);
+  }, [post, isLocked, allowCloudAccess, hasSchoolSignInHandler]);
 
   React.useEffect(() => {
     if (!post || disableEscapeClose) return;
@@ -364,7 +366,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         embedMeta.provider === 'Google Forms' ||
         embedMeta.provider === 'Google Meet'),
   );
-  const isEmbedLocked = Boolean(!isSchoolAuthorized && isGoogleCloudEmbed);
+  const isEmbedLocked = Boolean(!allowCloudAccess && isGoogleCloudEmbed);
   const hasAttachedEbook = Boolean(
     !isLocked &&
       !isEmbedLocked &&
@@ -626,7 +628,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     <span className="font-semibold text-amber-800">草稿預覽</span>
                   </>
                 )}
-                {(post.status === 'Restricted' || isLocked) && (
+                {(isLocked || (!isFeaturedPublic && post.status === 'Restricted')) && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
@@ -728,7 +730,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               post={post}
               sanitizedHtml={renderedHtml}
               embedMeta={embedMeta}
-              isSchoolAuthorized={isSchoolAuthorized}
+              isSchoolAuthorized={allowCloudAccess}
               onRequestSchoolSignIn={onRequestSchoolSignIn}
               onOpenFullEmbed={onOpenFullEmbed}
               onOpenPostEbook={onOpenPostEbook}

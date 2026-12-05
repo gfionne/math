@@ -39,6 +39,7 @@ export const ASSESSMENT_SHEET_HEADERS = [
   'Difficulty',
   'Author',
   'IsPublished',
+  'IsFeatured',
 ] as const;
 
 const LOCAL_ASSESSMENTS_STORAGE_PREFIX = 'pesmath_assessment_bank_v1';
@@ -144,7 +145,8 @@ function questionToRow(q: AssessmentQuestion): string[] {
     q.imageUrl ? normalizeDriveImageUrl(q.imageUrl) : '',
     q.difficulty,
     q.author,
-    q.isPublished ? 'TRUE' : 'FALSE',
+    q.isPublished || q.isFeatured ? 'TRUE' : 'FALSE',
+    q.isFeatured ? 'TRUE' : 'FALSE',
   ];
 }
 
@@ -210,7 +212,14 @@ function getFieldForNormalizedHeader(
     return q.author;
   }
   if (['ispublished', 'published', '公開', '發布狀態', '啟用'].includes(normHeader)) {
-    return q.isPublished ? 'TRUE' : 'FALSE';
+    return q.isPublished || q.isFeatured ? 'TRUE' : 'FALSE';
+  }
+  if (
+    ['isfeatured', 'featured', '精選', '置頂精選', '加入精選', '全部精選'].includes(
+      normHeader,
+    )
+  ) {
+    return q.isFeatured ? 'TRUE' : 'FALSE';
   }
   return null;
 }
@@ -317,6 +326,11 @@ function rowToQuestion(
 
   const rawImage = getCell(['imageurl', 'image', '圖檔', '圖片網址', '附圖']);
 
+  const isFeatured = parseBool(
+    getCell(['isfeatured', 'featured', '精選', '置頂精選', '加入精選', '全部精選']),
+    false,
+  );
+
   return {
     id,
     academicYear: getCell(['academicyear', '學年度', '年度']) || '113 學年度',
@@ -342,10 +356,12 @@ function rowToQuestion(
     difficulty: parseDifficulty(getCell(['difficulty', '難度', '難易度'])),
     author:
       getCell(['author', '命題者', '作者', '提供者']) || 'PesMath 數學領域社群',
-    isPublished: parseBool(
-      getCell(['ispublished', 'published', '公開', '發布狀態', '啟用']),
-      true,
-    ),
+    isPublished:
+      parseBool(
+        getCell(['ispublished', 'published', '公開', '發布狀態', '啟用']),
+        true,
+      ) || isFeatured,
+    isFeatured,
     rowIndex,
   };
 }
@@ -674,6 +690,54 @@ export async function ensureAssessmentTabExists(
   return {tabs: updatedTabs, tabName: createdTabName, createdNow: true};
 }
 
+async function ensureIsFeaturedHeaderIfNeeded(
+  spreadsheetId: string,
+  tabName: string,
+  accessToken: string,
+  resolvedHeaders: unknown[] | undefined,
+  needsFeaturedColumn: boolean,
+): Promise<unknown[] | undefined> {
+  if (!needsFeaturedColumn || !resolvedHeaders || resolvedHeaders.length === 0) {
+    return resolvedHeaders;
+  }
+  const normalized = resolvedHeaders.map((h) =>
+    normalizeHeaderKey(String(h ?? '')),
+  );
+  const alreadyHasCol = normalized.some((k) =>
+    ['isfeatured', 'featured', '精選', '置頂精選', '加入精選', '全部精選'].includes(
+      k,
+    ),
+  );
+  if (alreadyHasCol) return resolvedHeaders;
+
+  const targetColIdx = resolvedHeaders.length;
+  const targetColLetter = getColumnLetter(targetColIdx);
+  const range = encodeURIComponent(
+    `${escapeA1SheetName(tabName)}!${targetColLetter}1`,
+  );
+  try {
+    const res = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        spreadsheetId,
+      )}/values/${range}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({values: [['IsFeatured']]}),
+      },
+    );
+    if (res.ok) {
+      return [...resolvedHeaders, 'IsFeatured'];
+    }
+  } catch {
+    // Ignore header upgrade failure and fall back to existing columns
+  }
+  return resolvedHeaders;
+}
+
 export async function appendAssessmentQuestionToSheet(
   spreadsheetId: string,
   tabName: string,
@@ -681,9 +745,16 @@ export async function appendAssessmentQuestionToSheet(
   accessToken: string,
   headerRow?: unknown[],
 ): Promise<void> {
-  const resolvedHeaders =
+  const initialHeaders =
     headerRow ??
     (await fetchAssessmentHeaderRow(spreadsheetId, tabName, accessToken));
+  const resolvedHeaders = await ensureIsFeaturedHeaderIfNeeded(
+    spreadsheetId,
+    tabName,
+    accessToken,
+    initialHeaders,
+    Boolean(question.isFeatured),
+  );
   const row = questionToAlignedRow(question, resolvedHeaders);
   const endCol = getColumnLetter(
     Math.max(row.length - 1, ASSESSMENT_SHEET_HEADERS.length - 1),
@@ -766,9 +837,16 @@ export async function updateAssessmentQuestionInSheet(
   accessToken: string,
   headerRow?: unknown[],
 ): Promise<void> {
-  const resolvedHeaders =
+  const initialHeaders =
     headerRow ??
     (await fetchAssessmentHeaderRow(spreadsheetId, tabName, accessToken));
+  const resolvedHeaders = await ensureIsFeaturedHeaderIfNeeded(
+    spreadsheetId,
+    tabName,
+    accessToken,
+    initialHeaders,
+    Boolean(question.isFeatured),
+  );
   const row = questionToAlignedRow(question, resolvedHeaders);
   const endCol = getColumnLetter(
     Math.max(row.length - 1, ASSESSMENT_SHEET_HEADERS.length - 1),

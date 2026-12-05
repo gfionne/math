@@ -513,10 +513,10 @@ export const TeachingResourcesHubModal: React.FC<
     });
   }, [posts, isTeacherAdmin]);
 
-  // Visible custom resources (public for elementary teachers; drafts also visible to admin)
+  // Visible custom resources (public or featured for visitors; drafts also visible to admin)
   const visibleCustomResources = useMemo(() => {
     return resources
-      .filter((r) => isTeacherAdmin || r.isPublic)
+      .filter((r) => isTeacherAdmin || r.isPublic || r.isPinned)
       .map((r) => enrichTeachingResourceMetadata(r));
   }, [resources, isTeacherAdmin]);
 
@@ -1030,6 +1030,7 @@ export const TeachingResourcesHubModal: React.FC<
         resourceUrl: cleanUrl || '',
         author: editorState.draft.author.trim() || 'PesMath 數學領域社群',
         topicTags: parseTopicTags(editorState.draft.topicTags).join(', '),
+        isPublic: editorState.draft.isPublic || Boolean(editorState.draft.isPinned),
       };
 
       await onSaveResource(payload, editorState.isNew);
@@ -2584,6 +2585,59 @@ export const TeachingResourcesHubModal: React.FC<
                 </div>
               </div>
 
+              {/* Primary Visibility & Featured Spotlight Toggles (always visible) */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 p-3 rounded-xl bg-[#F7F4EE] border border-stone-200 text-xs text-stone-800">
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editorState.draft.isPinned}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditorState((prev) => ({
+                        ...prev,
+                        draft: {
+                          ...prev.draft,
+                          isPinned: checked,
+                          isPublic: checked ? true : prev.draft.isPublic,
+                        },
+                      }));
+                    }}
+                    className="w-4 h-4 accent-[#1E3A8A]"
+                  />
+                  <span>
+                    加入「全部精選」（勾選即開放公開免登入觀看，不用鎖住）
+                  </span>
+                </label>
+
+                <label
+                  className={`inline-flex items-center gap-2 ${
+                    editorState.draft.isPinned
+                      ? 'text-stone-500 cursor-not-allowed'
+                      : 'cursor-pointer'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={
+                      editorState.draft.isPublic || editorState.draft.isPinned
+                    }
+                    disabled={editorState.draft.isPinned}
+                    onChange={(e) =>
+                      setEditorState((prev) => ({
+                        ...prev,
+                        draft: {...prev.draft, isPublic: e.target.checked},
+                      }))
+                    }
+                    className="w-4 h-4 accent-[#1E3A8A]"
+                  />
+                  <span>
+                    {editorState.draft.isPinned
+                      ? '已自動開放公開免登入瀏覽'
+                      : '公開免登入瀏覽'}
+                  </span>
+                </label>
+              </div>
+
               {/* Collapsible Advanced Options */}
               <div className="border-t border-stone-200 pt-3">
                 <button
@@ -2596,7 +2650,7 @@ export const TeachingResourcesHubModal: React.FC<
                   ) : (
                     <ChevronDown className="w-4 h-4" />
                   )}
-                  <span>更多進階設定（主題標籤、詳細筆記、來源、置頂）</span>
+                  <span>更多進階設定（主題標籤、詳細筆記、來源屬性）</span>
                 </button>
 
                 {showAdvancedFields && (
@@ -2722,36 +2776,6 @@ export const TeachingResourcesHubModal: React.FC<
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-5 text-xs text-stone-700">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={editorState.draft.isPublic}
-                          onChange={(e) =>
-                            setEditorState((prev) => ({
-                              ...prev,
-                              draft: {...prev.draft, isPublic: e.target.checked},
-                            }))
-                          }
-                          className="w-4 h-4 accent-[#1E3A8A]"
-                        />
-                        <span>公開免登入瀏覽</span>
-                      </label>
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={editorState.draft.isPinned}
-                          onChange={(e) =>
-                            setEditorState((prev) => ({
-                              ...prev,
-                              draft: {...prev.draft, isPinned: e.target.checked},
-                            }))
-                          }
-                          className="w-4 h-4 accent-[#1E3A8A]"
-                        />
-                        <span>置頂精選</span>
-                      </label>
-                    </div>
                   </div>
                 )}
               </div>

@@ -173,7 +173,9 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
   }, [isOpen, onClose]);
 
   const visibleItems = useMemo(() => {
-    const filtered = canManage ? items : items.filter((item) => item.isPublished);
+    const filtered = canManage
+      ? items
+      : items.filter((item) => item.isPublished || item.isPinned);
     return sortClassBoardItems(filtered);
   }, [items, canManage]);
 
@@ -292,6 +294,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           content: draft.content.trim(),
           fileUrl: draft.fileUrl?.trim() || '',
           fileLabel: draft.fileLabel?.trim() || '',
+          isPublished: draft.isPublished || draft.isPinned,
           updatedAt: today,
         },
         isNewItem,
@@ -718,33 +721,48 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
                 <div className="flex flex-wrap items-center gap-4 text-xs text-stone-700">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-stone-800 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={draft.isPinned}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const checked = e.target.checked;
                         setDraft((prev) => ({
                           ...prev,
-                          isPinned: e.target.checked,
-                        }))
-                      }
-                      className="rounded border-stone-300 text-[var(--site-primary)]"
+                          isPinned: checked,
+                          isPublished: checked ? true : prev.isPublished,
+                        }));
+                      }}
+                      className="w-4 h-4 rounded border-stone-300 text-[var(--site-primary)]"
                     />
-                    <span>置頂優先顯示</span>
+                    <span>
+                      加入「全部精選」並置頂（勾選即開放公開免登入觀看）
+                    </span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <label
+                    className={`inline-flex items-center gap-1.5 ${
+                      draft.isPinned
+                        ? 'text-stone-500 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    }`}
+                  >
                     <input
                       type="checkbox"
-                      checked={draft.isPublished}
+                      checked={draft.isPublished || draft.isPinned}
+                      disabled={draft.isPinned}
                       onChange={(e) =>
                         setDraft((prev) => ({
                           ...prev,
                           isPublished: e.target.checked,
                         }))
                       }
-                      className="rounded border-stone-300 text-[var(--site-primary)]"
+                      className="w-4 h-4 rounded border-stone-300 text-[var(--site-primary)]"
                     />
-                    <span>公開顯示給學生與家長</span>
+                    <span>
+                      {draft.isPinned
+                        ? '已自動公開給學生與家長'
+                        : '公開顯示給學生與家長'}
+                    </span>
                   </label>
                 </div>
 

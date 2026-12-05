@@ -666,6 +666,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
         ...formState,
         slug: safeSlug,
         title: formState.title.trim(),
+        status:
+          formState.isFeatured && formState.status === 'Restricted'
+            ? 'Published'
+            : formState.status,
         academicYear:
           normalizeAcademicYear(formState.academicYear) ||
           formState.academicYear.trim(),
@@ -1924,19 +1928,26 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </div>
 
                   <div className="sm:col-span-2 min-w-0 flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-800 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={formState.isFeatured}
-                        onChange={(e) =>
-                          setFormState({
-                            ...formState,
-                            isFeatured: e.target.checked,
-                          })
-                        }
-                        className="rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setFormState((prev) => ({
+                            ...prev,
+                            isFeatured: checked,
+                            status:
+                              checked && prev.status === 'Restricted'
+                                ? 'Published'
+                                : prev.status,
+                          }));
+                        }}
+                        className="w-4 h-4 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
                       />
-                      <span>設為精選置頂文章</span>
+                      <span>
+                        加入「全部精選」（勾選即開放公開免登入觀看，不用鎖住）
+                      </span>
                     </label>
 
                     <button

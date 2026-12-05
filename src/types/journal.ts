@@ -133,6 +133,7 @@ export interface AssessmentQuestion {
   difficulty: AssessmentDifficulty;
   author: string;
   isPublished: boolean;
+  isFeatured?: boolean;
   rowIndex?: number; // 1-based row index inside Google Sheet assessment tab
 }
 
@@ -213,4 +214,11 @@ export interface ClassBoardItem {
   updatedAt: string;
   rowIndex?: number; // 1-based row index inside Google Sheet 'ClassBoard' tab
 }
+
+export type SpotlightEntry =
+  | {kind: 'post'; id: string; post: JournalPost}
+  | {kind: 'resource'; id: string; resource: TeachingResource}
+  | {kind: 'assessment'; id: string; question: AssessmentQuestion}
+  | {kind: 'classboard'; id: string; item: ClassBoardItem};
+
 
