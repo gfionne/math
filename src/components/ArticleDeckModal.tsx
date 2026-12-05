@@ -35,12 +35,12 @@ import {
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   typeof window !== 'undefined'
     ? new URL(
-        'pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438',
+        'pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438-p2',
         typeof document !== 'undefined' && document.baseURI
           ? document.baseURI
           : window.location.href,
       ).toString()
-    : './pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438';
+    : './pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438-p2';
 
 interface ArticleDeckModalProps {
   post: JournalPost | null;

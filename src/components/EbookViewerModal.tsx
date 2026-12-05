@@ -48,8 +48,12 @@ import {
   parseEpubBuffer,
 } from '../utils/epubLoader';
 import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
+import {
+  createInThreadPdfWorker,
+  InThreadPdfWorkerHandle,
+} from '../utils/pdfWorkerFallback';
 
-const PDFJS_WORKER_CACHE_KEY = 'legacy-6.5.438';
+const PDFJS_WORKER_CACHE_KEY = 'legacy-6.5.438-p2';
 
 function getPdfjsWorkerUrl(): string {
   if (typeof window === 'undefined') {
@@ -82,6 +86,8 @@ const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
     './assets/ebooks/constructed-response-math.pdf',
   '1ulefjKBs05u5mIfkzBw0q2HLO4uXyl3M':
+    './assets/ebooks/steam-education-guide.pdf',
+  '1SPlRj74Jz5Riji7RHuc8HD9vGCLQoeMy':
     './assets/ebooks/steam-education-guide.pdf',
 };
 
@@ -1384,7 +1390,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
     let cancelled = false;
     const abortController = new AbortController();
-    let activeLoadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    const activeLoadingTaskRef: {
+      current: pdfjsLib.PDFDocumentLoadingTask | null;
+    } = {current: null};
+    const activeFallbackWorkerRef: {current: InThreadPdfWorkerHandle | null} = {
+      current: null,
+    };
     setPdfLoading(true);
     setPdfLoadProgress(null);
     setPdfError(null);
@@ -1604,6 +1615,72 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       } | null = null;
       const attemptLogs: string[] = [];
 
+      const loadPdfDocumentWithFallback = async (
+        buildPrimaryParams: () => Parameters<typeof pdfjsLib.getDocument>[0],
+        buildFallbackParams: () => Parameters<typeof pdfjsLib.getDocument>[0],
+        onProgress?: (progress: {loaded: number; total: number}) => void,
+      ): Promise<pdfjsLib.PDFDocumentProxy | null> => {
+        try {
+          const task = pdfjsLib.getDocument(buildPrimaryParams());
+          if (onProgress) {
+            task.onProgress = onProgress;
+          }
+          activeLoadingTaskRef.current = task;
+          const doc = await task.promise;
+          if (cancelled) {
+            void doc.cleanup().catch(() => {});
+            return null;
+          }
+          return doc;
+        } catch (workerErr) {
+          if (cancelled) return null;
+          if (activeLoadingTaskRef.current) {
+            void activeLoadingTaskRef.current.destroy().catch(() => {});
+            activeLoadingTaskRef.current = null;
+          }
+          const errName = (workerErr as {name?: string})?.name || '';
+          if (
+            errName === 'PasswordException' ||
+            errName === 'InvalidPDFException'
+          ) {
+            throw workerErr;
+          }
+
+          activeFallbackWorkerRef.current?.destroy();
+          activeFallbackWorkerRef.current = await createInThreadPdfWorker();
+          if (cancelled) {
+            activeFallbackWorkerRef.current.destroy();
+            activeFallbackWorkerRef.current = null;
+            return null;
+          }
+
+          try {
+            const fallbackTask = pdfjsLib.getDocument({
+              ...buildFallbackParams(),
+              worker: activeFallbackWorkerRef.current.worker,
+              useWorkerFetch: false,
+              disableWorkerRendering: true,
+            } as Parameters<typeof pdfjsLib.getDocument>[0]);
+            if (onProgress) {
+              fallbackTask.onProgress = onProgress;
+            }
+            activeLoadingTaskRef.current = fallbackTask;
+            const fallbackDoc = await fallbackTask.promise;
+            if (cancelled) {
+              void fallbackDoc.cleanup().catch(() => {});
+              activeFallbackWorkerRef.current.destroy();
+              activeFallbackWorkerRef.current = null;
+              return null;
+            }
+            return fallbackDoc;
+          } catch (fallbackErr) {
+            activeFallbackWorkerRef.current?.destroy();
+            activeFallbackWorkerRef.current = null;
+            throw fallbackErr;
+          }
+        }
+      };
+
       for (const candidate of candidates) {
         if (cancelled) return;
         setPdfLoadProgress(null);
@@ -1613,8 +1690,6 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           if (cancelled) return;
           let stage: 'fetch' | 'pdfjs' = 'fetch';
           try {
-            let task: pdfjsLib.PDFDocumentLoadingTask;
-
             if (candidate.kind === 'fetch-bytes') {
               const fetched = await fetchPdfBytes(
                 candidate.url,
@@ -1625,37 +1700,57 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
               stage = 'pdfjs';
               if (fetched.kind === 'bytes') {
-                task = pdfjsLib.getDocument({
-                  data: fetched.data,
-                  cMapUrl,
-                  cMapPacked: true,
-                  standardFontDataUrl,
-                  wasmUrl,
-                  iccUrl,
-                });
+                // Keep an intact copy because MessagePort / Worker transfers ArrayBuffer ownership
+                const workerBytes = fetched.data.slice();
+                const doc = await loadPdfDocumentWithFallback(
+                  () => ({
+                    data: workerBytes,
+                    cMapUrl,
+                    cMapPacked: true,
+                    standardFontDataUrl,
+                    wasmUrl,
+                    iccUrl,
+                  }),
+                  () => ({
+                    data: fetched.data.slice(),
+                    cMapUrl,
+                    cMapPacked: true,
+                    standardFontDataUrl,
+                    wasmUrl,
+                    iccUrl,
+                  }),
+                );
+                if (!doc) return;
+                loadedDoc = doc;
+                break;
               } else {
-                task = pdfjsLib.getDocument({
-                  url: candidate.url,
-                  httpHeaders: candidate.headers,
-                  cMapUrl,
-                  cMapPacked: true,
-                  standardFontDataUrl,
-                  wasmUrl,
-                  iccUrl,
-                });
+                const doc = await loadPdfDocumentWithFallback(
+                  () => ({
+                    url: candidate.url,
+                    httpHeaders: candidate.headers,
+                    cMapUrl,
+                    cMapPacked: true,
+                    standardFontDataUrl,
+                    wasmUrl,
+                    iccUrl,
+                  }),
+                  () => ({
+                    url: candidate.url,
+                    httpHeaders: candidate.headers,
+                    cMapUrl,
+                    cMapPacked: true,
+                    standardFontDataUrl,
+                    wasmUrl,
+                    iccUrl,
+                  }),
+                );
+                if (!doc) return;
+                loadedDoc = doc;
+                break;
               }
             } else {
               stage = 'pdfjs';
-              task = pdfjsLib.getDocument({
-                url: candidate.url,
-                httpHeaders: candidate.httpHeaders,
-                cMapUrl,
-                cMapPacked: true,
-                standardFontDataUrl,
-                wasmUrl,
-                iccUrl,
-              });
-              task.onProgress = ({
+              const progressHandler = ({
                 loaded,
                 total,
               }: {
@@ -1665,16 +1760,31 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 if (cancelled) return;
                 setPdfLoadProgress({loaded, total});
               };
+              const doc = await loadPdfDocumentWithFallback(
+                () => ({
+                  url: candidate.url,
+                  httpHeaders: candidate.httpHeaders,
+                  cMapUrl,
+                  cMapPacked: true,
+                  standardFontDataUrl,
+                  wasmUrl,
+                  iccUrl,
+                }),
+                () => ({
+                  url: candidate.url,
+                  httpHeaders: candidate.httpHeaders,
+                  cMapUrl,
+                  cMapPacked: true,
+                  standardFontDataUrl,
+                  wasmUrl,
+                  iccUrl,
+                }),
+                progressHandler,
+              );
+              if (!doc) return;
+              loadedDoc = doc;
+              break;
             }
-
-            activeLoadingTask = task;
-            const doc = await task.promise;
-            if (cancelled) {
-              void doc.cleanup().catch(() => {});
-              return;
-            }
-            loadedDoc = doc;
-            break;
           } catch (err) {
             lastErr = err;
             lastStage = stage;
@@ -1694,9 +1804,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 stage,
               };
             }
-            if (activeLoadingTask) {
-              void activeLoadingTask.destroy().catch(() => {});
-              activeLoadingTask = null;
+            if (activeLoadingTaskRef.current) {
+              void activeLoadingTaskRef.current.destroy().catch(() => {});
+              activeLoadingTaskRef.current = null;
             }
             const shouldRetryProxy =
               candidate.isProxy &&
@@ -1744,10 +1854,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           );
           return;
         }
+        const shortErrMsg = authoritativeErr?.message
+          ? `：${authoritativeErr.message.replace(/\s+/g, ' ').slice(0, 72)}`
+          : '';
         const detailCode = errStatus
           ? `HTTP ${errStatus}`
           : errStage === 'pdfjs'
-            ? `PDF 解析例外（${errName || 'Worker'}）`
+            ? `PDF 解析例外（${errName || 'Worker'}${shortErrMsg}）`
             : isStaticGithubPages
               ? '靜態網站跨域限制（CORP/CORS）'
               : authoritativeErr?.message || '連線逾時';
@@ -1816,8 +1929,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     return () => {
       cancelled = true;
       abortController.abort();
-      if (activeLoadingTask) {
-        void activeLoadingTask.destroy().catch(() => {});
+      if (activeLoadingTaskRef.current) {
+        void activeLoadingTaskRef.current.destroy().catch(() => {});
+        activeLoadingTaskRef.current = null;
+      }
+      if (activeFallbackWorkerRef.current) {
+        activeFallbackWorkerRef.current.destroy();
+        activeFallbackWorkerRef.current = null;
       }
     };
   }, [

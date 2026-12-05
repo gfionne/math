@@ -33,6 +33,9 @@ export default defineConfig(() => {
         name: 'pdfjs-cjk-assets',
         configureServer(server) {
           const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const workerPolyfill =
+            'if(typeof Response!=="undefined"&&!Response.prototype.bytes){Response.prototype.bytes=async function(){return new Uint8Array(await this.arrayBuffer());};}\n' +
+            'if(typeof AbortSignal!=="undefined"&&!AbortSignal.any){AbortSignal.any=function(s){var c=new AbortController();for(var i=0;i<(s||[]).length;i++){var x=s[i];if(!x)continue;if(x.aborted){c.abort(x.reason);return c.signal;}x.addEventListener("abort",function(){c.abort(x.reason);},{once:true});}return c.signal;};}\n';
           server.middlewares.use('/pdfjs', (req, res, next) => {
             const rawPath = decodeURIComponent((req.url || '').split('?')[0]);
             const cleanRel = rawPath.replace(/^\/+/, '');
@@ -48,7 +51,7 @@ export default defineConfig(() => {
               res.statusCode = 200;
               res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
               res.setHeader('Cache-Control', 'public, max-age=86400');
-              fs.createReadStream(workerFile).pipe(res);
+              res.end(workerPolyfill + fs.readFileSync(workerFile, 'utf-8'));
               return;
             }
             if (
@@ -99,8 +102,15 @@ export default defineConfig(() => {
           );
           const destWorker = path.join(distDir, 'pdfjs/pdf.worker.min.mjs');
           if (fs.existsSync(distDir) && fs.existsSync(srcWorker)) {
+            const workerPolyfill =
+              'if(typeof Response!=="undefined"&&!Response.prototype.bytes){Response.prototype.bytes=async function(){return new Uint8Array(await this.arrayBuffer());};}\n' +
+              'if(typeof AbortSignal!=="undefined"&&!AbortSignal.any){AbortSignal.any=function(s){var c=new AbortController();for(var i=0;i<(s||[]).length;i++){var x=s[i];if(!x)continue;if(x.aborted){c.abort(x.reason);return c.signal;}x.addEventListener("abort",function(){c.abort(x.reason);},{once:true});}return c.signal;};}\n';
             fs.mkdirSync(path.dirname(destWorker), {recursive: true});
-            fs.copyFileSync(srcWorker, destWorker);
+            fs.writeFileSync(
+              destWorker,
+              workerPolyfill + fs.readFileSync(srcWorker, 'utf-8'),
+              'utf-8',
+            );
           }
         },
       },

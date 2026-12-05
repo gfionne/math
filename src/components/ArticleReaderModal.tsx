@@ -289,8 +289,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   React.useEffect(() => {
     setShowInlineEmbed(false);
+    const hasAttachedDoc = Boolean(
+      post?.embedUrl && isEmbeddedReaderDocumentUrl(post.embedUrl),
+    );
+    const hasLongBody = Boolean(post && (post.content || '').trim().length >= 360);
     if (
       post &&
+      (!hasAttachedDoc || hasLongBody) &&
       (post.title.includes('電子書') || post.category.includes('電子書'))
     ) {
       setReadingMode('flipbook');
@@ -298,7 +303,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       setReadingMode('scroll');
     }
     scrollBodyRef.current?.scrollTo({top: 0});
-  }, [post?.slug, post?.title, post?.category]);
+  }, [post?.slug, post?.title, post?.category, post?.embedUrl, post?.content]);
 
   const hasSchoolSignInHandler = Boolean(onRequestSchoolSignIn);
 
@@ -360,6 +365,15 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
         embedMeta.provider === 'Google Meet'),
   );
   const isEmbedLocked = Boolean(!isSchoolAuthorized && isGoogleCloudEmbed);
+  const hasAttachedEbook = Boolean(
+    !isLocked &&
+      !isEmbedLocked &&
+      onOpenPostEbook &&
+      isEmbeddedReaderDocumentUrl(post.embedUrl),
+  );
+  const hasSubstantialArticleBody = (post.content || '').trim().length >= 360;
+  const showReadingModeToggle =
+    !isLocked && (!hasAttachedEbook || hasSubstantialArticleBody);
 
   const handleCopyPermalink = async () => {
     const url = new URL(window.location.href);
@@ -417,7 +431,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
-              {!isLocked && (
+              {showReadingModeToggle && (
                 <div
                   className="inline-flex items-center gap-0.5 p-0.5 bg-[#F7F4EE] border border-stone-200 rounded-lg shrink-0"
                   role="group"
@@ -445,24 +459,21 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     }`}
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                    <span>電子書翻頁</span>
+                    <span>{hasAttachedEbook ? '文章翻頁' : '電子書翻頁'}</span>
                   </button>
                 </div>
               )}
 
-              {!isLocked &&
-                !isEmbedLocked &&
-                onOpenPostEbook &&
-                isEmbeddedReaderDocumentUrl(post.embedUrl) && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPostEbook(post)}
-                    className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                    <span>閱讀 PDF 電子書</span>
-                  </button>
-                )}
+              {hasAttachedEbook && onOpenPostEbook && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPostEbook(post)}
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>閱讀 PDF 電子書</span>
+                </button>
+              )}
 
               <button
                 type="button"
