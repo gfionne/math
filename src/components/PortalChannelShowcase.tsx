@@ -23,6 +23,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import {formatResourceGradeBand} from '../data/seedResources';
 import {
   AssessmentQuestion,
   ClassBoardCategory,
@@ -126,7 +127,6 @@ const RESOURCE_GRADE_OPTIONS: Array<'全部年段' | ResourceGradeBand> = [
   '低年級 (1-2)',
   '中年級 (3-4)',
   '高年級 (5-6)',
-  '跨年級通用',
 ];
 
 function renderInteractiveIcon(
@@ -546,7 +546,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   : res.resourceType}
               </span>
               <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
-                {res.gradeBand}
+                {formatResourceGradeBand(res.gradeBand)}
                 {spotlightMode
                   ? ' · 精選公開'
                   : res.isPinned

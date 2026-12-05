@@ -85,7 +85,10 @@ import {
   buildStarterClassBoardItems,
   buildStarterTeacherPosts,
 } from './data/seedClassBoard';
-import {SEED_TEACHING_RESOURCES} from './data/seedResources';
+import {
+  formatResourceGradeBand,
+  SEED_TEACHING_RESOURCES,
+} from './data/seedResources';
 import {SEED_ASSESSMENT_QUESTIONS} from './data/seedAssessments';
 import {
   auth,
@@ -3570,7 +3573,7 @@ function MainKnowledgeBaseApp() {
         : '此操作將從目前的本機資源列表中移除該項目。',
       details: [
         `資源標題：${resource.title}`,
-        `年段與類型：${resource.gradeBand} · ${resource.resourceType}`,
+        `年段與類型：${formatResourceGradeBand(resource.gradeBand)} · ${resource.resourceType}`,
       ],
       confirmLabel: '確認刪除',
       isDestructive: true,

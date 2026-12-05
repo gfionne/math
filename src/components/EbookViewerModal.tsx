@@ -35,6 +35,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {formatResourceGradeBand} from '../data/seedResources';
 import {TeachingResource} from '../types/journal';
 import {getAccessToken} from '../services/googleAuth';
 import {
@@ -2758,7 +2759,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     {source.formatLabel}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>{resource.gradeBand}</span>
+                  <span>{formatResourceGradeBand(resource.gradeBand)}</span>
                   {activeMode === 'pdf' && numPages > 0 && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -4468,7 +4469,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 <div className="pb-4 border-b border-stone-200 space-y-2">
                   <div className="text-xs font-medium text-stone-500">
                     <span className="text-[#1E3A8A] font-semibold">
-                      {resource.gradeBand}
+                      {formatResourceGradeBand(resource.gradeBand)}
                     </span>
                     <span className="mx-1.5">·</span>
                     <span>{resource.author}</span>

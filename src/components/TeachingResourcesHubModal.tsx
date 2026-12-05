@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatResourceGradeBand,
   RESOURCE_GRADE_BANDS,
   RESOURCE_SOURCE_ORIGINS,
   RESOURCE_TYPES,
@@ -321,7 +322,7 @@ function getShortGradeLabel(grade: ResourceGradeBand): string {
   if (grade === '低年級 (1-2)') return '低年級';
   if (grade === '中年級 (3-4)') return '中年級';
   if (grade === '高年級 (5-6)') return '高年級';
-  return '跨年級';
+  return '全部年段';
 }
 
 interface HubSectionCardGridProps {
@@ -1014,7 +1015,7 @@ export const TeachingResourcesHubModal: React.FC<
         }
       }
 
-      const fallbackSummary = `${editorState.draft.gradeBand}｜${editorState.draft.resourceType}：${cleanTitle}`;
+      const fallbackSummary = `${formatResourceGradeBand(editorState.draft.gradeBand)}｜${editorState.draft.resourceType}：${cleanTitle}`;
       const cleanSummary =
         editorState.draft.summary.trim() || fallbackSummary;
 
@@ -1398,7 +1399,7 @@ export const TeachingResourcesHubModal: React.FC<
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
               <span className="text-[#1E3A8A] font-semibold">
-                {res.gradeBand}
+                {formatResourceGradeBand(res.gradeBand)}
               </span>
               <span aria-hidden="true">·</span>
               <span>{res.resourceType}</span>
@@ -1904,13 +1905,16 @@ export const TeachingResourcesHubModal: React.FC<
                 onChange={(e) => setGradeFilter(e.target.value as GradeFilter)}
                 className="h-8 pl-2 pr-5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] cursor-pointer"
               >
-                {(['全部年段', ...RESOURCE_GRADE_BANDS] as GradeFilter[]).map(
-                  (grade) => (
-                    <option key={grade} value={grade}>
-                      {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
-                    </option>
-                  ),
-                )}
+                {(
+                  [
+                    '全部年段',
+                    ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+                  ] as GradeFilter[]
+                ).map((grade) => (
+                  <option key={grade} value={grade}>
+                    {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
+                  </option>
+                ))}
               </select>
 
               {hasActiveFilters && (
@@ -2163,7 +2167,7 @@ export const TeachingResourcesHubModal: React.FC<
             <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0">
               <div className="text-xs font-medium text-stone-500 truncate">
                 <span className="text-[#1E3A8A] font-semibold">
-                  {readingResource.gradeBand}
+                  {formatResourceGradeBand(readingResource.gradeBand)}
                 </span>
                 <span className="mx-1.5">·</span>
                 <span>{readingResource.resourceType}</span>
@@ -2514,7 +2518,7 @@ export const TeachingResourcesHubModal: React.FC<
                               : 'bg-white text-stone-700 border-stone-300 hover:border-stone-500'
                           }`}
                         >
-                          {g}
+                          {formatResourceGradeBand(g)}
                         </button>
                       );
                     })}

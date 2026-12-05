@@ -17,6 +17,13 @@ export const RESOURCE_GRADE_BANDS: ResourceGradeBand[] = [
   '跨年級通用',
 ];
 
+export function formatResourceGradeBand(
+  gradeBand: ResourceGradeBand | '全部年段',
+): string {
+  if (gradeBand === '跨年級通用') return '全部年段';
+  return gradeBand;
+}
+
 export const RESOURCE_TYPES: ResourceType[] = [
   '自製教案 / 學習單',
   '數位互動工具',

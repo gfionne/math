@@ -19,6 +19,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import {formatResourceGradeBand} from '../data/seedResources';
 import {
   AssessmentQuestion,
   ClassBoardItem,
@@ -282,7 +283,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         title: r.title,
         summary: r.summary || '點擊開啟教學資源完整說明、學習單或互動電子書。',
         categoryText: `教學資源 · ${r.resourceType}`,
-        tagText: r.gradeBand,
+        tagText: formatResourceGradeBand(r.gradeBand),
         author: r.author,
         date: r.publishedAt,
         readLabel: '公開免登入瀏覽',

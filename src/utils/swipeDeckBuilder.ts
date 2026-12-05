@@ -1,4 +1,5 @@
 import {ASSESSMENT_COGNITIVE_LEVELS, ASSESSMENT_GRADES} from '../data/seedAssessments';
+import {formatResourceGradeBand} from '../data/seedResources';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   AssessmentQuestion,
@@ -321,7 +322,7 @@ function mapResourceToDeckCard(
     accentBarClass: isEbook ? 'bg-[#1E3A8A]' : 'bg-amber-700',
     accentTextClass: isEbook ? 'text-[#1E3A8A]' : 'text-amber-800',
     categoryLabel: res.resourceType,
-    metaPrimary: res.gradeBand,
+    metaPrimary: formatResourceGradeBand(res.gradeBand),
     metaSecondary: res.isPinned ? '置頂精選' : res.sourceOrigin || '教學資源',
     title: res.title,
     summary:

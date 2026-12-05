@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Loader2,
 } from 'lucide-react';
+import {formatResourceGradeBand} from '../data/seedResources';
 import {TeachingResource} from '../types/journal';
 import {EbookReadingTheme} from '../utils/epubLoader';
 
@@ -302,7 +303,7 @@ const PdfFillerLeaf: React.FC<{resource: TeachingResource}> = ({resource}) => {
         </p>
       </div>
       <div className="text-[11px] font-mono-tabular opacity-60 border-t border-current/15 pt-2.5 flex items-center justify-between">
-        <span>{resource.gradeBand}</span>
+        <span>{formatResourceGradeBand(resource.gradeBand)}</span>
         <span>點擊右角翻至封底 →</span>
       </div>
     </div>
@@ -660,7 +661,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-blue-200 tracking-wide">
             <span>{resource.resourceType}</span>
             <span aria-hidden="true">·</span>
-            <span>{resource.gradeBand}</span>
+            <span>{formatResourceGradeBand(resource.gradeBand)}</span>
           </div>
 
           <h2 className="font-editorial text-sm sm:text-xl md:text-2xl font-bold leading-snug text-white text-balance line-clamp-3">
