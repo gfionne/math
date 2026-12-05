@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   ExternalLink,
   FileText,
@@ -14,6 +16,8 @@ import {
   Map as MapIcon,
   MessageSquare,
   MonitorPlay,
+  Pause,
+  Play,
   Presentation,
   Puzzle,
   Search,
@@ -263,7 +267,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
   const [isJournalSearchOpen, setIsJournalSearchOpen] = useState(false);
+  const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
+  const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
+  const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
+  const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
   const lastHandledJumpNonceRef = useRef<number>(0);
 
   const effectiveChannelTabs = useMemo(() => {
@@ -408,6 +417,88 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       behavior: 'smooth',
     });
   }, [selectedCategory, viewMode, safeActiveChannel]);
+
+  const spotlightCount = featuredPosts.length;
+  const spotlightTrackPosts = useMemo(() => {
+    if (spotlightCount <= 1) return featuredPosts;
+    return [...featuredPosts, ...featuredPosts.slice(0, Math.min(2, spotlightCount))];
+  }, [featuredPosts, spotlightCount]);
+
+  // Clamp spotlight index if featuredPosts shrinks
+  useEffect(() => {
+    if (spotlightSlideIndex > spotlightCount) {
+      setSpotlightSlideIndex(0);
+    }
+  }, [spotlightCount, spotlightSlideIndex]);
+
+  // Double-RAF re-enable transition after instant loop wrap reset
+  useEffect(() => {
+    if (!isSpotlightSnapReset) return;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setIsSpotlightSnapReset(false);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [isSpotlightSnapReset]);
+
+  const snapSpotlightToStart = useCallback(() => {
+    setIsSpotlightSnapReset(true);
+    setSpotlightSlideIndex(0);
+  }, []);
+
+  // Safety timeout for wrap-around reset (handles reduced-motion or background tabs)
+  useEffect(() => {
+    if (spotlightCount <= 1 || spotlightSlideIndex < spotlightCount) return;
+    const timer = window.setTimeout(() => {
+      snapSpotlightToStart();
+    }, 560);
+    return () => window.clearTimeout(timer);
+  }, [spotlightSlideIndex, spotlightCount, snapSpotlightToStart]);
+
+  const advanceSpotlightRight = useCallback(() => {
+    if (spotlightCount <= 1) return;
+    setIsSpotlightSnapReset(false);
+    setSpotlightSlideIndex((prev) =>
+      prev >= spotlightCount ? 1 : prev + 1,
+    );
+  }, [spotlightCount]);
+
+  const stepSpotlightLeft = useCallback(() => {
+    if (spotlightCount <= 1) return;
+    setIsSpotlightSnapReset(false);
+    setSpotlightSlideIndex((prev) => {
+      const normalized = prev % spotlightCount;
+      return normalized === 0 ? spotlightCount - 1 : normalized - 1;
+    });
+  }, [spotlightCount]);
+
+  // Auto-advance every 5 seconds to the next item on the right
+  useEffect(() => {
+    if (
+      safeActiveChannel !== 'all' ||
+      spotlightCount <= 1 ||
+      isSpotlightPaused ||
+      isSpotlightHovering
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      advanceSpotlightRight();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [
+    safeActiveChannel,
+    spotlightCount,
+    isSpotlightPaused,
+    isSpotlightHovering,
+    spotlightSlideIndex,
+    advanceSpotlightRight,
+  ]);
 
   const renderResourceCard = (res: TeachingResource) => {
     const isEbook = isResourceEbookReadable(res);
@@ -651,7 +742,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-all"
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
-            metaText={`共 ${featuredPosts.length} 篇本期焦點文章`}
+            metaText={`共 ${featuredPosts.length} 篇本期焦點文章${
+              featuredPosts.length > 1 ? ' · 每 5 秒自動往右下一個' : ''
+            }`}
             headerAction={
               <button
                 type="button"
@@ -663,22 +756,167 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {featuredPosts.map((post, idx) => (
+            {featuredPosts.length === 1 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <ArticleCard
-                  key={`spotlight-${post.slug}-${post.rowIndex ?? idx}`}
-                  post={post}
+                  post={featuredPosts[0]}
                   onSelect={onSelectPost}
                   onOpenEbook={onOpenPostEbook}
-                  isLocked={checkPostLocked(post)}
+                  isLocked={checkPostLocked(featuredPosts[0])}
+                  spotlightMode
                   lockAudienceLabel={
                     !isPersonalSite && isDomainCommunityLocked
                       ? '已鎖定 · 限西門教師觀看'
                       : undefined
                   }
                 />
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setIsSpotlightHovering(true);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') setIsSpotlightHovering(false);
+                }}
+                className="space-y-3.5"
+              >
+                <div className="-mx-1.5 sm:-mx-2 overflow-hidden">
+                  <div
+                    ref={spotlightTrackRef}
+                    onTransitionEnd={(e) => {
+                      if (
+                        e.target === spotlightTrackRef.current &&
+                        e.propertyName === 'transform' &&
+                        spotlightSlideIndex >= spotlightCount
+                      ) {
+                        snapSpotlightToStart();
+                      }
+                    }}
+                    style={
+                      {
+                        '--spotlight-step': '100%',
+                        transform: `translate3d(calc(-1 * ${spotlightSlideIndex} * var(--spotlight-step)), 0, 0)`,
+                      } as React.CSSProperties
+                    }
+                    className={`flex items-stretch md:[--spotlight-step:50%] motion-reduce:transition-none ${
+                      isSpotlightSnapReset
+                        ? 'transition-none'
+                        : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
+                    }`}
+                  >
+                    {spotlightTrackPosts.map((post, idx) => (
+                      <div
+                        key={`spotlight-${post.slug}-${post.rowIndex ?? idx}-slot-${idx}`}
+                        className="w-full md:w-1/2 shrink-0 px-1.5 sm:px-2 py-1"
+                      >
+                        <ArticleCard
+                          post={post}
+                          onSelect={onSelectPost}
+                          onOpenEbook={onOpenPostEbook}
+                          isLocked={checkPostLocked(post)}
+                          spotlightMode
+                          lockAudienceLabel={
+                            !isPersonalSite && isDomainCommunityLocked
+                              ? '已鎖定 · 限西門教師觀看'
+                              : undefined
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Clean Carousel Indicator & Step Controls */}
+                <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono-tabular text-xs font-semibold text-stone-600 whitespace-nowrap shrink-0">
+                      {String(
+                        (spotlightSlideIndex % spotlightCount) + 1,
+                      ).padStart(2, '0')}{' '}
+                      / {String(spotlightCount).padStart(2, '0')}
+                    </span>
+
+                    <div
+                      className="flex items-center gap-1.5"
+                      role="tablist"
+                      aria-label="精選文章切換指示"
+                    >
+                      {featuredPosts.map((post, idx) => {
+                        const activeIdx = spotlightSlideIndex % spotlightCount;
+                        const isActive = idx === activeIdx;
+                        return (
+                          <button
+                            key={`spotlight-dot-${post.slug}-${idx}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`顯示第 ${idx + 1} 篇精選：${post.title}`}
+                            onClick={() => {
+                              setIsSpotlightSnapReset(false);
+                              setSpotlightSlideIndex(idx);
+                            }}
+                            className="py-2 px-0.5 focus-visible:outline-none group"
+                          >
+                            <span
+                              className={`block h-1.5 rounded-full transition-all duration-300 ${
+                                isActive
+                                  ? 'w-7 bg-[var(--site-primary)]'
+                                  : 'w-2 bg-stone-300 group-hover:bg-stone-400'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsSpotlightPaused((prev) => !prev)}
+                      aria-label={
+                        isSpotlightPaused ? '恢復每 5 秒自動切換' : '暫停自動切換'
+                      }
+                      title={
+                        isSpotlightPaused ? '恢復每 5 秒自動切換' : '暫停自動切換'
+                      }
+                      className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                    >
+                      {isSpotlightPaused ? (
+                        <>
+                          <Play className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">自動切換</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">暫停</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={stepSpotlightLeft}
+                      aria-label="上一則精選"
+                      className="min-h-[36px] min-w-[36px] p-1.5 text-stone-700 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center justify-center transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={advanceSpotlightRight}
+                      aria-label="往右下一個精選"
+                      className="min-h-[36px] min-w-[36px] p-1.5 text-stone-700 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center justify-center transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </UnifiedSectionFrame>
         )}
 
