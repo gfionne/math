@@ -259,98 +259,42 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex flex-col p-2 sm:p-4 md:p-5"
+      className="fixed inset-0 z-50 bg-[#FBF9F5] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="interactive-embed-title"
-      onClick={onClose}
     >
-      <div
-        className="w-full h-full max-w-[1440px] mx-auto bg-[#FBF9F5] border border-stone-300 rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Top Control Bar */}
-        <header className="px-4 sm:px-6 py-3 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Unified Top Bar */}
+      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2.5 sm:py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 hover:text-[#1E3A8A] hover:bg-stone-100 active:scale-[0.97] rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>返回</span>
             </button>
 
-            <div className="hidden sm:block h-4 w-px bg-stone-200 shrink-0" />
-
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="min-w-0 flex items-center gap-2">
               {isClass403Site ? (
-                <GraduationCap className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                <GraduationCap className="w-4 h-4 text-[var(--site-primary)] shrink-0 hidden sm:block" />
               ) : (
-                <MonitorPlay className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                <MonitorPlay className="w-4 h-4 text-[var(--site-primary)] shrink-0 hidden sm:block" />
               )}
-              <h2
-                id="interactive-embed-title"
-                className="font-editorial text-sm sm:text-base font-semibold text-stone-950 truncate"
-              >
-                {title}
-              </h2>
+              <div className="min-w-0">
+                <h1
+                  id="interactive-embed-title"
+                  className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate"
+                >
+                  {title}
+                </h1>
+              </div>
             </div>
           </div>
 
-          {/* Direct Section Switcher for 西門 Scratch Learning Site */}
-          {isXimenSite && (
-            <nav
-              aria-label="互動學習網分頁切換"
-              className="flex items-center gap-1 p-1 bg-[#F7F4EE] border border-stone-200 rounded-lg overflow-x-auto max-w-full"
-            >
-              {XIMEN_TABS.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                      isActive
-                        ? 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                        : 'text-stone-600 hover:text-stone-950 hover:bg-white/60'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
-
-          {/* Direct Section Switcher for 403 Class Website */}
-          {isClass403Site && (
-            <nav
-              aria-label="403班級網站分頁切換"
-              className="flex items-center gap-1 p-1 bg-[#F7F4EE] border border-stone-200 rounded-lg overflow-x-auto max-w-full"
-            >
-              {CLASS403_TABS.map((tab) => {
-                const isActive = activeClassTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectClassTab(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
-                      isActive
-                        ? 'bg-white text-[#1E3A8A] font-semibold shadow-2xs'
-                        : 'text-stone-600 hover:text-stone-950 hover:bg-white/60'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
-
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onOpenShareQr && (!isXimenSite || activeTab !== 'gallery') && (
               <button
                 type="button"
@@ -365,11 +309,11 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   const shareTitle = tabLabel ? `${title} · ${tabLabel}` : title;
                   onOpenShareQr(absoluteUrl, shareTitle);
                 }}
-                title="產生此頁面的 QR Code（可投影放大或釘選角落）"
-                className="min-h-[40px] px-3 py-2 text-xs font-medium text-[#1E3A8A] bg-[#1E3A8A]/8 hover:bg-[#1E3A8A]/15 border border-[#1E3A8A]/25 active:scale-[0.97] rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                title="產生此頁面的 QR Code"
+                className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
-                <QrCode className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">網頁 QR</span>
+                <QrCode className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">網頁 QR</span>
               </button>
             )}
             {(!isXimenSite || activeTab !== 'gallery') && (
@@ -377,79 +321,136 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                 href={standaloneHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <span>獨立分頁開啟</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="關閉視窗"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-500 hover:text-stone-950 hover:bg-stone-100 active:scale-[0.95] rounded-lg transition-all"
+              className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-950 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
-        </header>
-
-        {/* Embedded Interactive Site Viewport or Role-Gated React Gallery Center */}
-        <div className="flex-1 min-h-0 bg-white relative">
-          {isXimenSite && (
-            <div
-              className={
-                activeTab === 'gallery' ? 'h-full w-full block' : 'hidden'
-              }
-            >
-              <XimenGalleryPanel
-                user={user}
-                isTeacher={isTeacher}
-                hasAccessToken={hasAccessToken}
-                isSigningIn={isSigningIn}
-                authError={authError}
-                onClearAuthError={onClearAuthError}
-                onTeacherSignIn={onTeacherSignIn}
-                onStudentSignIn={onStudentSignIn}
-                onSignOut={onSignOut}
-                hiddenOfficialAssetIds={hiddenOfficialAssetIds}
-                onUpdateHiddenOfficialAssets={onUpdateHiddenOfficialAssets}
-                onApplyMapBackground={(imageUrl, displayName) => {
-                  setCustomMapBg({url: imageUrl, name: displayName});
-                  setActiveTab('map');
-                  setTimeout(() => {
-                    try {
-                      iframeRef.current?.contentWindow?.postMessage(
-                        {
-                          type: 'XIMEN_SET_MAP_BG',
-                          url: imageUrl,
-                          name: displayName,
-                        },
-                        window.location.origin,
-                      );
-                    } catch {
-                      // Fallback handled via query params on iframe src update
-                    }
-                  }, 150);
-                }}
-              />
-            </div>
-          )}
-          {(!isXimenSite || activeTab !== 'gallery') && (
-            <iframe
-              ref={iframeRef}
-              key={iframeSrc}
-              src={iframeSrc}
-              title={title}
-              onLoad={() => {
-                if (isClass403Site) {
-                  void syncParentAuthToClass403();
-                }
-              }}
-              className="w-full h-full border-0 bg-white"
-            />
-          )}
         </div>
+      </header>
+
+      {/* Pinned Tab Strip Underneath Header */}
+      {(isXimenSite || isClass403Site) && (
+        <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+          <div className="max-w-7xl mx-auto">
+            {isXimenSite && (
+              <nav
+                aria-label="互動學習網分頁切換"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+              >
+                {XIMEN_TABS.map((tab) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`h-8 px-3 text-xs rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
+                          : 'bg-[#F7F4EE]/70 text-stone-700 border-stone-200/80 hover:text-[var(--site-primary)] hover:bg-white font-medium'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+
+            {isClass403Site && (
+              <nav
+                aria-label="403班級網站分頁切換"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+              >
+                {CLASS403_TABS.map((tab) => {
+                  const isActive = activeClassTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectClassTab(tab.id)}
+                      className={`h-8 px-3 text-xs rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
+                          : 'bg-[#F7F4EE]/70 text-stone-700 border-stone-200/80 hover:text-[var(--site-primary)] hover:bg-white font-medium'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Embedded Interactive Site Viewport or Role-Gated React Gallery Center */}
+      <div className="flex-1 min-h-0 bg-white relative">
+        {isXimenSite && (
+          <div
+            className={
+              activeTab === 'gallery' ? 'h-full w-full block' : 'hidden'
+            }
+          >
+            <XimenGalleryPanel
+              user={user}
+              isTeacher={isTeacher}
+              hasAccessToken={hasAccessToken}
+              isSigningIn={isSigningIn}
+              authError={authError}
+              onClearAuthError={onClearAuthError}
+              onTeacherSignIn={onTeacherSignIn}
+              onStudentSignIn={onStudentSignIn}
+              onSignOut={onSignOut}
+              hiddenOfficialAssetIds={hiddenOfficialAssetIds}
+              onUpdateHiddenOfficialAssets={onUpdateHiddenOfficialAssets}
+              onApplyMapBackground={(imageUrl, displayName) => {
+                setCustomMapBg({url: imageUrl, name: displayName});
+                setActiveTab('map');
+                setTimeout(() => {
+                  try {
+                    iframeRef.current?.contentWindow?.postMessage(
+                      {
+                        type: 'XIMEN_SET_MAP_BG',
+                        url: imageUrl,
+                        name: displayName,
+                      },
+                      window.location.origin,
+                    );
+                  } catch {
+                    // Fallback handled via query params on iframe src update
+                  }
+                }, 150);
+              }}
+            />
+          </div>
+        )}
+        {(!isXimenSite || activeTab !== 'gallery') && (
+          <iframe
+            ref={iframeRef}
+            key={iframeSrc}
+            src={iframeSrc}
+            title={title}
+            onLoad={() => {
+              if (isClass403Site) {
+                void syncParentAuthToClass403();
+              }
+            }}
+            className="w-full h-full border-0 bg-white"
+          />
+        )}
       </div>
     </div>
   );

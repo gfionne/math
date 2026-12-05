@@ -59,15 +59,10 @@ import {DrawerTab, SheetsCmsDrawer} from './components/SheetsCmsDrawer';
 import {StandaloneParentCheckinPage} from './components/StandaloneParentCheckinPage';
 import {TeachingResourcesHubModal} from './components/TeachingResourcesHubModal';
 import {AssessmentBankModal} from './components/AssessmentBankModal';
-import {TopicSwipeDeckModal} from './components/TopicSwipeDeckModal';
 import {DomainCommunityModal} from './components/DomainCommunityModal';
 import {EbookViewerModal} from './components/EbookViewerModal';
 import {journalPostToEbookResource} from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
-import {
-  buildChannelSwipeDeck,
-  SwipeDeckGroup,
-} from './utils/swipeDeckBuilder';
 import {
   groupPostsByTopic,
   isPostLocked,
@@ -377,7 +372,7 @@ function MainKnowledgeBaseApp() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState<string>('全部年度');
   const [selectedCategory, setSelectedCategory] = useState<string>('全部分類');
-  const [viewMode, setViewMode] = useState<'swipe' | 'grid' | 'list'>('swipe');
+  const [viewMode, setViewMode] = useState<'cards' | 'list'>('cards');
   const [includeDrafts, setIncludeDrafts] = useState(false);
 
   const [resourceGradeFilter, setResourceGradeFilter] = useState<
@@ -388,17 +383,6 @@ function MainKnowledgeBaseApp() {
 
   // Modals & Drawers
   const [activePost, setActivePost] = useState<JournalPost | null>(null);
-  const [immersiveSwipe, setImmersiveSwipe] = useState<{
-    isOpen: boolean;
-    scopeLabel?: string;
-    groups?: SwipeDeckGroup[];
-    topicIndex: number;
-    cardIndex: number;
-  }>({
-    isOpen: false,
-    topicIndex: 0,
-    cardIndex: 0,
-  });
   const [interactiveStage, setInteractiveStage] = useState<{
     isOpen: boolean;
     url: string;
@@ -4038,7 +4022,7 @@ function MainKnowledgeBaseApp() {
                   e.preventDefault();
                   setSelectedYear('全部年度');
                   setSelectedCategory('全部分類');
-                  setViewMode('swipe');
+                  setViewMode('cards');
                   const fallbackChannel: PortalMajorChannel =
                     featuredSpotlightPosts.length > 0
                       ? 'all'
@@ -4510,26 +4494,6 @@ function MainKnowledgeBaseApp() {
               false,
               true,
             )
-          }
-          isInteractionPaused={
-            Boolean(activePost) ||
-            Boolean(viewingPostEbook) ||
-            immersiveSwipe.isOpen ||
-            interactiveStage.isOpen ||
-            isDrawerOpen ||
-            isClassBoardOpen ||
-            isAdminSiteRequestsOpen ||
-            isResourcesHubOpen ||
-            isAssessmentBankOpen ||
-            isDomainCommunityOpen ||
-            isPresentationModeOpen ||
-            schoolAccessPrompt.isOpen ||
-            meetingCheckinState.isOpen ||
-            Boolean(viewingEnlargedQrMeeting) ||
-            siteQrMode === 'modal' ||
-            Boolean(confirmState?.isOpen) ||
-            Boolean(deckModalPost) ||
-            Boolean(minutesModalPost)
           }
           topHeroSlot={
             <>
@@ -5256,15 +5220,6 @@ function MainKnowledgeBaseApp() {
             onSelectPost={(p) => setActivePost(p)}
             onOpenPostEbook={handleOpenPostEbook}
             checkPostLocked={checkPostLocked}
-            onOpenQuickSwipeDeck={(scopeLabel, groups, topicIndex, cardIndex) =>
-              setImmersiveSwipe({
-                isOpen: true,
-                scopeLabel,
-                groups,
-                topicIndex,
-                cardIndex,
-              })
-            }
             onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
             includeDrafts={includeDrafts}
             onToggleIncludeDrafts={setIncludeDrafts}
@@ -5288,35 +5243,6 @@ function MainKnowledgeBaseApp() {
           />
         )}
       </main>
-
-      {/* 2D Topic & Card Swipe Reader Deck */}
-      <TopicSwipeDeckModal
-        isOpen={immersiveSwipe.isOpen}
-        isSuspended={
-          Boolean(activePost) ||
-          Boolean(viewingPostEbook) ||
-          interactiveStage.isOpen ||
-          isClassBoardOpen ||
-          isAdminSiteRequestsOpen ||
-          isResourcesHubOpen ||
-          isAssessmentBankOpen ||
-          isDomainCommunityOpen ||
-          isPresentationModeOpen ||
-          schoolAccessPrompt.isOpen ||
-          meetingCheckinState.isOpen
-        }
-        scopeLabel={immersiveSwipe.scopeLabel}
-        deckGroups={immersiveSwipe.groups}
-        groups={topicGroups}
-        initialTopicIndex={immersiveSwipe.topicIndex}
-        initialCardIndex={immersiveSwipe.cardIndex}
-        checkPostLocked={checkPostLocked}
-        onClose={() =>
-          setImmersiveSwipe((prev) => ({...prev, isOpen: false}))
-        }
-        onSelectPost={(p) => setActivePost(p)}
-        onOpenPostEbook={handleOpenPostEbook}
-      />
 
       {/* Article Full-Text Reader Modal */}
       <ArticleReaderModal
@@ -5845,40 +5771,6 @@ function MainKnowledgeBaseApp() {
           onSelectPost={(targetPost) => setActivePost(targetPost)}
           onOpenPostEbook={handleOpenPostEbook}
           checkPostLocked={checkPostLocked}
-          onOpenQuickSwipeDeck={() => {
-            const deck = buildChannelSwipeDeck({
-              activeChannel: 'journal',
-              featuredPosts: featuredSpotlightPosts,
-              topicGroups,
-              checkPostLocked,
-              visibleResources,
-              publishedAssessmentQuestions,
-              assessmentGradeFilter,
-              assessmentTabName,
-              isXimenLocked,
-              isClass403Locked,
-              isDomainCommunityLocked,
-              enabledChannels: personalVisibleChannels,
-              channelLabelOverrides: personalChannelLabelOverrides,
-              classBoardItems,
-              onSelectPost: setActivePost,
-              onOpenPostEbook: handleOpenPostEbook,
-              onOpenResourcesHub: handleOpenResourcesHub,
-              onOpenAssessmentBank: handleOpenAssessmentBank,
-              onOpenXimenStage: openXimenStage,
-              onOpenClass403Stage: openClass403Stage,
-              onOpenClassBoard: handleOpenClassBoard,
-              onOpenDomainCommunity: handleOpenDomainCommunity,
-              onRequestXimenSignIn: () => void handleXimenSignIn(),
-            });
-            setImmersiveSwipe({
-              isOpen: true,
-              scopeLabel: deck.scopeLabel,
-              groups: deck.groups,
-              topicIndex: 0,
-              cardIndex: 0,
-            });
-          }}
           onOpenShareQr={(url, title) => {
             setCustomQrTarget({url, title});
             setSiteQrTargetMode('current');
@@ -5900,7 +5792,6 @@ function MainKnowledgeBaseApp() {
             siteQrMode === 'modal' ||
             Boolean(activePost) ||
             meetingCheckinState.isOpen ||
-            immersiveSwipe.isOpen ||
             isDrawerOpen ||
             Boolean(confirmState?.isOpen)
           }

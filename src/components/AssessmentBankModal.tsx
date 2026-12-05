@@ -741,24 +741,29 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       aria-modal="true"
       aria-label="學力檢測互動題庫"
     >
-      {/* Top Bar: Clean 3-Zone Header */}
-      <header className="bg-white border-b border-stone-200 shrink-0">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Unified Top Bar */}
+      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2.5 sm:py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>返回</span>
             </button>
-            <h1 className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate">
-              學力檢測互動題庫
-            </h1>
+            <div className="min-w-0">
+              <h1 className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate">
+                學力檢測互動題庫
+              </h1>
+              <p className="text-xs text-stone-500 hidden sm:block truncate">
+                公開免登入練習 · 支援分年段測驗、錯題複習與即時解析回饋
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Segmented Mode Switch (Teacher Manage Tab visible only when signed in as teacher) */}
             {isTeacherAdmin && (
               <div
@@ -773,7 +778,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                   onClick={() => setMode('practice')}
                   className={`px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     mode === 'practice'
-                      ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
                   }`}
                 >
@@ -786,7 +791,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                   onClick={() => setMode('manage')}
                   className={`px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     mode === 'manage'
-                      ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
                   }`}
                 >
@@ -802,9 +807,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
               }
               title="顯示題庫練習 QR Code"
               aria-label="顯示題庫練習 QR Code"
-              className="min-h-[36px] min-w-[36px] p-2 text-stone-700 bg-white border border-stone-200 rounded-lg hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A] inline-flex items-center justify-center transition-colors shrink-0"
+              className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
-              <QrCode className="w-4 h-4" />
+              <QrCode className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline">題庫 QR</span>
             </button>
 
             <button
@@ -813,28 +819,29 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
               disabled={isSyncing}
               title="從 Google Sheet 同步最新題庫"
               aria-label="重新同步題庫"
-              className="min-h-[36px] min-w-[36px] p-2 text-stone-700 bg-white border border-stone-200 rounded-lg hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A] inline-flex items-center justify-center transition-colors disabled:opacity-50 shrink-0"
+              className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 shrink-0"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`}
+                className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`}
               />
+              <span className="hidden md:inline">重新同步</span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="關閉學力檢測題庫"
-              className="min-h-[36px] min-w-[36px] p-2 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors shrink-0"
+              className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Scrollable Workspace */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-6">
           {syncError && (
             <div
               role="alert"

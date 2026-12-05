@@ -4,8 +4,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   CloudUpload,
   Download,
@@ -326,7 +324,7 @@ function getShortGradeLabel(grade: ResourceGradeBand): string {
   return '跨年級';
 }
 
-interface HubSectionCardDeckProps {
+interface HubSectionCardGridProps {
   section: {
     id: Exclude<TypeFilter, '全部類型'>;
     shortLabel: string;
@@ -335,281 +333,51 @@ interface HubSectionCardDeckProps {
   };
   isActiveSection: boolean;
   slideClassName?: string;
-  onInteractSection: () => void;
   renderCardBody: (
     entry: UnifiedResourceEntry,
     isCardFocused: boolean,
   ) => React.ReactNode;
 }
 
-const HubSectionCardDeck: React.FC<HubSectionCardDeckProps> = ({
+const HubSectionCardGrid: React.FC<HubSectionCardGridProps> = ({
   section,
   isActiveSection,
   slideClassName = '',
-  onInteractSection,
   renderCardBody,
 }) => {
-  const railRef = useRef<HTMLDivElement | null>(null);
-  const [activeCardIdx, setActiveCardIdx] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const programmaticUntilRef = useRef(0);
-  const lastRailLeftRef = useRef(0);
-  const dragStateRef = useRef<{
-    isDown: boolean;
-    startX: number;
-    startScrollLeft: number;
-    hasDragged: boolean;
-  }>({isDown: false, startX: 0, startScrollLeft: 0, hasDragged: false});
-
-  useEffect(() => {
-    if (activeCardIdx >= section.entries.length && section.entries.length > 0) {
-      setActiveCardIdx(0);
-    }
-  }, [activeCardIdx, section.entries.length]);
-
-  const handleRailScroll = useCallback(() => {
-    if (Date.now() < programmaticUntilRef.current) return;
-    const rail = railRef.current;
-    if (!rail) return;
-    const cards = Array.from(rail.children) as HTMLElement[];
-    if (cards.length === 0) return;
-    const baseOffset = cards[0].offsetLeft;
-    const railLeft = rail.scrollLeft;
-    if (Math.abs(railLeft - lastRailLeftRef.current) <= 4) return;
-    lastRailLeftRef.current = railLeft;
-    let closestIdx = 0;
-    let minDiff = Infinity;
-    for (let i = 0; i < cards.length; i++) {
-      const diff = Math.abs(cards[i].offsetLeft - baseOffset - railLeft);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestIdx = i;
-      }
-    }
-    setActiveCardIdx((prev) => (prev === closestIdx ? prev : closestIdx));
-    onInteractSection();
-  }, [onInteractSection]);
-
-  const scrollToCard = useCallback(
-    (idx: number) => {
-      const rail = railRef.current;
-      if (!rail) return;
-      const cards = Array.from(rail.children) as HTMLElement[];
-      if (cards.length === 0) return;
-      const clamped = Math.max(0, Math.min(cards.length - 1, idx));
-      const target = cards[clamped];
-      if (!target) return;
-      const baseOffset = cards[0].offsetLeft;
-      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
-      const targetLeft = Math.min(
-        maxScroll,
-        Math.max(0, target.offsetLeft - baseOffset),
-      );
-      programmaticUntilRef.current = Date.now() + 550;
-      rail.scrollTo({left: targetLeft, behavior: 'smooth'});
-      setActiveCardIdx(clamped);
-      onInteractSection();
-    },
-    [onInteractSection],
-  );
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    const rail = railRef.current;
-    if (!rail) return;
-    dragStateRef.current = {
-      isDown: true,
-      startX: e.clientX,
-      startScrollLeft: rail.scrollLeft,
-      hasDragged: false,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const st = dragStateRef.current;
-    if (!st.isDown) return;
-    const dx = e.clientX - st.startX;
-    if (Math.abs(dx) > 6 && !st.hasDragged) {
-      st.hasDragged = true;
-      setIsDragging(true);
-    }
-    if (st.hasDragged && railRef.current) {
-      railRef.current.scrollLeft = st.startScrollLeft - dx;
-    }
-  };
-
-  const handlePointerUpOrCancel = () => {
-    const st = dragStateRef.current;
-    if (!st.isDown) return;
-    st.isDown = false;
-    const didDrag = st.hasDragged;
-    setIsDragging(false);
-    if (didDrag && railRef.current) {
-      const rail = railRef.current;
-      const cards = Array.from(rail.children) as HTMLElement[];
-      if (cards.length > 0) {
-        const baseOffset = cards[0].offsetLeft;
-        let closestIdx = 0;
-        let minDiff = Infinity;
-        for (let i = 0; i < cards.length; i++) {
-          const diff = Math.abs(cards[i].offsetLeft - baseOffset - rail.scrollLeft);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closestIdx = i;
-          }
-        }
-        scrollToCard(closestIdx);
-      }
-      setTimeout(() => {
-        dragStateRef.current.hasDragged = false;
-      }, 0);
-    } else {
-      st.hasDragged = false;
-    }
-  };
-
-  const handleClickCapture = (e: React.MouseEvent) => {
-    if (dragStateRef.current.hasDragged) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const totalCount = section.entries.length;
-  const safeActiveIdx = Math.min(activeCardIdx, Math.max(0, totalCount - 1));
-
   return (
     <section
       id={`hub-sec-${section.id}`}
-      className={`rounded-2xl p-3.5 sm:p-5 space-y-3 transition-all duration-200 ${slideClassName} ${
+      className={`bg-white rounded-2xl overflow-hidden transition-all duration-200 ${slideClassName} ${
         isActiveSection
-          ? 'bg-white border-2 border-[#1E3A8A] ring-2 ring-[#1E3A8A]/10 shadow-sm opacity-100'
-          : 'bg-white/85 border border-stone-200 opacity-80 hover:opacity-100'
+          ? 'border border-[#1E3A8A]/45 shadow-sm'
+          : 'border border-stone-200'
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span
-            className={`text-xs font-bold px-2.5 py-0.5 rounded-md shrink-0 ${
-              isActiveSection
-                ? 'bg-[#1E3A8A] text-white'
-                : 'bg-stone-100 text-stone-700'
-            }`}
-          >
-            {section.shortLabel}
-          </span>
+      <div
+        className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 transition-colors ${
+          isActiveSection
+            ? 'bg-[#EDF2FA] border-[#1E3A8A]/20'
+            : 'bg-[#F7F4EE] border-stone-200'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
           <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
             {section.fullLabel}
           </h2>
-          {isActiveSection && (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#1E3A8A]/10 text-[#1E3A8A] shrink-0">
-              目前顯示
-            </span>
-          )}
-          <span className="text-xs font-mono-tabular text-stone-500">
-            {totalCount > 1 ? (
-              <>
-                第{' '}
-                <strong className="text-[#1E3A8A] font-bold">
-                  {safeActiveIdx + 1}
-                </strong>
-                /{totalCount} 篇 · 左右滑動切換篇目
-              </>
-            ) : (
-              <>共 {totalCount} 篇</>
-            )}
-          </span>
         </div>
-
-        {totalCount > 1 && (
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => scrollToCard(safeActiveIdx - 1)}
-              disabled={safeActiveIdx <= 0}
-              aria-label={`上一篇 ${section.shortLabel}`}
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToCard(safeActiveIdx + 1)}
-              disabled={safeActiveIdx >= totalCount - 1}
-              aria-label={`下一篇 ${section.shortLabel}`}
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+          {section.entries.length} 筆
+        </span>
       </div>
 
-      <div
-        className={`rounded-xl p-2.5 sm:p-4 relative overflow-hidden border transition-colors ${
-          isActiveSection
-            ? 'bg-[#EDF2FA]/75 border-[#1E3A8A]/20'
-            : 'bg-[#F7F4EE]/80 border-stone-200/80'
-        }`}
-      >
-        <div
-          ref={railRef}
-          data-card-rail="true"
-          onScroll={handleRailScroll}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUpOrCancel}
-          onPointerCancel={handlePointerUpOrCancel}
-          onClickCapture={handleClickCapture}
-          className={`flex gap-3.5 sm:gap-5 overflow-x-auto no-scrollbar pb-1 pt-0.5 select-none items-stretch [touch-action:pan-x_pan-y] ${
-            isDragging
-              ? 'cursor-grabbing'
-              : 'snap-x snap-proximity cursor-grab'
-          }`}
-        >
-          {section.entries.map((entry, idx) => (
-            <div
-              key={entry.key}
-              className="w-[82vw] sm:w-[340px] lg:w-[360px] snap-start shrink-0 flex"
-            >
-              {renderCardBody(
-                entry,
-                isActiveSection && idx === safeActiveIdx,
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {totalCount > 1 && (
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {section.entries.map((entry, idx) => {
-              const isCur = idx === safeActiveIdx;
-              return (
-                <button
-                  key={`hub-dot-${entry.key}`}
-                  type="button"
-                  onClick={() => scrollToCard(idx)}
-                  aria-label={`切換至 ${section.shortLabel} 第 ${idx + 1} 篇`}
-                  className="py-1 px-0.5 flex items-center"
-                >
-                  <span
-                    className={`block h-2 rounded-full transition-all duration-200 ${
-                      isCur
-                        ? 'w-8 bg-[#1E3A8A]'
-                        : 'w-2 bg-stone-300 hover:bg-stone-400'
-                    }`}
-                  />
-                </button>
-              );
-            })}
+      <div className="p-3.5 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {section.entries.map((entry) => (
+          <div key={entry.key} className="flex">
+            {renderCardBody(entry, false)}
           </div>
-          <span className="text-[11px] font-mono-tabular text-stone-500 shrink-0">
-            左右滑動切換本區篇目
-          </span>
-        </div>
-      )}
+        ))}
+      </div>
     </section>
   );
 };
@@ -1068,14 +836,6 @@ export const TeachingResourcesHubModal: React.FC<
     setActiveSectionId(firstId);
     scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
   }, [groupedDirectorySections]);
-
-  const activateSectionFromCardSwipe = useCallback(
-    (sectionId: Exclude<TypeFilter, '全部類型'>) => {
-      scrollSpyLockUntilRef.current = Date.now() + 350;
-      setActiveSectionId((prev) => (prev === sectionId ? prev : sectionId));
-    },
-    [],
-  );
 
   const handleChangeViewMode = useCallback(
     (nextMode: HubViewMode) => {
@@ -1613,11 +1373,10 @@ export const TeachingResourcesHubModal: React.FC<
 
   const renderCardArticle = (
     entry: UnifiedResourceEntry,
-    isCardFocused: boolean,
+    _isCardFocused: boolean,
   ) => {
-    const cardFocusClasses = isCardFocused
-      ? 'bg-white border-2 border-[#1E3A8A] ring-2 ring-[#1E3A8A]/10 shadow-md opacity-100 scale-100'
-      : 'bg-white border border-stone-200 opacity-85 scale-[0.98] hover:opacity-100';
+    const cardFocusClasses =
+      'bg-white border border-stone-200/90 shadow-[0_2px_10px_rgba(28,25,23,0.04)] hover:border-[#1E3A8A]/50 hover:shadow-md';
 
     if (entry.kind === 'resource') {
       const res = entry.resource;
@@ -2347,11 +2106,6 @@ export const TeachingResourcesHubModal: React.FC<
                           <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
                             {section.fullLabel}
                           </h2>
-                          {isSectionFocused && (
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#1E3A8A] text-white shrink-0">
-                              目前顯示
-                            </span>
-                          )}
                         </div>
                         <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
                           {section.entries.length} 筆
@@ -2365,7 +2119,7 @@ export const TeachingResourcesHubModal: React.FC<
                 })}
               </div>
             ) : (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {groupedDirectorySections.map((section) => {
                   const isSectionFocused =
                     effectiveActiveSectionId === section.id;
@@ -2376,14 +2130,11 @@ export const TeachingResourcesHubModal: React.FC<
                         : 'animate-channel-slide-prev'
                       : '';
                   return (
-                    <HubSectionCardDeck
+                    <HubSectionCardGrid
                       key={section.id}
                       section={section}
                       isActiveSection={isSectionFocused}
                       slideClassName={slideCls}
-                      onInteractSection={() =>
-                        activateSectionFromCardSwipe(section.id)
-                      }
                       renderCardBody={renderCardArticle}
                     />
                   );

@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   BookOpen,
   Calendar as CalendarIcon,
   CheckCircle2,
@@ -356,39 +357,45 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-6"
+      className="fixed inset-0 z-[45] bg-[#FBF9F5] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="classboard-modal-title"
-      onClick={onClose}
     >
-      <div
-        className="w-full max-w-4xl max-h-[92vh] bg-[#FBF9F5] border border-stone-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <header className="px-4 sm:px-6 py-4 bg-white border-b border-stone-200 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[var(--site-primary)] font-semibold truncate">
-              {siteTitle}
-              {ownerName ? ` · ${ownerName} 老師` : ''}
-            </div>
-            <h2
-              id="classboard-modal-title"
-              className="font-editorial text-lg sm:text-xl font-bold text-stone-950 truncate"
+      {/* Unified Top Bar */}
+      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2.5 sm:py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
-              班級網頁｜聯絡簿・最新消息・行事曆・檔案下載
-            </h2>
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>返回</span>
+            </button>
+            <div className="min-w-0">
+              <h1
+                id="classboard-modal-title"
+                className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate"
+              >
+                班級網頁
+              </h1>
+              <p className="text-xs text-stone-500 hidden sm:block truncate">
+                {siteTitle}
+                {ownerName ? ` · ${ownerName} 老師` : ''}｜聯絡簿・最新消息・行事曆・檔案下載
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {canManage && (
               <button
                 type="button"
                 onClick={openCreateForm}
-                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>新增{activeCategory}</span>
               </button>
             )}
@@ -396,17 +403,19 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="關閉班網視窗"
-              className="p-2 text-stone-500 hover:text-stone-900 rounded-lg hover:bg-stone-100 transition-colors"
+              className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* 4 Fixed Category Tabs */}
+      {/* Pinned 4 Fixed Category Tabs */}
+      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
         <nav
           aria-label="班網四大功能分頁"
-          className="px-4 sm:px-6 py-2.5 bg-[#F7F4EE] border-b border-stone-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+          className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar"
         >
           {CLASS_BOARD_CATEGORIES.map((cat) => {
             const meta = getCategoryMeta(cat);
@@ -419,10 +428,10 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                   setActiveCategory(cat);
                   setIsEditorOpen(false);
                 }}
-                className={`min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm rounded-xl border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`h-8 px-3 text-xs rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold shadow-2xs'
-                    : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] font-medium'
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
+                    : 'bg-[#F7F4EE]/70 text-stone-700 border-stone-200/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-white font-medium'
                 }`}
               >
                 {meta.icon}
@@ -440,9 +449,11 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
             );
           })}
         </nav>
+      </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+      {/* Scrollable Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4">
           {errorMessage && (
             <div
               role="alert"
@@ -911,7 +922,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(activeCategory === '行事曆'
                 ? displayedCalendarItems
                 : categoryItems
