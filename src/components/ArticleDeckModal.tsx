@@ -31,16 +31,10 @@ import {
   exportArticleDeckPdf,
   GeneratedArticleDeck,
 } from '../utils/slideDeckExport';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  typeof window !== 'undefined'
-    ? new URL(
-        'pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438-p2',
-        typeof document !== 'undefined' && document.baseURI
-          ? document.baseURI
-          : window.location.href,
-      ).toString()
-    : './pdfjs/pdf.worker.min.mjs?v=legacy-6.5.438-p2';
+import {
+  InThreadPdfWorkerHandle,
+  loadPdfDocumentWithFallback,
+} from '../utils/pdfWorkerFallback';
 
 interface ArticleDeckModalProps {
   post: JournalPost | null;
@@ -141,18 +135,27 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     }
 
     let cancelled = false;
+    let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    let activeFallbackWorker: InThreadPdfWorkerHandle | null = null;
     setPdfLoading(true);
     setPdfError(null);
     setPdfSlides({});
     setPdfThumbs({});
     setPdfPageCount(presetDeck.slides.length);
 
-    const loadingTask = pdfjsLib.getDocument({url: presetDeck.pdfUrl});
-
-    void loadingTask.promise
-      .then(async (doc) => {
-        if (cancelled) {
-          void doc.cleanup().catch(() => {});
+    void loadPdfDocumentWithFallback({
+      buildSourceParams: () => ({url: presetDeck.pdfUrl}),
+      isCancelled: () => cancelled,
+      onTaskChange: (task) => {
+        activeTask = task;
+      },
+      onFallbackWorkerChange: (handle) => {
+        activeFallbackWorker = handle;
+      },
+    })
+      .then(async ({doc}) => {
+        if (!doc || cancelled) {
+          if (doc) void doc.cleanup().catch(() => {});
           return;
         }
         pdfDocRef.current = doc;
@@ -206,7 +209,13 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
     return () => {
       cancelled = true;
-      void loadingTask.destroy().catch(() => {});
+      if (activeTask) {
+        void activeTask.destroy().catch(() => {});
+      }
+      if (activeFallbackWorker) {
+        activeFallbackWorker.destroy();
+        activeFallbackWorker = null;
+      }
       if (pdfDocRef.current) {
         void pdfDocRef.current.cleanup().catch(() => {});
         pdfDocRef.current = null;

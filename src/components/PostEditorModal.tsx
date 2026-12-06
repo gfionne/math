@@ -854,8 +854,8 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
                 </div>
 
                 {coverImgFailed && coverDriveId && (
-                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 space-y-1">
-                    <div>封面圖片載入失敗，請確認 Google Drive 已設為「知道連結的任何人均可查看」。</div>
+                  <div className="p-2.5 bg-[#F7F4EE] border border-stone-200 rounded-lg text-[11px] text-stone-700 space-y-1">
+                    <div>封面圖片無法於站內顯示，請確認 Google Drive 已設為「知道連結的任何人均可查看」。</div>
                     <a
                       href={`https://drive.google.com/file/d/${coverDriveId}/view`}
                       target="_blank"

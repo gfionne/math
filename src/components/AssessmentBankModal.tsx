@@ -1821,7 +1821,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 </div>
 
                 {!isTeacherAdmin && (
-                  <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                  <div className="text-xs text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-xl px-3.5 py-2.5">
                     提示：寫入或刪除雲端試算表需使用具備該 Google Sheet 編輯權限的教師帳號授權登入。
                   </div>
                 )}

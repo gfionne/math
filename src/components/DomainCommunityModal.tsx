@@ -706,13 +706,13 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
             </p>
 
             {user?.email && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
-                <div className="font-semibold">
+              <div className="p-3.5 rounded-xl bg-[#F7F4EE] border border-stone-200 text-xs text-stone-800 space-y-1">
+                <div className="font-semibold text-stone-950">
                   {isHmesStudentEmail(user.email)
                     ? '只能西門教師登入'
                     : '目前帳號未具備西門教師專區存取權限'}
                 </div>
-                <div className="text-amber-900 break-all leading-relaxed">
+                <div className="text-stone-600 break-all leading-relaxed">
                   {isHmesStudentEmail(user.email) ? (
                     <>
                       目前登入帳號為{' '}

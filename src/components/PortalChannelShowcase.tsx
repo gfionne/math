@@ -1081,9 +1081,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         ）登入或切換帳號後解鎖觀看。
                       </p>
                       {currentUserEmail && (
-                        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
+                        <p className="text-xs text-stone-700 bg-white border border-stone-200 rounded-lg px-3 py-2 inline-block">
                           目前登入帳號（
-                          <span className="font-mono-tabular font-semibold">
+                          <span className="font-mono-tabular font-semibold text-stone-900">
                             {currentUserEmail}
                           </span>
                           ）非 @hmes.tp.edu.tw 西門教師信箱。

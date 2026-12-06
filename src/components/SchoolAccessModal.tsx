@@ -199,17 +199,17 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           ) : user && isHmesStudentEmail(user.email) ? (
             <div
               role="alert"
-              className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="p-4 rounded-xl bg-[#F7F4EE] border border-stone-200 text-stone-800 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-2.5 min-w-0">
-                <GraduationCap className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <GraduationCap className="w-4 h-4 text-stone-700 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <div className="font-semibold">
+                  <div className="font-semibold text-stone-950">
                     只能西門教師登入
                   </div>
-                  <div className="mt-0.5 text-amber-900 break-all leading-relaxed">
+                  <div className="mt-0.5 text-stone-600 break-all leading-relaxed">
                     您目前登入的是學生帳號{' '}
-                    <span className="font-mono-tabular font-semibold">
+                    <span className="font-mono-tabular font-semibold text-stone-900">
                       {user.email}
                     </span>
                     ，此處只能西門教師登入使用，請先登出並切換為教師帳號。
@@ -219,7 +219,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0 self-start sm:self-center"
+                className="px-3 py-1.5 text-xs font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 whitespace-nowrap shrink-0 self-start sm:self-center"
               >
                 登出切換帳號
               </button>
@@ -227,21 +227,21 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           ) : user ? (
             <div
               role="alert"
-              className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="p-4 rounded-xl bg-[#F7F4EE] border border-stone-200 text-stone-800 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-2.5 min-w-0">
-                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-stone-700 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <div className="font-semibold">目前登入帳號尚未完成電子郵件驗證</div>
-                  <div className="mt-0.5 text-amber-900 break-all">
-                    您目前登入的是 <span className="font-mono-tabular font-semibold">{user.email || '未識別帳號'}</span>，請改用已完成 Google 驗證的帳號重新登入。
+                  <div className="font-semibold text-stone-950">目前登入帳號尚未完成電子郵件驗證</div>
+                  <div className="mt-0.5 text-stone-600 break-all">
+                    您目前登入的是 <span className="font-mono-tabular font-semibold text-stone-900">{user.email || '未識別帳號'}</span>，請改用已完成 Google 驗證的帳號重新登入。
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0 self-start sm:self-center"
+                className="px-3 py-1.5 text-xs font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 whitespace-nowrap shrink-0 self-start sm:self-center"
               >
                 登出切換帳號
               </button>
@@ -268,14 +268,14 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           )}
 
           {requireXimenDomain && !isXimenAuthorized && (
-            <div className="p-4 sm:p-5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-3">
+            <div className="p-4 sm:p-5 rounded-xl bg-[#F7F4EE] border border-stone-200 text-stone-800 space-y-3">
               <div className="flex items-start gap-2.5">
-                <Lock className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
+                <Lock className="w-4 h-4 text-[#1E3A8A] shrink-0 mt-0.5" />
                 <div className="min-w-0 space-y-1 text-xs sm:text-sm">
                   <div className="font-bold text-stone-950">
                     「領域社群」僅限西門國小教師（@hmes.tp.edu.tw）開啟
                   </div>
-                  <p className="text-xs text-amber-900 leading-relaxed">
+                  <p className="text-xs text-stone-600 leading-relaxed">
                     {user?.email
                       ? `您目前登入的帳號（${user.email}）可用於申請個人教學網站與一般登入；若要解鎖西門國小「領域社群」共備內容，請切換為 @hmes.tp.edu.tw 校內教師 Google 帳號。`
                       : '此專區彙整西門國小社群共備議程與內部資料，請登入 @hmes.tp.edu.tw 西門教師 Google 帳號解鎖瀏覽。'}

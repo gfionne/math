@@ -104,7 +104,7 @@ function sanitizeHtml(
         const notice = doc.createElement('div');
         notice.setAttribute(
           'class',
-          'my-4 rounded-xl border border-amber-200 bg-[#FBF6EE] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-stone-700',
+          'my-4 rounded-xl border border-stone-200 bg-[#F7F4EE] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-stone-700',
         );
 
         const infoWrap = doc.createElement('div');
@@ -113,7 +113,7 @@ function sanitizeHtml(
         const titleEl = doc.createElement('div');
         titleEl.setAttribute(
           'class',
-          'font-semibold text-amber-900 text-xs sm:text-sm leading-snug',
+          'font-semibold text-[var(--site-primary)] text-xs sm:text-sm leading-snug',
         );
         titleEl.textContent = '已鎖定 · 限登入教師觀看';
 
@@ -793,13 +793,13 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                         : '相關雲端附件與教學資源'}
                     </h2>
                     {isEmbedLocked ? (
-                      <div className="bg-[#F7F4EE] border border-amber-200/80 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+                      <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-lg bg-white border border-amber-200 flex items-center justify-center shrink-0">
-                            <Lock className="w-5 h-5 text-amber-800" />
+                          <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
+                            <Lock className="w-5 h-5 text-stone-700" />
                           </div>
                           <div className="min-w-0 space-y-1">
-                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--site-primary)]">
                               <span>
                                 {requireXimenLock
                                   ? '已鎖定 · 限西門教師觀看'
@@ -939,7 +939,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                             </div>
                             {embedMeta.provider !== '站內互動網頁' && (
                               <p className="text-[11px] text-stone-500 leading-relaxed">
-                                若手機預覽仍受限於瀏覽器 Cookie 權限而無法顯示，請點擊上方「開啟原始連結」直接於 Google 雲端硬碟開啟檢視。
+                                若預覽未顯示內容，可點上方「開啟原始連結」直接檢視。
                               </p>
                             )}
                           </div>

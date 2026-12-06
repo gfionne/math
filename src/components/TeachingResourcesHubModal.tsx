@@ -1986,7 +1986,7 @@ export const TeachingResourcesHubModal: React.FC<
             hasRemoteResourcesTab &&
             !hasAccessToken &&
             Boolean(spreadsheetId) && (
-              <div className="px-4 py-2.5 bg-amber-50/90 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-950">
+              <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
                 <span>
                   重新整理後需重新授權 Google 寫入權限，才可上傳或發布新資源。
                 </span>

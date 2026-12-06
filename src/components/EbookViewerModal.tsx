@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  AlertCircle,
   ArrowLeft,
   Bookmark,
   BookOpen,
@@ -50,38 +49,9 @@ import {
 } from '../utils/epubLoader';
 import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
 import {
-  createInThreadPdfWorker,
   InThreadPdfWorkerHandle,
+  loadPdfDocumentWithFallback,
 } from '../utils/pdfWorkerFallback';
-
-const PDFJS_WORKER_CACHE_KEY = 'legacy-6.5.438-p2';
-
-function getPdfjsWorkerUrl(): string {
-  if (typeof window === 'undefined') {
-    return `./pdfjs/pdf.worker.min.mjs?v=${PDFJS_WORKER_CACHE_KEY}`;
-  }
-  const base =
-    typeof document !== 'undefined' && document.baseURI
-      ? document.baseURI
-      : window.location.href;
-  return new URL(
-    `pdfjs/pdf.worker.min.mjs?v=${PDFJS_WORKER_CACHE_KEY}`,
-    base,
-  ).toString();
-}
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = getPdfjsWorkerUrl();
-
-function getPdfjsAssetBaseUrl(
-  folder: 'cmaps' | 'standard_fonts' | 'wasm' | 'iccs',
-): string {
-  if (typeof window === 'undefined') return `./pdfjs/${folder}/`;
-  const base =
-    typeof document !== 'undefined' && document.baseURI
-      ? document.baseURI
-      : window.location.href;
-  return new URL(`pdfjs/${folder}/`, base).toString();
-}
 
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
@@ -1405,10 +1375,6 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setNumPages(0);
     pdfTextCacheRef.current.clear();
 
-    const cMapUrl = getPdfjsAssetBaseUrl('cmaps');
-    const standardFontDataUrl = getPdfjsAssetBaseUrl('standard_fonts');
-    const wasmUrl = getPdfjsAssetBaseUrl('wasm');
-    const iccUrl = getPdfjsAssetBaseUrl('iccs');
     const baseHref =
       typeof document !== 'undefined' && document.baseURI
         ? document.baseURI
@@ -1616,72 +1582,6 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       } | null = null;
       const attemptLogs: string[] = [];
 
-      const loadPdfDocumentWithFallback = async (
-        buildPrimaryParams: () => Parameters<typeof pdfjsLib.getDocument>[0],
-        buildFallbackParams: () => Parameters<typeof pdfjsLib.getDocument>[0],
-        onProgress?: (progress: {loaded: number; total: number}) => void,
-      ): Promise<pdfjsLib.PDFDocumentProxy | null> => {
-        try {
-          const task = pdfjsLib.getDocument(buildPrimaryParams());
-          if (onProgress) {
-            task.onProgress = onProgress;
-          }
-          activeLoadingTaskRef.current = task;
-          const doc = await task.promise;
-          if (cancelled) {
-            void doc.cleanup().catch(() => {});
-            return null;
-          }
-          return doc;
-        } catch (workerErr) {
-          if (cancelled) return null;
-          if (activeLoadingTaskRef.current) {
-            void activeLoadingTaskRef.current.destroy().catch(() => {});
-            activeLoadingTaskRef.current = null;
-          }
-          const errName = (workerErr as {name?: string})?.name || '';
-          if (
-            errName === 'PasswordException' ||
-            errName === 'InvalidPDFException'
-          ) {
-            throw workerErr;
-          }
-
-          activeFallbackWorkerRef.current?.destroy();
-          activeFallbackWorkerRef.current = await createInThreadPdfWorker();
-          if (cancelled) {
-            activeFallbackWorkerRef.current.destroy();
-            activeFallbackWorkerRef.current = null;
-            return null;
-          }
-
-          try {
-            const fallbackTask = pdfjsLib.getDocument({
-              ...buildFallbackParams(),
-              worker: activeFallbackWorkerRef.current.worker,
-              useWorkerFetch: false,
-              disableWorkerRendering: true,
-            } as Parameters<typeof pdfjsLib.getDocument>[0]);
-            if (onProgress) {
-              fallbackTask.onProgress = onProgress;
-            }
-            activeLoadingTaskRef.current = fallbackTask;
-            const fallbackDoc = await fallbackTask.promise;
-            if (cancelled) {
-              void fallbackDoc.cleanup().catch(() => {});
-              activeFallbackWorkerRef.current.destroy();
-              activeFallbackWorkerRef.current = null;
-              return null;
-            }
-            return fallbackDoc;
-          } catch (fallbackErr) {
-            activeFallbackWorkerRef.current?.destroy();
-            activeFallbackWorkerRef.current = null;
-            throw fallbackErr;
-          }
-        }
-      };
-
       for (const candidate of candidates) {
         if (cancelled) return;
         setPdfLoadProgress(null);
@@ -1702,49 +1602,33 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               stage = 'pdfjs';
               if (fetched.kind === 'bytes') {
                 // Keep an intact copy because MessagePort / Worker transfers ArrayBuffer ownership
-                const workerBytes = fetched.data.slice();
-                const doc = await loadPdfDocumentWithFallback(
-                  () => ({
-                    data: workerBytes,
-                    cMapUrl,
-                    cMapPacked: true,
-                    standardFontDataUrl,
-                    wasmUrl,
-                    iccUrl,
-                  }),
-                  () => ({
-                    data: fetched.data.slice(),
-                    cMapUrl,
-                    cMapPacked: true,
-                    standardFontDataUrl,
-                    wasmUrl,
-                    iccUrl,
-                  }),
-                );
+                const {doc} = await loadPdfDocumentWithFallback({
+                  buildSourceParams: () => ({data: fetched.data.slice()}),
+                  isCancelled: () => cancelled,
+                  onTaskChange: (task) => {
+                    activeLoadingTaskRef.current = task;
+                  },
+                  onFallbackWorkerChange: (handle) => {
+                    activeFallbackWorkerRef.current = handle;
+                  },
+                });
                 if (!doc) return;
                 loadedDoc = doc;
                 break;
               } else {
-                const doc = await loadPdfDocumentWithFallback(
-                  () => ({
+                const {doc} = await loadPdfDocumentWithFallback({
+                  buildSourceParams: () => ({
                     url: candidate.url,
                     httpHeaders: candidate.headers,
-                    cMapUrl,
-                    cMapPacked: true,
-                    standardFontDataUrl,
-                    wasmUrl,
-                    iccUrl,
                   }),
-                  () => ({
-                    url: candidate.url,
-                    httpHeaders: candidate.headers,
-                    cMapUrl,
-                    cMapPacked: true,
-                    standardFontDataUrl,
-                    wasmUrl,
-                    iccUrl,
-                  }),
-                );
+                  isCancelled: () => cancelled,
+                  onTaskChange: (task) => {
+                    activeLoadingTaskRef.current = task;
+                  },
+                  onFallbackWorkerChange: (handle) => {
+                    activeFallbackWorkerRef.current = handle;
+                  },
+                });
                 if (!doc) return;
                 loadedDoc = doc;
                 break;
@@ -1761,27 +1645,20 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 if (cancelled) return;
                 setPdfLoadProgress({loaded, total});
               };
-              const doc = await loadPdfDocumentWithFallback(
-                () => ({
+              const {doc} = await loadPdfDocumentWithFallback({
+                buildSourceParams: () => ({
                   url: candidate.url,
                   httpHeaders: candidate.httpHeaders,
-                  cMapUrl,
-                  cMapPacked: true,
-                  standardFontDataUrl,
-                  wasmUrl,
-                  iccUrl,
                 }),
-                () => ({
-                  url: candidate.url,
-                  httpHeaders: candidate.httpHeaders,
-                  cMapUrl,
-                  cMapPacked: true,
-                  standardFontDataUrl,
-                  wasmUrl,
-                  iccUrl,
-                }),
-                progressHandler,
-              );
+                isCancelled: () => cancelled,
+                onProgress: progressHandler,
+                onTaskChange: (task) => {
+                  activeLoadingTaskRef.current = task;
+                },
+                onFallbackWorkerChange: (handle) => {
+                  activeFallbackWorkerRef.current = handle;
+                },
+              });
               if (!doc) return;
               loadedDoc = doc;
               break;
@@ -1839,40 +1716,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           proxyError ||
           (lastErr as {status?: number; name?: string; message?: string});
         const errStatus = authoritativeErr?.status;
-        const errName = authoritativeErr?.name || '';
         const errStage = proxyError ? proxyError.stage : lastStage;
         const isExplicitAuthError =
           errStage === 'fetch' && (errStatus === 401 || errStatus === 403);
-        const isPermissionOrHtmlError =
-          isExplicitAuthError || errName === 'InvalidPDFException';
         setPdfLoading(false);
         setPdfLoadProgress(null);
         if (source.driveFileId && isExplicitAuthError && !getAccessToken()) {
           setIsPermissionLocked(true);
           setPdfCorsFallback(false);
-          setPdfError(
-            '此雲端文件已鎖定，限校內教師觀看，請先登入教師帳號後再開啟閱讀。',
-          );
+          setPdfError(null);
           return;
         }
-        const shortErrMsg = authoritativeErr?.message
-          ? `：${authoritativeErr.message.replace(/\s+/g, ' ').slice(0, 72)}`
-          : '';
-        const detailCode = errStatus
-          ? `HTTP ${errStatus}`
-          : errStage === 'pdfjs'
-            ? `PDF 解析例外（${errName || 'Worker'}${shortErrMsg}）`
-            : isStaticGithubPages
-              ? '靜態網站跨域限制（CORP/CORS）'
-              : authoritativeErr?.message || '連線逾時';
         setPdfCorsFallback(true);
-        setPdfError(
-          source.driveFileId
-            ? isPermissionOrHtmlError
-              ? '此雲端 PDF 尚未設為公開檢視或非標準 PDF 格式，已切換為 Google 雲端預覽框。'
-              : `目前改以 Google 雲端預覽框開啟（${detailCode}）；請直接於預覽框切換頁碼或點「另開檔案」。`
-            : `無法透過輕量 Canvas 解析此遠端 PDF（${detailCode}），已自動切換為內嵌文件框預覽。`,
-        );
+        setPdfError(null);
         return;
       }
 
@@ -2913,25 +2769,39 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 </button>
               )}
 
-              {/* HTML5 / iframe reload button */}
+              {/* HTML5 / iframe reload + open-file buttons */}
               {activeMode === 'iframe' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (source.mode === 'pdf' && pdfCorsFallback) {
-                      setPdfCorsFallback(false);
-                      setPdfError(null);
-                      return;
-                    }
-                    setIframeLoading(true);
-                    setIframeKey((k) => k + 1);
-                  }}
-                  className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnNeutralClass}`}
-                  title="重新載入電子書頁面"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                  <span>重載</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (source.mode === 'pdf' && pdfCorsFallback) {
+                        setPdfCorsFallback(false);
+                        setPdfError(null);
+                        return;
+                      }
+                      setIframeLoading(true);
+                      setIframeKey((k) => k + 1);
+                    }}
+                    className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+                    title="重新載入電子書頁面"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>重載</span>
+                  </button>
+                  {source.rawUrl && (
+                    <a
+                      href={source.rawUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${btnNeutralClass}`}
+                      title="於新分頁開啟原始檔案"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      <span>另開檔案</span>
+                    </a>
+                  )}
+                </>
               )}
             </div>
 
@@ -3976,36 +3846,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               </div>
             )}
 
-          {pdfError && activeMode === 'iframe' && (
-            <div className="px-3 sm:px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span className="inline-flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{pdfError}</span>
-              </span>
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPdfCorsFallback(false);
-                    setPdfError(null);
-                  }}
-                  className="font-semibold text-[#1E3A8A] underline underline-offset-2"
-                >
-                  重試站內直連閱讀
-                </button>
-                {source.rawUrl && (
-                  <a
-                    href={source.rawUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-[#1E3A8A] underline underline-offset-2"
-                  >
-                    另開檔案
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
+
 
           {/* Mode 1: PDF */}
           {activeMode === 'pdf' && (
@@ -4186,12 +4027,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 </div>
               ) : isPermissionLocked ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                  <div className="max-w-md bg-white border border-amber-200/80 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm">
-                    <div className="w-12 h-12 rounded-xl bg-[#FBF6EE] border border-amber-200 flex items-center justify-center mx-auto text-amber-800">
+                  <div className="max-w-md bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm">
+                    <div className="w-12 h-12 rounded-xl bg-[#F7F4EE] border border-stone-200 flex items-center justify-center mx-auto text-stone-700">
                       <Lock className="w-6 h-6" />
                     </div>
                     <div className="space-y-1.5">
-                      <div className="text-xs font-mono-tabular font-semibold text-amber-800">
+                      <div className="text-xs font-mono-tabular font-semibold text-[var(--site-primary,#1E3A8A)]">
                         已鎖定 · 限登入教師觀看
                       </div>
                       <h3 className="font-editorial text-lg font-bold text-stone-950">
@@ -4250,9 +4091,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   className={`flex-1 flex flex-col items-center justify-center p-6 text-center ${stageBgClass}`}
                 >
                   <div className="max-w-md bg-white border border-stone-200 rounded-2xl p-6 space-y-3 shadow-sm">
-                    <AlertCircle className="w-8 h-8 text-amber-700 mx-auto" />
+                    <BookOpen className="w-8 h-8 text-[#1E3A8A] mx-auto" />
                     <div className="font-editorial text-lg font-bold text-stone-950">
-                      無法於瀏覽器內嵌開啟此 EPUB
+                      無法於站內直接開啟此 EPUB
                     </div>
                     <p className="text-xs text-stone-600 leading-relaxed">
                       {epubError}
@@ -4337,7 +4178,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               ) : mdError ? (
                 <div className="h-full flex flex-col items-center justify-center p-4 text-center">
                   <div className="max-w-md bg-white border border-stone-200 rounded-2xl p-6 space-y-3 shadow-sm">
-                    <AlertCircle className="w-8 h-8 text-amber-700 mx-auto" />
+                    <FileText className="w-8 h-8 text-[#1E3A8A] mx-auto" />
                     <div className="font-editorial text-lg font-bold text-stone-950">
                       無法於站內直接載入此 Markdown 檔
                     </div>
@@ -4389,7 +4230,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     <strong className="font-mono-tabular text-[#1E3A8A]">
                       {iframeTargetPage}
                     </strong>{' '}
-                    頁（Google 雲端預覽框受限於外部網域安全性，請於下方預覽框切換頁碼）
+                    頁（請於下方預覽框切換頁碼）
                   </span>
                 </div>
               )}

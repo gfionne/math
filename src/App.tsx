@@ -5842,6 +5842,14 @@ function MainKnowledgeBaseApp() {
           handleUploadResourceFile(file, folder)
         }
         onConnectGoogleDrive={handleSignIn}
+        onOpenShareQr={(url, title) => {
+          setCustomQrTarget({url, title});
+          setSiteQrTargetMode('current');
+          setSiteQrMode('modal');
+        }}
+        disableEscapeClose={
+          siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
+        }
       />
 
       {/* Root Admin Approval Console for Teacher Personal Sites */}

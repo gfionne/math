@@ -781,3 +781,35 @@ export function journalPostToEbookResource(post: JournalPost): TeachingResource 
   };
 }
 
+export function classBoardItemToEbookResource(
+  item: {
+    id: string;
+    category: string;
+    title: string;
+    date: string;
+    summary?: string;
+    content?: string;
+    fileUrl?: string;
+    isPinned?: boolean;
+    isPublished?: boolean;
+  },
+  ownerName = '班級教師',
+): TeachingResource {
+  return {
+    id: `cb-${item.id}`,
+    title: item.title,
+    gradeBand: '跨年級通用',
+    resourceType: '電子書',
+    sourceOrigin: '原創自製',
+    topicTags: item.category,
+    summary: item.summary || '',
+    content: item.content || '',
+    resourceUrl: item.fileUrl,
+    author: ownerName,
+    publishedAt: item.date,
+    isPublic: Boolean(item.isPublished),
+    isPinned: Boolean(item.isPinned),
+  };
+}
+
+

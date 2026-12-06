@@ -781,17 +781,17 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
           {user && (
             <div
               role="alert"
-              className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="p-4 rounded-xl bg-[#F7F4EE] border border-stone-200 text-stone-800 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-stone-600 shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-semibold">
+                  <div className="font-semibold text-stone-950">
                     目前登入帳號尚未完成電子郵件驗證
                   </div>
-                  <div className="mt-0.5 text-amber-800">
+                  <div className="mt-0.5 text-stone-600">
                     您目前登入的是{' '}
-                    <span className="font-mono-tabular font-semibold">
+                    <span className="font-mono-tabular font-semibold text-stone-900">
                       {user.email || '未識別帳號'}
                     </span>
                     ，請切換已完成 Google 驗證的帳號。
@@ -801,7 +801,7 @@ export const XimenGalleryPanel: React.FC<XimenGalleryPanelProps> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-lg hover:bg-amber-100 whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 text-xs font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 whitespace-nowrap shrink-0"
               >
                 登出切換帳號
               </button>

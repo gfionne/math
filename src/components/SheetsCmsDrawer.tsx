@@ -1250,14 +1250,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </div>
 
                   {dataSourceMode !== 'sheets-api' && (
-                    <div className="px-6 py-3 bg-amber-50/70 border-b border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
+                    <div className="px-6 py-3 bg-[#F7F4EE] border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-stone-700">
                       <span>
                         若要直接批次寫入 Google Sheet，請先於「Google Sheets 連線」分頁登入並以 **API 讀寫連線** 連結您的試算表；若直接匯入則僅於目前頁面預覽。
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveTab('sheets')}
-                        className="font-medium underline underline-offset-2 whitespace-nowrap shrink-0 text-left"
+                        className="font-medium text-[#1E3A8A] underline underline-offset-2 whitespace-nowrap shrink-0 text-left"
                       >
                         前往 API 讀寫連線
                       </button>
