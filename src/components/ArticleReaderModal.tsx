@@ -18,6 +18,7 @@ import {
   QrCode,
   ScrollText,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
@@ -43,6 +44,7 @@ interface ArticleReaderModalProps {
   onClose: () => void;
   onSelectPost: (post: JournalPost) => void;
   onEditPost: (post: JournalPost) => void;
+  onDeletePost?: (post: JournalPost) => void;
   onOpenFullEmbed?: (url: string, title: string, initialTab?: 'map' | 'gallery') => void;
   onOpenPostEbook?: (post: JournalPost) => void;
   onOpenShareQr?: () => void;
@@ -275,6 +277,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onClose,
   onSelectPost,
   onEditPost,
+  onDeletePost,
   onOpenFullEmbed,
   onOpenPostEbook,
   onOpenShareQr,
@@ -532,14 +535,26 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               )}
 
               {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => onEditPost(post)}
-                  className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>編輯文章</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEditPost(post)}
+                    className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                    <span>編輯文章</span>
+                  </button>
+                  {onDeletePost && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePost(post)}
+                      className="px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>刪除</span>
+                    </button>
+                  )}
+                </>
               )}
 
               <button

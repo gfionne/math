@@ -654,10 +654,11 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenEditor}
-                    className="hidden sm:inline-flex min-h-[36px] px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span>新增文章</span>
+                    <span className="sm:hidden">新增</span>
+                    <span className="hidden sm:inline">新增文章</span>
                   </button>
                 )}
               </>

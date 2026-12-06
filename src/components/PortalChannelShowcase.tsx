@@ -18,6 +18,7 @@ import {
   MonitorPlay,
   Pause,
   Play,
+  Plus,
   Presentation,
   Puzzle,
   Search,
@@ -85,6 +86,7 @@ interface PortalChannelShowcaseProps {
   includeDrafts: boolean;
   onToggleIncludeDrafts: (checked: boolean) => void;
   canShowDraftsToggle: boolean;
+  canEditJournal?: boolean;
   onOpenEditor: () => void;
   onOpenRssImport: () => void;
   // Teaching Resources state
@@ -237,6 +239,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   includeDrafts,
   onToggleIncludeDrafts,
   canShowDraftsToggle,
+  canEditJournal = false,
   onOpenEditor,
   onOpenRssImport,
   resources,
@@ -1138,16 +1141,30 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 title={journalTitle}
                 metaText={journalMetaParts.join(' · ')}
                 headerAction={
-                  !isPersonalSite && onOpenDomainCommunity ? (
-                    <button
-                      type="button"
-                      onClick={onOpenDomainCommunity}
-                      className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                      <span>進入專區</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                    </button>
+                  canEditJournal || (!isPersonalSite && onOpenDomainCommunity) ? (
+                    <div className="flex items-center gap-2 shrink-0">
+                      {canEditJournal && (
+                        <button
+                          type="button"
+                          onClick={onOpenEditor}
+                          className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>新增文章</span>
+                        </button>
+                      )}
+                      {!isPersonalSite && onOpenDomainCommunity && (
+                        <button
+                          type="button"
+                          onClick={onOpenDomainCommunity}
+                          className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                          <span>進入專區</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      )}
+                    </div>
                   ) : undefined
                 }
                 toolbar={

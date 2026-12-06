@@ -9,7 +9,6 @@ import {
   Copy,
   Database,
   Download,
-  Edit3,
   ExternalLink,
   FilePlus2,
   FileText,
@@ -21,14 +20,12 @@ import {
   Palette,
   QrCode,
   RefreshCw,
-  Image,
   RotateCcw,
   Rss,
   Save,
   Sheet,
   ShieldCheck,
   Sparkles,
-  Trash2,
   Type,
   Upload,
   UserCheck,
@@ -42,31 +39,12 @@ import {
   saveSiteConfig,
   SITE_PRIMARY_COLOR_PRESETS,
 } from '../config/siteConfig';
-import {getAccessToken} from '../services/googleAuth';
 import {isAssessmentTabName} from '../services/assessmentDb';
 import {isClassBoardTabName} from '../services/classBoardDb';
-import {
-  DriveUploadResult,
-  uploadImageToGoogleDrive,
-} from '../services/driveUpload';
-import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {isSignatureTabName} from '../services/signatureStorage';
 import {DEFAULT_TEACHER_SITE_CHANNELS} from '../services/teacherSitesDb';
-import {RichFormatEditor} from './RichFormatEditor';
-import {
-  ACADEMIC_YEAR_OPTIONS,
-  CATEGORY_OPTIONS,
-  XIMEN_SCRATCH_POST,
-} from '../data/seedPosts';
-import {
-  extractGoogleDriveFileId,
-  formatCategories,
-  formatCategoryDisplay,
-  getDriveThumbnailFallbackUrl,
-  normalizeAcademicYear,
-  normalizeDriveImageUrl,
-  parseCategories,
-} from '../utils/postFormatting';
+import {CATEGORY_OPTIONS} from '../data/seedPosts';
+import {formatCategoryDisplay, parseCategories} from '../utils/postFormatting';
 import {
   fetchRssFeedPosts,
   parseRssOrAtomXml,
@@ -80,7 +58,6 @@ import {
 import {
   DataSourceMode,
   JournalPost,
-  PostStatus,
   SiteSettings,
   SpreadsheetMeta,
   TeacherSiteConfig,
@@ -95,7 +72,6 @@ import {
 
 export type DrawerTab =
   | 'sheets'
-  | 'editor'
   | 'rss'
   | 'settings'
   | 'teacher-site'
@@ -104,7 +80,6 @@ export type DrawerTab =
 interface SheetsCmsDrawerProps {
   isOpen: boolean;
   initialTab?: DrawerTab;
-  editingPost?: JournalPost | null;
   onClose: () => void;
   // Auth
   user: User | null;
@@ -125,9 +100,7 @@ interface SheetsCmsDrawerProps {
   onSwitchSheetTab: (tabName: string) => void;
   onRefreshSync: () => void;
   onResetToSeed: () => void;
-  // CRUD
-  onSavePost: (post: JournalPost, isNew: boolean) => void;
-  onDeletePost: (post: JournalPost) => void;
+  // Import
   onImportJsonPosts: (posts: JournalPost[]) => void;
   onBatchImportPosts: (posts: JournalPost[]) => void;
   // Site Settings
@@ -163,29 +136,8 @@ interface SheetsCmsDrawerProps {
   onOpenMeetingCheckin?: () => void;
   onOpenSiteQr?: () => void;
   onOpenSchoolAccess?: () => void;
-  onUploadAttachmentFile?: (
-    file: File,
-    categoryFolder?: string,
-  ) => Promise<DriveUploadResult>;
-  onPreviewEbook?: (post: JournalPost) => void;
   disableEscapeClose?: boolean;
 }
-
-const EMPTY_FORM: JournalPost = {
-  slug: '',
-  title: '',
-  summary: '',
-  content: '',
-  category: '領域會議',
-  academicYear: '113 學年度',
-  publishedAt: new Date().toISOString().slice(0, 10),
-  author: 'PesMath 領域教師',
-  isFeatured: false,
-  status: 'Published',
-  coverImageUrl: '',
-  embedUrl: '',
-  embedLabel: '',
-};
 
 const GITHUB_ACTIONS_YML = `name: Deploy PesMath Journal to GitHub Pages
 on:
@@ -225,7 +177,6 @@ jobs:
 export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   isOpen,
   initialTab = 'sheets',
-  editingPost = null,
   onClose,
   user,
   hasAccessToken,
@@ -244,8 +195,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onSwitchSheetTab,
   onRefreshSync,
   onResetToSeed,
-  onSavePost,
-  onDeletePost,
   onImportJsonPosts,
   onBatchImportPosts,
   siteSettings,
@@ -271,8 +220,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onOpenMeetingCheckin,
   onOpenSiteQr,
   onOpenSchoolAccess,
-  onUploadAttachmentFile,
-  onPreviewEbook,
   disableEscapeClose = false,
 }) => {
   const canUseAdminCmsTabs = Boolean(
@@ -281,8 +228,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [sheetInput, setSheetInput] = useState('');
   const [publicTabInput, setPublicTabInput] = useState('');
-  const [formState, setFormState] = useState<JournalPost>(EMPTY_FORM);
-  const [isNewPost, setIsNewPost] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -367,113 +312,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     el.style.setProperty('--preview-primary-border', tokens.border);
   }, [draftPrimaryColor]);
 
-  // Cover image upload to Google Drive & URL normalization
-  const coverFileInputRef = React.useRef<HTMLInputElement>(null);
-  const [isUploadingCover, setIsUploadingCover] = useState(false);
-  const [coverUploadMsg, setCoverUploadMsg] = useState<string | null>(null);
-  const [coverImgFailed, setCoverImgFailed] = useState(false);
-  const [triedThumbnailFallback, setTriedThumbnailFallback] = useState(false);
-  const [autoConvertedDriveUrl, setAutoConvertedDriveUrl] = useState(false);
-
-  // Attachment PDF / EPUB upload to Google Drive
-  const attachmentFileInputRef = React.useRef<HTMLInputElement>(null);
-  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
-  const [attachmentUploadMsg, setAttachmentUploadMsg] = useState<string | null>(
-    null,
-  );
-  const [attachmentUploadError, setAttachmentUploadError] = useState<
-    string | null
-  >(null);
-  const [isDraggingAttachment, setIsDraggingAttachment] = useState(false);
-
-  const handleUploadAttachmentToDrive = async (file: File) => {
-    if (!onUploadAttachmentFile) return;
-    setIsUploadingAttachment(true);
-    setAttachmentUploadError(null);
-    setAttachmentUploadMsg(
-      `正在上傳「${file.name}」（${(file.size / (1024 * 1024)).toFixed(1)} MB）至 Google Drive...`,
-    );
-    try {
-      const folderLabel =
-        parseCategories(formState.category)[0] || '領域社群';
-      const res = await onUploadAttachmentFile(file, folderLabel);
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '').trim();
-      setFormState((prev) => ({
-        ...prev,
-        embedUrl: res.webViewLink,
-        embedLabel: prev.embedLabel?.trim() ? prev.embedLabel : cleanTitle,
-        title: prev.title.trim() ? prev.title : cleanTitle,
-      }));
-      setAttachmentUploadMsg(
-        `已上傳「${res.name}」並自動連結，文章發布後即可直接以「閱讀電子書」擬真翻頁開啟！`,
-      );
-    } catch (err: any) {
-      setAttachmentUploadError(
-        err?.message || 'PDF / 電子書檔案上傳至 Google Drive 失敗。',
-      );
-      setAttachmentUploadMsg(null);
-    } finally {
-      setIsUploadingAttachment(false);
-    }
-  };
-
-  const handleCoverUrlChange = (val: string) => {
-    const trimmed = val.trim();
-    const driveId = extractGoogleDriveFileId(trimmed);
-    const normalized = normalizeDriveImageUrl(trimmed);
-
-    setCoverImgFailed(false);
-    setTriedThumbnailFallback(false);
-
-    // If user pasted a drive link like drive.google.com/file/d/... or drive.google.com/open?id=
-    if (
-      driveId &&
-      (trimmed.includes('drive.google.com/file/d/') ||
-        trimmed.includes('drive.google.com/open?id=') ||
-        trimmed.includes('drive.google.com/uc?'))
-    ) {
-      setAutoConvertedDriveUrl(true);
-      setTimeout(() => setAutoConvertedDriveUrl(false), 5000);
-      setFormState((prev) => ({...prev, coverImageUrl: normalized}));
-    } else {
-      setFormState((prev) => ({...prev, coverImageUrl: val}));
-    }
-  };
-
-  const handleCoverUrlBlur = () => {
-    if (formState.coverImageUrl) {
-      const normalized = normalizeDriveImageUrl(formState.coverImageUrl);
-      if (normalized !== formState.coverImageUrl) {
-        setFormState((prev) => ({...prev, coverImageUrl: normalized}));
-        setAutoConvertedDriveUrl(true);
-        setTimeout(() => setAutoConvertedDriveUrl(false), 5000);
-      }
-    }
-  };
-
-  const handleUploadCoverToDrive = async (file: File) => {
-    const token = getAccessToken();
-    if (!token) {
-      alert('請先於連線分頁登入 Google 帳號，才能上傳至 Google Drive。');
-      return;
-    }
-    setIsUploadingCover(true);
-    setCoverUploadMsg('正在上傳至 Google Drive 並設定公開檢視...');
-    try {
-      const res = await uploadImageToGoogleDrive(file, token);
-      setFormState((prev) => ({...prev, coverImageUrl: res.directImageUrl}));
-      setCoverImgFailed(false);
-      setTriedThumbnailFallback(false);
-      setCoverUploadMsg('封面圖已成功上傳並套用！');
-      setTimeout(() => setCoverUploadMsg(null), 4000);
-    } catch (err: any) {
-      alert(err?.message || '封面圖上傳至 Google Drive 失敗。');
-      setCoverUploadMsg(null);
-    } finally {
-      setIsUploadingCover(false);
-    }
-  };
-
   useEffect(() => {
     if (isOpen) {
       if (
@@ -487,25 +325,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       }
     }
   }, [isOpen, initialTab, canUseAdminCmsTabs, isPersonalSite]);
-
-  useEffect(() => {
-    if (editingPost) {
-      const normalizedCover = editingPost.coverImageUrl
-        ? normalizeDriveImageUrl(editingPost.coverImageUrl)
-        : '';
-      setFormState({
-        ...EMPTY_FORM,
-        ...editingPost,
-        coverImageUrl: normalizedCover,
-      });
-      setCoverImgFailed(false);
-      setTriedThumbnailFallback(false);
-      setAttachmentUploadMsg(null);
-      setAttachmentUploadError(null);
-      setIsNewPost(false);
-      setActiveTab('editor');
-    }
-  }, [editingPost]);
 
   useEffect(() => {
     const activeId = sheetMeta?.spreadsheetId || publicSheetId;
@@ -532,11 +351,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     });
     return Array.from(set);
   }, [posts]);
-
-  const selectedEditorCategories = React.useMemo(
-    () => parseCategories(formState.category),
-    [formState.category],
-  );
 
   if (!isOpen) return null;
 
@@ -649,35 +463,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     downloadFile(jsonStr, 'site-config.json', 'application/json');
   };
 
-  const handleSubmitForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    let safeSlug =
-      formState.slug.trim() ||
-      `post-${Date.now().toString(36)}`;
-    if (isNewPost && existingSlugSet.has(safeSlug)) {
-      let suffix = Date.now().toString(36).slice(-4);
-      while (existingSlugSet.has(`${safeSlug}-${suffix}`)) {
-        suffix = `${suffix}${Math.floor(Math.random() * 10)}`;
-      }
-      safeSlug = `${safeSlug}-${suffix}`;
-    }
-    onSavePost(
-      {
-        ...formState,
-        slug: safeSlug,
-        title: formState.title.trim(),
-        status:
-          formState.isFeatured && formState.status === 'Restricted'
-            ? 'Published'
-            : formState.status,
-        academicYear:
-          normalizeAcademicYear(formState.academicYear) ||
-          formState.academicYear.trim(),
-      },
-      isNewPost,
-    );
-  };
-
   const shareableGitHubPagesUrl =
     isPersonalSite && activeSiteSlug
       ? `${window.location.origin}${window.location.pathname}?site=${encodeURIComponent(
@@ -744,18 +529,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           selectedSlugs.has(p.slug) && (!skipDuplicates || !isDuplicatePost(p)),
       )
     : [];
-
-  const toggleEditorCategory = (cat: string) => {
-    const current = parseCategories(formState.category);
-    const exists = current.includes(cat);
-    const next = exists
-      ? current.filter((c) => c !== cat)
-      : [...current, cat];
-    setFormState((prev) => ({
-      ...prev,
-      category: formatCategories(next),
-    }));
-  };
 
   return (
     <div
@@ -909,19 +682,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               >
                 <Sheet className="w-3.5 h-3.5" />
                 <span>Google Sheets 連線</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('editor')}
-                className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                  activeTab === 'editor'
-                    ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>文章管理 ({posts.length})</span>
               </button>
 
               <button
@@ -1367,676 +1127,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </div>
                 </section>
               )}
-            </div>
-          )}
-
-          {activeTab === 'editor' && (
-            <div className="space-y-6">
-              {dataSourceMode !== 'sheets-api' && (
-                <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-xs text-stone-700 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    目前尚未以 Google Sheets API 讀寫模式連線，文章編輯結果將僅更新於目前瀏覽器工作階段（可匯出 JSON 備份）。
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('sheets')}
-                    className="px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 whitespace-nowrap shrink-0"
-                  >
-                    前往連線 Google Sheets
-                  </button>
-                </div>
-              )}
-
-              {/* Article Form */}
-              <form
-                onSubmit={handleSubmitForm}
-                className="bg-white border border-stone-200 rounded-xl p-4 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3 min-w-0">
-                  <h3 className="font-editorial text-base font-semibold text-stone-900 min-w-0 break-words">
-                    {isNewPost ? '發布新期刊文章' : `編輯文章：${formState.title}`}
-                  </h3>
-                  <div className="flex items-center gap-3">
-                    {isNewPost && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const baseSlug = XIMEN_SCRATCH_POST.slug;
-                          const uniqueSlug = existingSlugSet.has(baseSlug)
-                            ? `${baseSlug}-${Date.now().toString(36).slice(-4)}`
-                            : baseSlug;
-                          setFormState({
-                            ...EMPTY_FORM,
-                            ...XIMEN_SCRATCH_POST,
-                            slug: uniqueSlug,
-                          });
-                        }}
-                        className="max-w-full px-2.5 py-1 text-xs font-medium text-[#1E3A8A] bg-[#F7F4EE] border border-stone-200 rounded-md hover:border-[#1E3A8A]/40 transition-colors text-center leading-snug"
-                      >
-                        帶入「百年西門 Scratch」專題範本
-                      </button>
-                    )}
-                    {!isNewPost && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormState(EMPTY_FORM);
-                          setIsNewPost(true);
-                        }}
-                        className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
-                      >
-                        + 切換為新增文章
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-                  <div className="sm:col-span-2 min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      文章標題 *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formState.title}
-                      onChange={(e) =>
-                        setFormState({...formState, title: e.target.value})
-                      }
-                      placeholder="例如：1130320 領域共備會議紀錄與教案分享"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      Slug 代碼（留空自動產生）
-                    </label>
-                    <input
-                      type="text"
-                      value={formState.slug}
-                      onChange={(e) =>
-                        setFormState({...formState, slug: e.target.value})
-                      }
-                      placeholder="1130320-meeting"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0 max-w-full overflow-hidden">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      發布日期
-                    </label>
-                    <input
-                      type="date"
-                      value={formState.publishedAt}
-                      onChange={(e) =>
-                        setFormState({...formState, publishedAt: e.target.value})
-                      }
-                      className="w-full min-w-0 max-w-full block px-3.5 py-2 text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      學年度
-                    </label>
-                    <input
-                      type="text"
-                      list="academic-year-list"
-                      value={formState.academicYear}
-                      onChange={(e) =>
-                        setFormState({...formState, academicYear: e.target.value})
-                      }
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                    <datalist id="academic-year-list">
-                      {ACADEMIC_YEAR_OPTIONS.map((yr) => (
-                        <option key={yr} value={yr} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div className="sm:col-span-2 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                      <label className="block text-xs font-medium text-stone-700">
-                        期刊分類（可複選多個分類，或以逗號「,」分隔自訂）
-                      </label>
-                      {selectedEditorCategories.length > 0 && (
-                        <span className="text-[11px] font-mono-tabular text-[#1E3A8A]">
-                          已選 {selectedEditorCategories.length} 個分類
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {availableEditorCategories.map((cat) => {
-                        const isSelected = selectedEditorCategories.includes(cat);
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => toggleEditorCategory(cat)}
-                            className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                              isSelected
-                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-300'
-                            }`}
-                          >
-                            {isSelected ? `✓ ${cat}` : `+ ${cat}`}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <input
-                      type="text"
-                      value={formState.category}
-                      onChange={(e) =>
-                        setFormState({...formState, category: e.target.value})
-                      }
-                      placeholder="例如：STEAM, 教學資源（多個分類請用逗號分隔）"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      撰稿者 / 教師社群
-                    </label>
-                    <input
-                      type="text"
-                      value={formState.author}
-                      onChange={(e) =>
-                        setFormState({...formState, author: e.target.value})
-                      }
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      發布狀態
-                    </label>
-                    <select
-                      value={formState.status}
-                      onChange={(e) =>
-                        setFormState({
-                          ...formState,
-                          status: e.target.value as PostStatus,
-                        })
-                      }
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    >
-                      <option value="Published">Published（公開發布）</option>
-                      <option value="Restricted">
-                        Restricted（限登入 Google 教師帳號觀看）
-                      </option>
-                      <option value="Draft">Draft（草稿預覽）</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2 min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      文章摘要
-                    </label>
-                    <input
-                      type="text"
-                      value={formState.summary}
-                      onChange={(e) =>
-                        setFormState({...formState, summary: e.target.value})
-                      }
-                      placeholder="1–2 句簡短說明本篇教學內容或會議重點"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  {/* Article Cover Image (Google Drive upload + URL) */}
-                  <div className="sm:col-span-2 min-w-0 max-w-full p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl space-y-3 overflow-hidden">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
-                          <Image className="w-4 h-4 text-blue-600" />
-                          <span>文章封面圖片（支援上傳至 Google Drive）</span>
-                        </span>
-                        <p className="text-[11px] text-stone-500 mt-0.5">
-                          可直接選取電腦照片自動上傳至您的 Google 雲端硬碟，或貼上外部圖片網址。
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="file"
-                          ref={coverFileInputRef}
-                          accept="image/*"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleUploadCoverToDrive(f);
-                          }}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          disabled={isUploadingCover}
-                          onClick={() => coverFileInputRef.current?.click()}
-                          className="px-3 py-1.5 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
-                        >
-                          <Upload className="w-3.5 h-3.5 text-blue-600" />
-                          <span>{isUploadingCover ? '上傳至 Drive 中...' : '上傳封面至 Drive'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {coverUploadMsg && (
-                      <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
-                        {coverUploadMsg}
-                      </div>
-                    )}
-
-                    {autoConvertedDriveUrl && (
-                      <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-1.5 font-medium">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>已自動將 Google Drive 檔案連結轉換為直達圖片網址！</span>
-                      </div>
-                    )}
-
-                    {(() => {
-                      const coverDriveId = extractGoogleDriveFileId(formState.coverImageUrl);
-                      const displayCoverUrl =
-                        triedThumbnailFallback && coverDriveId
-                          ? getDriveThumbnailFallbackUrl(coverDriveId)
-                          : normalizeDriveImageUrl(formState.coverImageUrl);
-
-                      return (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-3">
-                            {formState.coverImageUrl ? (
-                              <div className="w-16 h-12 rounded-lg border border-stone-300 overflow-hidden shrink-0 bg-stone-100 relative">
-                                {!coverImgFailed ? (
-                                  <img
-                                    src={displayCoverUrl}
-                                    alt="封面預覽"
-                                    referrerPolicy="no-referrer"
-                                    onError={() => {
-                                      if (coverDriveId && !triedThumbnailFallback) {
-                                        setTriedThumbnailFallback(true);
-                                      } else {
-                                        setCoverImgFailed(true);
-                                      }
-                                    }}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div
-                                    className="w-full h-full bg-amber-50 border border-amber-300 flex flex-col items-center justify-center text-amber-700 p-0.5 text-center"
-                                    title="圖片載入失敗，通常為 Google Drive 檔案尚未設為「知道連結的任何人均可查看」"
-                                  >
-                                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                                    <span className="text-[9px] font-bold mt-0.5 leading-none">載入失敗</span>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="w-16 h-12 rounded-lg border border-dashed border-stone-300 flex items-center justify-center shrink-0 text-stone-400 bg-white">
-                                <Image className="w-5 h-5 text-stone-300" />
-                              </div>
-                            )}
-
-                            <div className="flex-1 min-w-0 relative flex items-center">
-                              <input
-                                type="text"
-                                value={formState.coverImageUrl || ''}
-                                onChange={(e) => handleCoverUrlChange(e.target.value)}
-                                onBlur={handleCoverUrlBlur}
-                                placeholder="https://... 封面圖片網址（支援貼上 Google Drive 檔案分享連結）"
-                                className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] pr-8 ${
-                                  coverImgFailed ? 'border-amber-400 bg-amber-50/20' : 'border-stone-300'
-                                }`}
-                              />
-                              {formState.coverImageUrl && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setFormState((prev) => ({...prev, coverImageUrl: ''}));
-                                    setCoverImgFailed(false);
-                                    setTriedThumbnailFallback(false);
-                                  }}
-                                  className="absolute right-2 text-stone-400 hover:text-stone-700 p-1 rounded-md"
-                                  title="清除封面圖網址"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Permission and Status Guidance */}
-                          {coverImgFailed ? (
-                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
-                              <div className="font-semibold flex items-center gap-1.5 text-amber-900">
-                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                                <span>封面圖片無法載入：請檢查 Google 雲端硬碟共用權限</span>
-                              </div>
-                              <p className="text-[11px] text-amber-800 leading-relaxed">
-                                Google Drive 的檔案預設為限制存取，瀏覽器無法直接載入顯示。請點擊下方按鈕前往 Google Drive，將檔案權限設為<strong>「知道連結的任何人均可查看」</strong>。
-                              </p>
-                              <div className="pt-1 flex flex-wrap items-center gap-3">
-                                {coverDriveId && (
-                                  <a
-                                    href={`https://drive.google.com/file/d/${coverDriveId}/view`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1 shadow-2xs"
-                                  >
-                                    <span>前往設定 Google Drive 公開權限</span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCoverImgFailed(false);
-                                    setTriedThumbnailFallback(false);
-                                  }}
-                                  className="text-xs text-stone-600 hover:text-stone-900 underline font-medium"
-                                >
-                                  重新載入測試
-                                </button>
-                              </div>
-                            </div>
-                          ) : coverDriveId ? (
-                            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-stone-500 pt-0.5">
-                              <span className="flex items-center gap-1 text-emerald-700">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                <span>已套用 Google Drive 圖片直達加速連結</span>
-                              </span>
-                              <a
-                                href={`https://drive.google.com/file/d/${coverDriveId}/view`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[#1E3A8A] hover:underline inline-flex items-center gap-0.5 font-medium"
-                              >
-                                <span>開啟 Drive 檢查共用權限</span>
-                                <ExternalLink className="w-2.5 h-2.5" />
-                              </a>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* RichFormat Visual Article Editor */}
-                  <div className="sm:col-span-2 min-w-0 max-w-full space-y-1.5 overflow-hidden">
-                    <label className="block text-xs font-medium text-stone-700 flex items-center justify-between">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-stone-900">文章內文 (RichFormat 富文本視覺化編輯器)</span>
-                        <span className="text-[11px] text-stone-500 font-normal">· 支援標題、清單、表格、Drive 圖檔上傳與物件內嵌</span>
-                      </span>
-                    </label>
-                    <RichFormatEditor
-                      value={formState.content}
-                      onChange={(newContent) =>
-                        setFormState((prev) => ({...prev, content: newContent}))
-                      }
-                      accessToken={getAccessToken()}
-                      onSetCoverImage={(coverUrl) =>
-                        setFormState((prev) => ({...prev, coverImageUrl: coverUrl}))
-                      }
-                    />
-                  </div>
-
-                  {onUploadAttachmentFile && (
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDraggingAttachment(true);
-                      }}
-                      onDragLeave={() => setIsDraggingAttachment(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDraggingAttachment(false);
-                        const f = e.dataTransfer.files?.[0];
-                        if (f) void handleUploadAttachmentToDrive(f);
-                      }}
-                      className={`sm:col-span-2 min-w-0 max-w-full p-4 rounded-xl border-2 border-dashed transition-colors space-y-2.5 ${
-                        isDraggingAttachment
-                          ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
-                          : isEmbeddedReaderDocumentUrl(formState.embedUrl)
-                            ? 'bg-emerald-50/50 border-emerald-300'
-                            : 'bg-[#F7F4EE] border-stone-300'
-                      }`}
-                    >
-                      <input
-                        ref={attachmentFileInputRef}
-                        type="file"
-                        accept=".pdf,.epub,.md,.markdown,.html,.htm"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = '';
-                          if (f) void handleUploadAttachmentToDrive(f);
-                        }}
-                        className="hidden"
-                      />
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <span className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
-                            <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                            <span>
-                              上傳 PDF / 電子書檔案至 Google Drive（支援 10MB+）
-                            </span>
-                          </span>
-                          <p className="text-[11px] text-stone-600 mt-0.5 leading-relaxed">
-                            選擇或拖曳 PDF / EPUB 檔案自動上傳並設為公開檢視，領域社群文章將支援「電子書擬真翻頁／捲動閱讀」。
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {onPreviewEbook &&
-                            isEmbeddedReaderDocumentUrl(formState.embedUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => onPreviewEbook(formState)}
-                                className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
-                              >
-                                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                                <span>閱讀電子書預覽</span>
-                              </button>
-                            )}
-                          <button
-                            type="button"
-                            disabled={isUploadingAttachment}
-                            onClick={() =>
-                              attachmentFileInputRef.current?.click()
-                            }
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60 inline-flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
-                          >
-                            {isUploadingAttachment ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                            ) : (
-                              <Upload className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>
-                              {isUploadingAttachment
-                                ? '上傳至 Drive 中...'
-                                : isEmbeddedReaderDocumentUrl(
-                                      formState.embedUrl,
-                                    )
-                                  ? '更換 PDF / 電子書'
-                                  : '選擇或拖曳 PDF'}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {attachmentUploadMsg && (
-                        <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
-                          {attachmentUploadMsg}
-                        </div>
-                      )}
-                      {attachmentUploadError && (
-                        <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900">
-                          {attachmentUploadError}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        嵌入資源連結（Drive / PDF / Forms / 站內 HTML）
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            embedUrl: './ximen-scratch.html',
-                            embedLabel:
-                              prev.embedLabel ||
-                              '百年西門 Scratch 舞台秀互動學習網',
-                          }))
-                        }
-                        className="text-[11px] font-medium text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
-                      >
-                        填入西門 Scratch 學習網
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={formState.embedUrl || ''}
-                      onChange={(e) =>
-                        setFormState({...formState, embedUrl: e.target.value})
-                      }
-                      placeholder="https://drive.google.com/... 或 .pdf 連結"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-xs font-medium text-stone-700 mb-1">
-                      嵌入資源說明文字
-                    </label>
-                    <input
-                      type="text"
-                      value={formState.embedLabel || ''}
-                      onChange={(e) =>
-                        setFormState({...formState, embedLabel: e.target.value})
-                      }
-                      placeholder="例如：113 學年度期中會議紀錄 PDF"
-                      className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2 min-w-0 flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-800 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formState.isFeatured}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setFormState((prev) => ({
-                            ...prev,
-                            isFeatured: checked,
-                            status:
-                              checked && prev.status === 'Restricted'
-                                ? 'Published'
-                                : prev.status,
-                          }));
-                        }}
-                        className="w-4 h-4 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
-                      />
-                      <span>
-                        加入「全部精選」（勾選即開放公開免登入觀看，不用鎖住）
-                      </span>
-                    </label>
-
-                    <button
-                      type="submit"
-                      disabled={isSyncing}
-                      className="w-full sm:w-auto max-w-full px-5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 transition-colors text-center leading-snug"
-                    >
-                      {isNewPost
-                        ? dataSourceMode === 'sheets-api'
-                          ? '寫入 Google Sheet'
-                          : '新增至工作階段'
-                        : dataSourceMode === 'sheets-api'
-                        ? '更新 Google Sheet 資料列'
-                        : '儲存文章變更'}
-                    </button>
-                  </div>
-                </div>
-              </form>
-
-              {/* Existing Posts Table */}
-              <section className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    現有文章清單
-                  </h3>
-                  <span className="text-xs font-mono-tabular text-stone-500">
-                    共 {posts.length} 篇
-                  </span>
-                </div>
-                <div className="divide-y divide-stone-100">
-                  {posts.map((p, idx) => (
-                    <div
-                      key={`${p.slug}-${p.rowIndex ?? idx}`}
-                      className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-[#FBF9F5] transition-colors"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium text-stone-900 truncate">
-                          {p.title}
-                        </div>
-                        <div className="text-xs text-stone-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-mono-tabular">{p.academicYear}</span>
-                          <span>·</span>
-                          <span>{formatCategoryDisplay(p.category)}</span>
-                          <span>·</span>
-                          <span className="font-mono-tabular">{p.publishedAt}</span>
-                          {p.status === 'Restricted' && (
-                            <>
-                              <span>·</span>
-                              <span className="inline-flex items-center gap-0.5 text-[#1E3A8A] font-medium">
-                                <Lock className="w-3 h-3" />
-                                <span>已鎖定</span>
-                              </span>
-                            </>
-                          )}
-                          {p.rowIndex && (
-                            <>
-                              <span>·</span>
-                              <span className="font-mono-tabular">
-                                Row {p.rowIndex}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormState({...EMPTY_FORM, ...p});
-                            setIsNewPost(false);
-                          }}
-                          className="p-2 text-stone-500 hover:text-[#1E3A8A] rounded-md hover:bg-stone-100 transition-colors"
-                          aria-label={`編輯 ${p.title}`}
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeletePost(p)}
-                          className="p-2 text-stone-500 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors"
-                          aria-label={`刪除 ${p.title}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
             </div>
           )}
 

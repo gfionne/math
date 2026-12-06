@@ -54,6 +54,7 @@ import {
   PortalMajorChannel,
 } from './components/PortalChannelShowcase';
 import {PresentationModeModal} from './components/PresentationModeModal';
+import {PostEditorModal} from './components/PostEditorModal';
 import {SchoolAccessModal} from './components/SchoolAccessModal';
 import {DrawerTab, SheetsCmsDrawer} from './components/SheetsCmsDrawer';
 import {StandaloneParentCheckinPage} from './components/StandaloneParentCheckinPage';
@@ -400,7 +401,16 @@ function MainKnowledgeBaseApp() {
   });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<DrawerTab>('sheets');
-  const [editingPost, setEditingPost] = useState<JournalPost | null>(null);
+  const [postEditorState, setPostEditorState] = useState<{
+    isOpen: boolean;
+    initialPost: JournalPost | null;
+    isNew: boolean;
+  }>({
+    isOpen: false,
+    initialPost: null,
+    isNew: true,
+  });
+  const [isSavingPost, setIsSavingPost] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmActionState | null>(
     null,
   );
@@ -674,6 +684,11 @@ function MainKnowledgeBaseApp() {
     [user, isTeacherAdmin],
   );
   const isDomainCommunityLocked = !isPersonalSite && !isXimenAuthorized;
+  const canEditJournalPosts = Boolean(
+    canEditCurrentSiteSheets ||
+      canManageCurrentSite ||
+      (!isPersonalSite && isXimenAuthorized),
+  );
 
   // Subscribe to current teacher's own site request, approved site, and status notifications
   useEffect(() => {
@@ -2511,73 +2526,121 @@ function MainKnowledgeBaseApp() {
     });
   };
 
-  const handleSavePost = (post: JournalPost, isNew: boolean) => {
-    if (dataSourceMode === 'sheets-api' && sheetMeta) {
-      const token = getAccessToken();
+  const handleSavePost = async (post: JournalPost, isNew: boolean) => {
+    const targetId = resolveActiveTargetSheetId();
+    let token = getAccessToken();
+
+    if (targetId) {
       if (!token) {
-        setSyncError('授權工作階段已過期，請重新登入 Google。');
-        return;
+        const authResult = await handleSignIn();
+        token = authResult?.accessToken || getAccessToken();
+        if (!token) {
+          throw new Error(
+            '尚未完成 Google Sheets 寫入授權，文章編輯內容已保留，請完成 Google 授權後再點擊儲存發布。',
+          );
+        }
       }
 
-      setConfirmState({
-        isOpen: true,
-        title: isNew
-          ? '確認新增文章至 Google Sheet？'
-          : '確認更新 Google Sheet 文章內容？',
-        description: isNew
-          ? `即將在試算表「${sheetMeta.title}」的「${sheetMeta.activeTab}」分頁新增一筆文章資料列。`
-          : `即將覆寫試算表「${sheetMeta.title}」第 ${post.rowIndex} 列的現有文章內容。`,
-        details: [
-          `文章標題：${post.title}`,
-          `學年度與分類：${post.academicYear} · ${post.category}`,
-          `發布狀態：${post.status}`,
-        ],
-        confirmLabel: isNew ? '確認寫入試算表' : '確認更新資料列',
-        isDestructive: false,
-        onConfirm: async () => {
-          setIsSyncing(true);
-          setSyncError(null);
-          try {
-            if (isNew || !post.rowIndex) {
-              await appendPostToSheet(
-                sheetMeta.spreadsheetId,
-                sheetMeta.activeTab,
-                post,
-                token,
-              );
-            } else {
-              await updatePostInSheet(
-                sheetMeta.spreadsheetId,
-                sheetMeta.activeTab,
-                post.rowIndex,
-                post,
-                token,
-              );
-            }
-            const refreshed = await fetchPostsFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.activeTab,
-              token,
-            );
-            setPosts(refreshed);
-            setEditingPost(null);
-          } catch (err: any) {
-            setSyncError(err?.message || '寫入 Google Sheet 失敗。');
-          } finally {
-            setIsSyncing(false);
-          }
-        },
-      });
-    } else {
-      // Session-only update when browsing local seed or JSON snapshot
-      setPosts((prev) => {
-        if (isNew) {
-          return [post, ...prev];
+      setIsSavingPost(true);
+      setIsSyncing(true);
+      setSyncError(null);
+      try {
+        const activeMeta =
+          sheetMeta && sheetMeta.spreadsheetId === targetId
+            ? sheetMeta
+            : await fetchSpreadsheetMeta(targetId, token);
+        const targetTab =
+          (dataSourceMode === 'sheets-api' ? sheetMeta?.activeTab : '') ||
+          publicTabName ||
+          activeMeta.activeTab ||
+          activeMeta.tabs[0]?.title ||
+          DEFAULT_PUBLIC_SHEET_TAB ||
+          'Posts';
+
+        let targetRowIndex = post.rowIndex;
+        if (!isNew && !targetRowIndex) {
+          const remotePosts = await fetchPostsFromSheetsApi(
+            activeMeta.spreadsheetId,
+            targetTab,
+            token,
+          );
+          targetRowIndex = remotePosts.find(
+            (item) => item.slug === post.slug,
+          )?.rowIndex;
         }
-        return prev.map((item) => (item.slug === post.slug ? post : item));
-      });
-      setEditingPost(null);
+
+        if (isNew || !targetRowIndex) {
+          await appendPostToSheet(
+            activeMeta.spreadsheetId,
+            targetTab,
+            post,
+            token,
+          );
+        } else {
+          await updatePostInSheet(
+            activeMeta.spreadsheetId,
+            targetTab,
+            targetRowIndex,
+            post,
+            token,
+          );
+        }
+
+        const refreshed = await fetchPostsFromSheetsApi(
+          activeMeta.spreadsheetId,
+          targetTab,
+          token,
+        );
+        setSheetMeta({
+          ...activeMeta,
+          activeTab: targetTab,
+        });
+        setDataSourceMode('sheets-api');
+        setPosts(refreshed);
+
+        if (activePost && activePost.slug === post.slug) {
+          const updated = refreshed.find((item) => item.slug === post.slug);
+          setActivePost(updated || post);
+        }
+
+        setPostEditorState({
+          isOpen: false,
+          initialPost: null,
+          isNew: true,
+        });
+        return;
+      } catch (err: any) {
+        if (isSheetsAuthExpired(err)) {
+          clearAccessToken();
+          setHasAccessToken(false);
+          throw new Error(
+            'Google Sheets 登入授權已過期，請重新授權 Google 帳號後再點擊儲存（編輯內容已保留）。',
+          );
+        }
+        const message = err?.message || '寫入 Google Sheet 失敗。';
+        setSyncError(message);
+        throw new Error(message);
+      } finally {
+        setIsSavingPost(false);
+        setIsSyncing(false);
+      }
     }
+
+    // Session-only update when browsing local seed or JSON snapshot
+    setPosts((prev) => {
+      if (isNew) {
+        return [post, ...prev];
+      }
+      return prev.map((item) => (item.slug === post.slug ? post : item));
+    });
+    if (activePost && activePost.slug === post.slug) {
+      setActivePost(post);
+    }
+    setPostEditorState({
+      isOpen: false,
+      initialPost: null,
+      isNew: true,
+    });
   };
 
   const handleQuickPublishCommunityPost = async (post: JournalPost) => {
@@ -2644,19 +2707,17 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleDeletePost = (post: JournalPost) => {
-    const isSheetsApi = dataSourceMode === 'sheets-api' && sheetMeta;
-    const activeTabObj = sheetMeta?.tabs.find(
-      (t) => t.title === sheetMeta.activeTab,
-    );
+    const targetId = resolveActiveTargetSheetId();
+    const isSheetBacked = Boolean(targetId);
 
     setConfirmState({
       isOpen: true,
-      title: isSheetsApi
+      title: isSheetBacked
         ? '確認從 Google Sheet 永久刪除此文章？'
         : '確認從目前清單移除此文章？',
-      description: isSheetsApi
-        ? `此操作將會從試算表「${sheetMeta?.title}」直接刪除第 ${post.rowIndex} 列資料，刪除後無法自動復原。`
-        : '此操作將從目前的靜態展示清單中移除該篇文章（不會影響外部檔案）。',
+      description: isSheetBacked
+        ? `此操作將會從雲端試算表直接刪除這篇文章資料，刪除後無法自動復原。`
+        : '此操作將從目前的展示清單中移除該篇文章（不會影響外部檔案）。',
       details: [
         `文章標題：${post.title}`,
         `索引代碼：${post.slug}`,
@@ -2664,32 +2725,85 @@ function MainKnowledgeBaseApp() {
       confirmLabel: '確認刪除',
       isDestructive: true,
       onConfirm: async () => {
-        if (isSheetsApi && sheetMeta && activeTabObj && post.rowIndex) {
-          const token = getAccessToken();
+        if (targetId) {
+          let token = getAccessToken();
           if (!token) {
-            setSyncError('授權工作階段已過期，請重新登入 Google。');
-            return;
+            const authResult = await handleSignIn();
+            token = authResult?.accessToken || getAccessToken();
+            if (!token) {
+              setSyncError('尚未完成 Google Sheets 寫入授權，無法刪除試算表文章。');
+              return;
+            }
           }
           setIsSyncing(true);
           setSyncError(null);
           try {
-            await deletePostFromSheet(
-              sheetMeta.spreadsheetId,
-              activeTabObj.sheetId,
-              post.rowIndex,
-              token,
+            const activeMeta =
+              sheetMeta && sheetMeta.spreadsheetId === targetId
+                ? sheetMeta
+                : await fetchSpreadsheetMeta(targetId, token);
+            const targetTab =
+              (dataSourceMode === 'sheets-api' ? sheetMeta?.activeTab : '') ||
+              publicTabName ||
+              activeMeta.activeTab ||
+              activeMeta.tabs[0]?.title ||
+              DEFAULT_PUBLIC_SHEET_TAB ||
+              'Posts';
+            const activeTabObj = activeMeta.tabs.find(
+              (t) => t.title === targetTab,
             );
-            const refreshed = await fetchPostsFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.activeTab,
-              token,
-            );
-            setPosts(refreshed);
+            let targetRowIndex = post.rowIndex;
+            if (!targetRowIndex) {
+              const remotePosts = await fetchPostsFromSheetsApi(
+                activeMeta.spreadsheetId,
+                targetTab,
+                token,
+              );
+              targetRowIndex = remotePosts.find(
+                (item) => item.slug === post.slug,
+              )?.rowIndex;
+            }
+            if (activeTabObj && targetRowIndex) {
+              await deletePostFromSheet(
+                activeMeta.spreadsheetId,
+                activeTabObj.sheetId,
+                targetRowIndex,
+                token,
+              );
+              const refreshed = await fetchPostsFromSheetsApi(
+                activeMeta.spreadsheetId,
+                targetTab,
+                token,
+              );
+              setSheetMeta({
+                ...activeMeta,
+                activeTab: targetTab,
+              });
+              setDataSourceMode('sheets-api');
+              setPosts(refreshed);
+            } else {
+              setPosts((prev) =>
+                prev.filter((item) => item.slug !== post.slug),
+              );
+            }
             if (activePost?.slug === post.slug) {
               setActivePost(null);
             }
+            if (postEditorState.initialPost?.slug === post.slug) {
+              setPostEditorState({
+                isOpen: false,
+                initialPost: null,
+                isNew: true,
+              });
+            }
           } catch (err: any) {
-            setSyncError(err?.message || '刪除 Google Sheet 資料列失敗。');
+            if (isSheetsAuthExpired(err)) {
+              clearAccessToken();
+              setHasAccessToken(false);
+              setSyncError('Google Sheets 登入授權已過期，請重新登入後再試。');
+            } else {
+              setSyncError(err?.message || '刪除 Google Sheet 資料列失敗。');
+            }
           } finally {
             setIsSyncing(false);
           }
@@ -2697,6 +2811,13 @@ function MainKnowledgeBaseApp() {
           setPosts((prev) => prev.filter((item) => item.slug !== post.slug));
           if (activePost?.slug === post.slug) {
             setActivePost(null);
+          }
+          if (postEditorState.initialPost?.slug === post.slug) {
+            setPostEditorState({
+              isOpen: false,
+              initialPost: null,
+              isNew: true,
+            });
           }
         }
       },
@@ -4074,7 +4195,23 @@ function MainKnowledgeBaseApp() {
     });
   };
 
-  const openDrawer = (tab: DrawerTab, postToEdit: JournalPost | null = null) => {
+  const openNewPostEditor = () => {
+    setPostEditorState({
+      isOpen: true,
+      initialPost: null,
+      isNew: true,
+    });
+  };
+
+  const openEditPostEditor = (targetPost: JournalPost) => {
+    setPostEditorState({
+      isOpen: true,
+      initialPost: targetPost,
+      isNew: false,
+    });
+  };
+
+  const openDrawer = (tab: DrawerTab) => {
     if (isPersonalSite && !isCurrentUserSiteOwner) {
       setSyncError('僅此個人網站的申請教師本人可開啟後台管理。');
       return;
@@ -4088,7 +4225,6 @@ function MainKnowledgeBaseApp() {
       return;
     }
     setDrawerInitialTab(tab);
-    setEditingPost(postToEdit);
     setIsDrawerOpen(true);
   };
 
@@ -4295,16 +4431,14 @@ function MainKnowledgeBaseApp() {
                     type="button"
                     onClick={() =>
                       openDrawer(
-                        canEditCurrentSiteSheets
-                          ? 'editor'
-                          : canManageCurrentSite
-                            ? 'sheets'
-                            : 'teacher-site',
+                        canManageCurrentSite || canEditCurrentSiteSheets
+                          ? 'sheets'
+                          : 'teacher-site',
                       )
                     }
                     title={
                       canManageCurrentSite || canEditCurrentSiteSheets
-                        ? '開啟管理後台（含文章編輯、網站設定、會議／QR 管理、網站審核、網頁 QR 與試算表授權）'
+                        ? '開啟管理後台（網站設定、會議／QR 管理、RSS 匯入、網站審核與試算表授權）'
                         : '開啟功能後台（個人網站申請、會議簽到、網頁 QR 與試算表授權）'
                     }
                     className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
@@ -5260,11 +5394,7 @@ function MainKnowledgeBaseApp() {
                   <>
                     <button
                       type="button"
-                      onClick={() =>
-                        openDrawer(
-                          canEditCurrentSiteSheets ? 'sheets' : 'sheets',
-                        )
-                      }
+                      onClick={() => openDrawer('sheets')}
                       className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
                     >
                       <Sheet className="w-3.5 h-3.5" />
@@ -5330,8 +5460,9 @@ function MainKnowledgeBaseApp() {
             onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
             includeDrafts={includeDrafts}
             onToggleIncludeDrafts={setIncludeDrafts}
-            canShowDraftsToggle={canEditCurrentSiteSheets}
-            onOpenEditor={() => openDrawer('editor')}
+            canShowDraftsToggle={canEditJournalPosts}
+            canEditJournal={canEditJournalPosts}
+            onOpenEditor={openNewPostEditor}
             onOpenRssImport={() => openDrawer('rss')}
             resources={resources}
             resourceGradeFilter={resourceGradeFilter}
@@ -5355,7 +5486,7 @@ function MainKnowledgeBaseApp() {
       <ArticleReaderModal
         post={activePost}
         allPosts={filteredPosts}
-        canEdit={canEditCurrentSiteSheets}
+        canEdit={canEditJournalPosts}
         isLocked={activePost ? checkPostLocked(activePost) : false}
         requireXimenLock={isDomainCommunityLocked}
         isSchoolAuthorized={isSchoolAuthorized}
@@ -5395,10 +5526,8 @@ function MainKnowledgeBaseApp() {
         }}
         onSelectPost={(p) => setActivePost(p)}
         onOpenPostEbook={handleOpenPostEbook}
-        onEditPost={(p) => {
-          setActivePost(null);
-          openDrawer('editor', p);
-        }}
+        onEditPost={(p) => openEditPostEditor(p)}
+        onDeletePost={handleDeletePost}
         onOpenFullEmbed={(url, title, tab = 'map') => {
           setActivePost(null);
           setInteractiveStage({
@@ -5421,9 +5550,41 @@ function MainKnowledgeBaseApp() {
         }
         disableEscapeClose={
           Boolean(viewingPostEbook) ||
+          postEditorState.isOpen ||
+          Boolean(confirmState?.isOpen) ||
           siteQrMode === 'modal' ||
           Boolean(canManageCurrentSite && deckModalPost) ||
           Boolean(canManageCurrentSite && minutesModalPost)
+        }
+      />
+
+      {/* In-Place Rich Visual Article Editor Studio Modal */}
+      <PostEditorModal
+        isOpen={postEditorState.isOpen}
+        initialPost={postEditorState.initialPost}
+        isNew={postEditorState.isNew}
+        posts={posts}
+        defaultAuthorName={
+          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+        }
+        channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
+        isPersonalSite={isPersonalSite}
+        spreadsheetId={resolveActiveTargetSheetId()}
+        hasAccessToken={hasAccessToken}
+        isSaving={isSavingPost}
+        onClose={() =>
+          setPostEditorState({
+            isOpen: false,
+            initialPost: null,
+            isNew: true,
+          })
+        }
+        onSavePost={handleSavePost}
+        onDeletePost={handleDeletePost}
+        onUploadAttachmentFile={handleUploadResourceFile}
+        onPreviewEbook={handleOpenPostEbook}
+        disableEscapeClose={
+          Boolean(viewingPostEbook) || Boolean(confirmState?.isOpen)
         }
       />
 
@@ -5503,7 +5664,6 @@ function MainKnowledgeBaseApp() {
       <SheetsCmsDrawer
         isOpen={isDrawerOpen}
         initialTab={drawerInitialTab}
-        editingPost={editingPost}
         onClose={() => setIsDrawerOpen(false)}
         user={user}
         hasAccessToken={hasAccessToken}
@@ -5543,8 +5703,6 @@ function MainKnowledgeBaseApp() {
           setDataSourceMode('seed');
           setSyncError(null);
         }}
-        onSavePost={handleSavePost}
-        onDeletePost={handleDeletePost}
         onImportJsonPosts={(imported) => {
           setPosts(
             imported.map((p) => ({
@@ -5585,10 +5743,9 @@ function MainKnowledgeBaseApp() {
           setSiteQrMode('modal');
         }}
         onOpenSchoolAccess={() => openSchoolAccessModal()}
-        onUploadAttachmentFile={handleUploadResourceFile}
-        onPreviewEbook={handleOpenPostEbook}
         disableEscapeClose={
           Boolean(viewingPostEbook) ||
+          postEditorState.isOpen ||
           siteQrMode === 'modal' ||
           Boolean(confirmState?.isOpen)
         }
@@ -5857,7 +6014,7 @@ function MainKnowledgeBaseApp() {
           }}
           includeDrafts={includeDrafts}
           onToggleIncludeDrafts={setIncludeDrafts}
-          canShowDraftsToggle={canEditCurrentSiteSheets}
+          canShowDraftsToggle={canEditJournalPosts}
           isLocked={isDomainCommunityLocked}
           user={user}
           isSigningIn={isSigningIn}
@@ -5885,17 +6042,18 @@ function MainKnowledgeBaseApp() {
           }}
           onRefreshSync={handleRefreshSync}
           isSyncing={isSyncing}
-          canEdit={canEditCurrentSiteSheets || canManageCurrentSite || isXimenAuthorized}
+          canEdit={canEditJournalPosts}
           hasAccessToken={hasAccessToken}
           defaultAuthorName={
             activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
           }
           onUploadAttachmentFile={handleUploadResourceFile}
           onQuickPublishPost={handleQuickPublishCommunityPost}
-          onOpenEditor={() => openDrawer('editor')}
+          onOpenEditor={openNewPostEditor}
           onOpenRssImport={() => openDrawer('rss')}
           disableEscapeClose={
             Boolean(viewingPostEbook) ||
+            postEditorState.isOpen ||
             siteQrMode === 'modal' ||
             Boolean(activePost) ||
             meetingCheckinState.isOpen ||
