@@ -44,6 +44,7 @@ import {
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
+import {CoverImageFrame} from './CoverImageFrame';
 
 export {PORTAL_MAJOR_CHANNELS};
 export type {PortalMajorChannel};
@@ -493,6 +494,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
                 : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
             }`}
+          />
+          <CoverImageFrame
+            src={res.coverImageUrl}
+            alt={res.title}
+            variant="card"
+            hoverZoom
           />
           <div className="p-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">

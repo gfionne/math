@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Check,
@@ -13,6 +14,7 @@ import {
   FileUp,
   FolderOpen,
   Globe,
+  Image as ImageIcon,
   Layers,
   LayoutGrid,
   List,
@@ -35,7 +37,11 @@ import {
   RESOURCE_TYPES,
   SUGGESTED_TOPIC_TAGS,
 } from '../data/seedResources';
-import {DriveUploadResult} from '../services/driveUpload';
+import {
+  DriveUploadResult,
+  uploadImageToGoogleDrive,
+} from '../services/driveUpload';
+import {getAccessToken} from '../services/googleAuth';
 import {exportResourcesAsCsv} from '../services/resourcesDb';
 import {
   JournalPost,
@@ -45,7 +51,10 @@ import {
   TeachingResource,
 } from '../types/journal';
 import {
+  extractGoogleDriveFileId,
   formatCategoryDisplay,
+  getDriveThumbnailFallbackUrl,
+  normalizeDriveImageUrl,
   parseCategories,
 } from '../utils/postFormatting';
 import {
@@ -57,6 +66,7 @@ import {
   isResourceEbookReadable,
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
+import {CoverImageFrame} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
 
 interface TeachingResourcesHubModalProps {
@@ -297,6 +307,7 @@ const createEmptyResourceForm = (defaultAuthor = 'PesMath 數學領域社群'): 
   summary: '',
   content: '',
   resourceUrl: '',
+  coverImageUrl: '',
   author: defaultAuthor,
   publishedAt: new Date().toISOString().slice(0, 10),
   isPublic: true,
@@ -449,7 +460,12 @@ export const TeachingResourcesHubModal: React.FC<
   const [isSyncingSeedBatch, setIsSyncingSeedBatch] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [coverUploadMsg, setCoverUploadMsg] = useState<string | null>(null);
+  const [coverImgFailed, setCoverImgFailed] = useState(false);
+  const [triedCoverFallback, setTriedCoverFallback] = useState(false);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickDropFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const sectionsWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -900,6 +916,9 @@ export const TeachingResourcesHubModal: React.FC<
   const handleOpenCreateModal = (initialFile?: File) => {
     setFormError(null);
     setUploadNotice(null);
+    setCoverUploadMsg(null);
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
     setStagedFile(null);
     setShowAdvancedFields(false);
     const baseDraft = createEmptyResourceForm(
@@ -939,6 +958,9 @@ export const TeachingResourcesHubModal: React.FC<
   const handleOpenEditModal = (res: TeachingResource) => {
     setFormError(null);
     setUploadNotice(null);
+    setCoverUploadMsg(null);
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
     setStagedFile(null);
     setShowAdvancedFields(
       Boolean(res.content?.trim() || res.topicTags?.trim()),
@@ -948,6 +970,53 @@ export const TeachingResourcesHubModal: React.FC<
       isNew: false,
       draft: {...res},
     });
+  };
+
+  const handleUploadCoverToDrive = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    const isImageFile =
+      file.type.startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif|svg)$/i.test(lower);
+    if (!isImageFile) {
+      setFormError('請選取圖片檔案（JPG、PNG、WebP 或 SVG）作為封面圖。');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setFormError('封面圖片請勿超過 15MB。');
+      return;
+    }
+
+    setFormError(null);
+    setIsUploadingCover(true);
+    setCoverUploadMsg('正在上傳封面圖片至 Google Drive...');
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
+    try {
+      let directImageUrl = '';
+      if (onUploadResourceFile) {
+        const uploaded = await onUploadResourceFile(file, 'Covers');
+        directImageUrl = uploaded.directImageUrl;
+      } else {
+        const token = getAccessToken();
+        if (!token) {
+          throw new Error(
+            '上傳封面至 Google Drive 需要先登入並取得 Google 雲端授權。',
+          );
+        }
+        const uploaded = await uploadImageToGoogleDrive(file, token);
+        directImageUrl = uploaded.directImageUrl;
+      }
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {...prev.draft, coverImageUrl: directImageUrl},
+      }));
+      setCoverUploadMsg('封面圖片已上傳並設為公開檢視。');
+    } catch (err: any) {
+      setFormError(err?.message || '封面圖片上傳失敗。');
+      setCoverUploadMsg(null);
+    } finally {
+      setIsUploadingCover(false);
+    }
   };
 
   const handleQuickDropFileChange = (
@@ -996,6 +1065,13 @@ export const TeachingResourcesHubModal: React.FC<
       return;
     }
 
+    const rawCover = (editorState.draft.coverImageUrl || '').trim();
+    if (rawCover && !isSafeExternalOrLocalUrl(rawCover)) {
+      setFormError('封面圖片網址須以 https://、http:// 或站內相對路徑（./）開頭。');
+      return;
+    }
+    const cleanCover = rawCover ? normalizeDriveImageUrl(rawCover) : '';
+
     setIsSavingDraft(true);
     try {
       if (stagedFile && onUploadResourceFile) {
@@ -1029,6 +1105,7 @@ export const TeachingResourcesHubModal: React.FC<
         summary: cleanSummary,
         content: editorState.draft.content?.trim() || '',
         resourceUrl: cleanUrl || '',
+        coverImageUrl: cleanCover,
         author: editorState.draft.author.trim() || 'PesMath 數學領域社群',
         topicTags: parseTopicTags(editorState.draft.topicTags).join(', '),
         isPublic: editorState.draft.isPublic || Boolean(editorState.draft.isPinned),
@@ -1394,63 +1471,71 @@ export const TeachingResourcesHubModal: React.FC<
       return (
         <article
           onClick={() => setReadingResource(res)}
-          className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
+          className={`w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
         >
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
-              <span className="text-[#1E3A8A] font-semibold">
-                {formatResourceGradeBand(res.gradeBand)}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{res.resourceType}</span>
-              <span aria-hidden="true">·</span>
-              <span>{res.sourceOrigin}</span>
-              {res.isPinned && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#9A3412] font-semibold inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" />
-                    <span>精選</span>
-                  </span>
-                </>
-              )}
-              {!res.isPublic && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-amber-800 font-semibold">
-                    草稿（僅管理員可見）
-                  </span>
-                </>
+          <div className="flex-1 flex flex-col">
+            <CoverImageFrame
+              src={res.coverImageUrl}
+              alt={res.title}
+              variant="card"
+              hoverZoom
+            />
+            <div className="p-5 pb-0 space-y-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
+                <span className="text-[#1E3A8A] font-semibold">
+                  {formatResourceGradeBand(res.gradeBand)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{res.resourceType}</span>
+                <span aria-hidden="true">·</span>
+                <span>{res.sourceOrigin}</span>
+                {res.isPinned && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#9A3412] font-semibold inline-flex items-center gap-1">
+                      <Sparkles className="w-3 h-3" />
+                      <span>精選</span>
+                    </span>
+                  </>
+                )}
+                {!res.isPublic && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-amber-800 font-semibold">
+                      草稿（僅管理員可見）
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setReadingResource(res);
+                  }}
+                  className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
+                >
+                  {res.title}
+                </button>
+              </h3>
+
+              <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                {res.summary}
+              </p>
+
+              {tags.length > 0 && (
+                <div className="text-xs text-stone-500 flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
+                  {tags.map((tag) => (
+                    <span key={tag}>#{tag}</span>
+                  ))}
+                </div>
               )}
             </div>
-
-            <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setReadingResource(res);
-                }}
-                className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
-              >
-                {res.title}
-              </button>
-            </h3>
-
-            <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-              {res.summary}
-            </p>
-
-            {tags.length > 0 && (
-              <div className="text-xs text-stone-500 flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
-                {tags.map((tag) => (
-                  <span key={tag}>#{tag}</span>
-                ))}
-              </div>
-            )}
           </div>
 
-          <div className="pt-3 border-t border-stone-100 space-y-3">
+          <div className="px-5 pb-5 pt-3 mt-4 border-t border-stone-100 space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
               <span className="truncate">{res.author}</span>
               <span className="font-mono-tabular shrink-0">{res.publishedAt}</span>
@@ -1549,55 +1634,65 @@ export const TeachingResourcesHubModal: React.FC<
     return (
       <article
         onClick={() => onOpenPost(post)}
-        className={`w-full rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
+        className={`w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
       >
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
-            <span className="text-[#14532D] font-semibold">
-              領域社群教學資源文章
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{post.academicYear}</span>
-            <span aria-hidden="true">·</span>
-            <span>{formatCategoryDisplay(post.category)}</span>
-            {post.isFeatured && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#9A3412] font-semibold">精選</span>
-              </>
-            )}
-            {locked && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
-                  <Lock className="w-3 h-3" />
-                  已鎖定 · 限校內教師觀看
-                </span>
-              </>
-            )}
+        <div className="flex-1 flex flex-col">
+          {!locked && (
+            <CoverImageFrame
+              src={post.coverImageUrl}
+              alt={post.title}
+              variant="card"
+              hoverZoom
+            />
+          )}
+          <div className="p-5 pb-0 space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
+              <span className="text-[#14532D] font-semibold">
+                領域社群教學資源文章
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{post.academicYear}</span>
+              <span aria-hidden="true">·</span>
+              <span>{formatCategoryDisplay(post.category)}</span>
+              {post.isFeatured && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#9A3412] font-semibold">精選</span>
+                </>
+              )}
+              {locked && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    已鎖定 · 限校內教師觀看
+                  </span>
+                </>
+              )}
+            </div>
+
+            <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPost(post);
+                }}
+                className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
+              >
+                {post.title}
+              </button>
+            </h3>
+
+            <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+              {locked
+                ? '此內容已鎖定，限校內教師才能觀看，請先登入教師帳號解鎖。'
+                : post.summary}
+            </p>
           </div>
-
-          <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenPost(post);
-              }}
-              className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
-            >
-              {post.title}
-            </button>
-          </h3>
-
-          <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-            {locked
-              ? '此內容已鎖定，限校內教師才能觀看，請先登入教師帳號解鎖。'
-              : post.summary}
-          </p>
         </div>
 
-        <div className="pt-3 border-t border-stone-100 space-y-3">
+        <div className="px-5 pb-5 pt-3 mt-4 border-t border-stone-100 space-y-3">
           <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
             <span className="truncate">{post.author}</span>
             <span className="font-mono-tabular shrink-0">{post.publishedAt}</span>
@@ -2207,6 +2302,12 @@ export const TeachingResourcesHubModal: React.FC<
                 )}
               </div>
 
+              <CoverImageFrame
+                src={readingResource.coverImageUrl}
+                alt={readingResource.title}
+                variant="detail"
+              />
+
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
                 {readingResource.summary}
               </div>
@@ -2587,6 +2688,144 @@ export const TeachingResourcesHubModal: React.FC<
                     className="w-full min-h-[38px] px-3.5 py-1.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                   />
                 </div>
+
+                {/* Cover Image Upload & URL (mirrors PostEditorModal) */}
+                {(() => {
+                  const coverUrl = editorState.draft.coverImageUrl || '';
+                  const coverDriveId = extractGoogleDriveFileId(coverUrl);
+                  const normalizedCover = normalizeDriveImageUrl(coverUrl);
+                  const displayCoverUrl =
+                    triedCoverFallback && coverDriveId
+                      ? getDriveThumbnailFallbackUrl(coverDriveId)
+                      : normalizedCover;
+                  return (
+                    <div className="p-3 rounded-xl bg-[#FBF9F5] border border-stone-200 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-stone-700">
+                          資源封面圖（選填，可上傳圖片或貼上 Drive 連結）
+                        </label>
+                        <input
+                          ref={coverFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (f) void handleUploadCoverToDrive(f);
+                          }}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          disabled={isUploadingCover || isSavingDraft}
+                          onClick={() => coverFileInputRef.current?.click()}
+                          className="px-2.5 py-1 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-100 disabled:opacity-60 inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          {isUploadingCover ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                          )}
+                          <span>
+                            {isUploadingCover ? '上傳中...' : '上傳封面圖'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {coverUploadMsg && (
+                        <div className="text-[11px] text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                          {coverUploadMsg}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2.5">
+                        {coverUrl ? (
+                          <div className="w-16 h-10 rounded-lg border border-stone-200 overflow-hidden shrink-0 bg-stone-100">
+                            {!coverImgFailed ? (
+                              <img
+                                src={displayCoverUrl}
+                                alt="封面預覽"
+                                referrerPolicy="no-referrer"
+                                onError={() => {
+                                  if (coverDriveId && !triedCoverFallback) {
+                                    setTriedCoverFallback(true);
+                                  } else {
+                                    setCoverImgFailed(true);
+                                  }
+                                }}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-amber-50 flex items-center justify-center text-amber-700">
+                                <AlertTriangle className="w-4 h-4" />
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="w-16 h-10 rounded-lg border border-dashed border-stone-300 bg-white flex items-center justify-center shrink-0 text-stone-300">
+                            <ImageIcon className="w-4 h-4" />
+                          </div>
+                        )}
+
+                        <div className="flex-1 min-w-0 relative flex items-center">
+                          <input
+                            type="text"
+                            value={coverUrl}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setEditorState((prev) => ({
+                                ...prev,
+                                draft: {
+                                  ...prev.draft,
+                                  coverImageUrl: nextVal,
+                                },
+                              }));
+                              setCoverImgFailed(false);
+                              setTriedCoverFallback(false);
+                            }}
+                            placeholder="封面圖片網址（支援 Google Drive 分享連結）"
+                            className="w-full min-h-[38px] px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg pr-8 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                          />
+                          {coverUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditorState((prev) => ({
+                                  ...prev,
+                                  draft: {...prev.draft, coverImageUrl: ''},
+                                }));
+                                setCoverImgFailed(false);
+                                setTriedCoverFallback(false);
+                                setCoverUploadMsg(null);
+                              }}
+                              className="absolute right-2 text-stone-400 hover:text-stone-700 p-0.5"
+                              title="清除封面圖"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {coverImgFailed && coverDriveId && (
+                        <div className="p-2.5 bg-white border border-stone-200 rounded-lg text-[11px] text-stone-700 space-y-1">
+                          <div>
+                            封面圖片無法於站內顯示，請確認 Google Drive 已設為「知道連結的任何人均可查看」。
+                          </div>
+                          <a
+                            href={`https://drive.google.com/file/d/${coverDriveId}/view`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] hover:underline"
+                          >
+                            <span>開啟 Drive 檢查權限</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Primary Visibility & Featured Spotlight Toggles (always visible) */}

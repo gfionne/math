@@ -336,6 +336,7 @@ function mapResourceToDeckCard(
         : '點擊開啟完整教材說明與互動電子書閱覽。'),
     footerLeft: `${res.author} · ${res.publishedAt}`,
     actionLabel: isEbook ? '閱讀電子書' : '開啟資源',
+    coverImageUrl: res.coverImageUrl || undefined,
     embedUrl:
       res.resourceUrl && /^https?:\/\//i.test(res.resourceUrl)
         ? res.resourceUrl

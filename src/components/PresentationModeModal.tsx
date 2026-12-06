@@ -293,7 +293,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         author: r.author,
         date: r.publishedAt,
         readLabel: '公開免登入瀏覽',
-        coverImageUrl: '',
+        coverImageUrl: r.coverImageUrl || '',
         embedUrl: r.resourceUrl || '',
         embedLabel: r.title,
         isLocked: false,

@@ -18,6 +18,7 @@ export const RESOURCE_SHEET_HEADERS = [
   'Summary',
   'Content',
   'ResourceUrl',
+  'CoverImageUrl',
   'Author',
   'PublishedAt',
   'IsPublic',
@@ -100,6 +101,7 @@ function resourceToRow(res: TeachingResource): string[] {
     res.summary,
     res.content || '',
     res.resourceUrl || '',
+    res.coverImageUrl || '',
     res.author,
     res.publishedAt,
     res.isPublic ? 'TRUE' : 'FALSE',
@@ -146,6 +148,13 @@ function getResourceFieldForNormalizedHeader(
   }
   if (['resourceurl', '資源連結', '網址', '連結', 'url'].includes(normHeader)) {
     return res.resourceUrl || '';
+  }
+  if (
+    ['coverimageurl', '封面圖片', '封面圖', '封面網址', 'coverimage'].includes(
+      normHeader,
+    )
+  ) {
+    return res.coverImageUrl || '';
   }
   if (['author', '提供者', '作者', '整理者'].includes(normHeader)) {
     return res.author;
@@ -265,6 +274,14 @@ function rowToResource(
     content: getCell(['content', '詳細心得', '教案內容', '筆記', '內文']) || undefined,
     resourceUrl:
       getCell(['resourceurl', '資源連結', '網址', '連結', 'url']) || undefined,
+    coverImageUrl:
+      getCell([
+        'coverimageurl',
+        '封面圖片',
+        '封面圖',
+        '封面網址',
+        'coverimage',
+      ]) || undefined,
     author: getCell(['author', '提供者', '作者', '整理者']) || 'PesMath 數學領域社群',
     publishedAt:
       getCell(['publishedat', '發布日期', '更新日期', '日期']) ||
@@ -540,7 +557,7 @@ export async function ensureResourcesTabExists(
     });
   }
 
-  const headerRange = encodeURIComponent(`${escapeA1SheetName(createdTabName)}!A1:M1`);
+  const headerRange = encodeURIComponent(`${escapeA1SheetName(createdTabName)}!A1:N1`);
   const writeHeaderRes = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId,
@@ -565,6 +582,72 @@ export async function ensureResourcesTabExists(
   return {tabs: updatedTabs, tabName: createdTabName, createdNow: true};
 }
 
+async function ensureResourceCoverHeaderIfNeeded(
+  spreadsheetId: string,
+  tabName: string,
+  headerRow: unknown[] | undefined,
+  hasCoverValue: boolean,
+  accessToken: string,
+): Promise<unknown[] | undefined> {
+  if (!hasCoverValue || !headerRow || headerRow.length === 0) {
+    return headerRow;
+  }
+  const normalized = headerRow.map((h) => normalizeHeaderKey(String(h ?? '')));
+  const hasKnownHeaders =
+    normalized.filter((k) =>
+      [
+        'id',
+        'title',
+        '資源標題',
+        '標題',
+        'gradeband',
+        '年段',
+        'resourcetype',
+        '資源類型',
+        'summary',
+        '摘要',
+      ].includes(k),
+    ).length >= 3;
+  if (!hasKnownHeaders) {
+    return headerRow;
+  }
+
+  const hasCoverCol = normalized.some((k) =>
+    ['coverimageurl', '封面圖片', '封面圖', '封面網址', 'coverimage'].includes(
+      k,
+    ),
+  );
+  if (hasCoverCol) {
+    return headerRow;
+  }
+
+  const nextColLetter = getColumnLetter(headerRow.length);
+  const cellRange = encodeURIComponent(
+    `${escapeA1SheetName(tabName)}!${nextColLetter}1`,
+  );
+  try {
+    const putRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        spreadsheetId,
+      )}/values/${cellRange}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({values: [['CoverImageUrl']]}),
+      },
+    );
+    if (!putRes.ok) {
+      return headerRow;
+    }
+    return [...headerRow, 'CoverImageUrl'];
+  } catch {
+    return headerRow;
+  }
+}
+
 export async function appendResourceToSheet(
   spreadsheetId: string,
   tabName: string,
@@ -572,10 +655,17 @@ export async function appendResourceToSheet(
   accessToken: string,
   headerRow?: unknown[],
 ): Promise<void> {
-  const resolvedHeaders =
+  const rawHeaders =
     headerRow ?? (await fetchResourcesHeaderRow(spreadsheetId, tabName, accessToken));
+  const resolvedHeaders = await ensureResourceCoverHeaderIfNeeded(
+    spreadsheetId,
+    tabName,
+    rawHeaders,
+    Boolean(resource.coverImageUrl?.trim()),
+    accessToken,
+  );
   const row = resourceToAlignedRow(resource, resolvedHeaders);
-  const endCol = getColumnLetter(Math.max(row.length - 1, 12));
+  const endCol = getColumnLetter(Math.max(row.length - 1, 13));
   const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!A:${endCol}`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -609,10 +699,18 @@ export async function batchAppendResourcesToSheet(
   headerRow?: unknown[],
 ): Promise<void> {
   if (resources.length === 0) return;
-  const resolvedHeaders =
+  const rawHeaders =
     headerRow ?? (await fetchResourcesHeaderRow(spreadsheetId, tabName, accessToken));
+  const anyHasCover = resources.some((r) => Boolean(r.coverImageUrl?.trim()));
+  const resolvedHeaders = await ensureResourceCoverHeaderIfNeeded(
+    spreadsheetId,
+    tabName,
+    rawHeaders,
+    anyHasCover,
+    accessToken,
+  );
   const rows = resources.map((r) => resourceToAlignedRow(r, resolvedHeaders));
-  const endCol = getColumnLetter(Math.max((rows[0]?.length ?? 13) - 1, 12));
+  const endCol = getColumnLetter(Math.max((rows[0]?.length ?? 14) - 1, 13));
   const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!A:${endCol}`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -646,10 +744,17 @@ export async function updateResourceInSheet(
   accessToken: string,
   headerRow?: unknown[],
 ): Promise<void> {
-  const resolvedHeaders =
+  const rawHeaders =
     headerRow ?? (await fetchResourcesHeaderRow(spreadsheetId, tabName, accessToken));
+  const resolvedHeaders = await ensureResourceCoverHeaderIfNeeded(
+    spreadsheetId,
+    tabName,
+    rawHeaders,
+    Boolean(resource.coverImageUrl?.trim()),
+    accessToken,
+  );
   const row = resourceToAlignedRow(resource, resolvedHeaders);
-  const endCol = getColumnLetter(Math.max(row.length - 1, 12));
+  const endCol = getColumnLetter(Math.max(row.length - 1, 13));
   const range = encodeURIComponent(
     `${escapeA1SheetName(tabName)}!A${rowIndex}:${endCol}${rowIndex}`,
   );

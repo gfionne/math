@@ -103,6 +103,7 @@ export interface TeachingResource {
   summary: string;
   content?: string;
   resourceUrl?: string;
+  coverImageUrl?: string;
   author: string;
   publishedAt: string;
   isPublic: boolean;
