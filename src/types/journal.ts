@@ -215,10 +215,29 @@ export interface ClassBoardItem {
   rowIndex?: number; // 1-based row index inside Google Sheet 'ClassBoard' tab
 }
 
+export interface InteractiveTopic {
+  id: string;
+  title: string;
+  category: string;
+  gradeBand: ResourceGradeBand;
+  kicker: string;
+  summary: string;
+  content?: string;
+  topicUrl: string;
+  actionLabel?: string;
+  coverImageUrl?: string;
+  author: string;
+  publishedAt: string;
+  isPublic: boolean;
+  isFeatured: boolean;
+  builtInKind?: 'ximen-scratch';
+  rowIndex?: number; // 1-based row index inside Google Sheet 'InteractiveTopics' tab
+}
+
 export type SpotlightEntry =
   | {kind: 'post'; id: string; post: JournalPost}
   | {kind: 'resource'; id: string; resource: TeachingResource}
   | {kind: 'assessment'; id: string; question: AssessmentQuestion}
-  | {kind: 'classboard'; id: string; item: ClassBoardItem};
-
+  | {kind: 'classboard'; id: string; item: ClassBoardItem}
+  | {kind: 'interactive'; id: string; topic: InteractiveTopic};
 

@@ -23,6 +23,7 @@ import {formatResourceGradeBand} from '../data/seedResources';
 import {
   AssessmentQuestion,
   ClassBoardItem,
+  InteractiveTopic,
   JournalPost,
   SpotlightEntry,
   TeachingResource,
@@ -47,6 +48,7 @@ interface PresentationModeModalProps {
   onSelectResource?: (resource: TeachingResource) => void;
   onSelectAssessment?: (question: AssessmentQuestion) => void;
   onSelectClassBoard?: (item: ClassBoardItem) => void;
+  onSelectInteractiveTopic?: (topic: InteractiveTopic) => void;
 }
 
 export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
@@ -60,6 +62,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   onSelectResource,
   onSelectAssessment,
   onSelectClassBoard,
+  onSelectInteractiveTopic,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -219,6 +222,9 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     if (currentSlide.kind === 'assessment') {
       return `${base}#assessment`;
     }
+    if (currentSlide.kind === 'interactive') {
+      return `${base}#interactive`;
+    }
     return base;
   }, [currentSlide]);
 
@@ -314,6 +320,24 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         ctaLabel: '前往作答此題',
       };
     }
+    if (currentSlide.kind === 'interactive') {
+      const t = currentSlide.topic;
+      return {
+        key: currentSlide.id,
+        title: t.title,
+        summary: t.summary || '點擊開啟互動專題網頁與課程操作導引。',
+        categoryText: `互動專題 · ${t.category}`,
+        tagText: formatResourceGradeBand(t.gradeBand),
+        author: t.author,
+        date: t.publishedAt,
+        readLabel: '公開免登入體驗',
+        coverImageUrl: t.coverImageUrl || '',
+        embedUrl: t.topicUrl || '',
+        embedLabel: t.kicker || t.title,
+        isLocked: false,
+        ctaLabel: t.actionLabel || '開啟互動專題',
+      };
+    }
     const cb = currentSlide.item;
     return {
       key: currentSlide.id,
@@ -340,6 +364,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       onSelectResource?.(currentSlide.resource);
     } else if (currentSlide.kind === 'assessment') {
       onSelectAssessment?.(currentSlide.question);
+    } else if (currentSlide.kind === 'interactive') {
+      onSelectInteractiveTopic?.(currentSlide.topic);
     } else {
       onSelectClassBoard?.(currentSlide.item);
     }

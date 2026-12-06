@@ -10,6 +10,7 @@ import {
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {isAssessmentTabName} from './assessmentDb';
+import {isInteractiveTopicsTabName} from './interactiveTopicsDb';
 import {
   DEFAULT_SITE_PRIMARY_COLOR,
   normalizeHexColor,
@@ -217,6 +218,7 @@ export async function fetchSpreadsheetMeta(
       (t: {title: string}) =>
         t.title.toLowerCase() !== SETTINGS_TAB_NAME.toLowerCase() &&
         t.title.toLowerCase() !== 'resources' &&
+        !isInteractiveTopicsTabName(t.title) &&
         !isAssessmentTabName(t.title),
     ) ||
     tabs[0];

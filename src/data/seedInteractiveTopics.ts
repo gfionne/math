@@ -1,0 +1,69 @@
+import {InteractiveTopic} from '../types/journal';
+
+export const INTERACTIVE_TOPIC_CATEGORIES: string[] = [
+  '跨領域 STEAM',
+  '數學互動實驗',
+  'Scratch 程式專題',
+  'GeoGebra 動態幾何',
+  '數位遊戲學習',
+  'AI 賦能專題',
+  '校本特色課程',
+];
+
+export const SEED_INTERACTIVE_TOPICS: InteractiveTopic[] = [
+  {
+    id: 'topic-ximen-scratch',
+    title: '百年西門 Scratch 舞台秀互動學習網',
+    category: '跨領域 STEAM',
+    gradeBand: '中年級 (3-4)',
+    kicker: '互動商圈地圖 × 標準圖庫中心 × Scratch 積木教學',
+    summary:
+      '整合西門町空間座標探索、主題角色與背景素材圖庫匯出、Scratch 3.0 互動敘事積木教學與分班作品命名檢核。',
+    content: `## 專題課程導引
+
+本互動專題結合四年級資訊科技與數學「位置與座標」概念，讓學生從熟悉的生活街區出發完成互動舞台創作。
+
+### 內含四大互動模組
+1. **互動商圈地圖**：透過空間座標與導覽點位微調，認識西門町歷史街區與文化地標。
+2. **專案圖庫中心**：彙整百年西門標準角色與場景素材，可直接檢視並匯出用於 Scratch 專案。
+3. **Scratch 積木教學**：提供分步驟事件控制與舞台對話互動積木範例。
+4. **命名規範與檢核**：快速對照 401–404 各班級作業命名格式。`,
+    topicUrl: './ximen-scratch.html',
+    actionLabel: '開啟互動專題',
+    author: '黃佩詩 老師 (PesMath)',
+    publishedAt: '2026-11-19',
+    isPublic: true,
+    isFeatured: false,
+    builtInKind: 'ximen-scratch',
+  },
+];
+
+export function normalizeInteractiveTopicEmbedUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  // Scratch project link -> embeddable player URL
+  const scratchMatch = trimmed.match(
+    /^https?:\/\/scratch\.mit\.edu\/projects\/(\d+)/i,
+  );
+  if (scratchMatch && !trimmed.includes('/embed')) {
+    return `https://scratch.mit.edu/projects/${scratchMatch[1]}/embed`;
+  }
+
+  // Google Slides / Docs / Drive preview normalization
+  const driveFileMatch = trimmed.match(
+    /https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i,
+  );
+  if (driveFileMatch) {
+    return `https://drive.google.com/file/d/${driveFileMatch[1]}/preview`;
+  }
+
+  const slidesMatch = trimmed.match(
+    /^(https?:\/\/docs\.google\.com\/presentation\/d\/[a-zA-Z0-9_-]+)/i,
+  );
+  if (slidesMatch && !trimmed.includes('/embed')) {
+    return `${slidesMatch[1]}/embed?start=false&loop=false&delayms=3000`;
+  }
+
+  return trimmed;
+}

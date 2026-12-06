@@ -5,6 +5,7 @@ import {
   AssessmentQuestion,
   ClassBoardCategory,
   ClassBoardItem,
+  InteractiveTopic,
   JournalPost,
   TeachingResource,
 } from '../types/journal';
@@ -234,6 +235,9 @@ export interface BuildSwipeDeckParams {
   enabledChannels?: PortalMajorChannel[];
   channelLabelOverrides?: Partial<Record<PortalMajorChannel, string>>;
   classBoardItems?: ClassBoardItem[];
+  interactiveTopics?: InteractiveTopic[];
+  checkInteractiveTopicLocked?: (topic: InteractiveTopic) => boolean;
+  onOpenInteractiveTopic?: (topic: InteractiveTopic) => void;
   onSelectPost: (post: JournalPost) => void;
   onOpenPostEbook?: (post: JournalPost) => void;
   onOpenResourcesHub: (resource?: TeachingResource) => void;
@@ -456,6 +460,9 @@ export function buildChannelSwipeDeck(
     enabledChannels,
     channelLabelOverrides,
     classBoardItems = [],
+    interactiveTopics = [],
+    checkInteractiveTopicLocked,
+    onOpenInteractiveTopic,
     onSelectPost,
     onOpenPostEbook,
     onOpenResourcesHub,
@@ -649,6 +656,44 @@ export function buildChannelSwipeDeck(
   }
 
   if (activeChannel === 'ximen') {
+    if (interactiveTopics.length > 0 && onOpenInteractiveTopic) {
+      return {
+        scopeLabel: '互動專題 · 滑動快覽',
+        groups: [
+          {
+            id: 'interactive-topics',
+            topic: '互動專題專區',
+            accentBarClass: 'bg-sky-700',
+            accentTextClass: 'text-sky-800',
+            cards: interactiveTopics.map((topic) => {
+              const locked = checkInteractiveTopicLocked
+                ? checkInteractiveTopicLocked(topic)
+                : false;
+              return {
+                id: `interactive-${topic.id}`,
+                accentBarClass: 'bg-[#1E3A8A]',
+                accentTextClass: 'text-[#1E3A8A]',
+                categoryLabel: `互動專題 · ${topic.category}`,
+                metaPrimary: topic.kicker,
+                metaSecondary: locked ? '已鎖定' : formatResourceGradeBand(topic.gradeBand),
+                title: topic.title,
+                summary: topic.summary,
+                footerLeft: `${topic.author} · ${topic.publishedAt}`,
+                actionLabel: locked
+                  ? '請登入觀看'
+                  : topic.actionLabel || '開啟互動專題',
+                isLocked: locked,
+                lockedTitle: '已鎖定 · 限登入教師觀看',
+                lockedSubtitle: `請登入教師 Google 帳號即可開啟「${topic.title}」`,
+                onAction: () => onOpenInteractiveTopic(topic),
+              };
+            }),
+          },
+        ],
+        allChannelOffsets: emptyOffsets,
+      };
+    }
+
     return {
       scopeLabel: '互動專題 · 滑動快覽',
       groups: [
@@ -849,20 +894,52 @@ export function buildChannelSwipeDeck(
 
   if (isEnabled('ximen')) {
     offsets.ximenIdx = groups.length;
-    groups.push({
-      id: 'all-ximen',
-      topic: '百年西門 Scratch 互動專題',
-      accentBarClass: 'bg-sky-700',
-      accentTextClass: 'text-sky-800',
-      cards: XIMEN_CARDS.map((c) =>
-        mapInteractiveModuleToDeckCard(
-          c,
-          '百年西門 Scratch',
-          isXimenLocked,
-          () => onOpenXimenStage(c.id),
+    if (interactiveTopics.length > 0 && onOpenInteractiveTopic) {
+      groups.push({
+        id: 'all-interactive-topics',
+        topic: '互動專題專區',
+        accentBarClass: 'bg-sky-700',
+        accentTextClass: 'text-sky-800',
+        cards: interactiveTopics.map((topic) => {
+          const locked = checkInteractiveTopicLocked
+            ? checkInteractiveTopicLocked(topic)
+            : false;
+          return {
+            id: `all-interactive-${topic.id}`,
+            accentBarClass: 'bg-[#1E3A8A]',
+            accentTextClass: 'text-[#1E3A8A]',
+            categoryLabel: `互動專題 · ${topic.category}`,
+            metaPrimary: topic.kicker,
+            metaSecondary: locked ? '已鎖定' : formatResourceGradeBand(topic.gradeBand),
+            title: topic.title,
+            summary: topic.summary,
+            footerLeft: `${topic.author} · ${topic.publishedAt}`,
+            actionLabel: locked
+              ? '請登入觀看'
+              : topic.actionLabel || '開啟互動專題',
+            isLocked: locked,
+            lockedTitle: '已鎖定 · 限登入教師觀看',
+            lockedSubtitle: `請登入教師 Google 帳號即可開啟「${topic.title}」`,
+            onAction: () => onOpenInteractiveTopic(topic),
+          };
+        }),
+      });
+    } else {
+      groups.push({
+        id: 'all-ximen',
+        topic: '百年西門 Scratch 互動專題',
+        accentBarClass: 'bg-sky-700',
+        accentTextClass: 'text-sky-800',
+        cards: XIMEN_CARDS.map((c) =>
+          mapInteractiveModuleToDeckCard(
+            c,
+            '百年西門 Scratch',
+            isXimenLocked,
+            () => onOpenXimenStage(c.id),
+          ),
         ),
-      ),
-    });
+      });
+    }
   }
 
   if (isEnabled('class403')) {

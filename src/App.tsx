@@ -59,6 +59,7 @@ import {SchoolAccessModal} from './components/SchoolAccessModal';
 import {DrawerTab, SheetsCmsDrawer} from './components/SheetsCmsDrawer';
 import {StandaloneParentCheckinPage} from './components/StandaloneParentCheckinPage';
 import {TeachingResourcesHubModal} from './components/TeachingResourcesHubModal';
+import {InteractiveTopicsHubModal} from './components/InteractiveTopicsHubModal';
 import {AssessmentBankModal} from './components/AssessmentBankModal';
 import {DomainCommunityModal} from './components/DomainCommunityModal';
 import {EbookViewerModal} from './components/EbookViewerModal';
@@ -90,6 +91,10 @@ import {
   formatResourceGradeBand,
   SEED_TEACHING_RESOURCES,
 } from './data/seedResources';
+import {
+  normalizeInteractiveTopicEmbedUrl,
+  SEED_INTERACTIVE_TOPICS,
+} from './data/seedInteractiveTopics';
 import {SEED_ASSESSMENT_QUESTIONS} from './data/seedAssessments';
 import {
   auth,
@@ -153,6 +158,18 @@ import {
   writeLocalResourcesCache,
 } from './services/resourcesDb';
 import {
+  appendInteractiveTopicToSheet,
+  batchAppendInteractiveTopicsToSheet,
+  deleteInteractiveTopicFromSheet,
+  ensureInteractiveTopicsTabExists,
+  fetchInteractiveTopicsFromPublicGviz,
+  fetchInteractiveTopicsFromSheetsApi,
+  findInteractiveTopicsTab,
+  readLocalInteractiveTopicsCache,
+  updateInteractiveTopicInSheet,
+  writeLocalInteractiveTopicsCache,
+} from './services/interactiveTopicsDb';
+import {
   appendAssessmentQuestionToSheet,
   batchAppendAssessmentQuestionsToSheet,
   DEFAULT_ASSESSMENT_TAB_NAME,
@@ -199,6 +216,7 @@ import {
   ClassBoardItem,
   ConfirmActionState,
   DataSourceMode,
+  InteractiveTopic,
   JournalPost,
   ResourceGradeBand,
   SignatureStorageConfig,
@@ -467,6 +485,19 @@ function MainKnowledgeBaseApp() {
   const [isResourcesHubOpen, setIsResourcesHubOpen] = useState(false);
   const [pendingOpenResource, setPendingOpenResource] =
     useState<TeachingResource | null>(null);
+  const [interactiveTopics, setInteractiveTopics] = useState<
+    InteractiveTopic[]
+  >(
+    () =>
+      readLocalInteractiveTopicsCache(DEFAULT_PUBLIC_SHEET_ID) ||
+      SEED_INTERACTIVE_TOPICS,
+  );
+  const [hasRemoteInteractiveTopicsTab, setHasRemoteInteractiveTopicsTab] =
+    useState(false);
+  const [isInteractiveTopicsHubOpen, setIsInteractiveTopicsHubOpen] =
+    useState(false);
+  const [pendingOpenInteractiveTopic, setPendingOpenInteractiveTopic] =
+    useState<InteractiveTopic | null>(null);
   const [assessmentTabName, setAssessmentTabName] = useState<string>(() =>
     readSelectedAssessmentTabPreference(DEFAULT_PUBLIC_SHEET_ID),
   );
@@ -566,6 +597,7 @@ function MainKnowledgeBaseApp() {
     setIsDrawerOpen(false);
     setIsClassBoardOpen(false);
     setIsResourcesHubOpen(false);
+    setIsInteractiveTopicsHubOpen(false);
     setIsAssessmentBankOpen(false);
     setIsDomainCommunityOpen(false);
     setInteractiveStage((prev) => ({...prev, isOpen: false}));
@@ -797,10 +829,28 @@ function MainKnowledgeBaseApp() {
     setIsClassBoardOpen(true);
   }, []);
 
+  const checkInteractiveTopicLocked = useCallback(
+    (topic: InteractiveTopic): boolean => {
+      if (topic.isFeatured) return false;
+      if (topic.builtInKind === 'ximen-scratch' && isXimenLocked) return true;
+      if (!topic.isPublic && !isSchoolAuthorized) return true;
+      return false;
+    },
+    [isXimenLocked, isSchoolAuthorized],
+  );
+
   const openXimenStage = useCallback(
     (tab: XimenScratchTab = 'map') => {
       if (isPersonalSite) return;
-      if (isXimenLocked) {
+      const ximenTopic = interactiveTopics.find(
+        (t) =>
+          t.builtInKind === 'ximen-scratch' ||
+          t.topicUrl.includes('ximen-scratch.html'),
+      );
+      const locked = ximenTopic
+        ? checkInteractiveTopicLocked(ximenTopic)
+        : isXimenLocked;
+      if (locked) {
         openSchoolAccessModal(
           '百年西門互動學習網已鎖定',
           '此選項已設定為登入後使用，請先登入您的教師 Google 帳號。',
@@ -810,11 +860,65 @@ function MainKnowledgeBaseApp() {
       setInteractiveStage({
         isOpen: true,
         url: './ximen-scratch.html',
-        title: '百年西門 Scratch 舞台秀互動學習網',
+        title:
+          ximenTopic?.title || '百年西門 Scratch 舞台秀互動學習網',
         initialTab: tab,
       });
     },
-    [isPersonalSite, isXimenLocked, openSchoolAccessModal],
+    [
+      isPersonalSite,
+      interactiveTopics,
+      checkInteractiveTopicLocked,
+      isXimenLocked,
+      openSchoolAccessModal,
+    ],
+  );
+
+  const handleOpenInteractiveTopic = useCallback(
+    (topic: InteractiveTopic, ximenTab: XimenScratchTab = 'map') => {
+      if (isPersonalSite) return;
+      if (checkInteractiveTopicLocked(topic)) {
+        openSchoolAccessModal(
+          '互動專題已鎖定',
+          `「${topic.title}」已設定為登入後使用，請先登入您的教師 Google 帳號。`,
+        );
+        return;
+      }
+      if (
+        topic.builtInKind === 'ximen-scratch' ||
+        topic.topicUrl.includes('ximen-scratch.html')
+      ) {
+        openXimenStage(ximenTab);
+        return;
+      }
+      const resolvedUrl = normalizeInteractiveTopicEmbedUrl(topic.topicUrl);
+      if (resolvedUrl) {
+        setInteractiveStage({
+          isOpen: true,
+          url: resolvedUrl,
+          title: topic.title,
+          initialTab: 'map',
+        });
+        return;
+      }
+      setPendingOpenInteractiveTopic(topic);
+      setIsInteractiveTopicsHubOpen(true);
+    },
+    [
+      isPersonalSite,
+      checkInteractiveTopicLocked,
+      openSchoolAccessModal,
+      openXimenStage,
+    ],
+  );
+
+  const handleOpenInteractiveTopicsHub = useCallback(
+    (initialTopic?: InteractiveTopic) => {
+      if (isPersonalSite) return;
+      setPendingOpenInteractiveTopic(initialTopic ?? null);
+      setIsInteractiveTopicsHubOpen(true);
+    },
+    [isPersonalSite],
   );
 
   const openClass403Stage = useCallback(
@@ -1050,6 +1154,11 @@ function MainKnowledgeBaseApp() {
         ? `sheet=${encodeURIComponent(activeSheetId)}&tab=community`
         : 'tab=community'
     }`;
+    const interactiveUrl = `${baseHomeUrl}${siteQueryPrefix}${
+      activeSheetId
+        ? `sheet=${encodeURIComponent(activeSheetId)}&tab=interactive`
+        : 'tab=interactive'
+    }`;
     const currentUrl = customQrTarget?.url
       ? customQrTarget.url
       : activePost
@@ -1060,15 +1169,18 @@ function MainKnowledgeBaseApp() {
             ? assessmentUrl
             : isResourcesHubOpen
               ? resourcesUrl
-              : isDomainCommunityOpen
-                ? communityUrl
-                : window.location.href;
+              : isInteractiveTopicsHubOpen
+                ? interactiveUrl
+                : isDomainCommunityOpen
+                  ? communityUrl
+                  : window.location.href;
     const hasDistinctCurrent =
       Boolean(customQrTarget?.url) ||
       Boolean(activePost) ||
       interactiveStage.isOpen ||
       isAssessmentBankOpen ||
       isResourcesHubOpen ||
+      isInteractiveTopicsHubOpen ||
       isDomainCommunityOpen ||
       (currentUrl !== homeUrl && currentUrl !== `${homeUrl}#top`);
     return {homeUrl, currentUrl, hasDistinctCurrent};
@@ -1079,6 +1191,7 @@ function MainKnowledgeBaseApp() {
     interactiveStage.url,
     isAssessmentBankOpen,
     isResourcesHubOpen,
+    isInteractiveTopicsHubOpen,
     isDomainCommunityOpen,
     sheetMeta?.spreadsheetId,
     publicSheetId,
@@ -1203,6 +1316,26 @@ function MainKnowledgeBaseApp() {
     [],
   );
 
+  const applyLoadedInteractiveTopics = useCallback(
+    (
+      spreadsheetId: string,
+      topicsData: {hasTab: boolean; topics: InteractiveTopic[]},
+    ) => {
+      if (topicsData.hasTab) {
+        setHasRemoteInteractiveTopicsTab(true);
+        setInteractiveTopics(topicsData.topics);
+        writeLocalInteractiveTopicsCache(spreadsheetId, topicsData.topics);
+      } else {
+        setHasRemoteInteractiveTopicsTab(false);
+        const cached = readLocalInteractiveTopicsCache(spreadsheetId);
+        setInteractiveTopics(
+          cached && cached.length > 0 ? cached : SEED_INTERACTIVE_TOPICS,
+        );
+      }
+    },
+    [],
+  );
+
   const applyLoadedAssessments = useCallback(
     (
       spreadsheetId: string,
@@ -1270,14 +1403,21 @@ function MainKnowledgeBaseApp() {
         const preferredAssessTab =
           readSelectedAssessmentTabPreference(spreadsheetId);
         const cbTab = options?.classBoardTab || DEFAULT_CLASS_BOARD_TAB_NAME;
-        const [fetched, remoteSettings, resData, assessData, cbItems] =
-          await Promise.all([
-            fetchPostsFromPublicGviz(spreadsheetId, tabName),
-            fetchSiteSettingsFromPublicGviz(spreadsheetId),
-            fetchResourcesFromPublicGviz(spreadsheetId),
-            fetchAssessmentFromPublicGviz(spreadsheetId, preferredAssessTab),
-            fetchClassBoardFromPublicGviz(spreadsheetId, cbTab),
-          ]);
+        const [
+          fetched,
+          remoteSettings,
+          resData,
+          assessData,
+          cbItems,
+          topicsData,
+        ] = await Promise.all([
+          fetchPostsFromPublicGviz(spreadsheetId, tabName),
+          fetchSiteSettingsFromPublicGviz(spreadsheetId),
+          fetchResourcesFromPublicGviz(spreadsheetId),
+          fetchAssessmentFromPublicGviz(spreadsheetId, preferredAssessTab),
+          fetchClassBoardFromPublicGviz(spreadsheetId, cbTab),
+          fetchInteractiveTopicsFromPublicGviz(spreadsheetId),
+        ]);
         setPosts(fetched);
         setPublicSheetId(spreadsheetId);
         setPublicTabName(tabName);
@@ -1289,6 +1429,7 @@ function MainKnowledgeBaseApp() {
         applyRemoteSettingsIfEnabled(remoteSettings);
         applyLoadedResources(spreadsheetId, resData);
         applyLoadedAssessments(spreadsheetId, assessData);
+        applyLoadedInteractiveTopics(spreadsheetId, topicsData);
         if (cbItems.length > 0) {
           setClassBoardItems(cbItems);
           setHasClassBoardTab(true);
@@ -1319,7 +1460,12 @@ function MainKnowledgeBaseApp() {
         setIsSyncing(false);
       }
     },
-    [applyRemoteSettingsIfEnabled, applyLoadedResources, applyLoadedAssessments],
+    [
+      applyRemoteSettingsIfEnabled,
+      applyLoadedResources,
+      applyLoadedAssessments,
+      applyLoadedInteractiveTopics,
+    ],
   );
 
   // Query parameter handlers + Root PesMath initial sheet loading
@@ -1360,6 +1506,11 @@ function MainKnowledgeBaseApp() {
         window.location.hash === '#resources'
       ) {
         setIsResourcesHubOpen(true);
+      } else if (
+        !activeSiteSlug &&
+        (tabParam === 'interactive' || window.location.hash === '#interactive')
+      ) {
+        setIsInteractiveTopicsHubOpen(true);
       } else if (
         tabParam === 'assessment' ||
         window.location.hash === '#assessment'
@@ -1588,24 +1739,30 @@ function MainKnowledgeBaseApp() {
                   const preferredAssessTab = readSelectedAssessmentTabPreference(
                     meta.spreadsheetId,
                   );
-                  const [fetched, resData, assessData] = await Promise.all([
-                    fetchPostsFromSheetsApi(
-                      meta.spreadsheetId,
-                      targetTab,
-                      token,
-                    ),
-                    fetchResourcesFromSheetsApi(
-                      meta.spreadsheetId,
-                      meta.tabs,
-                      token,
-                    ),
-                    fetchAssessmentFromSheetsApi(
-                      meta.spreadsheetId,
-                      meta.tabs,
-                      token,
-                      preferredAssessTab,
-                    ),
-                  ]);
+                  const [fetched, resData, assessData, topicsData] =
+                    await Promise.all([
+                      fetchPostsFromSheetsApi(
+                        meta.spreadsheetId,
+                        targetTab,
+                        token,
+                      ),
+                      fetchResourcesFromSheetsApi(
+                        meta.spreadsheetId,
+                        meta.tabs,
+                        token,
+                      ),
+                      fetchAssessmentFromSheetsApi(
+                        meta.spreadsheetId,
+                        meta.tabs,
+                        token,
+                        preferredAssessTab,
+                      ),
+                      fetchInteractiveTopicsFromSheetsApi(
+                        meta.spreadsheetId,
+                        meta.tabs,
+                        token,
+                      ),
+                    ]);
                   setSheetMeta({...meta, activeTab: targetTab});
                   setPosts(fetched);
                   setPublicSheetId(meta.spreadsheetId);
@@ -1616,6 +1773,7 @@ function MainKnowledgeBaseApp() {
                   );
                   applyLoadedResources(meta.spreadsheetId, resData);
                   applyLoadedAssessments(meta.spreadsheetId, assessData);
+                  applyLoadedInteractiveTopics(meta.spreadsheetId, topicsData);
                 } catch {
                   await loadPublicSheet(
                     cloudCfg.spreadsheetId,
@@ -1635,7 +1793,13 @@ function MainKnowledgeBaseApp() {
     );
 
     return () => unsubscribe();
-  }, [activeSiteSlug, loadPublicSheet, applyLoadedResources, applyLoadedAssessments]);
+  }, [
+    activeSiteSlug,
+    loadPublicSheet,
+    applyLoadedResources,
+    applyLoadedAssessments,
+    applyLoadedInteractiveTopics,
+  ]);
 
   useEffect(() => {
     updateDynamicFavicon(posts.length, dataSourceMode);
@@ -1823,6 +1987,11 @@ function MainKnowledgeBaseApp() {
     const showClassBoard = personalVisibleChannels
       ? personalVisibleChannels.includes('classboard')
       : false;
+    const showInteractive =
+      !isPersonalSite &&
+      (personalVisibleChannels
+        ? personalVisibleChannels.includes('ximen')
+        : true);
 
     const entries: SpotlightEntry[] = [];
 
@@ -1858,6 +2027,18 @@ function MainKnowledgeBaseApp() {
             kind: 'assessment',
             id: `assessment:${q.id}`,
             question: q,
+          });
+        });
+    }
+
+    if (showInteractive) {
+      interactiveTopics
+        .filter((t) => t.isFeatured)
+        .forEach((t) => {
+          entries.push({
+            kind: 'interactive',
+            id: `interactive:${t.id}`,
+            topic: t,
           });
         });
     }
@@ -1898,10 +2079,12 @@ function MainKnowledgeBaseApp() {
 
     return [];
   }, [
+    isPersonalSite,
     personalVisibleChannels,
     posts,
     resources,
     assessmentQuestions,
+    interactiveTopics,
     classBoardItems,
   ]);
 
@@ -1989,37 +2172,48 @@ function MainKnowledgeBaseApp() {
               meta.tabs,
               activeTeacherSite?.classBoardTabName || classBoardTabName,
             );
-            const [fetched, remoteSettings, resData, assessData, cbItems] =
-              await Promise.all([
-                fetchPostsFromSheetsApi(
-                  meta.spreadsheetId,
-                  activeTeacherSite?.tabName || meta.activeTab,
-                  result.accessToken,
-                ),
-                fetchSiteSettingsFromSheetsApi(
-                  meta.spreadsheetId,
-                  meta.tabs,
-                  result.accessToken,
-                ),
-                fetchResourcesFromSheetsApi(
-                  meta.spreadsheetId,
-                  meta.tabs,
-                  result.accessToken,
-                ),
-                fetchAssessmentFromSheetsApi(
-                  meta.spreadsheetId,
-                  meta.tabs,
-                  result.accessToken,
-                  preferredAssessTab,
-                ),
-                foundCbTab
-                  ? fetchClassBoardFromSheetsApi(
-                      meta.spreadsheetId,
-                      foundCbTab.title,
-                      result.accessToken,
-                    )
-                  : Promise.resolve<ClassBoardItem[]>([]),
-              ]);
+            const [
+              fetched,
+              remoteSettings,
+              resData,
+              assessData,
+              cbItems,
+              topicsData,
+            ] = await Promise.all([
+              fetchPostsFromSheetsApi(
+                meta.spreadsheetId,
+                activeTeacherSite?.tabName || meta.activeTab,
+                result.accessToken,
+              ),
+              fetchSiteSettingsFromSheetsApi(
+                meta.spreadsheetId,
+                meta.tabs,
+                result.accessToken,
+              ),
+              fetchResourcesFromSheetsApi(
+                meta.spreadsheetId,
+                meta.tabs,
+                result.accessToken,
+              ),
+              fetchAssessmentFromSheetsApi(
+                meta.spreadsheetId,
+                meta.tabs,
+                result.accessToken,
+                preferredAssessTab,
+              ),
+              foundCbTab
+                ? fetchClassBoardFromSheetsApi(
+                    meta.spreadsheetId,
+                    foundCbTab.title,
+                    result.accessToken,
+                  )
+                : Promise.resolve<ClassBoardItem[]>([]),
+              fetchInteractiveTopicsFromSheetsApi(
+                meta.spreadsheetId,
+                meta.tabs,
+                result.accessToken,
+              ),
+            ]);
             setSheetMeta({
               ...meta,
               activeTab: activeTeacherSite?.tabName || meta.activeTab,
@@ -2030,6 +2224,7 @@ function MainKnowledgeBaseApp() {
             applyRemoteSettingsIfEnabled(remoteSettings, meta.title);
             applyLoadedResources(meta.spreadsheetId, resData);
             applyLoadedAssessments(meta.spreadsheetId, assessData);
+            applyLoadedInteractiveTopics(meta.spreadsheetId, topicsData);
             if (foundCbTab) {
               setHasClassBoardTab(true);
               setClassBoardTabName(foundCbTab.title);
@@ -2204,25 +2399,36 @@ function MainKnowledgeBaseApp() {
         meta.spreadsheetId,
       );
       const foundCbTab = findClassBoardTab(meta.tabs, classBoardTabName);
-      const [fetched, remoteSettings, resData, assessData, cbItems] =
-        await Promise.all([
-          fetchPostsFromSheetsApi(meta.spreadsheetId, meta.activeTab, token),
-          fetchSiteSettingsFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
-          fetchResourcesFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
-          fetchAssessmentFromSheetsApi(
-            meta.spreadsheetId,
-            meta.tabs,
-            token,
-            preferredAssessTab,
-          ),
-          foundCbTab
-            ? fetchClassBoardFromSheetsApi(
-                meta.spreadsheetId,
-                foundCbTab.title,
-                token,
-              )
-            : Promise.resolve<ClassBoardItem[]>([]),
-        ]);
+      const [
+        fetched,
+        remoteSettings,
+        resData,
+        assessData,
+        cbItems,
+        topicsData,
+      ] = await Promise.all([
+        fetchPostsFromSheetsApi(meta.spreadsheetId, meta.activeTab, token),
+        fetchSiteSettingsFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
+        fetchResourcesFromSheetsApi(meta.spreadsheetId, meta.tabs, token),
+        fetchAssessmentFromSheetsApi(
+          meta.spreadsheetId,
+          meta.tabs,
+          token,
+          preferredAssessTab,
+        ),
+        foundCbTab
+          ? fetchClassBoardFromSheetsApi(
+              meta.spreadsheetId,
+              foundCbTab.title,
+              token,
+            )
+          : Promise.resolve<ClassBoardItem[]>([]),
+        fetchInteractiveTopicsFromSheetsApi(
+          meta.spreadsheetId,
+          meta.tabs,
+          token,
+        ),
+      ]);
       setSheetMeta(meta);
       setPosts(fetched);
       setPublicSheetId(meta.spreadsheetId);
@@ -2243,6 +2449,7 @@ function MainKnowledgeBaseApp() {
       applyRemoteSettingsIfEnabled(remoteSettings, meta.title);
       applyLoadedResources(meta.spreadsheetId, resData);
       applyLoadedAssessments(meta.spreadsheetId, assessData);
+      applyLoadedInteractiveTopics(meta.spreadsheetId, topicsData);
       if (foundCbTab) {
         setHasClassBoardTab(true);
         setClassBoardTabName(foundCbTab.title);
@@ -2296,41 +2503,53 @@ function MainKnowledgeBaseApp() {
       setSyncError(null);
       try {
         const foundCbTab = findClassBoardTab(sheetMeta.tabs, classBoardTabName);
-        const [fetched, remoteSettings, resData, assessData, cbItems] =
-          await Promise.all([
-            fetchPostsFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.activeTab,
-              token,
-            ),
-            fetchSiteSettingsFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.tabs,
-              token,
-            ),
-            fetchResourcesFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.tabs,
-              token,
-            ),
-            fetchAssessmentFromSheetsApi(
-              sheetMeta.spreadsheetId,
-              sheetMeta.tabs,
-              token,
-              assessmentTabName,
-            ),
-            foundCbTab
-              ? fetchClassBoardFromSheetsApi(
-                  sheetMeta.spreadsheetId,
-                  foundCbTab.title,
-                  token,
-                )
-              : Promise.resolve<ClassBoardItem[]>([]),
-          ]);
+        const [
+          fetched,
+          remoteSettings,
+          resData,
+          assessData,
+          cbItems,
+          topicsData,
+        ] = await Promise.all([
+          fetchPostsFromSheetsApi(
+            sheetMeta.spreadsheetId,
+            sheetMeta.activeTab,
+            token,
+          ),
+          fetchSiteSettingsFromSheetsApi(
+            sheetMeta.spreadsheetId,
+            sheetMeta.tabs,
+            token,
+          ),
+          fetchResourcesFromSheetsApi(
+            sheetMeta.spreadsheetId,
+            sheetMeta.tabs,
+            token,
+          ),
+          fetchAssessmentFromSheetsApi(
+            sheetMeta.spreadsheetId,
+            sheetMeta.tabs,
+            token,
+            assessmentTabName,
+          ),
+          foundCbTab
+            ? fetchClassBoardFromSheetsApi(
+                sheetMeta.spreadsheetId,
+                foundCbTab.title,
+                token,
+              )
+            : Promise.resolve<ClassBoardItem[]>([]),
+          fetchInteractiveTopicsFromSheetsApi(
+            sheetMeta.spreadsheetId,
+            sheetMeta.tabs,
+            token,
+          ),
+        ]);
         setPosts(fetched);
         applyRemoteSettingsIfEnabled(remoteSettings, sheetMeta.title);
         applyLoadedResources(sheetMeta.spreadsheetId, resData);
         applyLoadedAssessments(sheetMeta.spreadsheetId, assessData);
+        applyLoadedInteractiveTopics(sheetMeta.spreadsheetId, topicsData);
         if (foundCbTab) {
           setHasClassBoardTab(true);
           setClassBoardItems(cbItems);
@@ -3782,6 +4001,302 @@ function MainKnowledgeBaseApp() {
     });
   };
 
+  const handleSyncSeedInteractiveTopicsToSheet = async () => {
+    const targetId = resolveActiveTargetSheetId();
+    if (!targetId) {
+      setSyncError('尚未連結目標 Google 試算表。');
+      return;
+    }
+    let token = getAccessToken();
+    if (!token) {
+      const authResult = await handleSignIn();
+      token = authResult?.accessToken || getAccessToken();
+    }
+    if (!token) {
+      setSyncError('請先登入並授權 Google Sheets 寫入權限後，再同步互動專題分頁。');
+      return;
+    }
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const activeMeta =
+        sheetMeta && sheetMeta.spreadsheetId === targetId
+          ? sheetMeta
+          : await fetchSpreadsheetMeta(targetId, token);
+      const ensured = await ensureInteractiveTopicsTabExists(
+        activeMeta.spreadsheetId,
+        activeMeta.tabs,
+        token,
+      );
+      const existingRemote = await fetchInteractiveTopicsFromSheetsApi(
+        activeMeta.spreadsheetId,
+        ensured.tabs,
+        token,
+      );
+      if (existingRemote.topics.length === 0 && interactiveTopics.length > 0) {
+        await batchAppendInteractiveTopicsToSheet(
+          activeMeta.spreadsheetId,
+          ensured.tabName,
+          interactiveTopics,
+          token,
+          existingRemote.headerRow,
+        );
+      }
+      const refreshed = await fetchInteractiveTopicsFromSheetsApi(
+        activeMeta.spreadsheetId,
+        ensured.tabs,
+        token,
+      );
+      setSheetMeta({
+        ...activeMeta,
+        activeTab: publicTabName || activeMeta.activeTab,
+        tabs: ensured.tabs,
+      });
+      setDataSourceMode('sheets-api');
+      setHasRemoteInteractiveTopicsTab(true);
+      setInteractiveTopics(refreshed.topics);
+      writeLocalInteractiveTopicsCache(activeMeta.spreadsheetId, refreshed.topics);
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        setSyncError(
+          'Google Sheets 登入授權已過期，請重新授權寫入權限後再試一次。',
+        );
+      } else {
+        setSyncError(err?.message || '建立並寫入 InteractiveTopics 分頁失敗。');
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSaveInteractiveTopic = async (
+    topic: InteractiveTopic,
+    isNew: boolean,
+  ) => {
+    const targetId = resolveActiveTargetSheetId();
+    let token = getAccessToken();
+
+    if (targetId) {
+      if (!token) {
+        const authResult = await handleSignIn();
+        token = authResult?.accessToken || getAccessToken();
+        if (!token) {
+          throw new Error(
+            '尚未完成 Google Sheets 寫入授權，本次互動專題尚未儲存至雲端試算表（表單內容已保留，請完成 Google 授權後再儲存）。',
+          );
+        }
+      }
+
+      setIsSyncing(true);
+      setSyncError(null);
+      try {
+        const activeMeta =
+          sheetMeta && sheetMeta.spreadsheetId === targetId
+            ? sheetMeta
+            : await fetchSpreadsheetMeta(targetId, token);
+        const ensured = await ensureInteractiveTopicsTabExists(
+          activeMeta.spreadsheetId,
+          activeMeta.tabs,
+          token,
+        );
+        const existingRemote = await fetchInteractiveTopicsFromSheetsApi(
+          activeMeta.spreadsheetId,
+          ensured.tabs,
+          token,
+        );
+
+        if (ensured.createdNow) {
+          const existingLocal = interactiveTopics.filter(
+            (t) => t.id !== topic.id,
+          );
+          if (existingLocal.length > 0) {
+            await batchAppendInteractiveTopicsToSheet(
+              activeMeta.spreadsheetId,
+              ensured.tabName,
+              existingLocal,
+              token,
+              existingRemote.headerRow,
+            );
+          }
+          await appendInteractiveTopicToSheet(
+            activeMeta.spreadsheetId,
+            ensured.tabName,
+            topic,
+            token,
+            existingRemote.headerRow,
+          );
+        } else {
+          const matchedRow =
+            !isNew && topic.rowIndex
+              ? topic.rowIndex
+              : existingRemote.topics.find((t) => t.id === topic.id)?.rowIndex;
+
+          if (isNew || !matchedRow) {
+            await appendInteractiveTopicToSheet(
+              activeMeta.spreadsheetId,
+              ensured.tabName,
+              topic,
+              token,
+              existingRemote.headerRow,
+            );
+          } else {
+            await updateInteractiveTopicInSheet(
+              activeMeta.spreadsheetId,
+              ensured.tabName,
+              matchedRow,
+              topic,
+              token,
+              existingRemote.headerRow,
+            );
+          }
+        }
+
+        const refreshed = await fetchInteractiveTopicsFromSheetsApi(
+          activeMeta.spreadsheetId,
+          ensured.tabs,
+          token,
+        );
+        setSheetMeta({
+          ...activeMeta,
+          activeTab: publicTabName || activeMeta.activeTab,
+          tabs: ensured.tabs,
+        });
+        setDataSourceMode('sheets-api');
+        setHasRemoteInteractiveTopicsTab(true);
+        setInteractiveTopics(refreshed.topics);
+        writeLocalInteractiveTopicsCache(
+          activeMeta.spreadsheetId,
+          refreshed.topics,
+        );
+        return;
+      } catch (err: any) {
+        if (isSheetsAuthExpired(err)) {
+          clearAccessToken();
+          setHasAccessToken(false);
+          throw new Error(
+            'Google Sheets 登入授權已過期，請重新授權 Google 帳號後再點擊儲存（表單內容已保留）。',
+          );
+        }
+        throw err;
+      } finally {
+        setIsSyncing(false);
+      }
+    }
+
+    setInteractiveTopics((prev) => {
+      const next = isNew
+        ? [topic, ...prev]
+        : prev.map((item) => (item.id === topic.id ? topic : item));
+      writeLocalInteractiveTopicsCache(targetId, next);
+      return next;
+    });
+  };
+
+  const handleDeleteInteractiveTopic = (topic: InteractiveTopic) => {
+    const targetId = resolveActiveTargetSheetId();
+    const isRemoteSheetTarget = Boolean(
+      targetId && (hasRemoteInteractiveTopicsTab || sheetMeta),
+    );
+
+    setConfirmState({
+      isOpen: true,
+      title: isRemoteSheetTarget
+        ? '確認從 Google Sheet 刪除此互動專題？'
+        : '確認從互動專題清單移除此項目？',
+      description: isRemoteSheetTarget
+        ? `即將自 Google 試算表「${sheetMeta?.title || 'InteractiveTopics'}」分頁永久刪除這筆互動專題。`
+        : '此操作將從目前的本機互動專題列表中移除該項目。',
+      details: [
+        `專題名稱：${topic.title}`,
+        `分類與年段：${topic.category} · ${formatResourceGradeBand(topic.gradeBand)}`,
+      ],
+      confirmLabel: '確認刪除',
+      isDestructive: true,
+      onConfirm: async () => {
+        if (isRemoteSheetTarget && targetId) {
+          let token = getAccessToken();
+          if (!token) {
+            const authResult = await handleSignIn();
+            token = authResult?.accessToken || getAccessToken();
+          }
+          if (!token) {
+            setSyncError(
+              '尚未完成 Google Sheets 寫入授權，已取消刪除以確保與雲端試算表一致。',
+            );
+            return;
+          }
+
+          setIsSyncing(true);
+          setSyncError(null);
+          try {
+            const activeMeta =
+              sheetMeta && sheetMeta.spreadsheetId === targetId
+                ? sheetMeta
+                : await fetchSpreadsheetMeta(targetId, token);
+            const topicTab = findInteractiveTopicsTab(activeMeta.tabs);
+            if (!topicTab) {
+              throw new Error('找不到「InteractiveTopics」互動專題分頁。');
+            }
+            const existingRemote = await fetchInteractiveTopicsFromSheetsApi(
+              activeMeta.spreadsheetId,
+              activeMeta.tabs,
+              token,
+            );
+            const targetRowIndex =
+              topic.rowIndex ||
+              existingRemote.topics.find((t) => t.id === topic.id)?.rowIndex;
+            if (!targetRowIndex) {
+              throw new Error(
+                '在 Google Sheet 中找不到此專題資料列，請按「重新同步」後再試。',
+              );
+            }
+            await deleteInteractiveTopicFromSheet(
+              activeMeta.spreadsheetId,
+              topicTab.sheetId,
+              targetRowIndex,
+              token,
+            );
+            const refreshed = await fetchInteractiveTopicsFromSheetsApi(
+              activeMeta.spreadsheetId,
+              activeMeta.tabs,
+              token,
+            );
+            setSheetMeta({
+              ...activeMeta,
+              activeTab: publicTabName || activeMeta.activeTab,
+            });
+            setDataSourceMode('sheets-api');
+            setInteractiveTopics(refreshed.topics);
+            writeLocalInteractiveTopicsCache(
+              activeMeta.spreadsheetId,
+              refreshed.topics,
+            );
+          } catch (err: any) {
+            if (isSheetsAuthExpired(err)) {
+              clearAccessToken();
+              setHasAccessToken(false);
+              setSyncError(
+                'Google Sheets 登入授權已過期，請重新授權後再試一次。',
+              );
+            } else {
+              setSyncError(err?.message || '刪除 Google Sheet 互動專題失敗。');
+            }
+          } finally {
+            setIsSyncing(false);
+          }
+        } else {
+          setInteractiveTopics((prev) => {
+            const next = prev.filter((item) => item.id !== topic.id);
+            writeLocalInteractiveTopicsCache(targetId, next);
+            return next;
+          });
+        }
+      },
+    });
+  };
+
   const handleUploadResourceFile = async (
     file: File,
     categoryFolder?: string,
@@ -4299,7 +4814,6 @@ function MainKnowledgeBaseApp() {
                 const locked =
                   !isPersonalSite &&
                   ((ch.id === 'journal' && isDomainCommunityLocked) ||
-                    (ch.id === 'ximen' && isXimenLocked) ||
                     (ch.id === 'class403' && isClass403Locked));
                 const displayLabel =
                   personalChannelLabelOverrides?.[ch.id] || ch.label;
@@ -5474,6 +5988,10 @@ function MainKnowledgeBaseApp() {
             onChangeAssessmentGradeFilter={setAssessmentGradeFilter}
             assessmentTabName={assessmentTabName}
             onOpenAssessmentBank={handleOpenAssessmentBank}
+            interactiveTopics={interactiveTopics}
+            onOpenInteractiveTopicsHub={handleOpenInteractiveTopicsHub}
+            onOpenInteractiveTopic={handleOpenInteractiveTopic}
+            checkInteractiveTopicLocked={checkInteractiveTopicLocked}
             isXimenLocked={isXimenLocked}
             isClass403Locked={isClass403Locked}
             onOpenXimenStage={(tab) => openXimenStage(tab)}
@@ -5932,6 +6450,57 @@ function MainKnowledgeBaseApp() {
         }
       />
 
+      {/* Standalone Extensible Interactive Topics Hub Modal */}
+      {!isPersonalSite && (
+        <InteractiveTopicsHubModal
+          isOpen={isInteractiveTopicsHubOpen}
+          onClose={() => {
+            setCustomQrTarget(null);
+            setPendingOpenInteractiveTopic(null);
+            setIsInteractiveTopicsHubOpen(false);
+            if (window.location.hash === '#interactive') {
+              history.replaceState(
+                null,
+                '',
+                window.location.pathname + window.location.search,
+              );
+            }
+          }}
+          topics={interactiveTopics}
+          checkTopicLocked={checkInteractiveTopicLocked}
+          hasRemoteTopicsTab={hasRemoteInteractiveTopicsTab}
+          spreadsheetId={resolveActiveTargetSheetId()}
+          isSyncing={isSyncing}
+          syncError={syncError}
+          isTeacherAdmin={canManageCurrentSite}
+          hasAccessToken={hasAccessToken}
+          defaultAuthorName={
+            activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+          }
+          onRefreshSync={handleRefreshSync}
+          onRequestSheetsAuth={handleSignIn}
+          onSyncSeedToSheet={handleSyncSeedInteractiveTopicsToSheet}
+          onSaveTopic={handleSaveInteractiveTopic}
+          onDeleteTopic={handleDeleteInteractiveTopic}
+          onUploadTopicFile={handleUploadResourceFile}
+          onOpenTopicStage={(topic, ximenTab) =>
+            handleOpenInteractiveTopic(topic, ximenTab)
+          }
+          onOpenShareQr={(url, title) => {
+            setCustomQrTarget({url, title});
+            setSiteQrTargetMode('current');
+            setSiteQrMode('modal');
+          }}
+          initialOpenTopic={pendingOpenInteractiveTopic}
+          onConsumeInitialTopic={() => setPendingOpenInteractiveTopic(null)}
+          disableEscapeClose={
+            siteQrMode === 'modal' ||
+            interactiveStage.isOpen ||
+            Boolean(confirmState?.isOpen)
+          }
+        />
+      )}
+
       {/* Interactive Elementary Math Assessment Question Bank Modal */}
       <AssessmentBankModal
         isOpen={isAssessmentBankOpen}
@@ -6123,6 +6692,10 @@ function MainKnowledgeBaseApp() {
         onSelectClassBoard={(targetItem) => {
           setIsPresentationModeOpen(false);
           handleOpenClassBoard(targetItem.category);
+        }}
+        onSelectInteractiveTopic={(targetTopic) => {
+          setIsPresentationModeOpen(false);
+          handleOpenInteractiveTopic(targetTopic);
         }}
       />
 

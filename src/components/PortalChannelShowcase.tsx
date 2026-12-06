@@ -25,6 +25,7 @@ import {
   AssessmentQuestion,
   ClassBoardCategory,
   ClassBoardItem,
+  InteractiveTopic,
   JournalPost,
   ResourceGradeBand,
   SpotlightEntry,
@@ -40,7 +41,6 @@ import {
   PORTAL_MAJOR_CHANNELS,
   PortalMajorChannel,
   sortAssessmentGradeGroups,
-  XIMEN_CARDS,
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
@@ -96,7 +96,11 @@ interface PortalChannelShowcaseProps {
     initialGrade?: string | null,
     initialQuestionId?: string | null,
   ) => void;
-  // Interactive Stages state
+  // Interactive Stages & Interactive Topics state
+  interactiveTopics?: InteractiveTopic[];
+  onOpenInteractiveTopicsHub?: (initialTopic?: InteractiveTopic) => void;
+  onOpenInteractiveTopic?: (topic: InteractiveTopic) => void;
+  checkInteractiveTopicLocked?: (topic: InteractiveTopic) => boolean;
   isXimenLocked: boolean;
   isClass403Locked: boolean;
   onOpenXimenStage: (tab: XimenTabId) => void;
@@ -214,6 +218,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   assessmentQuestions,
   assessmentTabName,
   onOpenAssessmentBank,
+  interactiveTopics = [],
+  onOpenInteractiveTopicsHub,
+  onOpenInteractiveTopic,
+  checkInteractiveTopicLocked,
   isXimenLocked,
   isClass403Locked,
   onOpenXimenStage,
@@ -317,6 +325,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         return b.publishedAt.localeCompare(a.publishedAt);
       });
   }, [resources, isTeacherAdmin]);
+
+  const visibleInteractiveTopics = useMemo(() => {
+    return interactiveTopics
+      .filter((t) => isTeacherAdmin || t.isPublic || t.isFeatured)
+      .sort((a, b) => {
+        if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+        return b.publishedAt.localeCompare(a.publishedAt);
+      });
+  }, [interactiveTopics, isTeacherAdmin]);
 
   const publishedAssessmentQuestions = useMemo(
     () =>
@@ -537,6 +554,110 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     );
   };
 
+  const renderInteractiveTopicCard = (
+    topic: InteractiveTopic,
+    spotlightMode = false,
+  ) => {
+    const isLocked = checkInteractiveTopicLocked
+      ? checkInteractiveTopicLocked(topic)
+      : topic.builtInKind === 'ximen-scratch' &&
+        !topic.isFeatured &&
+        isXimenLocked;
+    const handleOpen = () => {
+      if (onOpenInteractiveTopic) {
+        onOpenInteractiveTopic(topic);
+      } else if (topic.builtInKind === 'ximen-scratch') {
+        onOpenXimenStage('map');
+      } else {
+        onOpenInteractiveTopicsHub?.(topic);
+      }
+    };
+
+    return (
+      <article
+        key={topic.id}
+        onClick={handleOpen}
+        className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
+          spotlightMode
+            ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
+            : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+        }`}
+      >
+        <div>
+          <div
+            className={`w-full transition-all duration-200 ${
+              spotlightMode
+                ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
+                : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+            }`}
+          />
+          <div className="p-5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
+              <span className="font-bold text-[var(--site-primary)] truncate">
+                {spotlightMode
+                  ? `互動專題 · ${topic.category}`
+                  : topic.category}
+              </span>
+              <span className="font-mono-tabular text-stone-500 whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                {isLocked && <Lock className="w-3 h-3 text-amber-700" />}
+                <span>
+                  {isLocked
+                    ? '已鎖定'
+                    : spotlightMode
+                      ? `${formatResourceGradeBand(topic.gradeBand)} · 精選公開`
+                      : topic.isFeatured
+                        ? `${formatResourceGradeBand(topic.gradeBand)} · 精選公開`
+                        : formatResourceGradeBand(topic.gradeBand)}
+                </span>
+              </span>
+            </div>
+
+            <div className="text-xs text-stone-500 truncate">
+              {topic.kicker}
+            </div>
+
+            <h3
+              className={`font-editorial font-bold text-stone-950 leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors ${
+                spotlightMode ? 'text-xl' : 'text-[19px]'
+              }`}
+            >
+              {topic.title}
+            </h3>
+
+            <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
+              {topic.summary || '點擊立即進入互動專題網頁與操作指引。'}
+            </p>
+          </div>
+        </div>
+
+        <div className="px-5 pb-5 pt-3.5 border-t border-stone-200/80 flex items-center justify-between gap-3 text-xs">
+          <span className="text-stone-500 truncate">
+            <span className="font-medium text-stone-700">{topic.author}</span>
+            <span aria-hidden="true" className="mx-1.5">
+              ·
+            </span>
+            <span className="font-mono-tabular">{topic.publishedAt}</span>
+          </span>
+          <span
+            className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+              spotlightMode
+                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                : 'text-[var(--site-primary)]'
+            }`}
+          >
+            {isLocked && <Lock className="w-3 h-3" />}
+            <span>
+              {isLocked
+                ? '請登入觀看'
+                : topic.actionLabel || '開啟互動專題'}
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </span>
+        </div>
+      </article>
+    );
+  };
+
   const renderUnifiedModuleCard = (
     item: InteractiveModuleCardMeta<string>,
     isLocked: boolean,
@@ -714,6 +835,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     if (entry.kind === 'assessment') {
       return renderAssessmentQuestionCard(entry.question, idx, true);
     }
+    if (entry.kind === 'interactive') {
+      return renderInteractiveTopicCard(entry.topic, true);
+    }
     return renderSpotlightClassBoardCard(entry.item);
   };
 
@@ -721,6 +845,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     if (entry.kind === 'post') return entry.post.title;
     if (entry.kind === 'resource') return entry.resource.title;
     if (entry.kind === 'assessment') return entry.question.stem;
+    if (entry.kind === 'interactive') return entry.topic.title;
     return entry.item.title;
   };
 
@@ -776,13 +901,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       }`}
                     />
                   )}
-                {tab.id === 'ximen' && isXimenLocked && (
-                  <Lock
-                    className={`w-3 h-3 shrink-0 ${
-                      isActive ? 'text-[var(--site-primary)]' : 'text-amber-700'
-                    }`}
-                  />
-                )}
                 {tab.id === 'class403' && isClass403Locked && (
                   <Lock
                     className={`w-3 h-3 shrink-0 ${
@@ -1351,49 +1469,34 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <UnifiedSectionFrame
             id="sec-ximen"
             sectionIndex={getSectionIndexNumber('ximen')}
-            title="互動專題"
-            metaText={`百年西門 Scratch 舞台秀互動學習網 · 共 ${XIMEN_CARDS.length} 個功能模組`}
+            title={channelLabelOverrides?.ximen || '互動專題'}
+            metaText={`共 ${visibleInteractiveTopics.length} 個互動專題`}
             headerAction={
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenXimenStage('map')}
-                  className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  {isXimenLocked ? (
-                    <Lock className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span>{isXimenLocked ? '已鎖定・請登入' : '進入專區'}</span>
-                  {!isXimenLocked && (
-                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                </button>
-                {!isXimenLocked && (
-                  <a
-                    href="./ximen-scratch.html"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>獨立分頁</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={() => onOpenInteractiveTopicsHub?.()}
+                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+                <span>進入專區</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {XIMEN_CARDS.map((card) =>
-                renderUnifiedModuleCard(
-                  card,
-                  isXimenLocked,
-                  () => onOpenXimenStage(card.id),
-                  '百年西門 Scratch',
-                ),
-              )}
-            </div>
+            {visibleInteractiveTopics.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {visibleInteractiveTopics.map((topic) =>
+                  renderInteractiveTopicCard(topic),
+                )}
+              </div>
+            ) : (
+              <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+                <MonitorPlay className="w-7 h-7 text-stone-400 mx-auto" />
+                <p className="text-sm text-stone-600">
+                  目前尚無公開互動專題。
+                </p>
+              </div>
+            )}
           </UnifiedSectionFrame>
         )}
 
