@@ -7,11 +7,8 @@ import {
   ChevronRight,
   ClipboardCheck,
   ExternalLink,
-  FileText,
   FolderOpen,
   GraduationCap,
-  LayoutGrid,
-  List,
   Lock,
   Map as MapIcon,
   MessageSquare,
@@ -21,7 +18,6 @@ import {
   Plus,
   Presentation,
   Puzzle,
-  Search,
   Sparkles,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
@@ -34,16 +30,12 @@ import {
   SpotlightEntry,
   TeachingResource,
 } from '../types/journal';
-import {formatCategoryDisplay, TopicGroup} from '../utils/postFormatting';
-import {
-  isEmbeddedReaderDocumentUrl,
-  isResourceEbookReadable,
-} from '../utils/ebookToc';
+import {TopicGroup} from '../utils/postFormatting';
+import {isResourceEbookReadable} from '../utils/ebookToc';
 import {
   CLASS403_CARDS,
   Class403TabId,
   CLASSBOARD_CARDS,
-  groupAssessmentByCognitive,
   InteractiveModuleCardMeta,
   PORTAL_MAJOR_CHANNELS,
   PortalMajorChannel,
@@ -124,12 +116,7 @@ interface PortalChannelShowcaseProps {
   bottomFooterSlot?: React.ReactNode;
 }
 
-const RESOURCE_GRADE_OPTIONS: Array<'全部年段' | ResourceGradeBand> = [
-  '全部年段',
-  '低年級 (1-2)',
-  '中年級 (3-4)',
-  '高年級 (5-6)',
-];
+const JOURNAL_HOME_PREVIEW_LIMIT = 12;
 
 function renderInteractiveIcon(
   iconKey: InteractiveModuleCardMeta<string>['iconKey'],
@@ -160,7 +147,6 @@ interface UnifiedSectionFrameProps {
   title: string;
   metaText: string;
   headerAction?: React.ReactNode;
-  toolbar?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -170,7 +156,6 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
   title,
   metaText,
   headerAction,
-  toolbar,
   children,
 }) => {
   const sectionNumber = String(sectionIndex).padStart(2, '0');
@@ -202,9 +187,6 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
         )}
       </div>
 
-      {/* Unified Optional Filter / Search / View Switcher Bar */}
-      {toolbar && <div className="space-y-2.5 min-w-0">{toolbar}</div>}
-
       {/* Unified Content Body */}
       <div className="min-w-0">{children}</div>
     </section>
@@ -216,40 +198,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   onSelectChannel,
   channelJumpRequest,
   posts,
-  filteredPosts,
   featuredPosts,
   spotlightItems,
-  availableCategories,
-  categoryCounts,
-  selectedCategory,
-  onSelectCategory,
-  selectedYear,
-  onSelectYear,
-  availableYears,
-  yearCounts,
-  searchQuery,
-  onSearchQueryChange,
-  onResetFilters,
-  viewMode,
-  onChangeViewMode,
   onSelectPost,
   onOpenPostEbook,
   checkPostLocked,
   onOpenPresentationMode,
   includeDrafts,
-  onToggleIncludeDrafts,
-  canShowDraftsToggle,
   canEditJournal = false,
   onOpenEditor,
   onOpenRssImport,
   resources,
-  resourceGradeFilter,
-  onChangeResourceGradeFilter,
   isTeacherAdmin,
   onOpenResourcesHub,
   assessmentQuestions,
-  assessmentGradeFilter,
-  onChangeAssessmentGradeFilter,
   assessmentTabName,
   onOpenAssessmentBank,
   isXimenLocked,
@@ -269,12 +231,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   bottomFooterSlot,
 }) => {
   const channelListRef = useRef<HTMLDivElement | null>(null);
-  const categoryBarRef = useRef<HTMLDivElement | null>(null);
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
-  const [isJournalSearchOpen, setIsJournalSearchOpen] = useState(false);
+  const [showAllJournalPosts, setShowAllJournalPosts] = useState(false);
   const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
   const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
@@ -340,23 +300,23 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     return idx >= 0 ? idx + 1 : 1;
   };
 
+  const showcaseJournalPosts = useMemo(() => {
+    return posts
+      .filter((p) => includeDrafts || p.status !== 'Draft')
+      .sort((a, b) => {
+        if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+        return b.publishedAt.localeCompare(a.publishedAt);
+      });
+  }, [posts, includeDrafts]);
+
   const visibleResources = useMemo(() => {
     return resources
       .filter((r) => isTeacherAdmin || r.isPublic || r.isPinned)
-      .filter((r) => {
-        if (
-          resourceGradeFilter !== '全部年段' &&
-          r.gradeBand !== resourceGradeFilter
-        ) {
-          return false;
-        }
-        return true;
-      })
       .sort((a, b) => {
         if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
         return b.publishedAt.localeCompare(a.publishedAt);
       });
-  }, [resources, isTeacherAdmin, resourceGradeFilter]);
+  }, [resources, isTeacherAdmin]);
 
   const publishedAssessmentQuestions = useMemo(
     () =>
@@ -368,14 +328,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     () => sortAssessmentGradeGroups(publishedAssessmentQuestions),
     [publishedAssessmentQuestions],
   );
-
-  const assessmentCognitiveGroups = useMemo(() => {
-    if (assessmentGradeFilter === '全部年級') return [];
-    const filtered = publishedAssessmentQuestions.filter(
-      (q) => q.grade === assessmentGradeFilter,
-    );
-    return groupAssessmentByCognitive(filtered);
-  }, [publishedAssessmentQuestions, assessmentGradeFilter]);
 
   const selectChannelAndScrollTop = useCallback(
     (channel: PortalMajorChannel) => {
@@ -417,24 +369,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   }, [safeActiveChannel]);
 
   useEffect(() => {
-    const bar = categoryBarRef.current;
-    if (!bar) return;
-
-    if (selectedCategory === '全部分類') {
-      bar.scrollTo({left: 0, behavior: 'smooth'});
-      return;
-    }
-    const activeBtn = categoryTabRefs.current[selectedCategory];
-    if (!activeBtn) return;
-
-    const targetLeft =
-      activeBtn.offsetLeft - bar.clientWidth / 2 + activeBtn.offsetWidth / 2;
-
-    bar.scrollTo({
-      left: Math.max(0, targetLeft),
-      behavior: 'smooth',
-    });
-  }, [selectedCategory, viewMode, safeActiveChannel]);
+    setShowAllJournalPosts(false);
+  }, [safeActiveChannel]);
 
   const spotlightCount = resolvedSpotlightItems.length;
   const spotlightTrackItems = useMemo(() => {
@@ -1122,219 +1058,51 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               );
             }
 
-            const hasSearchOrYearFilter =
-              searchQuery.trim() !== '' || selectedYear !== '全部年度';
-            const hasAnyJournalFilter =
-              hasSearchOrYearFilter || selectedCategory !== '全部分類';
-            const showSearchRow = isJournalSearchOpen || hasSearchOrYearFilter;
-
-            const journalMetaParts = [
-              `共 ${filteredPosts.length} 篇文章`,
-              selectedYear !== '全部年度' ? selectedYear : null,
-              selectedCategory !== '全部分類' ? selectedCategory : null,
-            ].filter(Boolean);
+            const visibleJournalPosts = showAllJournalPosts
+              ? showcaseJournalPosts
+              : showcaseJournalPosts.slice(0, JOURNAL_HOME_PREVIEW_LIMIT);
+            const hasMoreJournalPosts =
+              showcaseJournalPosts.length > JOURNAL_HOME_PREVIEW_LIMIT;
 
             return (
               <UnifiedSectionFrame
                 id="sec-journal"
                 sectionIndex={getSectionIndexNumber('journal')}
                 title={journalTitle}
-                metaText={journalMetaParts.join(' · ')}
+                metaText={`共 ${showcaseJournalPosts.length} 篇文章`}
                 headerAction={
-                  canEditJournal || (!isPersonalSite && onOpenDomainCommunity) ? (
-                    <div className="flex items-center gap-2 shrink-0">
-                      {canEditJournal && (
-                        <button
-                          type="button"
-                          onClick={onOpenEditor}
-                          className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5 shrink-0" />
-                          <span>新增文章</span>
-                        </button>
-                      )}
-                      {!isPersonalSite && onOpenDomainCommunity && (
-                        <button
-                          type="button"
-                          onClick={onOpenDomainCommunity}
-                          className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                          <span>進入專區</span>
-                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                        </button>
-                      )}
-                    </div>
+                  !isPersonalSite && onOpenDomainCommunity ? (
+                    <button
+                      type="button"
+                      onClick={onOpenDomainCommunity}
+                      className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span>進入專區</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  ) : canEditJournal ? (
+                    <button
+                      type="button"
+                      onClick={onOpenEditor}
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>新增文章</span>
+                    </button>
                   ) : undefined
                 }
-                toolbar={
-                  <>
-                    {/* Row 1: Search & Mode Switcher */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => setIsJournalSearchOpen((prev) => !prev)}
-                          aria-expanded={showSearchRow}
-                          className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                            showSearchRow || hasSearchOrYearFilter
-                              ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
-                              : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
-                          }`}
-                        >
-                          <Search className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {selectedYear !== '全部年度'
-                              ? selectedYear
-                              : '搜尋與年度'}
-                          </span>
-                        </button>
-
-                        {hasAnyJournalFilter && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onResetFilters();
-                              setIsJournalSearchOpen(false);
-                            }}
-                            className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
-                          >
-                            重設
-                          </button>
-                        )}
-                      </div>
-
-                      <div
-                        className="inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-                        role="group"
-                        aria-label="切換顯示方式"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onChangeViewMode('cards')}
-                          className={`min-h-[32px] px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                            viewMode === 'cards'
-                              ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-950'
-                          }`}
-                        >
-                          <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                          <span>卡片</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeViewMode('list')}
-                          className={`min-h-[32px] px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                            viewMode === 'list'
-                              ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-950'
-                          }`}
-                        >
-                          <List className="w-3.5 h-3.5 shrink-0" />
-                          <span>目錄</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {showSearchRow && (
-                      <form
-                        onSubmit={(e) => e.preventDefault()}
-                        className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-2 flex flex-col sm:flex-row sm:items-center gap-2 min-w-0"
-                      >
-                        <div className="relative flex-1 min-w-0">
-                          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="search"
-                            value={searchQuery}
-                            onChange={(e) => onSearchQueryChange(e.target.value)}
-                            placeholder={`搜尋 ${posts.length} 篇文章、教案或作者...`}
-                            aria-label="搜尋領域社群文章"
-                            className="w-full h-9 pl-8 pr-2.5 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 bg-white rounded-lg border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] min-w-0"
-                          />
-                        </div>
-                        <select
-                          id="academic-year-select"
-                          aria-label="篩選領域社群學年度"
-                          value={selectedYear}
-                          onChange={(e) => onSelectYear(e.target.value)}
-                          className="h-9 pl-2.5 pr-7 text-xs font-medium text-stone-800 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer shrink-0"
-                        >
-                          {availableYears.map((yr) => (
-                            <option key={yr} value={yr}>
-                              {yr} ({yearCounts.get(yr) ?? 0})
-                            </option>
-                          ))}
-                        </select>
-                        {canShowDraftsToggle && (
-                          <label className="px-2 h-9 inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 cursor-pointer whitespace-nowrap shrink-0">
-                            <input
-                              type="checkbox"
-                              checked={includeDrafts}
-                              onChange={(e) =>
-                                onToggleIncludeDrafts(e.target.checked)
-                              }
-                              className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
-                            />
-                            <span>顯示草稿</span>
-                          </label>
-                        )}
-                      </form>
-                    )}
-
-                    {/* Row 2: Category Filter Strip */}
-                    <div
-                      ref={categoryBarRef}
-                      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-                      role="tablist"
-                      aria-label="領域社群主題分類"
-                    >
-                      {availableCategories.map((cat) => {
-                        const isAllTab = cat === '全部分類';
-                        const active = selectedCategory === cat;
-                        const count = categoryCounts.get(cat) ?? 0;
-                        return (
-                          <button
-                            key={cat}
-                            ref={(el) => {
-                              categoryTabRefs.current[cat] = el;
-                            }}
-                            type="button"
-                            role="tab"
-                            aria-selected={active}
-                            onClick={() => onSelectCategory(cat)}
-                            className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                              active
-                                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
-                                : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
-                            }`}
-                          >
-                            <span>{isAllTab ? '全部主題' : cat}</span>
-                            <span
-                              className={`font-mono-tabular text-[11px] ${
-                                active
-                                  ? 'text-[var(--site-primary-contrast)]/85'
-                                  : 'text-stone-400'
-                              }`}
-                            >
-                              ({count})
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                }
               >
-                {filteredPosts.length === 0 ? (
-                  posts.length === 0 ? (
-                    <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
-                      <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
-                      <h3 className="font-editorial text-lg font-medium text-stone-900">
-                        此資料庫目前尚未建立文章
-                      </h3>
-                      <p className="text-sm text-stone-600 max-w-md mx-auto">
-                        試算表結構已就緒，現在可以立即新增文章或匯入既有內容。
-                      </p>
+                {showcaseJournalPosts.length === 0 ? (
+                  <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+                    <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
+                    <h3 className="font-editorial text-lg font-medium text-stone-900">
+                      此資料庫目前尚未建立文章
+                    </h3>
+                    <p className="text-sm text-stone-600 max-w-md mx-auto">
+                      試算表結構已就緒，現在可以立即新增文章或匯入既有內容。
+                    </p>
+                    {canEditJournal && (
                       <div className="flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
@@ -1351,152 +1119,45 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           從 RSS / Blogger 匯入
                         </button>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
-                      <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
-                      <p className="text-sm text-stone-600">
-                        找不到符合篩選條件的文章。
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onResetFilters();
-                          setIsJournalSearchOpen(false);
-                        }}
-                        className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)]"
-                      >
-                        重設所有篩選條件
-                      </button>
-                    </div>
-                  )
-                ) : viewMode === 'list' ? (
-                  <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-[#F7F4EE] border-b border-stone-200 text-xs font-semibold text-stone-700">
-                            <th className="py-3 px-4 whitespace-nowrap">
-                              學年度
-                            </th>
-                            <th className="py-3 px-4 whitespace-nowrap">
-                              發布日期
-                            </th>
-                            <th className="py-3 px-4 whitespace-nowrap">分類</th>
-                            <th className="py-3 px-4">文章標題</th>
-                            <th className="py-3 px-4 whitespace-nowrap">
-                              雲端資源
-                            </th>
-                            <th className="py-3 px-4 text-right whitespace-nowrap">
-                              操作
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-stone-100 text-sm">
-                          {filteredPosts.map((post, idx) => {
-                            const locked = checkPostLocked(post);
-                            return (
-                              <tr
-                                key={`${post.slug}-${post.rowIndex ?? idx}`}
-                                onClick={() => onSelectPost(post)}
-                                className="group cursor-pointer hover:bg-[#F3EFE6] transition-colors"
-                              >
-                                <td className="py-3 px-4 font-mono-tabular text-xs text-stone-600 whitespace-nowrap">
-                                  {post.academicYear}
-                                </td>
-                                <td className="py-3 px-4 font-mono-tabular text-xs text-stone-500 whitespace-nowrap">
-                                  {post.publishedAt}
-                                </td>
-                                <td className="py-3 px-4 text-xs text-stone-700 whitespace-nowrap">
-                                  {formatCategoryDisplay(post.category)}
-                                </td>
-                                <td className="py-3 px-4">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onSelectPost(post);
-                                    }}
-                                    className="text-left font-medium text-stone-900 group-hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors"
-                                  >
-                                    {locked && (
-                                      <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                                    )}
-                                    <span>{post.title}</span>
-                                  </button>
-                                </td>
-                                <td className="py-3 px-4 text-xs text-stone-500 whitespace-nowrap">
-                                  {locked ? (
-                                    <span className="inline-flex items-center gap-1 text-amber-800 font-medium">
-                                      <Lock className="w-3 h-3" />
-                                      <span>限校內教師</span>
-                                    </span>
-                                  ) : post.embedUrl ? (
-                                    onOpenPostEbook &&
-                                    isEmbeddedReaderDocumentUrl(
-                                      post.embedUrl,
-                                    ) ? (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          onOpenPostEbook(post);
-                                        }}
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] transition-colors"
-                                      >
-                                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                                        <span>閱讀電子書</span>
-                                      </button>
-                                    ) : (
-                                      <a
-                                        href={post.embedUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
-                                      >
-                                        <FileText className="w-3.5 h-3.5" />
-                                        <span>開啟附件</span>
-                                      </a>
-                                    )
-                                  ) : (
-                                    <span>—</span>
-                                  )}
-                                </td>
-                                <td className="py-3 px-4 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onSelectPost(post);
-                                    }}
-                                    className="text-xs font-semibold text-[var(--site-primary)] px-2.5 py-1 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1 transition-all"
-                                  >
-                                    {locked && <Lock className="w-3 h-3" />}
-                                    <span>
-                                      {locked ? '請登入觀看' : '閱讀全文'}
-                                    </span>
-                                    <ArrowUpRight className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filteredPosts.map((post, idx) => (
-                      <ArticleCard
-                        key={`${post.slug}-${post.rowIndex ?? idx}`}
-                        post={post}
-                        onSelect={onSelectPost}
-                        onOpenEbook={onOpenPostEbook}
-                        isLocked={checkPostLocked(post)}
-                      />
-                    ))}
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {visibleJournalPosts.map((post, idx) => (
+                        <ArticleCard
+                          key={`${post.slug}-${post.rowIndex ?? idx}`}
+                          post={post}
+                          onSelect={onSelectPost}
+                          onOpenEbook={onOpenPostEbook}
+                          isLocked={checkPostLocked(post)}
+                        />
+                      ))}
+                    </div>
+
+                    {hasMoreJournalPosts && (
+                      <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllJournalPosts((prev) => !prev)}
+                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] transition-colors whitespace-nowrap"
+                        >
+                          {showAllJournalPosts
+                            ? '收合文章列表'
+                            : `顯示全部 ${showcaseJournalPosts.length} 篇文章`}
+                        </button>
+                        {!isPersonalSite && onOpenDomainCommunity && (
+                          <button
+                            type="button"
+                            onClick={onOpenDomainCommunity}
+                            className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <span>進入專區搜尋與分類</span>
+                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </UnifiedSectionFrame>
@@ -1550,7 +1211,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-resources"
             sectionIndex={getSectionIndexNumber('resources')}
             title="教學資源"
-            metaText={`共 ${visibleResources.length} 項資源 · ${resourceGradeFilter}`}
+            metaText={`共 ${visibleResources.length} 項公開教學資源`}
             headerAction={
               <button
                 type="button"
@@ -1562,33 +1223,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             }
-            toolbar={
-              <div
-                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-                role="tablist"
-                aria-label="教學資源年段篩選"
-              >
-                {RESOURCE_GRADE_OPTIONS.map((opt) => {
-                  const active = resourceGradeFilter === opt;
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => onChangeResourceGradeFilter(opt)}
-                      className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-            }
           >
             {visibleResources.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1598,15 +1232,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
                 <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
                 <p className="text-sm text-stone-600">
-                  目前年段篩選條件下尚無教學資源。
+                  目前尚無公開教學資源。
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onChangeResourceGradeFilter('全部年段')}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)]"
-                >
-                  顯示全部教學資源
-                </button>
               </div>
             )}
           </UnifiedSectionFrame>
@@ -1618,62 +1245,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-assessment"
             sectionIndex={getSectionIndexNumber('assessment')}
             title="檢測題庫"
-            metaText={`共 ${publishedAssessmentQuestions.length} 題 · ${assessmentGradeFilter} · 分頁：${assessmentTabName}`}
+            metaText={`共 ${publishedAssessmentQuestions.length} 題 · 分頁：${assessmentTabName}`}
             headerAction={
               <button
                 type="button"
-                onClick={() =>
-                  onOpenAssessmentBank(
-                    assessmentGradeFilter === '全部年級'
-                      ? null
-                      : assessmentGradeFilter,
-                  )
-                }
+                onClick={() => onOpenAssessmentBank(null)}
                 className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>進入專區</span>
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
               </button>
-            }
-            toolbar={
-              publishedAssessmentQuestions.length > 0 ? (
-                <div
-                  className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-                  role="tablist"
-                  aria-label="檢測題庫年級篩選"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={assessmentGradeFilter === '全部年級'}
-                    onClick={() => onChangeAssessmentGradeFilter('全部年級')}
-                    className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                      assessmentGradeFilter === '全部年級'
-                        ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
-                    }`}
-                  >
-                    全部年級 ({publishedAssessmentQuestions.length})
-                  </button>
-                  {assessmentGradeGroups.map(({grade, items}) => (
-                    <button
-                      key={grade}
-                      type="button"
-                      role="tab"
-                      aria-selected={assessmentGradeFilter === grade}
-                      onClick={() => onChangeAssessmentGradeFilter(grade)}
-                      className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                        assessmentGradeFilter === grade
-                          ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-semibold'
-                          : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)]'
-                      }`}
-                    >
-                      {grade} ({items.length})
-                    </button>
-                  ))}
-                </div>
-              ) : undefined
             }
           >
             {publishedAssessmentQuestions.length === 0 ? (
@@ -1683,7 +1265,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   目前尚無已發佈的測驗題目。
                 </p>
               </div>
-            ) : assessmentGradeFilter === '全部年級' ? (
+            ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <article
                   onClick={() => onOpenAssessmentBank(null)}
@@ -1759,29 +1341,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     </article>
                   );
                 })}
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {assessmentCognitiveGroups.map(({level, items}) => (
-                  <div
-                    key={`${assessmentGradeFilter}-${level}`}
-                    className="space-y-3"
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-200/80">
-                      <h3 className="font-editorial text-sm sm:text-base font-bold text-stone-900">
-                        {assessmentGradeFilter} · {level}
-                      </h3>
-                      <span className="text-xs font-mono-tabular text-stone-500 shrink-0">
-                        {items.length} 題
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {items.map((q, qIdx) =>
-                        renderAssessmentQuestionCard(q, qIdx),
-                      )}
-                    </div>
-                  </div>
-                ))}
               </div>
             )}
           </UnifiedSectionFrame>
