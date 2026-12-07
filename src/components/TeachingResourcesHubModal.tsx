@@ -68,6 +68,7 @@ import {
 } from '../utils/ebookToc';
 import {CoverImageFrame} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
+import {VerticalSnapCardFeed} from './VerticalSnapCardFeed';
 
 interface TeachingResourcesHubModalProps {
   isOpen: boolean;
@@ -335,45 +336,6 @@ function getShortGradeLabel(grade: ResourceGradeBand): string {
   if (grade === '高年級 (5-6)') return '高年級';
   return '全部年段';
 }
-
-interface HubSectionCardGridProps {
-  section: {
-    id: Exclude<TypeFilter, '全部類型'>;
-    shortLabel: string;
-    fullLabel: string;
-    entries: UnifiedResourceEntry[];
-  };
-  renderCardBody: (
-    entry: UnifiedResourceEntry,
-    isCardFocused: boolean,
-  ) => React.ReactNode;
-}
-
-const HubSectionCardGrid: React.FC<HubSectionCardGridProps> = ({
-  section,
-  renderCardBody,
-}) => {
-  return (
-    <section id={`hub-sec-${section.id}`} className="space-y-3">
-      <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200">
-        <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
-          {section.fullLabel}
-        </h2>
-        <span className="text-xs font-mono-tabular font-semibold text-stone-500 shrink-0">
-          {section.entries.length} 筆
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {section.entries.map((entry) => (
-          <div key={entry.key} className="flex">
-            {renderCardBody(entry, false)}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-};
 
 export const TeachingResourcesHubModal: React.FC<
   TeachingResourcesHubModalProps
@@ -1853,31 +1815,30 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </div>
 
-      {/* Main Scrollable Area — keyed by viewMode so switching 目錄 <-> 卡片 always starts a clean scrollable viewport */}
-      <div
-        key={`hub-scroll-${viewMode}`}
-        ref={scrollAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
-      >
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
-          {/* Compact Admin Notices & Errors */}
+      {/* Main Workspace: Vertical Single-Card Snap Feed (Cards) OR Scrollable Grouped Directory */}
+      {viewMode === 'cards' && groupedDirectorySections.length > 0 ? (
+        <div className="flex-1 min-h-0 flex flex-col max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 pb-2.5 sm:pb-4 gap-2.5 overflow-hidden">
           {syncError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
+            <div className="shrink-0 p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
               {syncError}
             </div>
           )}
 
           {isTeacherAdmin && !hasRemoteResourcesTab && (
-            <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
-              <span>
-                尚未建立試算表 <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">Resources</code> 分頁，目前使用精選與本機資料。
+            <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
+              <span className="truncate">
+                尚未建立試算表{' '}
+                <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">
+                  Resources
+                </code>{' '}
+                分頁，目前使用精選與本機資料。
               </span>
               {hasAccessToken && spreadsheetId ? (
                 <button
                   type="button"
                   onClick={handleTriggerSeedSync}
                   disabled={isSyncingSeedBatch || isSyncing}
-                  className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <CloudUpload className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -1888,7 +1849,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <button
                   type="button"
                   onClick={onRequestSheetsAuth}
-                  className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>授權 Google 試算表</span>
@@ -1901,14 +1862,14 @@ export const TeachingResourcesHubModal: React.FC<
             hasRemoteResourcesTab &&
             !hasAccessToken &&
             Boolean(spreadsheetId) && (
-              <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
-                <span>
+              <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
+                <span className="truncate">
                   重新整理後需重新授權 Google 寫入權限，才可上傳或發布新資源。
                 </span>
                 <button
                   type="button"
                   onClick={onRequestSheetsAuth}
-                  className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>立即授權寫入</span>
@@ -1916,117 +1877,192 @@ export const TeachingResourcesHubModal: React.FC<
               </div>
             )}
 
-          {/* Admin 1-Step Quick PDF Drop & Categorize Strip */}
-          {isTeacherAdmin && onUploadResourceFile && (
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingQuickDrop(true);
-              }}
-              onDragLeave={() => setIsDraggingQuickDrop(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDraggingQuickDrop(false);
-                const droppedFile = e.dataTransfer.files?.[0];
-                if (droppedFile) {
-                  handleOpenCreateModal(droppedFile);
+          {(() => {
+            const flattenedEntries = groupedDirectorySections.flatMap(
+              (sec) => sec.entries,
+            );
+            return (
+              <VerticalSnapCardFeed
+                items={flattenedEntries}
+                getKey={(entry) => entry.key}
+                getItemTitle={(entry) =>
+                  entry.kind === 'resource'
+                    ? entry.resource.title
+                    : entry.post.title
                 }
-              }}
-              className={`rounded-xl border border-dashed px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                isDraggingQuickDrop
-                  ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
-                  : 'bg-white border-stone-300 hover:border-[#1E3A8A]/50'
-              }`}
-            >
-              <input
-                ref={quickDropFileInputRef}
-                type="file"
-                accept=".pdf,.epub,.md,.markdown,.html,.htm"
-                onChange={handleQuickDropFileChange}
-                className="hidden"
+                itemUnitLabel="筆"
+                resetKey={`${typeFilter}-${gradeFilter}-${searchQuery}`}
+                className="flex-1 min-h-0"
+                ariaLabel="教學資源卡片滑動瀏覽"
+                renderItem={(entry) => renderCardArticle(entry, false)}
               />
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
-                  <FileUp className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-stone-900">
-                    快速放入 PDF／電子書檔案並分類（支援 10MB+ 大檔）
-                  </div>
-                  <div className="text-xs text-stone-500 truncate">
-                    拖曳檔案到這裡，或點右側按鈕選取檔案 → 自動帶入標題 → 點選分類與年段即可發布
-                  </div>
-                </div>
+            );
+          })()}
+        </div>
+      ) : (
+        <div
+          key={`hub-scroll-${viewMode}`}
+          ref={scrollAreaRef}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+        >
+          <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+            {/* Compact Admin Notices & Errors */}
+            {syncError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
+                {syncError}
               </div>
-              <button
-                type="button"
-                onClick={() => quickDropFileInputRef.current?.click()}
-                className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span>選取檔案快速上架</span>
-              </button>
-            </div>
-          )}
+            )}
 
-          {/* Resources Listing: Grouped Directory or Flat Section Cards */}
-          <div>
-            {groupedDirectorySections.length === 0 ? (
-              <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto my-8">
-                <FolderOpen className="w-8 h-8 text-stone-400 mx-auto" />
-                <div className="font-editorial text-lg font-semibold text-stone-900">
-                  找不到符合條件的教學資源
-                </div>
-                <p className="text-sm text-stone-500 max-w-md mx-auto">
-                  請試著放寬分類或年段篩選條件，或清除搜尋關鍵字查看全部公開教案與研習筆記。
-                </p>
-                {hasActiveFilters && (
+            {isTeacherAdmin && !hasRemoteResourcesTab && (
+              <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
+                <span>
+                  尚未建立試算表 <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">Resources</code> 分頁，目前使用精選與本機資料。
+                </span>
+                {hasAccessToken && spreadsheetId ? (
                   <button
                     type="button"
-                    onClick={resetAllFilters}
-                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
+                    onClick={handleTriggerSeedSync}
+                    disabled={isSyncingSeedBatch || isSyncing}
+                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    顯示全部教學資源
+                    <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {isSyncingSeedBatch ? '建立同步中...' : '一鍵建立並同步'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onRequestSheetsAuth}
+                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                    <span>授權 Google 試算表</span>
                   </button>
                 )}
               </div>
-            ) : viewMode === 'directory' ? (
-              <div className="space-y-4">
-                {groupedDirectorySections.map((section) => (
-                  <section
-                    key={section.id}
-                    id={`hub-sec-${section.id}`}
-                    className="bg-white rounded-2xl border border-stone-200 overflow-hidden"
+            )}
+
+            {isTeacherAdmin &&
+              hasRemoteResourcesTab &&
+              !hasAccessToken &&
+              Boolean(spreadsheetId) && (
+                <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
+                  <span>
+                    重新整理後需重新授權 Google 寫入權限，才可上傳或發布新資源。
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onRequestSheetsAuth}
+                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <div className="px-4 py-2.5 border-b border-stone-200 bg-[#F7F4EE] flex items-center justify-between gap-2">
-                      <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
-                        {section.fullLabel}
-                      </h2>
-                      <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
-                        {section.entries.length} 筆
-                      </span>
+                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                    <span>立即授權寫入</span>
+                  </button>
+                </div>
+              )}
+
+            {/* Admin 1-Step Quick PDF Drop & Categorize Strip */}
+            {isTeacherAdmin && onUploadResourceFile && (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingQuickDrop(true);
+                }}
+                onDragLeave={() => setIsDraggingQuickDrop(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingQuickDrop(false);
+                  const droppedFile = e.dataTransfer.files?.[0];
+                  if (droppedFile) {
+                    handleOpenCreateModal(droppedFile);
+                  }
+                }}
+                className={`rounded-xl border border-dashed px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                  isDraggingQuickDrop
+                    ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
+                    : 'bg-white border-stone-300 hover:border-[#1E3A8A]/50'
+                }`}
+              >
+                <input
+                  ref={quickDropFileInputRef}
+                  type="file"
+                  accept=".pdf,.epub,.md,.markdown,.html,.htm"
+                  onChange={handleQuickDropFileChange}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
+                    <FileUp className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-stone-900">
+                      快速放入 PDF／電子書檔案並分類（支援 10MB+ 大檔）
                     </div>
-                    <div className="divide-y divide-stone-100">
-                      {section.entries.map((entry) => renderDirectoryRow(entry))}
+                    <div className="text-xs text-stone-500 truncate">
+                      拖曳檔案到這裡，或點右側按鈕選取檔案 → 自動帶入標題 → 點選分類與年段即可發布
                     </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {groupedDirectorySections.map((section) => (
-                  <HubSectionCardGrid
-                    key={section.id}
-                    section={section}
-                    renderCardBody={renderCardArticle}
-                  />
-                ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => quickDropFileInputRef.current?.click()}
+                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>選取檔案快速上架</span>
+                </button>
               </div>
             )}
-          </div>
 
+            {/* Resources Listing: Grouped Directory or Empty State */}
+            <div>
+              {groupedDirectorySections.length === 0 ? (
+                <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+                  <FolderOpen className="w-8 h-8 text-stone-400 mx-auto" />
+                  <div className="font-editorial text-lg font-semibold text-stone-900">
+                    找不到符合條件的教學資源
+                  </div>
+                  <p className="text-sm text-stone-500 max-w-md mx-auto">
+                    請試著放寬分類或年段篩選條件，或清除搜尋關鍵字查看全部公開教案與研習筆記。
+                  </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
+                    >
+                      顯示全部教學資源
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {groupedDirectorySections.map((section) => (
+                    <section
+                      key={section.id}
+                      id={`hub-sec-${section.id}`}
+                      className="bg-white rounded-2xl border border-stone-200 overflow-hidden"
+                    >
+                      <div className="px-4 py-2.5 border-b border-stone-200 bg-[#F7F4EE] flex items-center justify-between gap-2">
+                        <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
+                          {section.fullLabel}
+                        </h2>
+                        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                          {section.entries.length} 筆
+                        </span>
+                      </div>
+                      <div className="divide-y divide-stone-100">
+                        {section.entries.map((entry) => renderDirectoryRow(entry))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Sub-Modal: Resource Detail / Reflection Reader */}
       {readingResource && (

@@ -45,6 +45,7 @@ import {
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
 import {CoverImageFrame} from './CoverImageFrame';
+import {VerticalSnapCardFeed} from './VerticalSnapCardFeed';
 
 export {PORTAL_MAJOR_CHANNELS};
 export type {PortalMajorChannel};
@@ -120,8 +121,6 @@ interface PortalChannelShowcaseProps {
   topHeroSlot?: React.ReactNode;
   bottomFooterSlot?: React.ReactNode;
 }
-
-const JOURNAL_HOME_PREVIEW_LIMIT = 12;
 
 function renderInteractiveIcon(
   iconKey: InteractiveModuleCardMeta<string>['iconKey'],
@@ -240,7 +239,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
-  const [showAllJournalPosts, setShowAllJournalPosts] = useState(false);
   const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
   const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
@@ -381,10 +379,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       left: Math.max(0, targetLeft),
       behavior: 'smooth',
     });
-  }, [safeActiveChannel]);
-
-  useEffect(() => {
-    setShowAllJournalPosts(false);
   }, [safeActiveChannel]);
 
   const spotlightCount = resolvedSpotlightItems.length;
@@ -1180,12 +1174,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               );
             }
 
-            const visibleJournalPosts = showAllJournalPosts
-              ? showcaseJournalPosts
-              : showcaseJournalPosts.slice(0, JOURNAL_HOME_PREVIEW_LIMIT);
-            const hasMoreJournalPosts =
-              showcaseJournalPosts.length > JOURNAL_HOME_PREVIEW_LIMIT;
-
             return (
               <UnifiedSectionFrame
                 id="sec-journal"
@@ -1244,43 +1232,24 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {visibleJournalPosts.map((post, idx) => (
-                        <ArticleCard
-                          key={`${post.slug}-${post.rowIndex ?? idx}`}
-                          post={post}
-                          onSelect={onSelectPost}
-                          onOpenEbook={onOpenPostEbook}
-                          isLocked={checkPostLocked(post)}
-                        />
-                      ))}
-                    </div>
-
-                    {hasMoreJournalPosts && (
-                      <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowAllJournalPosts((prev) => !prev)}
-                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-xl hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] transition-colors whitespace-nowrap"
-                        >
-                          {showAllJournalPosts
-                            ? '收合文章列表'
-                            : `顯示全部 ${showcaseJournalPosts.length} 篇文章`}
-                        </button>
-                        {!isPersonalSite && onOpenDomainCommunity && (
-                          <button
-                            type="button"
-                            onClick={onOpenDomainCommunity}
-                            className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                          >
-                            <span>進入專區搜尋與分類</span>
-                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                          </button>
-                        )}
-                      </div>
+                  <VerticalSnapCardFeed
+                    items={showcaseJournalPosts}
+                    getKey={(post, idx) => `${post.slug}-${post.rowIndex ?? idx}`}
+                    getItemTitle={(post) => post.title}
+                    itemUnitLabel="篇"
+                    resetKey={safeActiveChannel}
+                    overscrollContain={false}
+                    className="h-[min(68dvh,590px)] min-h-[420px]"
+                    ariaLabel={`${journalTitle}卡片滑動瀏覽`}
+                    renderItem={(post) => (
+                      <ArticleCard
+                        post={post}
+                        onSelect={onSelectPost}
+                        onOpenEbook={onOpenPostEbook}
+                        isLocked={checkPostLocked(post)}
+                      />
                     )}
-                  </div>
+                  />
                 )}
               </UnifiedSectionFrame>
             );
@@ -1305,8 +1274,16 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {CLASSBOARD_CARDS.map((card) => {
+            <VerticalSnapCardFeed
+              items={CLASSBOARD_CARDS}
+              getKey={(card) => card.id}
+              getItemTitle={(card) => card.title}
+              itemUnitLabel="項"
+              resetKey={safeActiveChannel}
+              overscrollContain={false}
+              className="h-[min(62dvh,500px)] min-h-[360px]"
+              ariaLabel="班網模組卡片滑動瀏覽"
+              renderItem={(card) => {
                 const catItems = classBoardItems.filter(
                   (i) => (i.isPublished || i.isPinned) && i.category === card.id,
                 );
@@ -1322,8 +1299,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     : card.summary,
                   latest ? latest.date : '尚未發布內容',
                 );
-              })}
-            </div>
+              }}
+            />
           </UnifiedSectionFrame>
         )}
 
@@ -1347,9 +1324,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleResources.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleResources.map((res) => renderResourceCard(res))}
-              </div>
+              <VerticalSnapCardFeed
+                items={visibleResources}
+                getKey={(res) => res.id}
+                getItemTitle={(res) => res.title}
+                itemUnitLabel="項"
+                resetKey={safeActiveChannel}
+                overscrollContain={false}
+                className="h-[min(68dvh,590px)] min-h-[420px]"
+                ariaLabel="教學資源卡片滑動瀏覽"
+                renderItem={(res) => renderResourceCard(res)}
+              />
             ) : (
               <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                 <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
@@ -1388,82 +1373,122 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <article
-                  onClick={() => onOpenAssessmentBank(null)}
-                  className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
-                >
-                  <div>
-                    <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
-                    <div className="p-5 space-y-2.5">
-                      <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
-                        <span className="font-bold text-[var(--site-primary)]">
-                          全題庫綜合練習
-                        </span>
-                        <span className="font-mono-tabular text-stone-500">
-                          共 {publishedAssessmentQuestions.length} 題
-                        </span>
-                      </div>
-                      <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
-                        國小學力檢測跨年級互動挑戰
-                      </h3>
-                      <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
-                        涵蓋單選題與建構反應題，作答後立即獲得迷思診斷解析與錯題複習。
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">概念理解 · 情境應用</span>
-                    <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                      <span>立即練習</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </article>
+              (() => {
+                const assessmentFeedCards: Array<
+                  | {kind: 'all'}
+                  | {kind: 'grade'; grade: string; items: AssessmentQuestion[]}
+                > = [
+                  {kind: 'all'},
+                  ...assessmentGradeGroups.map((grp) => ({
+                    kind: 'grade' as const,
+                    grade: grp.grade,
+                    items: grp.items,
+                  })),
+                ];
+                return (
+                  <VerticalSnapCardFeed
+                    items={assessmentFeedCards}
+                    getKey={(card) =>
+                      card.kind === 'all'
+                        ? 'assess-all'
+                        : `assess-grade-${card.grade}`
+                    }
+                    getItemTitle={(card) =>
+                      card.kind === 'all'
+                        ? '國小學力檢測跨年級互動挑戰'
+                        : `${card.grade}數學學力檢測題庫`
+                    }
+                    itemUnitLabel="組"
+                    resetKey={safeActiveChannel}
+                    overscrollContain={false}
+                    className="h-[min(62dvh,500px)] min-h-[360px]"
+                    ariaLabel="檢測題庫卡片滑動瀏覽"
+                    renderItem={(card) => {
+                      if (card.kind === 'all') {
+                        return (
+                          <article
+                            onClick={() => onOpenAssessmentBank(null)}
+                            className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+                          >
+                            <div>
+                              <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+                              <div className="p-5 space-y-2.5">
+                                <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
+                                  <span className="font-bold text-[var(--site-primary)]">
+                                    全題庫綜合練習
+                                  </span>
+                                  <span className="font-mono-tabular text-stone-500">
+                                    共 {publishedAssessmentQuestions.length} 題
+                                  </span>
+                                </div>
+                                <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
+                                  國小學力檢測跨年級互動挑戰
+                                </h3>
+                                <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
+                                  涵蓋單選題與建構反應題，作答後立即獲得迷思診斷解析與錯題複習。
+                                </p>
+                              </div>
+                            </div>
+                            <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
+                              <span className="text-stone-500">
+                                概念理解 · 情境應用
+                              </span>
+                              <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                                <span>立即練習</span>
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          </article>
+                        );
+                      }
 
-                {assessmentGradeGroups.map(({grade, items}) => {
-                  const sampleUnits = Array.from(
-                    new Set(items.map((i) => i.unitTitle).filter(Boolean)),
-                  ).slice(0, 3);
-                  return (
-                    <article
-                      key={`assess-grade-${grade}`}
-                      onClick={() => onOpenAssessmentBank(grade)}
-                      className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
-                    >
-                      <div>
-                        <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
-                        <div className="p-5 space-y-2.5">
-                          <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
-                            <span className="font-bold text-[var(--site-primary)]">
-                              {grade}專區
+                      const sampleUnits = Array.from(
+                        new Set(
+                          card.items.map((i) => i.unitTitle).filter(Boolean),
+                        ),
+                      ).slice(0, 3);
+                      return (
+                        <article
+                          onClick={() => onOpenAssessmentBank(card.grade)}
+                          className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+                        >
+                          <div>
+                            <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+                            <div className="p-5 space-y-2.5">
+                              <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
+                                <span className="font-bold text-[var(--site-primary)]">
+                                  {card.grade}專區
+                                </span>
+                                <span className="font-mono-tabular text-stone-500">
+                                  {card.items.length} 題精選
+                                </span>
+                              </div>
+                              <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
+                                {card.grade}數學學力檢測題庫
+                              </h3>
+                              <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
+                                {sampleUnits.length > 0
+                                  ? `精選單元：${sampleUnits.join('、')}等概念理解與實作檢測題組。`
+                                  : card.items[0]?.stem ||
+                                    '點擊進入年級互動練習與即時解析。'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
+                            <span className="text-stone-500">
+                              即時回饋 · 錯題複習
                             </span>
-                            <span className="font-mono-tabular text-stone-500">
-                              {items.length} 題精選
+                            <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                              <span>練習 {card.grade}</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
                             </span>
                           </div>
-                          <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
-                            {grade}數學學力檢測題庫
-                          </h3>
-                          <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
-                            {sampleUnits.length > 0
-                              ? `精選單元：${sampleUnits.join('、')}等概念理解與實作檢測題組。`
-                              : items[0]?.stem ||
-                                '點擊進入年級互動練習與即時解析。'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
-                        <span className="text-stone-500">即時回饋 · 錯題複習</span>
-                        <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                          <span>練習 {grade}</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                        </article>
+                      );
+                    }}
+                  />
+                );
+              })()
             )}
           </UnifiedSectionFrame>
         )}
@@ -1488,11 +1513,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleInteractiveTopics.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleInteractiveTopics.map((topic) =>
-                  renderInteractiveTopicCard(topic),
-                )}
-              </div>
+              <VerticalSnapCardFeed
+                items={visibleInteractiveTopics}
+                getKey={(topic) => topic.id}
+                getItemTitle={(topic) => topic.title}
+                itemUnitLabel="個"
+                resetKey={safeActiveChannel}
+                overscrollContain={false}
+                className="h-[min(64dvh,540px)] min-h-[380px]"
+                ariaLabel="互動專題卡片滑動瀏覽"
+                renderItem={(topic) => renderInteractiveTopicCard(topic)}
+              />
             ) : (
               <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                 <MonitorPlay className="w-7 h-7 text-stone-400 mx-auto" />
@@ -1544,16 +1575,24 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {CLASS403_CARDS.map((card) =>
+            <VerticalSnapCardFeed
+              items={CLASS403_CARDS}
+              getKey={(card) => card.id}
+              getItemTitle={(card) => card.title}
+              itemUnitLabel="項"
+              resetKey={safeActiveChannel}
+              overscrollContain={false}
+              className="h-[min(62dvh,500px)] min-h-[360px]"
+              ariaLabel="403 班網模組卡片滑動瀏覽"
+              renderItem={(card) =>
                 renderUnifiedModuleCard(
                   card,
                   isClass403Locked,
                   () => onOpenClass403Stage(card.id),
                   '403 班級網站',
-                ),
-              )}
-            </div>
+                )
+              }
+            />
           </UnifiedSectionFrame>
         )}
 
