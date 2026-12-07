@@ -536,9 +536,9 @@ function MainKnowledgeBaseApp() {
   const canManageCurrentSite = isPersonalSite
     ? isCurrentUserSiteOwner
     : isTeacherAdmin;
-  const canEditCurrentSiteSheets = isPersonalSite
-    ? Boolean(isCurrentUserSiteOwner && hasAccessToken)
-    : Boolean(user && hasAccessToken);
+  const canEditCurrentSiteSheets = Boolean(
+    canManageCurrentSite && hasAccessToken,
+  );
   const isMeetingsEnabled =
     !isPersonalSite ||
     activeTeacherSite?.enabledChannels.meetings === true ||
@@ -716,11 +716,8 @@ function MainKnowledgeBaseApp() {
     [user, isTeacherAdmin],
   );
   const isDomainCommunityLocked = !isPersonalSite && !isXimenAuthorized;
-  const canEditJournalPosts = Boolean(
-    canEditCurrentSiteSheets ||
-      canManageCurrentSite ||
-      (!isPersonalSite && isXimenAuthorized),
-  );
+  const canEditJournalPosts = Boolean(canManageCurrentSite);
+  const effectiveIncludeDrafts = Boolean(canEditJournalPosts && includeDrafts);
 
   // Subscribe to current teacher's own site request, approved site, and status notifications
   useEffect(() => {
@@ -1865,7 +1862,7 @@ function MainKnowledgeBaseApp() {
   const availableYears = useMemo(() => {
     const set = new Set<string>();
     posts.forEach((p) => {
-      if (!includeDrafts && p.status === 'Draft') return;
+      if (!effectiveIncludeDrafts && p.status === 'Draft') return;
       const norm = normalizeAcademicYear(p.academicYear);
       if (norm) set.add(norm);
     });
@@ -1875,22 +1872,22 @@ function MainKnowledgeBaseApp() {
       return nb - na || b.localeCompare(a);
     });
     return ['全部年度', ...sorted];
-  }, [posts, includeDrafts]);
+  }, [posts, effectiveIncludeDrafts]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
     posts.forEach((p) => {
-      if (!includeDrafts && p.status === 'Draft') return;
+      if (!effectiveIncludeDrafts && p.status === 'Draft') return;
       parseCategories(p.category).forEach((cat) => set.add(cat));
     });
     return ['全部分類', ...Array.from(set)];
-  }, [posts, includeDrafts]);
+  }, [posts, effectiveIncludeDrafts]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return posts
       .filter((p) => {
-        if (!includeDrafts && p.status === 'Draft') return false;
+        if (!effectiveIncludeDrafts && p.status === 'Draft') return false;
         if (
           selectedYear !== '全部年度' &&
           normalizeAcademicYear(p.academicYear) !== selectedYear
@@ -1929,7 +1926,7 @@ function MainKnowledgeBaseApp() {
       });
   }, [
     posts,
-    includeDrafts,
+    effectiveIncludeDrafts,
     selectedYear,
     selectedCategory,
     searchQuery,
@@ -2109,7 +2106,7 @@ function MainKnowledgeBaseApp() {
     const counts = new Map<string, number>();
     let total = 0;
     for (const p of posts) {
-      if (!includeDrafts && p.status === 'Draft') continue;
+      if (!effectiveIncludeDrafts && p.status === 'Draft') continue;
       if (
         selectedYear !== '全部年度' &&
         normalizeAcademicYear(p.academicYear) !== selectedYear
@@ -2123,13 +2120,13 @@ function MainKnowledgeBaseApp() {
     }
     counts.set('全部分類', total);
     return counts;
-  }, [posts, includeDrafts, selectedYear]);
+  }, [posts, effectiveIncludeDrafts, selectedYear]);
 
   const yearCounts = useMemo(() => {
     const counts = new Map<string, number>();
     let total = 0;
     for (const p of posts) {
-      if (!includeDrafts && p.status === 'Draft') continue;
+      if (!effectiveIncludeDrafts && p.status === 'Draft') continue;
       total++;
       const norm = normalizeAcademicYear(p.academicYear);
       if (norm) {
@@ -2138,7 +2135,7 @@ function MainKnowledgeBaseApp() {
     }
     counts.set('全部年度', total);
     return counts;
-  }, [posts, includeDrafts]);
+  }, [posts, effectiveIncludeDrafts]);
 
   // Auth handlers
   const handleSignIn = async (): Promise<{
@@ -2746,6 +2743,9 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleSavePost = async (post: JournalPost, isNew: boolean) => {
+    if (!canManageCurrentSite) {
+      throw new Error('僅限管理者可新增或編輯領域社群文章。');
+    }
     const targetId = resolveActiveTargetSheetId();
     let token = getAccessToken();
 
@@ -2863,6 +2863,9 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleQuickPublishCommunityPost = async (post: JournalPost) => {
+    if (!canManageCurrentSite) {
+      throw new Error('僅限管理者可新增或上傳領域社群文章。');
+    }
     const targetId = resolveActiveTargetSheetId();
     let token = getAccessToken();
 
@@ -2926,6 +2929,10 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleDeletePost = (post: JournalPost) => {
+    if (!canManageCurrentSite) {
+      setSyncError('僅限管理者可刪除領域社群文章。');
+      return;
+    }
     const targetId = resolveActiveTargetSheetId();
     const isSheetBacked = Boolean(targetId);
 
@@ -3044,6 +3051,10 @@ function MainKnowledgeBaseApp() {
   };
 
   const handleBatchImportPosts = (importedPosts: JournalPost[]) => {
+    if (!canManageCurrentSite) {
+      setSyncError('僅限管理者可批次匯入領域社群文章。');
+      return;
+    }
     if (importedPosts.length === 0) return;
 
     if (dataSourceMode === 'sheets-api' && sheetMeta) {
@@ -4711,6 +4722,10 @@ function MainKnowledgeBaseApp() {
   };
 
   const openNewPostEditor = () => {
+    if (!canManageCurrentSite) {
+      setSyncError('僅限管理者可新增領域社群文章。');
+      return;
+    }
     setPostEditorState({
       isOpen: true,
       initialPost: null,
@@ -4719,6 +4734,10 @@ function MainKnowledgeBaseApp() {
   };
 
   const openEditPostEditor = (targetPost: JournalPost) => {
+    if (!canManageCurrentSite) {
+      setSyncError('僅限管理者可編輯領域社群文章。');
+      return;
+    }
     setPostEditorState({
       isOpen: true,
       initialPost: targetPost,
@@ -5972,12 +5991,12 @@ function MainKnowledgeBaseApp() {
             onOpenPostEbook={handleOpenPostEbook}
             checkPostLocked={checkPostLocked}
             onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
-            includeDrafts={includeDrafts}
+            includeDrafts={effectiveIncludeDrafts}
             onToggleIncludeDrafts={setIncludeDrafts}
             canShowDraftsToggle={canEditJournalPosts}
             canEditJournal={canEditJournalPosts}
-            onOpenEditor={openNewPostEditor}
-            onOpenRssImport={() => openDrawer('rss')}
+            onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
+            onOpenRssImport={canEditJournalPosts ? () => openDrawer('rss') : () => {}}
             resources={resources}
             resourceGradeFilter={resourceGradeFilter}
             onChangeResourceGradeFilter={setResourceGradeFilter}
@@ -6045,7 +6064,7 @@ function MainKnowledgeBaseApp() {
         onSelectPost={(p) => setActivePost(p)}
         onOpenPostEbook={handleOpenPostEbook}
         onEditPost={(p) => openEditPostEditor(p)}
-        onDeletePost={handleDeletePost}
+        onDeletePost={canEditJournalPosts ? handleDeletePost : undefined}
         onOpenFullEmbed={(url, title, tab = 'map') => {
           setActivePost(null);
           setInteractiveStage({
@@ -6068,7 +6087,7 @@ function MainKnowledgeBaseApp() {
         }
         disableEscapeClose={
           Boolean(viewingPostEbook) ||
-          postEditorState.isOpen ||
+          (canEditJournalPosts && postEditorState.isOpen) ||
           Boolean(confirmState?.isOpen) ||
           siteQrMode === 'modal' ||
           Boolean(canManageCurrentSite && deckModalPost) ||
@@ -6078,7 +6097,7 @@ function MainKnowledgeBaseApp() {
 
       {/* In-Place Rich Visual Article Editor Studio Modal */}
       <PostEditorModal
-        isOpen={postEditorState.isOpen}
+        isOpen={canEditJournalPosts && postEditorState.isOpen}
         initialPost={postEditorState.initialPost}
         isNew={postEditorState.isNew}
         posts={posts}
@@ -6589,7 +6608,7 @@ function MainKnowledgeBaseApp() {
             setSelectedYear('全部年度');
             setSelectedCategory('全部分類');
           }}
-          includeDrafts={includeDrafts}
+          includeDrafts={effectiveIncludeDrafts}
           onToggleIncludeDrafts={setIncludeDrafts}
           canShowDraftsToggle={canEditJournalPosts}
           isLocked={isDomainCommunityLocked}
@@ -6624,10 +6643,16 @@ function MainKnowledgeBaseApp() {
           defaultAuthorName={
             activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
           }
-          onUploadAttachmentFile={handleUploadResourceFile}
-          onQuickPublishPost={handleQuickPublishCommunityPost}
-          onOpenEditor={openNewPostEditor}
-          onOpenRssImport={() => openDrawer('rss')}
+          onUploadAttachmentFile={
+            canEditJournalPosts ? handleUploadResourceFile : undefined
+          }
+          onQuickPublishPost={
+            canEditJournalPosts ? handleQuickPublishCommunityPost : undefined
+          }
+          onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
+          onOpenRssImport={
+            canEditJournalPosts ? () => openDrawer('rss') : () => {}
+          }
           disableEscapeClose={
             Boolean(viewingPostEbook) ||
             postEditorState.isOpen ||

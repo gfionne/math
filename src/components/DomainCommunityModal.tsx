@@ -404,6 +404,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   }, [availableCategories]);
 
   const handleOpenQuickPdfModal = useCallback(() => {
+    if (!canEdit) return;
     const preferredCat =
       selectedCategory && selectedCategory !== '全部分類'
         ? selectedCategory
@@ -426,7 +427,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
       embedLabel: '',
     });
     setIsQuickPdfModalOpen(true);
-  }, [selectedCategory, selectedYear, effectiveActiveTopic]);
+  }, [canEdit, selectedCategory, selectedYear, effectiveActiveTopic]);
 
   const stageSelectedPdfIntoDraft = (file: File) => {
     setStagedPdfFile(file);
@@ -444,7 +445,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
 
   const handleSubmitQuickPdf = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onQuickPublishPost) return;
+    if (!canEdit || !onQuickPublishPost) return;
     const cleanTitle = quickPostDraft.title.trim();
     if (!cleanTitle) {
       setQuickPdfError('請輸入文章／電子書標題。');
