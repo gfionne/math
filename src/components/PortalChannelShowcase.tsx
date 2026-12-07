@@ -165,12 +165,9 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
 }) => {
   const sectionNumber = String(sectionIndex).padStart(2, '0');
   return (
-    <section
-      id={id}
-      className="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-6 shadow-[0_2px_12px_rgba(28,25,23,0.04)] space-y-4 min-w-0"
-    >
+    <section id={id} className="space-y-4 min-w-0">
       {/* Unified Single-Row Header: Index + Title + Primary CTA */}
-      <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-stone-100 min-w-0">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0">
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
@@ -1219,7 +1216,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 }
               >
                 {showcaseJournalPosts.length === 0 ? (
-                  <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+                  <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                     <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
                     <h3 className="font-editorial text-lg font-medium text-stone-900">
                       此資料庫目前尚未建立文章
@@ -1354,7 +1351,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 {visibleResources.map((res) => renderResourceCard(res))}
               </div>
             ) : (
-              <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+              <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                 <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
                 <p className="text-sm text-stone-600">
                   目前尚無公開教學資源。
@@ -1384,7 +1381,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {publishedAssessmentQuestions.length === 0 ? (
-              <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+              <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                 <ClipboardCheck className="w-7 h-7 text-stone-400 mx-auto" />
                 <p className="text-sm text-stone-600">
                   目前尚無已發佈的測驗題目。
@@ -1497,7 +1494,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 )}
               </div>
             ) : (
-              <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-8 text-center space-y-3">
+              <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-3">
                 <MonitorPlay className="w-7 h-7 text-stone-400 mx-auto" />
                 <p className="text-sm text-stone-600">
                   目前尚無公開互動專題。

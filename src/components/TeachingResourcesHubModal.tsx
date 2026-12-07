@@ -343,8 +343,6 @@ interface HubSectionCardGridProps {
     fullLabel: string;
     entries: UnifiedResourceEntry[];
   };
-  isActiveSection: boolean;
-  slideClassName?: string;
   renderCardBody: (
     entry: UnifiedResourceEntry,
     isCardFocused: boolean,
@@ -353,37 +351,20 @@ interface HubSectionCardGridProps {
 
 const HubSectionCardGrid: React.FC<HubSectionCardGridProps> = ({
   section,
-  isActiveSection,
-  slideClassName = '',
   renderCardBody,
 }) => {
   return (
-    <section
-      id={`hub-sec-${section.id}`}
-      className={`bg-white rounded-2xl overflow-hidden transition-all duration-200 ${slideClassName} ${
-        isActiveSection
-          ? 'border border-[#1E3A8A]/45 shadow-sm'
-          : 'border border-stone-200'
-      }`}
-    >
-      <div
-        className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 transition-colors ${
-          isActiveSection
-            ? 'bg-[#EDF2FA] border-[#1E3A8A]/20'
-            : 'bg-[#F7F4EE] border-stone-200'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
-            {section.fullLabel}
-          </h2>
-        </div>
-        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+    <section id={`hub-sec-${section.id}`} className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200">
+        <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
+          {section.fullLabel}
+        </h2>
+        <span className="text-xs font-mono-tabular font-semibold text-stone-500 shrink-0">
           {section.entries.length} 筆
         </span>
       </div>
 
-      <div className="p-3.5 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {section.entries.map((entry) => (
           <div key={entry.key} className="flex">
             {renderCardBody(entry, false)}
@@ -422,16 +403,10 @@ export const TeachingResourcesHubModal: React.FC<
   onConsumeInitialResource,
   disableEscapeClose = false,
 }) => {
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('全部類型');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
-  const [activeSectionId, setActiveSectionId] = useState<
-    Exclude<TypeFilter, '全部類型'> | null
-  >(null);
-  const [sectionSlideAnim, setSectionSlideAnim] = useState<{
-    id: Exclude<TypeFilter, '全部類型'>;
-    dir: 'next' | 'prev';
-  } | null>(null);
 
   // Reader & Editor Sub-modals
   const [readingResource, setReadingResource] =
@@ -468,10 +443,6 @@ export const TeachingResourcesHubModal: React.FC<
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickDropFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
-  const sectionsWrapperRef = useRef<HTMLDivElement | null>(null);
-  const categoryStripRef = useRef<HTMLDivElement | null>(null);
-  const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const scrollSpyLockUntilRef = useRef(0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -662,7 +633,39 @@ export const TeachingResourcesHubModal: React.FC<
     checkPostLocked,
   ]);
 
-  // Group filtered entries by category for the at-a-glance directory view
+  // Per-category counts after search & grade filter (for compact category select)
+  const filteredTypeCounts = useMemo(() => {
+    const counts: Record<Exclude<TypeFilter, '全部類型'>, number> = {
+      '自製教案 / 學習單': 0,
+      數位互動工具: 0,
+      電子書: 0,
+      研習心得筆記: 0,
+      公開好站精選: 0,
+      期刊教學資源: 0,
+    };
+    for (const entry of filteredEntries) {
+      const catId: Exclude<TypeFilter, '全部類型'> =
+        entry.kind === 'journal'
+          ? '期刊教學資源'
+          : entry.resource.resourceType;
+      counts[catId] = (counts[catId] ?? 0) + 1;
+    }
+    return counts;
+  }, [filteredEntries]);
+
+  // Apply selected category filter
+  const visibleEntries = useMemo(() => {
+    if (typeFilter === '全部類型') return filteredEntries;
+    return filteredEntries.filter((entry) => {
+      const catId: Exclude<TypeFilter, '全部類型'> =
+        entry.kind === 'journal'
+          ? '期刊教學資源'
+          : entry.resource.resourceType;
+      return catId === typeFilter;
+    });
+  }, [filteredEntries, typeFilter]);
+
+  // Group filtered entries by category for directory & flat card sections
   const groupedDirectorySections = useMemo(() => {
     const bucketMap = new Map<
       Exclude<TypeFilter, '全部類型'>,
@@ -671,7 +674,7 @@ export const TeachingResourcesHubModal: React.FC<
     for (const meta of CATEGORY_META) {
       bucketMap.set(meta.id, []);
     }
-    for (const entry of filteredEntries) {
+    for (const entry of visibleEntries) {
       const catId: Exclude<TypeFilter, '全部類型'> =
         entry.kind === 'journal'
           ? '期刊教學資源'
@@ -687,183 +690,22 @@ export const TeachingResourcesHubModal: React.FC<
       ...meta,
       entries: bucketMap.get(meta.id) || [],
     })).filter((sec) => sec.entries.length > 0);
-  }, [filteredEntries]);
-
-  const visibleCategories = useMemo(() => {
-    const activeIds = new Set(groupedDirectorySections.map((s) => s.id));
-    return CATEGORY_META.filter(
-      (meta) => activeIds.has(meta.id) || (typeCounts[meta.id] ?? 0) > 0,
-    );
-  }, [groupedDirectorySections, typeCounts]);
-
-  const effectiveActiveSectionId: Exclude<TypeFilter, '全部類型'> | null =
-    activeSectionId &&
-    groupedDirectorySections.some((s) => s.id === activeSectionId)
-      ? activeSectionId
-      : groupedDirectorySections[0]?.id ?? null;
-
-  useEffect(() => {
-    if (!sectionSlideAnim) return;
-    const t = window.setTimeout(() => setSectionSlideAnim(null), 260);
-    return () => window.clearTimeout(t);
-  }, [sectionSlideAnim]);
-
-  useEffect(() => {
-    const strip = categoryStripRef.current;
-    if (!strip) return;
-    if (!effectiveActiveSectionId) {
-      strip.scrollTo({left: 0, behavior: 'smooth'});
-      return;
-    }
-    const targetBtn = categoryTabRefs.current[effectiveActiveSectionId];
-    if (!targetBtn) return;
-
-    const rafId = window.requestAnimationFrame(() => {
-      const allBtn = categoryTabRefs.current['全部類型'];
-      const pinnedOffset = allBtn ? allBtn.offsetWidth + 8 : 0;
-      const visibleWidth = Math.max(80, strip.clientWidth - pinnedOffset);
-      const targetLeft =
-        targetBtn.offsetLeft -
-        pinnedOffset -
-        (visibleWidth - targetBtn.offsetWidth) / 2;
-      strip.scrollTo({
-        left: Math.max(0, targetLeft),
-        behavior: 'smooth',
-      });
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [effectiveActiveSectionId, viewMode, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen || groupedDirectorySections.length === 0) return;
-    const scroller = scrollAreaRef.current;
-    if (!scroller) return;
-
-    let rafId = 0;
-    const updateActiveFromVerticalScroll = () => {
-      rafId = 0;
-      if (Date.now() < scrollSpyLockUntilRef.current) return;
-      if (groupedDirectorySections.length === 0) return;
-
-      if (scroller.scrollTop <= 16) {
-        const firstId = groupedDirectorySections[0].id;
-        setActiveSectionId((prev) => (prev === firstId ? prev : firstId));
-        return;
-      }
-
-      if (
-        scroller.scrollHeight > scroller.clientHeight &&
-        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 24
-      ) {
-        const lastId =
-          groupedDirectorySections[groupedDirectorySections.length - 1].id;
-        setActiveSectionId((prev) => (prev === lastId ? prev : lastId));
-        return;
-      }
-
-      const scrollerRect = scroller.getBoundingClientRect();
-      const focalY = scrollerRect.top + Math.min(200, scrollerRect.height * 0.36);
-      let matched = groupedDirectorySections[0].id;
-      for (const sec of groupedDirectorySections) {
-        const el = document.getElementById(`hub-sec-${sec.id}`);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= focalY) {
-          matched = sec.id;
-        }
-      }
-      setActiveSectionId((prev) => (prev === matched ? prev : matched));
-    };
-
-    const scheduleSync = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(updateActiveFromVerticalScroll);
-    };
-
-    const cancelLock = () => {
-      scrollSpyLockUntilRef.current = 0;
-    };
-
-    const onScrollEnd = () => {
-      scrollSpyLockUntilRef.current = 0;
-      scheduleSync();
-    };
-
-    scheduleSync();
-    scroller.addEventListener('scroll', scheduleSync, {passive: true});
-    scroller.addEventListener('scrollend', onScrollEnd, {passive: true});
-    scroller.addEventListener('touchstart', cancelLock, {passive: true});
-    scroller.addEventListener('touchmove', cancelLock, {passive: true});
-    scroller.addEventListener('wheel', cancelLock, {passive: true});
-
-    const wrapper = sectionsWrapperRef.current;
-    const resizeObserver =
-      wrapper && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => scheduleSync())
-        : null;
-    if (wrapper && resizeObserver) {
-      resizeObserver.observe(wrapper);
-    }
-
-    return () => {
-      scroller.removeEventListener('scroll', scheduleSync);
-      scroller.removeEventListener('scrollend', onScrollEnd);
-      scroller.removeEventListener('touchstart', cancelLock);
-      scroller.removeEventListener('touchmove', cancelLock);
-      scroller.removeEventListener('wheel', cancelLock);
-      resizeObserver?.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [isOpen, viewMode, groupedDirectorySections]);
-
-  const scrollToHubSection = useCallback(
-    (targetId: Exclude<TypeFilter, '全部類型'>) => {
-      const scroller = scrollAreaRef.current;
-      const el = document.getElementById(`hub-sec-${targetId}`);
-      const prevIdx = groupedDirectorySections.findIndex(
-        (s) => s.id === effectiveActiveSectionId,
-      );
-      const nextIdx = groupedDirectorySections.findIndex(
-        (s) => s.id === targetId,
-      );
-      if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
-        setSectionSlideAnim({
-          id: targetId,
-          dir: nextIdx > prevIdx ? 'next' : 'prev',
-        });
-      }
-      scrollSpyLockUntilRef.current = Date.now() + 700;
-      setActiveSectionId(targetId);
-
-      if (scroller && el) {
-        const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        const targetTop = Math.max(
-          0,
-          scroller.scrollTop + (elRect.top - scrollerRect.top) - 12,
-        );
-        scroller.scrollTo({top: targetTop, behavior: 'smooth'});
-      }
-    },
-    [groupedDirectorySections, effectiveActiveSectionId],
-  );
-
-  const scrollToHubTop = useCallback(() => {
-    const firstId = groupedDirectorySections[0]?.id ?? null;
-    scrollSpyLockUntilRef.current = Date.now() + 700;
-    setActiveSectionId(firstId);
-    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-  }, [groupedDirectorySections]);
+  }, [visibleEntries]);
 
   const handleChangeViewMode = useCallback(
     (nextMode: HubViewMode) => {
       if (nextMode === viewMode) return;
-      scrollSpyLockUntilRef.current = 0;
-      setSectionSlideAnim(null);
-      setActiveSectionId(groupedDirectorySections[0]?.id ?? null);
       setViewMode(nextMode);
     },
-    [viewMode, groupedDirectorySections],
+    [viewMode],
   );
+
+  const resetAllFilters = useCallback(() => {
+    setTypeFilter('全部類型');
+    setGradeFilter('全部年段');
+    setSearchQuery('');
+    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+  }, []);
 
   if (!isOpen) return null;
 
@@ -877,6 +719,7 @@ export const TeachingResourcesHubModal: React.FC<
       : '';
 
   const hasActiveFilters =
+    typeFilter !== '全部類型' ||
     gradeFilter !== '全部年段' ||
     searchQuery.trim() !== '';
 
@@ -1862,20 +1705,19 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </header>
 
-      {/* Pinned Top Category & Filter Bar */}
-      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20 shadow-[0_4px_14px_-8px_rgba(28,25,23,0.12)]">
-        <div className="max-w-7xl mx-auto space-y-2">
-          {/* Row 1: Search + Compact View Switcher */}
-          <div className="flex items-center gap-2 min-w-0">
+      {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
+      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
             <div className="relative flex-1 min-w-0">
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜尋資源、關鍵字或作者..."
+                placeholder={`搜尋 ${typeCounts['全部類型']} 項資源或作者...`}
                 aria-label="搜尋教學資源"
-                className="w-full h-8.5 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
               />
               {searchQuery && (
                 <button
@@ -1889,21 +1731,17 @@ export const TeachingResourcesHubModal: React.FC<
               )}
             </div>
 
-            <span className="hidden sm:inline text-xs font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
-              共 {filteredEntries.length} 筆
-            </span>
-
             <div
-              className="inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+              className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
               role="group"
               aria-label="切換瀏覽檢視模式"
             >
               <button
                 type="button"
                 onClick={() => handleChangeViewMode('directory')}
-                className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'directory'
-                    ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
@@ -1913,9 +1751,9 @@ export const TeachingResourcesHubModal: React.FC<
               <button
                 type="button"
                 onClick={() => handleChangeViewMode('cards')}
-                className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                   viewMode === 'cards'
-                    ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                     : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
@@ -1925,106 +1763,91 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          {/* Row 2: Pinned Horizontal Category Tabs + Grade Filter */}
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-100 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <select
+              aria-label="篩選教學資源分類"
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value as TypeFilter);
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+            >
+              <option value="全部類型">
+                全部分類 ({filteredEntries.length})
+              </option>
+              {CATEGORY_META.filter(
+                (meta) =>
+                  (typeCounts[meta.id] ?? 0) > 0 ||
+                  (filteredTypeCounts[meta.id] ?? 0) > 0 ||
+                  typeFilter === meta.id,
+              ).map((meta) => (
+                <option key={meta.id} value={meta.id}>
+                  {meta.shortLabel} ({filteredTypeCounts[meta.id] ?? 0})
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="篩選年段"
+              value={gradeFilter}
+              onChange={(e) => {
+                setGradeFilter(e.target.value as GradeFilter);
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+            >
+              {(
+                [
+                  '全部年段',
+                  ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+                ] as GradeFilter[]
+              ).map((grade) => (
+                <option key={grade} value={grade}>
+                  {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+              >
+                重設
+              </button>
+            )}
+
             <div
-              ref={categoryStripRef}
-              className="relative flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth"
-              role="tablist"
-              aria-label="資源分類區塊導覽"
+              className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+              role="group"
+              aria-label="切換瀏覽檢視模式"
             >
               <button
-                ref={(el) => {
-                  categoryTabRefs.current['全部類型'] = el;
-                }}
                 type="button"
-                role="tab"
-                aria-selected={false}
-                onClick={scrollToHubTop}
-                className="sticky left-0 z-10 h-8 px-2.5 mr-1 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 bg-white text-stone-700 border border-stone-200 hover:text-[#1E3A8A] hover:border-[#1E3A8A]/40 font-semibold shadow-2xs"
+                onClick={() => handleChangeViewMode('directory')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'directory'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
               >
-                <span>全部</span>
-                <span className="font-mono-tabular text-[11px] text-stone-400">
-                  {filteredEntries.length}
-                </span>
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span>目錄</span>
               </button>
-
-              {visibleCategories.map((meta) => {
-                const sectionMatch = groupedDirectorySections.find(
-                  (s) => s.id === meta.id,
-                );
-                const count = sectionMatch
-                  ? sectionMatch.entries.length
-                  : (typeCounts[meta.id] ?? 0);
-                const isSelected = effectiveActiveSectionId === meta.id;
-                const isAvailable = Boolean(sectionMatch);
-
-                return (
-                  <button
-                    key={meta.id}
-                    ref={(el) => {
-                      categoryTabRefs.current[meta.id] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    disabled={!isAvailable}
-                    onClick={() => scrollToHubSection(meta.id)}
-                    className={`h-8 px-2.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-[#1E3A8A] text-white font-bold shadow-xs ring-2 ring-[#1E3A8A]/20'
-                        : isAvailable
-                          ? 'text-stone-600 bg-[#F7F4EE]/70 border border-stone-200/80 hover:text-[#1E3A8A] hover:bg-white font-medium'
-                          : 'text-stone-300 bg-stone-50 border border-stone-100 cursor-not-allowed font-medium'
-                    }`}
-                  >
-                    <span>{meta.shortLabel}</span>
-                    <span
-                      className={`font-mono-tabular text-[11px] ${
-                        isSelected
-                          ? 'text-blue-100 font-semibold'
-                          : 'text-stone-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5 pl-2 border-l border-stone-200 shrink-0">
-              <select
-                aria-label="篩選年段"
-                value={gradeFilter}
-                onChange={(e) => setGradeFilter(e.target.value as GradeFilter)}
-                className="h-8 pl-2 pr-5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] cursor-pointer"
+              <button
+                type="button"
+                onClick={() => handleChangeViewMode('cards')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
               >
-                {(
-                  [
-                    '全部年段',
-                    ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
-                  ] as GradeFilter[]
-                ).map((grade) => (
-                  <option key={grade} value={grade}>
-                    {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
-                  </option>
-                ))}
-              </select>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGradeFilter('全部年段');
-                    setSearchQuery('');
-                    scrollToHubTop();
-                  }}
-                  className="h-8 px-1.5 text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap"
-                >
-                  重設
-                </button>
-              )}
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>卡片</span>
+              </button>
             </div>
           </div>
         </div>
@@ -2036,10 +1859,7 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
       >
-        <div
-          ref={sectionsWrapperRef}
-          className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-44 sm:pb-52 space-y-4 [overflow-anchor:none]"
-        >
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
           {/* Compact Admin Notices & Errors */}
           {syncError && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
@@ -2149,26 +1969,22 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           )}
 
-          {/* Resources Listing: Grouped Directory or Section-Scoped Swipeable Cards */}
+          {/* Resources Listing: Grouped Directory or Flat Section Cards */}
           <div>
-            {filteredEntries.length === 0 ? (
-              <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center space-y-3">
+            {groupedDirectorySections.length === 0 ? (
+              <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto my-8">
                 <FolderOpen className="w-8 h-8 text-stone-400 mx-auto" />
                 <div className="font-editorial text-lg font-semibold text-stone-900">
                   找不到符合條件的教學資源
                 </div>
                 <p className="text-sm text-stone-500 max-w-md mx-auto">
-                  請試著放寬年段篩選條件，或清除搜尋關鍵字查看全部公開教案與研習筆記。
+                  請試著放寬分類或年段篩選條件，或清除搜尋關鍵字查看全部公開教案與研習筆記。
                 </p>
                 {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setGradeFilter('全部年段');
-                      setSearchQuery('');
-                      scrollToHubTop();
-                    }}
-                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+                    onClick={resetAllFilters}
+                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
                   >
                     顯示全部教學資源
                   </button>
@@ -2176,69 +1992,35 @@ export const TeachingResourcesHubModal: React.FC<
               </div>
             ) : viewMode === 'directory' ? (
               <div className="space-y-4">
-                {groupedDirectorySections.map((section) => {
-                  const isSectionFocused =
-                    effectiveActiveSectionId === section.id;
-                  const slideCls =
-                    sectionSlideAnim?.id === section.id
-                      ? sectionSlideAnim.dir === 'next'
-                        ? 'animate-channel-slide-next'
-                        : 'animate-channel-slide-prev'
-                      : '';
-                  return (
-                    <section
-                      key={section.id}
-                      id={`hub-sec-${section.id}`}
-                      className={`bg-white rounded-2xl overflow-hidden transition-all duration-200 ${slideCls} ${
-                        isSectionFocused
-                          ? 'border-2 border-[#1E3A8A] ring-2 ring-[#1E3A8A]/10 shadow-sm opacity-100'
-                          : 'border border-stone-200 opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <div
-                        className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 transition-colors ${
-                          isSectionFocused
-                            ? 'bg-[#EDF2FA] border-[#1E3A8A]/20'
-                            : 'bg-[#F7F4EE] border-stone-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
-                            {section.fullLabel}
-                          </h2>
-                        </div>
-                        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
-                          {section.entries.length} 筆
-                        </span>
-                      </div>
-                      <div className="divide-y divide-stone-100">
-                        {section.entries.map((entry) => renderDirectoryRow(entry))}
-                      </div>
-                    </section>
-                  );
-                })}
+                {groupedDirectorySections.map((section) => (
+                  <section
+                    key={section.id}
+                    id={`hub-sec-${section.id}`}
+                    className="bg-white rounded-2xl border border-stone-200 overflow-hidden"
+                  >
+                    <div className="px-4 py-2.5 border-b border-stone-200 bg-[#F7F4EE] flex items-center justify-between gap-2">
+                      <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
+                        {section.fullLabel}
+                      </h2>
+                      <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                        {section.entries.length} 筆
+                      </span>
+                    </div>
+                    <div className="divide-y divide-stone-100">
+                      {section.entries.map((entry) => renderDirectoryRow(entry))}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
-              <div className="space-y-4">
-                {groupedDirectorySections.map((section) => {
-                  const isSectionFocused =
-                    effectiveActiveSectionId === section.id;
-                  const slideCls =
-                    sectionSlideAnim?.id === section.id
-                      ? sectionSlideAnim.dir === 'next'
-                        ? 'animate-channel-slide-next'
-                        : 'animate-channel-slide-prev'
-                      : '';
-                  return (
-                    <HubSectionCardGrid
-                      key={section.id}
-                      section={section}
-                      isActiveSection={isSectionFocused}
-                      slideClassName={slideCls}
-                      renderCardBody={renderCardArticle}
-                    />
-                  );
-                })}
+              <div className="space-y-6">
+                {groupedDirectorySections.map((section) => (
+                  <HubSectionCardGrid
+                    key={section.id}
+                    section={section}
+                    renderCardBody={renderCardArticle}
+                  />
+                ))}
               </div>
             )}
           </div>

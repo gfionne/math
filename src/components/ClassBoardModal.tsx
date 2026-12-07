@@ -12,10 +12,13 @@ import {
   ExternalLink,
   FileDown,
   FolderOpen,
+  LayoutGrid,
+  List,
   Megaphone,
   Paperclip,
   Pin,
   Plus,
+  Search,
   Sheet,
   Trash2,
   Upload,
@@ -138,6 +141,8 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 }) => {
   const [activeCategory, setActiveCategory] =
     useState<ClassBoardCategory>(initialCategory);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'cards' | 'directory'>('cards');
   const [calendarCursor, setCalendarCursor] = useState<{
     year: number;
     month: number;
@@ -164,10 +169,12 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setActiveCategory(initialCategory);
+    setSearchQuery('');
     setIsEditorOpen(false);
     setConfirmDeleteId(null);
     setErrorMessage(null);
@@ -205,10 +212,17 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
     return counts;
   }, [visibleItems]);
 
-  const categoryItems = useMemo(
-    () => visibleItems.filter((item) => item.category === activeCategory),
-    [visibleItems, activeCategory],
-  );
+  const categoryItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return visibleItems.filter((item) => {
+      if (item.category !== activeCategory) return false;
+      if (!q) return true;
+      const hay = [item.title, item.summary, item.content, item.date, item.fileLabel]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [visibleItems, activeCategory, searchQuery]);
 
   // Calendar grid computation for 行事曆 tab
   const calendarDays = useMemo(() => {
@@ -246,7 +260,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
   }, [visibleItems]);
 
   const displayedCalendarItems = useMemo(() => {
-    const list = visibleItems.filter((i) => i.category === '行事曆');
+    const list = categoryItems;
     if (selectedCalendarDate) {
       return list.filter(
         (ev) =>
@@ -261,7 +275,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
     ).padStart(2, '0')}`;
     const inMonth = list.filter((ev) => ev.date.startsWith(prefix));
     return inMonth.length > 0 ? inMonth : list;
-  }, [visibleItems, selectedCalendarDate, calendarCursor]);
+  }, [categoryItems, selectedCalendarDate, calendarCursor]);
 
   if (!isOpen) return null;
 
@@ -427,49 +441,133 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
         </div>
       </header>
 
-      {/* Pinned 4 Fixed Category Tabs */}
+      {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile matching DomainCommunityModal) */}
       <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
-        <nav
-          aria-label="班網四大功能分頁"
-          className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-        >
-          {CLASS_BOARD_CATEGORIES.map((cat) => {
-            const meta = getCategoryMeta(cat);
-            const active = activeCategory === cat;
-            return (
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`搜尋 ${countsByCategory[activeCategory]} 則${activeCategory}標題或內容...`}
+                aria-label={`搜尋${activeCategory}`}
+                className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="清除搜尋"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div
+              className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+              role="group"
+              aria-label="切換瀏覽檢視模式"
+            >
               <button
-                key={cat}
                 type="button"
-                onClick={() => {
-                  setActiveCategory(cat);
-                  setIsEditorOpen(false);
-                }}
-                className={`h-8 px-3 text-xs rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
-                    : 'bg-[#F7F4EE]/70 text-stone-700 border-stone-200/80 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-white font-medium'
+                onClick={() => setViewMode('directory')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'directory'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
                 }`}
               >
-                {meta.icon}
-                <span>{meta.label}</span>
-                <span
-                  className={`font-mono-tabular text-[11px] ${
-                    active
-                      ? 'text-[var(--site-primary-contrast)]/85'
-                      : 'text-stone-400'
-                  }`}
-                >
-                  {countsByCategory[cat]}
-                </span>
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span>目錄</span>
               </button>
-            );
-          })}
-        </nav>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>卡片</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 min-w-0">
+            <select
+              aria-label="選擇班網功能分類"
+              value={activeCategory}
+              onChange={(e) => {
+                setActiveCategory(e.target.value as ClassBoardCategory);
+                setIsEditorOpen(false);
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+            >
+              {CLASS_BOARD_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat} ({countsByCategory[cat]})
+                </option>
+              ))}
+            </select>
+
+            {searchQuery.trim() !== '' && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+              >
+                重設
+              </button>
+            )}
+
+            <div
+              className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+              role="group"
+              aria-label="切換瀏覽檢視模式"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('directory')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'directory'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span>目錄</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>卡片</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-4">
+      <div
+        key={`classboard-scroll-${viewMode}`}
+        ref={scrollAreaRef}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+      >
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
           {errorMessage && (
             <div
               role="alert"
@@ -803,18 +901,18 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
             </form>
           )}
 
-          {/* Active Category Description Bar */}
-          <div className="flex items-center justify-between gap-2 text-xs text-stone-600">
-            <div className="flex items-center gap-1.5">
-              {currentMeta.icon}
-              <span className="font-semibold text-stone-900">
+          {/* Active Category Section Header */}
+          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                 {currentMeta.label}
+              </h2>
+              <span className="hidden sm:inline text-xs text-stone-500 truncate">
+                {currentMeta.description}
               </span>
-              <span className="text-stone-400">·</span>
-              <span>{currentMeta.description}</span>
             </div>
-            <span className="font-mono-tabular text-stone-500 whitespace-nowrap">
-              共 {categoryItems.length} 筆
+            <span className="text-xs font-mono-tabular font-semibold text-stone-500 shrink-0">
+              {categoryItems.length} 筆
             </span>
           </div>
 
@@ -936,85 +1034,126 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           {/* Items Feed */}
           {(activeCategory === '行事曆' ? displayedCalendarItems : categoryItems)
             .length === 0 ? (
-            <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-2.5">
+            <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-2.5 max-w-lg mx-auto my-6">
               <FolderOpen className="w-8 h-8 text-stone-400 mx-auto" />
               <p className="text-sm font-medium text-stone-700">
-                目前「{activeCategory}」尚無內容
+                {searchQuery.trim()
+                  ? `找不到符合「${searchQuery}」的${activeCategory}項目`
+                  : `目前「${activeCategory}」尚無內容`}
               </p>
-              {canManage && (
+              {searchQuery.trim() ? (
                 <button
                   type="button"
-                  onClick={openCreateForm}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5"
+                  onClick={() => setSearchQuery('')}
+                  className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)]"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>立即新增第一則{activeCategory}</span>
+                  清除搜尋
                 </button>
+              ) : (
+                canManage && (
+                  <button
+                    type="button"
+                    onClick={openCreateForm}
+                    className="px-4 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>立即新增第一則{activeCategory}</span>
+                  </button>
+                )
               )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ) : viewMode === 'directory' ? (
+            <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden divide-y divide-stone-100">
               {(activeCategory === '行事曆'
                 ? displayedCalendarItems
                 : categoryItems
               ).map((item) => {
                 const isConfirmingDel = confirmDeleteId === item.id;
                 return (
-                  <article
+                  <div
                     key={`${item.id}-${item.rowIndex ?? item.date}`}
-                    className={`bg-white border rounded-2xl p-4 sm:p-5 space-y-2.5 transition-colors ${
-                      item.isPinned
-                        ? 'border-[var(--site-primary-border)] shadow-xs'
-                        : 'border-stone-200'
-                    }`}
+                    className="px-4 py-3.5 hover:bg-[#FBF9F5] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          {item.isPinned && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--site-primary-soft)] text-[var(--site-primary)] font-semibold">
-                              <Pin className="w-3 h-3" />
-                              <span>置頂</span>
-                            </span>
-                          )}
-                          {!item.isPublished && canManage && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-medium">
-                              草稿（僅自己可見）
-                            </span>
-                          )}
-                          <span className="font-mono-tabular text-stone-500">
-                            {item.date}
-                            {item.endDate ? ` ~ ${item.endDate}` : ''}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-xs font-mono-tabular font-semibold text-[var(--site-primary)] shrink-0">
+                          {item.date}
+                          {item.endDate ? ` ~ ${item.endDate}` : ''}
+                        </span>
+                        {item.isPinned && (
+                          <span className="text-xs font-semibold text-[#9A3412] shrink-0">
+                            置頂
                           </span>
-                        </div>
-                        <h3 className="font-editorial text-base sm:text-lg font-bold text-stone-950 break-words">
+                        )}
+                        {!item.isPublished && canManage && (
+                          <span className="text-xs font-semibold text-amber-800 shrink-0">
+                            草稿
+                          </span>
+                        )}
+                        <span className="font-editorial text-base sm:text-[17px] font-bold text-stone-950 leading-snug">
                           {item.title}
-                        </h3>
+                        </span>
                       </div>
+                      {(item.summary || item.content) && (
+                        <p className="text-xs text-stone-600 line-clamp-1">
+                          {item.summary || item.content}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {item.fileUrl &&
+                        (isEmbeddedReaderDocumentUrl(item.fileUrl) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setViewingEbook(
+                                classBoardItemToEbookResource(
+                                  item,
+                                  ownerName || siteTitle,
+                                ),
+                              )
+                            }
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                            <span>閱讀電子書</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={item.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            <span>{item.fileLabel || '附件'}</span>
+                          </a>
+                        ))}
 
                       {canManage && (
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <>
                           <button
                             type="button"
                             onClick={() => openEditForm(item)}
-                            className="p-2 text-stone-500 hover:text-[var(--site-primary)] rounded-lg hover:bg-stone-100 transition-colors"
+                            className="min-h-[36px] min-w-[36px] p-1.5 text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center justify-center"
                             aria-label={`編輯 ${item.title}`}
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           {isConfirmingDel ? (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() => void handleDelete(item)}
-                                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700"
+                                className="min-h-[36px] px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700"
                               >
                                 確認刪除
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-2 py-1 text-xs text-stone-600 bg-stone-100 rounded-lg"
+                                className="min-h-[36px] px-2 py-1 text-xs text-stone-600 bg-stone-100 rounded-lg"
                               >
                                 取消
                               </button>
@@ -1023,30 +1162,116 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
-                              className="p-2 text-stone-500 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+                              className="min-h-[36px] min-w-[36px] p-1.5 text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center justify-center"
                               aria-label={`刪除 ${item.title}`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {(activeCategory === '行事曆'
+                ? displayedCalendarItems
+                : categoryItems
+              ).map((item) => {
+                const isConfirmingDel = confirmDeleteId === item.id;
+                return (
+                  <article
+                    key={`${item.id}-${item.rowIndex ?? item.date}`}
+                    className={`bg-white border rounded-2xl p-5 space-y-2.5 transition-colors flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.04)] ${
+                      item.isPinned
+                        ? 'border-[var(--site-primary-border)]'
+                        : 'border-stone-200/90'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <span className="font-mono-tabular font-semibold text-[var(--site-primary)]">
+                              {item.date}
+                              {item.endDate ? ` ~ ${item.endDate}` : ''}
+                            </span>
+                            {item.isPinned && (
+                              <span className="inline-flex items-center gap-1 text-[#9A3412] font-semibold">
+                                <Pin className="w-3 h-3" />
+                                <span>置頂</span>
+                              </span>
+                            )}
+                            {!item.isPublished && canManage && (
+                              <span className="text-amber-800 font-semibold">
+                                草稿
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-editorial text-lg font-bold text-stone-950 break-words leading-snug">
+                            {item.title}
+                          </h3>
+                        </div>
+
+                        {canManage && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(item)}
+                              className="p-2 text-stone-500 hover:text-[var(--site-primary)] rounded-lg hover:bg-stone-100 transition-colors"
+                              aria-label={`編輯 ${item.title}`}
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            {isConfirmingDel ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDelete(item)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700"
+                                >
+                                  確認刪除
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 text-xs text-stone-600 bg-stone-100 rounded-lg"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(item.id)}
+                                className="p-2 text-stone-500 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+                                aria-label={`刪除 ${item.title}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {item.summary && (
+                        <p className="text-xs sm:text-sm font-medium text-stone-700">
+                          {item.summary}
+                        </p>
+                      )}
+
+                      {item.content && (
+                        <div className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
+                          {item.content}
                         </div>
                       )}
                     </div>
 
-                    {item.summary && (
-                      <p className="text-xs sm:text-sm font-medium text-stone-700">
-                        {item.summary}
-                      </p>
-                    )}
-
-                    {item.content && (
-                      <div className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
-                        {item.content}
-                      </div>
-                    )}
-
                     {item.fileUrl && (
-                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                      <div className="pt-2.5 mt-1 border-t border-stone-100 flex flex-wrap items-center gap-2">
                         {isEmbeddedReaderDocumentUrl(item.fileUrl) ? (
                           <>
                             <button
@@ -1059,7 +1284,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                                   ),
                                 )
                               }
-                              className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors"
+                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors"
                             >
                               <BookOpen className="w-3.5 h-3.5 shrink-0" />
                               <span>閱讀電子書</span>
@@ -1068,7 +1293,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                               href={item.fileUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-xl hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors"
+                              className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors"
                             >
                               {activeCategory === '檔案下載' ? (
                                 <Download className="w-3.5 h-3.5 shrink-0" />
@@ -1083,7 +1308,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                             href={item.fileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors"
                           >
                             {activeCategory === '檔案下載' ? (
                               <Download className="w-3.5 h-3.5 shrink-0" />

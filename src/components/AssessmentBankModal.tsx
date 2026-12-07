@@ -275,6 +275,14 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
     });
   }, [publishedQuestions]);
 
+  const gradeCountsInBank = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const q of publishedQuestions) {
+      map.set(q.grade, (map.get(q.grade) ?? 0) + 1);
+    }
+    return map;
+  }, [publishedQuestions]);
+
   const wrongQuestionIds = useMemo(() => {
     const ids = new Set<string>();
     Object.entries(attempts).forEach(([qId, rec]) => {
@@ -844,9 +852,183 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
         </div>
       </header>
 
+      {/* Compact Filter Bar (Unified single-row desktop / 2-row mobile without wrapped button clusters) */}
+      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+        {!isTeacherAdmin || mode === 'practice' ? (
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentIdx(0);
+                    setShowSummaryReport(false);
+                  }}
+                  placeholder={`搜尋 ${publishedQuestions.length} 題單元、題目或學年度...`}
+                  aria-label="搜尋學力檢測試題"
+                  className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setCurrentIdx(0);
+                      setShowSummaryReport(false);
+                    }}
+                    aria-label="清除搜尋"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 min-w-0">
+              <select
+                aria-label="篩選練習年級"
+                value={gradeFilter}
+                onChange={(e) => {
+                  setGradeFilter(e.target.value);
+                  setCurrentIdx(0);
+                  setShowSummaryReport(false);
+                }}
+                className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+              >
+                <option value="全部年級">
+                  全部年級 ({publishedQuestions.length})
+                </option>
+                {availableGradesInBank.map((g) => (
+                  <option key={g} value={g}>
+                    {g} ({gradeCountsInBank.get(g) ?? 0})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="篩選認知層次"
+                value={cognitiveFilter}
+                onChange={(e) => {
+                  setCognitiveFilter(e.target.value as CognitiveFilter);
+                  setCurrentIdx(0);
+                  setShowSummaryReport(false);
+                }}
+                className="flex-1 md:flex-initial md:w-32 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+              >
+                <option value="全部層次">全部層次</option>
+                {ASSESSMENT_COGNITIVE_LEVELS.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="篩選題型"
+                value={typeFilter}
+                onChange={(e) => {
+                  setTypeFilter(e.target.value as TypeFilter);
+                  setCurrentIdx(0);
+                  setShowSummaryReport(false);
+                }}
+                className="flex-1 md:flex-initial md:w-32 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+              >
+                <option value="全部題型">全部題型</option>
+                <option value="single-choice">單選題</option>
+                <option value="constructed-response">建構反應題</option>
+              </select>
+
+              {(gradeFilter !== '全部年級' ||
+                cognitiveFilter !== '全部層次' ||
+                typeFilter !== '全部題型' ||
+                searchQuery.trim() !== '' ||
+                wrongOnlyMode) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGradeFilter('全部年級');
+                    setCognitiveFilter('全部層次');
+                    setTypeFilter('全部題型');
+                    setSearchQuery('');
+                    setWrongOnlyMode(false);
+                    setCurrentIdx(0);
+                    setShowSummaryReport(false);
+                  }}
+                  className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  重設
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={manageSearchQuery}
+                  onChange={(e) => setManageSearchQuery(e.target.value)}
+                  placeholder={`搜尋 ${questions.length} 題題號、單元或題幹...`}
+                  aria-label="搜尋管理題庫"
+                  className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                />
+                {manageSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setManageSearchQuery('')}
+                    aria-label="清除搜尋"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 min-w-0">
+              <select
+                aria-label="篩選管理年級"
+                value={manageGradeFilter}
+                onChange={(e) => setManageGradeFilter(e.target.value)}
+                className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+              >
+                <option value="全部年級">
+                  全部年級 ({questions.length})
+                </option>
+                {ASSESSMENT_GRADES.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+
+              {(manageGradeFilter !== '全部年級' ||
+                manageSearchQuery.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManageGradeFilter('全部年級');
+                    setManageSearchQuery('');
+                  }}
+                  className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  重設
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Main Scrollable Workspace */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-6">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
           {syncError && (
             <div
               role="alert"
@@ -865,169 +1047,92 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
 
           {!isTeacherAdmin || mode === 'practice' ? (
             <>
-              {/* Practice Filter Bar + Live KPI Score Strip */}
-              <section className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="relative flex-1 min-w-0">
-                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        setCurrentIdx(0);
-                        setShowSummaryReport(false);
-                      }}
-                      placeholder="搜尋數學單元、題目關鍵字或學年度（例如：分數、四捨五入、折扣）..."
-                      className="w-full h-10 pl-9 pr-3 text-sm text-stone-900 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {wrongQuestionIds.size > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWrongOnlyMode((prev) => !prev);
-                          setCurrentIdx(0);
-                          setShowSummaryReport(false);
-                        }}
-                        className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                          wrongOnlyMode
-                            ? 'bg-red-600 text-white border-red-600'
-                            : 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
-                        }`}
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>
-                          {wrongOnlyMode
-                            ? '返回全部題目'
-                            : `只練錯題 (${wrongQuestionIds.size})`}
-                        </span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setShowSummaryReport((prev) => !prev)}
-                      disabled={practiceStats.answered === 0}
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
-                    >
-                      <ClipboardCheck className="w-3.5 h-3.5" />
-                      <span>
-                        {showSummaryReport ? '回到題目練習' : '檢視診斷報告'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleResetPractice}
-                      disabled={Object.keys(attempts).length === 0}
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>重設練習</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Filter Controls Row */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-3 border-t border-stone-100">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs text-stone-500 mr-1">年級：</span>
-                    {['全部年級', ...availableGradesInBank].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => {
-                          setGradeFilter(g);
-                          setCurrentIdx(0);
-                          setShowSummaryReport(false);
-                        }}
-                        className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                          gradeFilter === g
-                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                            : 'bg-white text-stone-700 border-stone-200 hover:border-stone-400'
-                        }`}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {(['全部層次', ...ASSESSMENT_COGNITIVE_LEVELS] as CognitiveFilter[]).map(
-                        (lvl) => (
-                          <button
-                            key={lvl}
-                            type="button"
-                            onClick={() => {
-                              setCognitiveFilter(lvl);
-                              setCurrentIdx(0);
-                              setShowSummaryReport(false);
-                            }}
-                            className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                              cognitiveFilter === lvl
-                                ? 'bg-stone-900 text-white border-stone-900'
-                                : 'bg-white text-stone-700 border-stone-200 hover:border-stone-400'
-                            }`}
-                          >
-                            {lvl}
-                          </button>
-                        ),
-                      )}
-                    </div>
-
-                    <select
-                      aria-label="篩選題型"
-                      value={typeFilter}
-                      onChange={(e) => {
-                        setTypeFilter(e.target.value as TypeFilter);
-                        setCurrentIdx(0);
-                        setShowSummaryReport(false);
-                      }}
-                      className="h-8 px-2.5 text-xs font-medium text-stone-800 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    >
-                      <option value="全部題型">全部題型</option>
-                      <option value="single-choice">單選題</option>
-                      <option value="constructed-response">建構反應題</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Live Tabular Practice Strip */}
-                <div className="pt-3 border-t border-stone-100 grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div>
-                    <div className="text-xs text-stone-500">篩選題庫總數</div>
-                    <div className="font-mono-tabular text-lg font-semibold text-stone-950 mt-0.5">
-                      {practiceStats.answered} / {practiceStats.total} 題已作答
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-stone-500">答對題數</div>
-                    <div className="font-mono-tabular text-lg font-semibold text-emerald-700 mt-0.5">
-                      {practiceStats.correct} 題
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-stone-500">即時正確率</div>
-                    <div className="font-mono-tabular text-lg font-semibold text-[#1E3A8A] mt-0.5">
+              {/* Compact Live KPI Score Strip + Quick Practice Actions */}
+              <section className="bg-white border border-stone-200 rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                  <span className="font-mono-tabular text-stone-700">
+                    已作答{' '}
+                    <strong className="text-stone-950 font-semibold">
+                      {practiceStats.answered} / {practiceStats.total}
+                    </strong>{' '}
+                    題
+                  </span>
+                  <span className="text-stone-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono-tabular text-stone-700">
+                    答對{' '}
+                    <strong className="text-emerald-700 font-semibold">
+                      {practiceStats.correct}
+                    </strong>{' '}
+                    題
+                  </span>
+                  <span className="text-stone-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono-tabular text-stone-700">
+                    正確率{' '}
+                    <strong className="text-[var(--site-primary)] font-semibold">
                       {practiceStats.answered > 0
                         ? `${practiceStats.accuracy}%`
                         : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-stone-500">
-                      題庫來源分頁
-                    </div>
-                    <div className="text-xs sm:text-sm font-medium text-stone-800 mt-1 truncate">
-                      {hasRemoteAssessmentTab
-                        ? `Google Sheet · ${activeTabName}`
-                        : '內建示範題庫（可由教師同步分頁）'}
-                    </div>
-                  </div>
+                    </strong>
+                  </span>
+                  <span className="hidden lg:inline text-stone-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="hidden lg:inline text-stone-500 truncate max-w-[240px]">
+                    {hasRemoteAssessmentTab
+                      ? `分頁：${activeTabName}`
+                      : '內建示範題庫'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {wrongQuestionIds.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWrongOnlyMode((prev) => !prev);
+                        setCurrentIdx(0);
+                        setShowSummaryReport(false);
+                      }}
+                      className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        wrongOnlyMode
+                          ? 'bg-red-600 text-white border-red-600'
+                          : 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+                      }`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>
+                        {wrongOnlyMode
+                          ? '返回全部題目'
+                          : `只練錯題 (${wrongQuestionIds.size})`}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSummaryReport((prev) => !prev)}
+                    disabled={practiceStats.answered === 0}
+                    className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5" />
+                    <span>
+                      {showSummaryReport ? '回到題目練習' : '檢視診斷報告'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleResetPractice}
+                    disabled={Object.keys(attempts).length === 0}
+                    className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>重設練習</span>
+                  </button>
                 </div>
               </section>
 
@@ -1829,36 +1934,13 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
 
               {/* Teacher Question Bank List */}
               <section className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
-                <div className="px-4 sm:px-5 py-3.5 bg-[#F7F4EE] border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-stone-950">
-                    <span>分頁「{activeTabName}」題庫清單</span>
-                    <span className="font-mono-tabular text-xs font-medium text-stone-500">
-                      （共 {managedQuestions.length} 題）
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="search"
-                      value={manageSearchQuery}
-                      onChange={(e) => setManageSearchQuery(e.target.value)}
-                      placeholder="搜尋題號、單元或題幹..."
-                      className="h-8 px-2.5 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    />
-                    <select
-                      aria-label="篩選管理年級"
-                      value={manageGradeFilter}
-                      onChange={(e) => setManageGradeFilter(e.target.value)}
-                      className="h-8 px-2 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    >
-                      <option value="全部年級">全部年級</option>
-                      {ASSESSMENT_GRADES.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className="px-4 py-2.5 bg-[#F7F4EE] border-b border-stone-200 flex items-center justify-between gap-2">
+                  <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
+                    分頁「{activeTabName}」題庫清單
+                  </h2>
+                  <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                    {managedQuestions.length} 題
+                  </span>
                 </div>
 
                 {managedQuestions.length === 0 ? (
