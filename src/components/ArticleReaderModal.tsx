@@ -295,18 +295,15 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     const hasAttachedDoc = Boolean(
       post?.embedUrl && isEmbeddedReaderDocumentUrl(post.embedUrl),
     );
-    const hasLongBody = Boolean(post && (post.content || '').trim().length >= 360);
-    if (
+    const isEbookPost = Boolean(
       post &&
-      (!hasAttachedDoc || hasLongBody) &&
-      (post.title.includes('電子書') || post.category.includes('電子書'))
-    ) {
-      setReadingMode('flipbook');
-    } else {
-      setReadingMode('scroll');
-    }
+        (hasAttachedDoc ||
+          post.title.includes('電子書') ||
+          post.category.includes('電子書')),
+    );
+    setReadingMode(isEbookPost ? 'flipbook' : 'scroll');
     scrollBodyRef.current?.scrollTo({top: 0});
-  }, [post?.slug, post?.title, post?.category, post?.embedUrl, post?.content]);
+  }, [post?.slug, post?.title, post?.category, post?.embedUrl]);
 
   const hasSchoolSignInHandler = Boolean(onRequestSchoolSignIn);
   const isFeaturedPublic = Boolean(post?.isFeatured && post.status !== 'Draft');
@@ -376,9 +373,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       onOpenPostEbook &&
       isEmbeddedReaderDocumentUrl(post.embedUrl),
   );
-  const hasSubstantialArticleBody = (post.content || '').trim().length >= 360;
-  const showReadingModeToggle =
-    !isLocked && (!hasAttachedEbook || hasSubstantialArticleBody);
+  const showReadingModeToggle = !isLocked;
 
   const handleCopyPermalink = async () => {
     const url = new URL(window.location.href);

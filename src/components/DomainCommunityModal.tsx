@@ -105,6 +105,8 @@ function formatSummaryPreview(raw?: string): string {
   return raw
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/__(.*?)__/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .trim();
