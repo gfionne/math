@@ -100,6 +100,16 @@ interface DomainCommunityModalProps {
 
 type CommunityViewMode = 'directory' | 'cards';
 
+function formatSummaryPreview(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .trim();
+}
+
 export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   isOpen,
   onClose,
@@ -143,7 +153,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   disableEscapeClose = false,
 }) => {
   const [viewMode, setViewMode] = useState<CommunityViewMode>('cards');
-  const [activeTopic, setActiveTopic] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Streamlined Quick PDF / Ebook Upload Modal State
@@ -175,14 +184,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     embedLabel: '',
   });
 
-  // Scroll & scroll-spy refs matching TeachingResourcesHubModal
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
-  const sectionsWrapperRef = useRef<HTMLDivElement | null>(null);
-  const categoryStripRef = useRef<HTMLDivElement | null>(null);
-  const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const scrollSpyLockUntilRef = useRef<number>(0);
 
-  // Scope posts by year, draft toggle, and search query so topic jump strip always covers all matching categories
+  // Scope posts by year, draft toggle, and search query
   const scopedPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return posts
@@ -220,126 +224,17 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
       });
   }, [posts, includeDrafts, selectedYear, searchQuery, checkPostLocked]);
 
-  const groupedSections = useMemo<TopicGroup[]>(
+  const allTopicSections = useMemo<TopicGroup[]>(
     () => groupPostsByTopic(scopedPosts, '全部分類'),
     [scopedPosts],
   );
 
-  const effectiveActiveTopic = useMemo(() => {
-    if (
-      activeTopic &&
-      groupedSections.some((g) => g.topic === activeTopic)
-    ) {
-      return activeTopic;
-    }
-    return groupedSections[0]?.topic ?? null;
-  }, [activeTopic, groupedSections]);
-
-  // Center active topic button in pinned horizontal strip
-  useEffect(() => {
-    if (!isOpen || isLocked || !effectiveActiveTopic) return;
-    const strip = categoryStripRef.current;
-    const btn = categoryTabRefs.current[effectiveActiveTopic];
-    if (!strip || !btn) return;
-    const targetLeft =
-      btn.offsetLeft - strip.clientWidth / 2 + btn.offsetWidth / 2;
-    strip.scrollTo({left: Math.max(0, targetLeft), behavior: 'smooth'});
-  }, [isOpen, isLocked, effectiveActiveTopic]);
-
-  // Scroll-spy sync on vertical scroll
-  useEffect(() => {
-    const scroller = scrollAreaRef.current;
-    if (!isOpen || isLocked || !scroller || groupedSections.length === 0) return;
-
-    let rafId = 0;
-
-    const updateActiveFromScroll = () => {
-      rafId = 0;
-      if (Date.now() < scrollSpyLockUntilRef.current) return;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const anchorY = scrollerRect.top + 36;
-      const nearBottom =
-        scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight) <=
-        24;
-
-      if (nearBottom) {
-        const last = groupedSections[groupedSections.length - 1];
-        if (last) {
-          setActiveTopic((prev) => (prev === last.topic ? prev : last.topic));
-        }
-        return;
-      }
-
-      let bestTopic = groupedSections[0].topic;
-      for (const grp of groupedSections) {
-        const idx = groupedSections.indexOf(grp);
-        const el = document.getElementById(`community-sec-${idx}`);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= anchorY) {
-          bestTopic = grp.topic;
-        }
-      }
-      setActiveTopic((prev) => (prev === bestTopic ? prev : bestTopic));
-    };
-
-    const scheduleSync = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(updateActiveFromScroll);
-    };
-
-    const cancelLock = () => {
-      scrollSpyLockUntilRef.current = 0;
-    };
-
-    scheduleSync();
-    scroller.addEventListener('scroll', scheduleSync, {passive: true});
-    scroller.addEventListener('touchstart', cancelLock, {passive: true});
-    scroller.addEventListener('wheel', cancelLock, {passive: true});
-
-    const wrapper = sectionsWrapperRef.current;
-    const resizeObserver =
-      wrapper && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => scheduleSync())
-        : null;
-    if (wrapper && resizeObserver) {
-      resizeObserver.observe(wrapper);
-    }
-
-    return () => {
-      scroller.removeEventListener('scroll', scheduleSync);
-      scroller.removeEventListener('touchstart', cancelLock);
-      scroller.removeEventListener('wheel', cancelLock);
-      resizeObserver?.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [isOpen, isLocked, viewMode, groupedSections]);
-
-  // If opened from a homepage topic filter, scroll to that topic section cleanly
-  useEffect(() => {
-    if (!isOpen || isLocked || groupedSections.length === 0) return;
+  const visibleSections = useMemo<TopicGroup[]>(() => {
     if (selectedCategory && selectedCategory !== '全部分類') {
-      const idx = groupedSections.findIndex(
-        (g) => g.topic === selectedCategory,
-      );
-      if (idx !== -1) {
-        setActiveTopic(selectedCategory);
-        requestAnimationFrame(() => {
-          const scroller = scrollAreaRef.current;
-          const el = document.getElementById(`community-sec-${idx}`);
-          if (scroller && el) {
-            const scrollerRect = scroller.getBoundingClientRect();
-            const elRect = el.getBoundingClientRect();
-            const targetTop = Math.max(
-              0,
-              scroller.scrollTop + (elRect.top - scrollerRect.top) - 12,
-            );
-            scrollSpyLockUntilRef.current = Date.now() + 700;
-            scroller.scrollTo({top: targetTop, behavior: 'smooth'});
-          }
-        });
-      }
+      return allTopicSections.filter((grp) => grp.topic === selectedCategory);
     }
-  }, [isOpen, isLocked, selectedCategory, groupedSections]);
+    return allTopicSections;
+  }, [allTopicSections, selectedCategory]);
 
   // Escape key closes quick PDF modal or full-screen hub
   useEffect(() => {
@@ -358,38 +253,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, disableEscapeClose, isQuickPdfModalOpen, onClose]);
 
-  const scrollToTopicSection = useCallback(
-    (topic: string, idx: number) => {
-      const scroller = scrollAreaRef.current;
-      const el = document.getElementById(`community-sec-${idx}`);
-      scrollSpyLockUntilRef.current = Date.now() + 700;
-      setActiveTopic(topic);
-      if (scroller && el) {
-        const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        const targetTop = Math.max(
-          0,
-          scroller.scrollTop + (elRect.top - scrollerRect.top) - 12,
-        );
-        scroller.scrollTo({top: targetTop, behavior: 'smooth'});
-      }
-    },
-    [],
-  );
-
-  const scrollToTop = useCallback(() => {
-    scrollSpyLockUntilRef.current = Date.now() + 700;
-    setActiveTopic(groupedSections[0]?.topic ?? null);
-    if (selectedCategory !== '全部分類') {
-      onSelectCategory('全部分類');
-    }
-    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-  }, [groupedSections, selectedCategory, onSelectCategory]);
-
   const handleChangeViewMode = useCallback(
     (nextMode: CommunityViewMode) => {
       if (nextMode === viewMode) return;
-      scrollSpyLockUntilRef.current = 0;
       setViewMode(nextMode);
     },
     [viewMode],
@@ -408,7 +274,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     const preferredCat =
       selectedCategory && selectedCategory !== '全部分類'
         ? selectedCategory
-        : effectiveActiveTopic || '領域會議';
+        : allTopicSections[0]?.topic || '領域會議';
     const preferredYear =
       selectedYear && selectedYear !== '全部年度'
         ? selectedYear
@@ -427,7 +293,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
       embedLabel: '',
     });
     setIsQuickPdfModalOpen(true);
-  }, [canEdit, selectedCategory, selectedYear, effectiveActiveTopic]);
+  }, [canEdit, selectedCategory, selectedYear, allTopicSections]);
 
   const stageSelectedPdfIntoDraft = (file: File) => {
     setStagedPdfFile(file);
@@ -541,7 +407,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   if (!isOpen) return null;
 
   const hasAnyFilter =
-    searchQuery.trim() !== '' || selectedYear !== '全部年度';
+    searchQuery.trim() !== '' ||
+    selectedYear !== '全部年度' ||
+    selectedCategory !== '全部分類';
 
   const renderEmbedIcon = (provider: string) => {
     if (provider === 'Google Meet') {
@@ -784,20 +652,19 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* Pinned 2-Row Filter & Category Strip (matches TeachingResourcesHubModal) */}
-          <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20 shadow-[0_4px_14px_-8px_rgba(28,25,23,0.12)]">
-            <div className="max-w-7xl mx-auto space-y-2">
-              {/* Row 1: Search + Count + View Toggle */}
-              <div className="flex items-center gap-2 min-w-0">
+          {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
+          <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="relative flex-1 min-w-0">
                   <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchQueryChange(e.target.value)}
-                    placeholder={`搜尋 ${posts.length} 篇文章、會議紀錄或作者...`}
+                    placeholder={`搜尋 ${posts.length} 篇文章或作者...`}
                     aria-label="搜尋領域社群文章"
-                    className="w-full h-8.5 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                    className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                   />
                   {searchQuery && (
                     <button
@@ -811,19 +678,15 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   )}
                 </div>
 
-                <span className="hidden sm:inline text-xs font-mono-tabular text-stone-500 whitespace-nowrap shrink-0">
-                  共 {scopedPosts.length} 篇
-                </span>
-
                 <div
-                  className="inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+                  className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
                   role="group"
                   aria-label="切換瀏覽檢視模式"
                 >
                   <button
                     type="button"
                     onClick={() => handleChangeViewMode('directory')}
-                    className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                       viewMode === 'directory'
                         ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                         : 'text-stone-600 hover:text-stone-950'
@@ -835,7 +698,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleChangeViewMode('cards')}
-                    className={`h-7.5 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                       viewMode === 'cards'
                         ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                         : 'text-stone-600 hover:text-stone-950'
@@ -847,97 +710,92 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Horizontal Category Jump Strip + Year / Drafts Filters */}
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-100 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <select
+                  aria-label="篩選領域社群分類"
+                  value={selectedCategory}
+                  onChange={(e) => {
+                    onSelectCategory(e.target.value);
+                    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+                  }}
+                  className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+                >
+                  <option value="全部分類">
+                    全部分類 ({scopedPosts.length})
+                  </option>
+                  {allTopicSections.map((grp) => (
+                    <option key={grp.topic} value={grp.topic}>
+                      {grp.topic} ({grp.posts.length})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="篩選領域社群學年度"
+                  value={selectedYear}
+                  onChange={(e) => onSelectYear(e.target.value)}
+                  className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr === '全部年度'
+                        ? '全部年度'
+                        : `${yr} (${yearCounts.get(yr) ?? 0})`}
+                    </option>
+                  ))}
+                </select>
+
+                {canShowDraftsToggle && (
+                  <label className="hidden sm:inline-flex px-2.5 h-9 items-center gap-1.5 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={includeDrafts}
+                      onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
+                      className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
+                    />
+                    <span>草稿</span>
+                  </label>
+                )}
+
+                {hasAnyFilter && (
+                  <button
+                    type="button"
+                    onClick={onResetFilters}
+                    className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    重設
+                  </button>
+                )}
+
                 <div
-                  ref={categoryStripRef}
-                  role="tablist"
-                  aria-label="領域社群類別導覽"
-                  className="relative flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth"
+                  className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+                  role="group"
+                  aria-label="切換瀏覽檢視模式"
                 >
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={false}
-                    onClick={scrollToTop}
-                    className="sticky left-0 z-10 h-8 px-2.5 mr-1 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 bg-white text-stone-700 border border-stone-200 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] font-semibold shadow-2xs"
+                    onClick={() => handleChangeViewMode('directory')}
+                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                      viewMode === 'directory'
+                        ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-950'
+                    }`}
                   >
-                    <span>全部</span>
-                    <span className="font-mono-tabular text-[11px] text-stone-400">
-                      {scopedPosts.length}
-                    </span>
+                    <List className="w-3.5 h-3.5 shrink-0" />
+                    <span>目錄</span>
                   </button>
-
-                  {groupedSections.map((grp, idx) => {
-                    const isSelected = effectiveActiveTopic === grp.topic;
-                    return (
-                      <button
-                        key={grp.topic}
-                        ref={(el) => {
-                          categoryTabRefs.current[grp.topic] = el;
-                        }}
-                        type="button"
-                        role="tab"
-                        aria-selected={isSelected}
-                        onClick={() => scrollToTopicSection(grp.topic, idx)}
-                        className={`h-8 px-2.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                          isSelected
-                            ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-bold shadow-xs ring-2 ring-[var(--site-primary)]/20'
-                            : 'text-stone-600 bg-[#F7F4EE]/70 border border-stone-200/80 hover:text-[var(--site-primary)] hover:bg-white font-medium'
-                        }`}
-                      >
-                        <span>{grp.topic}</span>
-                        <span
-                          className={`font-mono-tabular text-[11px] ${
-                            isSelected
-                              ? 'text-[var(--site-primary-contrast)]/85 font-semibold'
-                              : 'text-stone-400'
-                          }`}
-                        >
-                          {grp.posts.length}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-1.5 pl-2 border-l border-stone-200 shrink-0">
-                  <select
-                    aria-label="篩選領域社群學年度"
-                    value={selectedYear}
-                    onChange={(e) => onSelectYear(e.target.value)}
-                    className="h-8 pl-2 pr-5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => handleChangeViewMode('cards')}
+                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                      viewMode === 'cards'
+                        ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-950'
+                    }`}
                   >
-                    {availableYears.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr === '全部年度'
-                          ? '全部年度'
-                          : `${yr} (${yearCounts.get(yr) ?? 0})`}
-                      </option>
-                    ))}
-                  </select>
-
-                  {canShowDraftsToggle && (
-                    <label className="hidden sm:inline-flex px-2 h-8 items-center gap-1.5 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={includeDrafts}
-                        onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
-                        className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
-                      />
-                      <span>草稿</span>
-                    </label>
-                  )}
-
-                  {hasAnyFilter && (
-                    <button
-                      type="button"
-                      onClick={onResetFilters}
-                      className="h-8 px-1.5 text-xs font-medium text-[var(--site-primary)] hover:underline whitespace-nowrap"
-                    >
-                      重設
-                    </button>
-                  )}
+                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                    <span>卡片</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -949,11 +807,8 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
             ref={scrollAreaRef}
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
           >
-            <div
-              ref={sectionsWrapperRef}
-              className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-28 sm:pb-36 space-y-4 [overflow-anchor:none]"
-            >
-              {groupedSections.length === 0 ? (
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+              {visibleSections.length === 0 ? (
                 <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto my-8">
                   <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
                   {posts.length === 0 ? (
@@ -997,7 +852,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   ) : (
                     <>
                       <p className="text-sm text-stone-600">
-                        找不到符合目前學年度或關鍵字篩選的領域社群文章。
+                        找不到符合目前分類、學年度或關鍵字篩選的領域社群文章。
                       </p>
                       <button
                         type="button"
@@ -1011,34 +866,21 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 </div>
               ) : viewMode === 'directory' ? (
                 <div className="space-y-4">
-                  {groupedSections.map((grp, secIdx) => {
-                    const isSectionFocused = effectiveActiveTopic === grp.topic;
-                    return (
-                      <section
-                        key={grp.topic}
-                        id={`community-sec-${secIdx}`}
-                        className={`bg-white rounded-2xl overflow-hidden transition-all duration-200 ${
-                          isSectionFocused
-                            ? 'border-2 border-[var(--site-primary)] ring-2 ring-[var(--site-primary)]/10 shadow-sm'
-                            : 'border border-stone-200'
-                        }`}
-                      >
-                        <div
-                          className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 transition-colors ${
-                            isSectionFocused
-                              ? 'bg-[#EDF2FA] border-[var(--site-primary)]/20'
-                              : 'bg-[#F7F4EE] border-stone-200'
-                          }`}
-                        >
-                          <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
-                            {grp.topic}
-                          </h2>
-                          <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
-                            {grp.posts.length} 篇
-                          </span>
-                        </div>
+                  {visibleSections.map((grp) => (
+                    <section
+                      key={grp.topic}
+                      className="bg-white rounded-2xl border border-stone-200 overflow-hidden"
+                    >
+                      <div className="px-4 py-2.5 border-b border-stone-200 bg-[#F7F4EE] flex items-center justify-between gap-2">
+                        <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
+                          {grp.topic}
+                        </h2>
+                        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                          {grp.posts.length} 篇
+                        </span>
+                      </div>
 
-                        <div className="divide-y divide-stone-100">
+                      <div className="divide-y divide-stone-100">
                           {grp.posts.map((post, idx) => {
                             const locked = checkPostLocked(post);
                             const canOpenEbook = Boolean(
@@ -1056,7 +898,8 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                 <div className="min-w-0 flex-1 space-y-1">
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                     <span className="text-xs font-mono-tabular font-semibold text-[var(--site-primary)] shrink-0">
-                                      {post.academicYear} 學年度
+                                      {normalizeAcademicYear(post.academicYear) ||
+                                        post.academicYear}
                                     </span>
                                     <span className="text-stone-300 text-xs">·</span>
                                     <span className="text-xs font-mono-tabular text-stone-500 shrink-0">
@@ -1081,7 +924,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                   </div>
                                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
                                     <span className="line-clamp-1 text-stone-600">
-                                      {post.summary}
+                                      {formatSummaryPreview(post.summary)}
                                     </span>
                                     <span className="hidden md:inline text-stone-300">
                                       |
@@ -1139,39 +982,22 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           })}
                         </div>
                       </section>
-                    );
-                  })}
+                    ))}
                 </div>
               ) : (
-                <div className="space-y-5">
-                  {groupedSections.map((grp, secIdx) => {
-                    const isSectionFocused = effectiveActiveTopic === grp.topic;
-                    return (
-                      <section
-                        key={grp.topic}
-                        id={`community-sec-${secIdx}`}
-                        className={`bg-white rounded-2xl overflow-hidden transition-all duration-200 ${
-                          isSectionFocused
-                            ? 'border border-[var(--site-primary)]/45 shadow-sm'
-                            : 'border border-stone-200'
-                        }`}
-                      >
-                        <div
-                          className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 transition-colors ${
-                            isSectionFocused
-                              ? 'bg-[#EDF2FA] border-[var(--site-primary)]/20'
-                              : 'bg-[#F7F4EE] border-stone-200'
-                          }`}
-                        >
-                          <h2 className="font-editorial text-sm sm:text-base font-bold text-stone-950 truncate">
-                            {grp.topic}
-                          </h2>
-                          <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
-                            {grp.posts.length} 篇
-                          </span>
-                        </div>
+                <div className="space-y-6">
+                  {visibleSections.map((grp) => (
+                    <section key={grp.topic} className="space-y-3">
+                      <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200">
+                        <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
+                          {grp.topic}
+                        </h2>
+                        <span className="text-xs font-mono-tabular font-semibold text-stone-500 shrink-0">
+                          {grp.posts.length} 篇
+                        </span>
+                      </div>
 
-                        <div className="p-3.5 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                           {grp.posts.map((post, idx) => {
                             const locked = checkPostLocked(post);
                             const readMins = estimateReadMinutes(
@@ -1270,7 +1096,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span className="font-mono-tabular">
-                                        {post.academicYear} 學年度
+                                        {normalizeAcademicYear(
+                                          post.academicYear,
+                                        ) || post.academicYear}
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span>{readMins} 分鐘閱讀</span>
@@ -1290,7 +1118,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                     </h3>
 
                                     <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-                                      {post.summary ||
+                                      {formatSummaryPreview(post.summary) ||
                                         '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'}
                                     </p>
                                   </div>
@@ -1352,10 +1180,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                               </article>
                             );
                           })}
-                        </div>
-                      </section>
-                    );
-                  })}
+                      </div>
+                    </section>
+                  ))}
                 </div>
               )}
             </div>
