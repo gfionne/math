@@ -866,6 +866,21 @@ export async function deleteTeacherSiteByAdmin(
   }
 }
 
+export async function deleteTeacherSiteRequestByAdmin(
+  ownerUid: string,
+): Promise<void> {
+  const adminUser = auth.currentUser;
+  if (!adminUser) throw new Error('請先以管理員身分登入。');
+  const cleanUid = ownerUid.trim();
+  if (!cleanUid) throw new Error('找不到要刪除的申請紀錄識別碼。');
+  const path = `${TEACHER_SITE_REQUESTS_COLLECTION}/${cleanUid}`;
+  try {
+    await deleteDoc(doc(db, TEACHER_SITE_REQUESTS_COLLECTION, cleanUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function saveTeacherSiteConfig(
   siteSlug: string,
   config: TeacherSiteConfig,

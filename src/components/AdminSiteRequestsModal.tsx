@@ -19,6 +19,7 @@ import {
   approveTeacherSiteRequest,
   buildTeacherSiteUrl,
   deleteTeacherSiteByAdmin,
+  deleteTeacherSiteRequestByAdmin,
   rejectTeacherSiteRequest,
   setTeacherSiteStatus,
   subscribeAllSiteRequestsForAdmin,
@@ -79,6 +80,9 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(
     null,
   );
+  const [confirmDeleteRequestUid, setConfirmDeleteRequestUid] = useState<
+    string | null
+  >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showSelfApplyPanel, setShowSelfApplyPanel] = useState(false);
@@ -193,6 +197,23 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
       setStatusMessage(`已移除教師網站紀錄「${site.siteTitle}」（${site.siteSlug}）。`);
     } catch (err: any) {
       setErrorMessage(err?.message || '移除網站失敗。');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteRequest = async (req: TeacherSiteRequest) => {
+    setBusyId(req.ownerUid);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      await deleteTeacherSiteRequestByAdmin(req.ownerUid);
+      setConfirmDeleteRequestUid(null);
+      setStatusMessage(
+        `已刪除「${req.applicantName}」的網站申請紀錄（?site=${req.requestedSlug}）。`,
+      );
+    } catch (err: any) {
+      setErrorMessage(err?.message || '刪除申請紀錄失敗。');
     } finally {
       setBusyId(null);
     }
@@ -370,12 +391,12 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
 
           {activeTab === 'requests' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setRequestFilter('pending')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border ${
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 ${
                       requestFilter === 'pending'
                         ? 'bg-white border-stone-900 text-stone-950 font-semibold'
                         : 'bg-white/70 border-stone-200 text-stone-600'
@@ -386,7 +407,7 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRequestFilter('all')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border ${
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border whitespace-nowrap shrink-0 ${
                       requestFilter === 'all'
                         ? 'bg-white border-stone-900 text-stone-950 font-semibold'
                         : 'bg-white/70 border-stone-200 text-stone-600'
@@ -410,13 +431,15 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
                 <div className="space-y-3">
                   {displayedRequests.map((req) => {
                     const isBusy = busyId === req.ownerUid;
+                    const isConfirmDelReq =
+                      confirmDeleteRequestUid === req.ownerUid;
                     return (
                       <article
                         key={req.id}
                         className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1 min-w-0">
+                          <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span
                                 className={`px-2 py-0.5 rounded-md font-semibold ${
@@ -455,19 +478,55 @@ export const AdminSiteRequestsModal: React.FC<AdminSiteRequestsModalProps> = ({
                             </p>
                           </div>
 
-                          {req.status === 'approved' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onOpenSite(req.requestedSlug);
-                                onClose();
-                              }}
-                              className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/5 border border-[#1E3A8A]/25 rounded-xl hover:bg-[#1E3A8A]/10 inline-flex items-center gap-1 shrink-0"
-                            >
-                              <span>前往該教師網站</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {req.status === 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onOpenSite(req.requestedSlug);
+                                  onClose();
+                                }}
+                                className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/5 border border-[#1E3A8A]/25 rounded-xl hover:bg-[#1E3A8A]/10 inline-flex items-center gap-1 shrink-0"
+                              >
+                                <span>前往該教師網站</span>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {isConfirmDelReq ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleDeleteRequest(req)}
+                                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 disabled:opacity-50"
+                                >
+                                  確認刪除
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteRequestUid(null)}
+                                  className="min-h-[36px] px-2.5 py-1.5 text-xs text-stone-600 bg-stone-100 rounded-xl hover:bg-stone-200"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  setConfirmDeleteRequestUid(req.ownerUid)
+                                }
+                                title="刪除這筆申請紀錄"
+                                aria-label={`刪除 ${req.applicantName} 的申請紀錄`}
+                                className="min-h-[36px] min-w-[36px] px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:text-red-700 bg-white border border-stone-200 hover:border-red-300 hover:bg-red-50 rounded-xl inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>刪除紀錄</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <div className="p-3 bg-[#FBF9F5] border border-stone-200/80 rounded-xl text-xs text-stone-700 leading-relaxed">
