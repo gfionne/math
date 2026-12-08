@@ -4870,6 +4870,46 @@ function MainKnowledgeBaseApp() {
 
             {/* Zone 3: Consolidated Account Status + Primary Backend Drawer CTA + Sign Out */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+              {isMeetingsEnabled && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMeetingCheckinState({
+                      isOpen: true,
+                      audienceMode: 'teacher',
+                      meetingId:
+                        uncheckedOpenTeacherSessions[0]?.id ??
+                        activeOpenTeacherSessions[0]?.id,
+                    })
+                  }
+                  aria-label={
+                    uncheckedOpenTeacherSessions.length > 0
+                      ? `有 ${uncheckedOpenTeacherSessions.length} 場教師會議尚未簽到，點擊開啟會議簽到`
+                      : '開啟教師會議簽到通知'
+                  }
+                  title={
+                    uncheckedOpenTeacherSessions.length > 0
+                      ? `尚有 ${uncheckedOpenTeacherSessions.length} 場未簽到教師會議：${
+                          uncheckedOpenTeacherSessions[0]?.title || ''
+                        }`
+                      : '教師會議簽到'
+                  }
+                  className={`relative inline-flex px-2 py-1.5 text-xs font-medium rounded-lg border items-center justify-center transition-all whitespace-nowrap shrink-0 ${
+                    uncheckedOpenTeacherSessions.length > 0
+                      ? 'bg-white text-[var(--site-primary)] border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
+                      : 'bg-white text-stone-600 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
+                  }`}
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  {uncheckedOpenTeacherSessions.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white"
+                    />
+                  )}
+                </button>
+              )}
+
               {!(isSchoolAuthorized || (user && hasAccessToken)) &&
                 !(user && isHmesStudentEmail(user.email)) && (
                   <button
@@ -7033,54 +7073,6 @@ function MainKnowledgeBaseApp() {
         </aside>
       )}
 
-      {/* Minimalist Floating Teacher Meeting Check-In Notification Button */}
-      {isMeetingsEnabled && !meetingCheckinState.isOpen && (
-        <button
-          type="button"
-          onClick={() =>
-            setMeetingCheckinState({
-              isOpen: true,
-              audienceMode: 'teacher',
-              meetingId:
-                uncheckedOpenTeacherSessions[0]?.id ??
-                activeOpenTeacherSessions[0]?.id,
-            })
-          }
-          aria-label={
-            uncheckedOpenTeacherSessions.length > 0
-              ? `有 ${uncheckedOpenTeacherSessions.length} 場教師會議尚未簽到，點擊開啟會議簽到`
-              : '開啟教師會議簽到通知'
-          }
-          title={
-            uncheckedOpenTeacherSessions.length > 0
-              ? `尚有 ${uncheckedOpenTeacherSessions.length} 場未簽到教師會議：${
-                  uncheckedOpenTeacherSessions[0]?.title || ''
-                }`
-              : '教師會議簽到'
-          }
-          className={`fixed bottom-4 sm:bottom-6 ${
-            siteQrMode === 'pinned' &&
-            !(
-              interactiveStage.isOpen &&
-              interactiveStage.url.includes('class-403.html')
-            )
-              ? 'right-52 sm:right-56'
-              : 'right-4 sm:right-6'
-          } z-40 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-lg active:scale-95 inline-flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--site-primary)] focus-visible:ring-offset-2 print:hidden ${
-            uncheckedOpenTeacherSessions.length > 0
-              ? 'border-[var(--site-primary-border)] text-[var(--site-primary)] hover:border-[var(--site-primary)]'
-              : 'border-stone-200/90 text-stone-600 hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)]'
-          }`}
-        >
-          <Bell className="w-5 h-5" />
-          {uncheckedOpenTeacherSessions.length > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-red-600 ring-2 ring-white"
-            />
-          )}
-        </button>
-      )}
     </div>
   );
 }
