@@ -44,8 +44,8 @@ import {
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
-import {CardSlideDeck} from './CardSlideDeck';
 import {CoverImageFrame} from './CoverImageFrame';
+import {VerticalCardStream} from './VerticalCardStream';
 
 export {PORTAL_MAJOR_CHANNELS};
 export type {PortalMajorChannel};
@@ -166,7 +166,7 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
   return (
     <section id={id} className="space-y-4 min-w-0">
       {/* Unified Single-Row Header: Index + Title + Primary CTA */}
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0 snap-start scroll-mt-3">
         <div className="flex-1 min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
@@ -601,6 +601,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 : 'h-1.5 bg-[var(--site-primary)] group-hover:h-2'
             }`}
           />
+          <CoverImageFrame
+            src={topic.coverImageUrl}
+            alt={topic.title}
+            variant="card"
+            hoverZoom
+          />
           <div className="p-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
               <span className="font-bold text-[var(--site-primary)] truncate">
@@ -943,10 +949,16 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       {/* Main Vertical Scroll Stage (Full-width scroller so scrollbar stays cleanly at viewport edge) */}
       <div
         ref={stageScrollRef}
-        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y"
+        className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
+          safeActiveChannel !== 'all'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+            : ''
+        }`}
       >
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-5 space-y-5 min-w-0">
-        {activeDeckIdx === 0 && topHeroSlot}
+        {activeDeckIdx === 0 && topHeroSlot && (
+          <div className="snap-start">{topHeroSlot}</div>
+        )}
 
         <div key={`channel-view-${safeActiveChannel}`} className={channelSlideAnim}>
         {/* 01: 全部精選 */}
@@ -1255,7 +1267,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     )}
                   </div>
                 ) : (
-                  <CardSlideDeck
+                  <VerticalCardStream
                     items={showcaseJournalPosts}
                     getKey={(post, idx) => `${post.slug}-${post.rowIndex ?? idx}`}
                     ariaLabel={`${journalTitle}滑動卡片列表`}
@@ -1292,7 +1304,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             }
           >
-            <CardSlideDeck
+            <VerticalCardStream
               items={CLASSBOARD_CARDS}
               desktopCols={4}
               getKey={(card) => `classboard-${card.id}`}
@@ -1338,7 +1350,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleResources.length > 0 ? (
-              <CardSlideDeck
+              <VerticalCardStream
                 items={visibleResources}
                 getKey={(res) => res.id}
                 ariaLabel="教學資源滑動卡片列表"
@@ -1382,7 +1394,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 </p>
               </div>
             ) : (
-              <CardSlideDeck
+              <VerticalCardStream
                 items={[
                   {kind: 'summary' as const},
                   ...assessmentGradeGroups.map((grp) => ({
@@ -1504,7 +1516,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleInteractiveTopics.length > 0 ? (
-              <CardSlideDeck
+              <VerticalCardStream
                 items={visibleInteractiveTopics}
                 getKey={(topic) => topic.id}
                 ariaLabel={`${channelLabelOverrides?.ximen || '互動專題'}滑動卡片列表`}
@@ -1561,7 +1573,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </>
             }
           >
-            <CardSlideDeck
+            <VerticalCardStream
               items={CLASS403_CARDS}
               desktopCols={4}
               getKey={(card) => `class403-${card.id}`}
@@ -1579,7 +1591,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         )}
         </div>
 
-        {bottomFooterSlot}
+        {bottomFooterSlot && <div className="snap-end">{bottomFooterSlot}</div>}
         </div>
       </div>
     </section>

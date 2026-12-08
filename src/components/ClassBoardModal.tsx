@@ -30,8 +30,8 @@ import {
   classBoardItemToEbookResource,
   isEmbeddedReaderDocumentUrl,
 } from '../utils/ebookToc';
-import {CardSlideDeck} from './CardSlideDeck';
 import {EbookViewerModal} from './EbookViewerModal';
+import {VerticalCardStream} from './VerticalCardStream';
 
 interface ClassBoardModalProps {
   isOpen: boolean;
@@ -566,7 +566,11 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
       <div
         key={`classboard-scroll-${viewMode}`}
         ref={scrollAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
+          viewMode === 'cards'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+            : ''
+        }`}
       >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
           {errorMessage && (
@@ -903,7 +907,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           )}
 
           {/* Active Category Section Header */}
-          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200">
+          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200 snap-start scroll-mt-3">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                 {currentMeta.label}
@@ -1177,7 +1181,8 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
               })}
             </section>
           ) : (
-            <CardSlideDeck
+            <>
+              <VerticalCardStream
               items={
                 activeCategory === '行事曆'
                   ? displayedCalendarItems
@@ -1333,7 +1338,9 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                   </article>
                 );
               }}
-            />
+              />
+              <div aria-hidden="true" className="h-px snap-end" />
+            </>
           )}
         </div>
       </div>

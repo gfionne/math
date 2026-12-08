@@ -1,0 +1,153 @@
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+
+interface VerticalCardStreamProps<T> {
+  items: T[];
+  getKey: (item: T, idx: number) => string;
+  renderCard: (item: T, idx: number, isFocused: boolean) => React.ReactNode;
+  desktopCols?: 3 | 4;
+  ariaLabel?: string;
+  /**
+   * When false (default), index 0 shares the snap frame with its section header at the top
+   * so the first upward swipe cleanly advances to card 1 instead of snagging on card 0.
+   */
+  snapFirstCard?: boolean;
+}
+
+function findVerticalScrollParent(el: HTMLElement | null): HTMLElement | null {
+  let current = el?.parentElement ?? null;
+  while (current) {
+    const style = window.getComputedStyle(current);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      current.scrollHeight > current.clientHeight + 2
+    ) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
+export function VerticalCardStream<T>({
+  items,
+  getKey,
+  renderCard,
+  desktopCols = 3,
+  ariaLabel = '卡片垂直滑動瀏覽',
+  snapFirstCard = false,
+}: VerticalCardStreamProps<T>) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+
+  const updateFocusedCard = useCallback(() => {
+    const container = containerRef.current;
+    if (!container || container.children.length === 0) return;
+
+    const scrollParent = findVerticalScrollParent(container);
+    if (scrollParent && scrollParent.scrollTop <= 14 && !snapFirstCard) {
+      setFocusedIndex((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+
+    const viewportTop = scrollParent
+      ? scrollParent.getBoundingClientRect().top
+      : 0;
+    const viewportHeight = scrollParent
+      ? scrollParent.clientHeight
+      : window.innerHeight;
+    const focalY = viewportTop + viewportHeight * 0.36;
+
+    let closestIdx = 0;
+    let closestDist = Infinity;
+
+    const children = container.children;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as HTMLElement;
+      const rect = child.getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      const dist = Math.abs(midY - focalY);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = i;
+      }
+    }
+
+    setFocusedIndex((prev) => (prev === closestIdx ? prev : closestIdx));
+  }, [snapFirstCard]);
+
+  useEffect(() => {
+    setFocusedIndex(0);
+    const container = containerRef.current;
+    if (!container) return;
+
+    const scrollParent = findVerticalScrollParent(container);
+    const target: HTMLElement | Window = scrollParent || window;
+
+    const onScroll = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        updateFocusedCard();
+      });
+    };
+
+    const initRaf = window.requestAnimationFrame(updateFocusedCard);
+    target.addEventListener('scroll', onScroll, {passive: true});
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        updateFocusedCard();
+      });
+      resizeObserver.observe(container);
+      if (scrollParent) resizeObserver.observe(scrollParent);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(initRaf);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      target.removeEventListener('scroll', onScroll);
+      resizeObserver?.disconnect();
+    };
+  }, [items.length, updateFocusedCard]);
+
+  if (items.length === 0) return null;
+
+  const gridColsClass =
+    desktopCols === 4
+      ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4'
+      : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
+
+  return (
+    <div
+      ref={containerRef}
+      role="region"
+      aria-label={ariaLabel}
+      className={`grid ${gridColsClass} gap-4 sm:gap-5 min-w-0`}
+    >
+      {items.map((item, idx) => {
+        const isFocused = idx === focusedIndex;
+        const shouldSnap = idx > 0 || snapFirstCard;
+        return (
+          <div
+            key={getKey(item, idx)}
+            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[54dvh] md:min-h-0 max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.7] max-md:[&_p]:line-clamp-5 ${
+              shouldSnap ? 'snap-start scroll-mt-3 sm:scroll-mt-4' : ''
+            } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+              items.length > 1 && !isFocused
+                ? 'max-md:scale-[0.965] max-md:opacity-80'
+                : 'max-md:scale-100 max-md:opacity-100'
+            }`}
+          >
+            {renderCard(item, idx, isFocused)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

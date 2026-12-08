@@ -66,9 +66,9 @@ import {
   isResourceEbookReadable,
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
-import {CardSlideDeck} from './CardSlideDeck';
 import {CoverImageFrame} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
+import {VerticalCardStream} from './VerticalCardStream';
 
 interface TeachingResourcesHubModalProps {
   isOpen: boolean;
@@ -1823,7 +1823,11 @@ export const TeachingResourcesHubModal: React.FC<
       <div
         key={`hub-scroll-${viewMode}`}
         ref={scrollAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
+          viewMode === 'cards'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+            : ''
+        }`}
       >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
             {/* Compact Admin Notices & Errors */}
@@ -1960,7 +1964,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <div className="space-y-6">
                   {groupedDirectorySections.map((section) => (
                     <section key={section.id} id={`hub-sec-${section.id}`} className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
                         <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                           {section.fullLabel}
                         </h2>
@@ -1968,7 +1972,7 @@ export const TeachingResourcesHubModal: React.FC<
                           {section.entries.length} 筆
                         </span>
                       </div>
-                      <CardSlideDeck
+                      <VerticalCardStream
                         items={section.entries}
                         getKey={(entry) => entry.key}
                         ariaLabel={`${section.fullLabel}滑動卡片列表`}
@@ -1976,6 +1980,7 @@ export const TeachingResourcesHubModal: React.FC<
                       />
                     </section>
                   ))}
+                  <div aria-hidden="true" className="h-px snap-end" />
                 </div>
               ) : (
                 <div className="space-y-4">

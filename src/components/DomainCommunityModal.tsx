@@ -47,8 +47,8 @@ import {
   parseCategories,
   TopicGroup,
 } from '../utils/postFormatting';
-import {CardSlideDeck} from './CardSlideDeck';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
+import {VerticalCardStream} from './VerticalCardStream';
 
 interface DomainCommunityModalProps {
   isOpen: boolean;
@@ -808,7 +808,11 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
           <div
             key={`community-scroll-${viewMode}`}
             ref={scrollAreaRef}
-            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+            className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
+              viewMode === 'cards'
+                ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+                : ''
+            }`}
           >
             <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
                 {visibleSections.length === 0 ? (
@@ -871,7 +875,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <div className="space-y-6">
                     {visibleSections.map((grp) => (
                       <section key={grp.topic} className="space-y-3">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
                           <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                             {grp.topic}
                           </h2>
@@ -880,7 +884,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           </span>
                         </div>
 
-                        <CardSlideDeck
+                        <VerticalCardStream
                           items={grp.posts}
                           getKey={(post, idx) =>
                             `${grp.topic}-${post.slug}-${post.rowIndex ?? idx}`
@@ -1082,6 +1086,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                         />
                       </section>
                     ))}
+                    <div aria-hidden="true" className="h-px snap-end" />
                   </div>
                 ) : (
                   <div className="space-y-4">

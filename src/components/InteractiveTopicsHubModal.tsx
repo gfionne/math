@@ -35,7 +35,7 @@ import {DriveUploadResult} from '../services/driveUpload';
 import {InteractiveTopic, ResourceGradeBand} from '../types/journal';
 import {normalizeDriveImageUrl} from '../utils/postFormatting';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
-import {CardSlideDeck} from './CardSlideDeck';
+import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
 
 interface InteractiveTopicsHubModalProps {
@@ -817,7 +817,11 @@ export const InteractiveTopicsHubModal: React.FC<
       <div
         key={`topics-scroll-${viewMode}`}
         ref={scrollAreaRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
+          viewMode === 'cards'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+            : ''
+        }`}
       >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
             {syncError && (
@@ -902,7 +906,7 @@ export const InteractiveTopicsHubModal: React.FC<
               <div className="space-y-6">
                 {groupedTopicSections.map((sec) => (
                   <section key={sec.category} className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
                       <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                         {sec.category}
                       </h2>
@@ -911,7 +915,7 @@ export const InteractiveTopicsHubModal: React.FC<
                       </span>
                     </div>
 
-                    <CardSlideDeck
+                    <VerticalCardStream
                       items={sec.items}
                       getKey={(topic) => topic.id}
                       ariaLabel={`${sec.category}滑動卡片列表`}
@@ -1075,6 +1079,7 @@ export const InteractiveTopicsHubModal: React.FC<
                     />
                   </section>
                 ))}
+                <div aria-hidden="true" className="h-px snap-end" />
               </div>
             ) : (
               <div className="space-y-4">
