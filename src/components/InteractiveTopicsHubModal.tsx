@@ -899,9 +899,10 @@ export const InteractiveTopicsHubModal: React.FC<
                   return (
                     <article
                       onClick={() => setReadingTopic(topic)}
-                      className="w-full rounded-2xl bg-white border border-stone-200/90 shadow-[0_2px_10px_rgba(28,25,23,0.04)] hover:border-[var(--site-primary)]/50 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
+                      className="w-full rounded-2xl bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)]/60 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
                     >
                       <div>
+                        <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
                         {hasCover && (
                           <div className="aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
                             <img

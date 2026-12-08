@@ -1260,7 +1260,7 @@ export const TeachingResourcesHubModal: React.FC<
     _isCardFocused: boolean,
   ) => {
     const cardFocusClasses =
-      'bg-white border border-stone-200/90 shadow-[0_2px_10px_rgba(28,25,23,0.04)] hover:border-[#1E3A8A]/50 hover:shadow-md';
+      'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[#1E3A8A]/60 hover:shadow-md';
 
     if (entry.kind === 'resource') {
       const res = entry.resource;

@@ -854,9 +854,10 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                       return (
                         <article
                           onClick={() => onSelectPost(post)}
-                          className="w-full rounded-2xl bg-white border border-stone-200/90 shadow-[0_2px_10px_rgba(28,25,23,0.04)] hover:border-[var(--site-primary)]/50 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
+                          className="w-full rounded-2xl bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)]/60 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
                         >
                           <div>
+                            <div className={`h-1.5 w-full shrink-0 ${postAccent.barClass}`} />
                             {hasCover ? (
                               <div className="aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
                                 <img

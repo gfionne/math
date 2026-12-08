@@ -475,7 +475,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
           spotlightMode
             ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
-            : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+            : 'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)]'
         }`}
       >
         <div>
@@ -483,7 +483,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             className={`w-full transition-all duration-200 ${
               spotlightMode
                 ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
-                : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+                : 'h-1.5 bg-[var(--site-primary)] group-hover:h-2'
             }`}
           />
           <CoverImageFrame
@@ -578,7 +578,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
           spotlightMode
             ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
-            : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+            : 'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)]'
         }`}
       >
         <div>
@@ -586,7 +586,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             className={`w-full transition-all duration-200 ${
               spotlightMode
                 ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
-                : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+                : 'h-1.5 bg-[var(--site-primary)] group-hover:h-2'
             }`}
           />
           <div className="p-5 space-y-2.5">
@@ -668,10 +668,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     <article
       key={`${systemLabel}-${item.id}`}
       onClick={onOpen}
-      className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+      className="group h-full cursor-pointer bg-white border border-stone-300 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
     >
       <div>
-        <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+        <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
             <span className="font-mono-tabular font-bold text-[var(--site-primary)] truncate">
@@ -727,7 +727,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 active:scale-[0.99] ${
         spotlightMode
           ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
-          : 'bg-white border border-stone-300/85 shadow-[0_2px_10px_rgba(28,25,23,0.05)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)]'
+          : 'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)]'
       }`}
     >
       <div>
@@ -735,7 +735,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           className={`w-full transition-all duration-200 ${
             spotlightMode
               ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
-              : 'h-1 bg-[var(--site-primary)] group-hover:h-1.5'
+              : 'h-1.5 bg-[var(--site-primary)] group-hover:h-2'
           }`}
         />
         <div className="p-5 space-y-2.5">
@@ -1239,7 +1239,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     itemUnitLabel="篇"
                     resetKey={safeActiveChannel}
                     overscrollContain={false}
-                    className="h-[min(68dvh,590px)] min-h-[420px]"
+                    className="h-[min(70dvh,620px)] min-h-[450px]"
                     ariaLabel={`${journalTitle}卡片滑動瀏覽`}
                     renderItem={(post) => (
                       <ArticleCard
@@ -1281,7 +1281,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               itemUnitLabel="項"
               resetKey={safeActiveChannel}
               overscrollContain={false}
-              className="h-[min(62dvh,500px)] min-h-[360px]"
+              className="h-[min(64dvh,520px)] min-h-[390px]"
               ariaLabel="班網模組卡片滑動瀏覽"
               renderItem={(card) => {
                 const catItems = classBoardItems.filter(
@@ -1331,7 +1331,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 itemUnitLabel="項"
                 resetKey={safeActiveChannel}
                 overscrollContain={false}
-                className="h-[min(68dvh,590px)] min-h-[420px]"
+                className="h-[min(70dvh,620px)] min-h-[450px]"
                 ariaLabel="教學資源卡片滑動瀏覽"
                 renderItem={(res) => renderResourceCard(res)}
               />
@@ -1401,17 +1401,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     itemUnitLabel="組"
                     resetKey={safeActiveChannel}
                     overscrollContain={false}
-                    className="h-[min(62dvh,500px)] min-h-[360px]"
+                    className="h-[min(64dvh,520px)] min-h-[390px]"
                     ariaLabel="檢測題庫卡片滑動瀏覽"
                     renderItem={(card) => {
                       if (card.kind === 'all') {
                         return (
                           <article
                             onClick={() => onOpenAssessmentBank(null)}
-                            className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+                            className="group h-full cursor-pointer bg-white border border-stone-300 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
                           >
                             <div>
-                              <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+                              <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
                               <div className="p-5 space-y-2.5">
                                 <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
                                   <span className="font-bold text-[var(--site-primary)]">
@@ -1450,10 +1450,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       return (
                         <article
                           onClick={() => onOpenAssessmentBank(card.grade)}
-                          className="group h-full cursor-pointer bg-white border border-stone-300/85 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.05)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.14)] active:scale-[0.99]"
+                          className="group h-full cursor-pointer bg-white border border-stone-300 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary-border)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.16)] active:scale-[0.99]"
                         >
                           <div>
-                            <div className="h-1 w-full bg-[var(--site-primary)] group-hover:h-1.5 transition-all duration-200" />
+                            <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
                             <div className="p-5 space-y-2.5">
                               <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
                                 <span className="font-bold text-[var(--site-primary)]">
@@ -1520,7 +1520,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 itemUnitLabel="個"
                 resetKey={safeActiveChannel}
                 overscrollContain={false}
-                className="h-[min(64dvh,540px)] min-h-[380px]"
+                className="h-[min(66dvh,560px)] min-h-[410px]"
                 ariaLabel="互動專題卡片滑動瀏覽"
                 renderItem={(topic) => renderInteractiveTopicCard(topic)}
               />
@@ -1582,7 +1582,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               itemUnitLabel="項"
               resetKey={safeActiveChannel}
               overscrollContain={false}
-              className="h-[min(62dvh,500px)] min-h-[360px]"
+              className="h-[min(64dvh,520px)] min-h-[390px]"
               ariaLabel="403 班網模組卡片滑動瀏覽"
               renderItem={(card) =>
                 renderUnifiedModuleCard(

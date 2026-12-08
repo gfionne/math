@@ -782,12 +782,14 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
               const isConfirmingDel = confirmDeleteId === item.id;
               return (
                 <article
-                  className={`bg-white border rounded-2xl p-5 space-y-2.5 transition-colors flex flex-col justify-between shadow-[0_2px_10px_rgba(28,25,23,0.04)] ${
+                  className={`bg-white border rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] ${
                     item.isPinned
                       ? 'border-[var(--site-primary-border)]'
-                      : 'border-stone-200/90'
+                      : 'border-stone-300'
                   }`}
                 >
+                  <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
+                  <div className="p-5 space-y-2.5 flex flex-col justify-between flex-1">
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-1 min-w-0 flex-1">
@@ -920,6 +922,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                       )}
                     </div>
                   )}
+                  </div>
                 </article>
               );
             }}
