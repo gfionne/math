@@ -167,7 +167,7 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
     <section id={id} className="space-y-4 min-w-0">
       {/* Unified Single-Row Header: Index + Title + Primary CTA */}
       <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0">
-        <div className="min-w-0 space-y-0.5">
+        <div className="flex-1 min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
               {sectionNumber}
@@ -851,79 +851,89 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     <section
       id="portal-showcase"
       aria-label="知識頻道分類瀏覽"
-      className="flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto px-4 sm:px-6 overflow-hidden"
+      className="flex-1 min-h-0 flex flex-col w-full overflow-hidden"
     >
       {/* Mobile & Tablet Single-Row Major Channel Bar */}
-      <div className="lg:hidden shrink-0 z-20 -mx-4 sm:mx-0 px-3 sm:px-0 py-0.5 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200">
-        <div
-          ref={channelListRef}
-          role="tablist"
-          aria-label="網站主要類型項目"
-          className="relative flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth min-w-0"
-        >
-          {effectiveChannelTabs.map((tab, idx) => {
-            const isActive = safeActiveChannel === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  channelTabRefs.current[tab.id] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => selectChannelAndScrollTop(tab.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight' && idx < effectiveChannelTabs.length - 1) {
-                    e.preventDefault();
-                    selectChannelAndScrollTop(effectiveChannelTabs[idx + 1].id);
-                  } else if (e.key === 'ArrowLeft' && idx > 0) {
-                    e.preventDefault();
-                    selectChannelAndScrollTop(effectiveChannelTabs[idx - 1].id);
-                  }
-                }}
-                className={`relative min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 active:scale-[0.98] ${
-                  isActive
-                    ? 'text-[var(--site-primary)] font-bold'
-                    : 'text-stone-600 hover:text-stone-950 font-medium'
-                }`}
-              >
-                {tab.id === 'journal' &&
-                  !isPersonalSite &&
-                  isDomainCommunityLocked && (
+      <div className="lg:hidden shrink-0 z-20 w-full bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-0.5">
+          <div
+            ref={channelListRef}
+            role="tablist"
+            aria-label="網站主要類型項目"
+            className="relative flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth min-w-0"
+          >
+            {effectiveChannelTabs.map((tab, idx) => {
+              const isActive = safeActiveChannel === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    channelTabRefs.current[tab.id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => selectChannelAndScrollTop(tab.id)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'ArrowRight' &&
+                      idx < effectiveChannelTabs.length - 1
+                    ) {
+                      e.preventDefault();
+                      selectChannelAndScrollTop(
+                        effectiveChannelTabs[idx + 1].id,
+                      );
+                    } else if (e.key === 'ArrowLeft' && idx > 0) {
+                      e.preventDefault();
+                      selectChannelAndScrollTop(
+                        effectiveChannelTabs[idx - 1].id,
+                      );
+                    }
+                  }}
+                  className={`relative min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm transition-colors duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 active:scale-[0.98] ${
+                    isActive
+                      ? 'text-[var(--site-primary)] font-bold'
+                      : 'text-stone-600 hover:text-stone-950 font-medium'
+                  }`}
+                >
+                  {tab.id === 'journal' &&
+                    !isPersonalSite &&
+                    isDomainCommunityLocked && (
+                      <Lock
+                        className={`w-3 h-3 shrink-0 ${
+                          isActive
+                            ? 'text-[var(--site-primary)]'
+                            : 'text-amber-700'
+                        }`}
+                      />
+                    )}
+                  {tab.id === 'class403' && isClass403Locked && (
                     <Lock
                       className={`w-3 h-3 shrink-0 ${
-                        isActive
-                          ? 'text-[var(--site-primary)]'
-                          : 'text-amber-700'
+                        isActive ? 'text-[var(--site-primary)]' : 'text-amber-700'
                       }`}
                     />
                   )}
-                {tab.id === 'class403' && isClass403Locked && (
-                  <Lock
-                    className={`w-3 h-3 shrink-0 ${
-                      isActive ? 'text-[var(--site-primary)]' : 'text-amber-700'
-                    }`}
-                  />
-                )}
-                <span>{tab.label}</span>
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary)]"
-                  />
-                )}
-              </button>
-            );
-          })}
+                  <span>{tab.label}</span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Main Vertical Scroll Stage (Unified Non-Swipe Browsing) */}
+      {/* Main Vertical Scroll Stage (Full-width scroller so scrollbar stays cleanly at viewport edge) */}
       <div
         ref={stageScrollRef}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y py-3 sm:py-5 space-y-5"
+        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y"
       >
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-5 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot}
 
         {/* 01: 全部精選 */}
@@ -960,7 +970,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 }}
                 className="space-y-3.5"
               >
-                <div className="-mx-1.5 sm:-mx-2 overflow-hidden">
+                <div className="w-full overflow-hidden">
                   <div
                     ref={spotlightTrackRef}
                     onTransitionEnd={(e) => {
@@ -987,7 +997,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     {spotlightTrackItems.map((entry, idx) => (
                       <div
                         key={`spotlight-${entry.id}-slot-${idx}`}
-                        className="w-full md:w-1/2 shrink-0 px-1.5 sm:px-2 py-1"
+                        className="w-full md:w-1/2 shrink-0 min-w-0 px-0.5 md:px-2 py-1.5"
                       >
                         {renderSpotlightEntryCard(entry, idx)}
                       </div>
@@ -1597,6 +1607,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         )}
 
         {bottomFooterSlot}
+        </div>
       </div>
     </section>
   );

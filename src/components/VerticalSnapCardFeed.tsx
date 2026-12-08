@@ -193,7 +193,7 @@ export function VerticalSnapCardFeed<T>({
         <div
           ref={scrollerRef}
           onScroll={handleScroll}
-          className={`relative flex-1 min-w-0 min-h-0 overflow-y-auto snap-y snap-mandatory no-scrollbar scroll-smooth touch-pan-y [-webkit-overflow-scrolling:touch] ${
+          className={`relative flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden snap-y snap-mandatory no-scrollbar scroll-smooth touch-pan-y [-webkit-overflow-scrolling:touch] ${
             overscrollContain ? 'overscroll-contain' : 'overscroll-y-auto'
           } py-0.5 space-y-3`}
         >
@@ -237,7 +237,7 @@ export function VerticalSnapCardFeed<T>({
                   )}
 
                   {/* Tactile White Card Surface Popping Over Deep Navy Stage */}
-                  <div className="relative z-10 w-full h-full overflow-y-auto no-scrollbar rounded-2xl bg-white text-stone-900 shadow-[0_22px_48px_-10px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.9)] [&>*]:min-h-full">
+                  <div className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-white text-stone-900 shadow-[0_22px_48px_-10px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.9)] [&>*]:min-h-full">
                     {renderItem(item, idx)}
                   </div>
                 </div>
