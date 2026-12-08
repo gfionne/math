@@ -1239,7 +1239,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     itemUnitLabel="篇"
                     resetKey={safeActiveChannel}
                     overscrollContain={false}
-                    className="h-[min(70dvh,620px)] min-h-[450px]"
+                    className="h-[min(74dvh,640px)] min-h-[480px]"
                     ariaLabel={`${journalTitle}卡片滑動瀏覽`}
                     renderItem={(post) => (
                       <ArticleCard
@@ -1281,7 +1281,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               itemUnitLabel="項"
               resetKey={safeActiveChannel}
               overscrollContain={false}
-              className="h-[min(64dvh,520px)] min-h-[390px]"
+              className="h-[min(66dvh,550px)] min-h-[410px]"
               ariaLabel="班網模組卡片滑動瀏覽"
               renderItem={(card) => {
                 const catItems = classBoardItems.filter(
@@ -1331,7 +1331,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 itemUnitLabel="項"
                 resetKey={safeActiveChannel}
                 overscrollContain={false}
-                className="h-[min(70dvh,620px)] min-h-[450px]"
+                className="h-[min(74dvh,640px)] min-h-[480px]"
                 ariaLabel="教學資源卡片滑動瀏覽"
                 renderItem={(res) => renderResourceCard(res)}
               />
@@ -1401,7 +1401,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     itemUnitLabel="組"
                     resetKey={safeActiveChannel}
                     overscrollContain={false}
-                    className="h-[min(64dvh,520px)] min-h-[390px]"
+                    className="h-[min(66dvh,550px)] min-h-[410px]"
                     ariaLabel="檢測題庫卡片滑動瀏覽"
                     renderItem={(card) => {
                       if (card.kind === 'all') {
@@ -1520,7 +1520,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 itemUnitLabel="個"
                 resetKey={safeActiveChannel}
                 overscrollContain={false}
-                className="h-[min(66dvh,560px)] min-h-[410px]"
+                className="h-[min(68dvh,590px)] min-h-[430px]"
                 ariaLabel="互動專題卡片滑動瀏覽"
                 renderItem={(topic) => renderInteractiveTopicCard(topic)}
               />
@@ -1582,7 +1582,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               itemUnitLabel="項"
               resetKey={safeActiveChannel}
               overscrollContain={false}
-              className="h-[min(64dvh,520px)] min-h-[390px]"
+              className="h-[min(66dvh,550px)] min-h-[410px]"
               ariaLabel="403 班網模組卡片滑動瀏覽"
               renderItem={(card) =>
                 renderUnifiedModuleCard(
