@@ -44,9 +44,8 @@ import {
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
+import {CardSlideDeck} from './CardSlideDeck';
 import {CoverImageFrame} from './CoverImageFrame';
-
-const JOURNAL_HOME_PREVIEW_LIMIT = 6;
 
 export {PORTAL_MAJOR_CHANNELS};
 export type {PortalMajorChannel};
@@ -244,7 +243,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
   const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
-  const [showAllJournalPosts, setShowAllJournalPosts] = useState(false);
   const lastHandledJumpNonceRef = useRef<number>(0);
 
   const resolvedSpotlightItems: SpotlightEntry[] = useMemo(() => {
@@ -300,6 +298,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     0,
     sectionDescriptors.findIndex((s) => s.channel === safeActiveChannel),
   );
+  const prevDeckIdxRef = useRef(activeDeckIdx);
+  const [channelSlideAnim, setChannelSlideAnim] = useState('');
+
+  useEffect(() => {
+    if (prevDeckIdxRef.current === activeDeckIdx) return;
+    setChannelSlideAnim(
+      activeDeckIdx > prevDeckIdxRef.current
+        ? 'animate-channel-slide-next'
+        : 'animate-channel-slide-prev',
+    );
+    prevDeckIdxRef.current = activeDeckIdx;
+  }, [activeDeckIdx]);
 
   const getSectionIndexNumber = (channel: PortalMajorChannel): number => {
     const idx = sectionDescriptors.findIndex((s) => s.channel === channel);
@@ -938,6 +948,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-5 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot}
 
+        <div key={`channel-view-${safeActiveChannel}`} className={channelSlideAnim}>
         {/* 01: 全部精選 */}
         {safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0 && (
           <UnifiedSectionFrame
@@ -1244,36 +1255,19 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {(showAllJournalPosts
-                        ? showcaseJournalPosts
-                        : showcaseJournalPosts.slice(0, JOURNAL_HOME_PREVIEW_LIMIT)
-                      ).map((post, idx) => (
-                        <ArticleCard
-                          key={`${post.slug}-${post.rowIndex ?? idx}`}
-                          post={post}
-                          onSelect={onSelectPost}
-                          onOpenEbook={onOpenPostEbook}
-                          isLocked={checkPostLocked(post)}
-                        />
-                      ))}
-                    </div>
-
-                    {showcaseJournalPosts.length > JOURNAL_HOME_PREVIEW_LIMIT && (
-                      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setShowAllJournalPosts((prev) => !prev)}
-                          className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-stone-800 bg-white border-2 border-stone-300 rounded-xl hover:border-[var(--site-primary)] hover:text-[var(--site-primary)] transition-colors"
-                        >
-                          {showAllJournalPosts
-                            ? '收合文章列表'
-                            : `顯示全部 ${showcaseJournalPosts.length} 篇文章`}
-                        </button>
-                      </div>
+                  <CardSlideDeck
+                    items={showcaseJournalPosts}
+                    getKey={(post, idx) => `${post.slug}-${post.rowIndex ?? idx}`}
+                    ariaLabel={`${journalTitle}滑動卡片列表`}
+                    renderCard={(post) => (
+                      <ArticleCard
+                        post={post}
+                        onSelect={onSelectPost}
+                        onOpenEbook={onOpenPostEbook}
+                        isLocked={checkPostLocked(post)}
+                      />
                     )}
-                  </div>
+                  />
                 )}
               </UnifiedSectionFrame>
             );
@@ -1298,8 +1292,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {CLASSBOARD_CARDS.map((card) => {
+            <CardSlideDeck
+              items={CLASSBOARD_CARDS}
+              desktopCols={4}
+              getKey={(card) => `classboard-${card.id}`}
+              ariaLabel={`${channelLabelOverrides?.classboard || '班網'}滑動卡片列表`}
+              renderCard={(card) => {
                 const catItems = classBoardItems.filter(
                   (i) => (i.isPublished || i.isPinned) && i.category === card.id,
                 );
@@ -1315,8 +1313,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     : card.summary,
                   latest ? latest.date : '尚未發布內容',
                 );
-              })}
-            </div>
+              }}
+            />
           </UnifiedSectionFrame>
         )}
 
@@ -1340,9 +1338,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleResources.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleResources.map((res) => renderResourceCard(res))}
-              </div>
+              <CardSlideDeck
+                items={visibleResources}
+                getKey={(res) => res.id}
+                ariaLabel="教學資源滑動卡片列表"
+                renderCard={(res) => renderResourceCard(res)}
+              />
             ) : (
               <div className="bg-white border-2 border-stone-300 rounded-2xl p-8 text-center space-y-3">
                 <BookOpen className="w-7 h-7 text-stone-400 mx-auto" />
@@ -1381,42 +1382,59 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <article
-                  onClick={() => onOpenAssessmentBank(null)}
-                  className="group h-full cursor-pointer bg-white border-2 border-stone-400/80 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] active:scale-[0.99]"
-                >
-                  <div>
-                    <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
-                    <div className="p-5 space-y-2.5">
-                      <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
-                        <span className="font-bold text-[var(--site-primary)]">
-                          全題庫綜合練習
-                        </span>
-                        <span className="font-mono-tabular text-stone-500">
-                          共 {publishedAssessmentQuestions.length} 題
-                        </span>
-                      </div>
-                      <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
-                        國小學力檢測跨年級互動挑戰
-                      </h3>
-                      <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
-                        涵蓋單選題與建構反應題，作答後立即獲得迷思診斷解析與錯題複習。
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">
-                      概念理解 · 情境應用
-                    </span>
-                    <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-                      <span>立即練習</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </article>
-
-                {assessmentGradeGroups.map((grp) => {
+              <CardSlideDeck
+                items={[
+                  {kind: 'summary' as const},
+                  ...assessmentGradeGroups.map((grp) => ({
+                    kind: 'grade' as const,
+                    grp,
+                  })),
+                ]}
+                getKey={(entry) =>
+                  entry.kind === 'summary'
+                    ? 'assess-summary'
+                    : `assess-grade-${entry.grp.grade}`
+                }
+                ariaLabel="檢測題庫滑動卡片列表"
+                renderCard={(entry) => {
+                  if (entry.kind === 'summary') {
+                    return (
+                      <article
+                        onClick={() => onOpenAssessmentBank(null)}
+                        className="group h-full cursor-pointer bg-white border-2 border-stone-400/80 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] active:scale-[0.99]"
+                      >
+                        <div>
+                          <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
+                          <div className="p-5 space-y-2.5">
+                            <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
+                              <span className="font-bold text-[var(--site-primary)]">
+                                全題庫綜合練習
+                              </span>
+                              <span className="font-mono-tabular text-stone-500">
+                                共 {publishedAssessmentQuestions.length} 題
+                              </span>
+                            </div>
+                            <h3 className="font-editorial text-[19px] font-bold text-stone-950 leading-[1.35] group-hover:text-[var(--site-primary)] transition-colors">
+                              國小學力檢測跨年級互動挑戰
+                            </h3>
+                            <p className="text-sm text-stone-700 leading-[1.65] line-clamp-3">
+                              涵蓋單選題與建構反應題，作答後立即獲得迷思診斷解析與錯題複習。
+                            </p>
+                          </div>
+                        </div>
+                        <div className="px-5 pb-5 pt-3 border-t border-stone-200/80 flex items-center justify-between text-xs">
+                          <span className="text-stone-500">
+                            概念理解 · 情境應用
+                          </span>
+                          <span className="font-semibold text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                            <span>立即練習</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  }
+                  const grp = entry.grp;
                   const sampleUnits = Array.from(
                     new Set(
                       grp.items.map((i) => i.unitTitle).filter(Boolean),
@@ -1424,7 +1442,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   ).slice(0, 3);
                   return (
                     <article
-                      key={`assess-grade-${grp.grade}`}
                       onClick={() => onOpenAssessmentBank(grp.grade)}
                       className="group h-full cursor-pointer bg-white border-2 border-stone-400/80 rounded-xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] active:scale-[0.99]"
                     >
@@ -1461,8 +1478,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       </div>
                     </article>
                   );
-                })}
-              </div>
+                }}
+              />
             )}
           </UnifiedSectionFrame>
         )}
@@ -1487,11 +1504,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }
           >
             {visibleInteractiveTopics.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleInteractiveTopics.map((topic) =>
-                  renderInteractiveTopicCard(topic),
-                )}
-              </div>
+              <CardSlideDeck
+                items={visibleInteractiveTopics}
+                getKey={(topic) => topic.id}
+                ariaLabel={`${channelLabelOverrides?.ximen || '互動專題'}滑動卡片列表`}
+                renderCard={(topic) => renderInteractiveTopicCard(topic)}
+              />
             ) : (
               <div className="bg-white border-2 border-stone-300 rounded-2xl p-8 text-center space-y-3">
                 <MonitorPlay className="w-7 h-7 text-stone-400 mx-auto" />
@@ -1543,18 +1561,23 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </>
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {CLASS403_CARDS.map((card) =>
+            <CardSlideDeck
+              items={CLASS403_CARDS}
+              desktopCols={4}
+              getKey={(card) => `class403-${card.id}`}
+              ariaLabel="403 班網滑動卡片列表"
+              renderCard={(card) =>
                 renderUnifiedModuleCard(
                   card,
                   isClass403Locked,
                   () => onOpenClass403Stage(card.id),
                   '403 班級網站',
-                ),
-              )}
-            </div>
+                )
+              }
+            />
           </UnifiedSectionFrame>
         )}
+        </div>
 
         {bottomFooterSlot}
         </div>

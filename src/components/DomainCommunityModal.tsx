@@ -47,6 +47,7 @@ import {
   parseCategories,
   TopicGroup,
 } from '../utils/postFormatting';
+import {CardSlideDeck} from './CardSlideDeck';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
 
 interface DomainCommunityModalProps {
@@ -879,8 +880,13 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {grp.posts.map((post, idx) => {
+                        <CardSlideDeck
+                          items={grp.posts}
+                          getKey={(post, idx) =>
+                            `${grp.topic}-${post.slug}-${post.rowIndex ?? idx}`
+                          }
+                          ariaLabel={`${grp.topic}滑動卡片列表`}
+                          renderCard={(post) => {
                             const locked = checkPostLocked(post);
                             const readMins = estimateReadMinutes(
                               post.content || post.summary,
@@ -909,7 +915,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
 
                             return (
                               <article
-                                key={`${grp.topic}-${post.slug}-${post.rowIndex ?? idx}`}
                                 onClick={() => onSelectPost(post)}
                                 className="h-full rounded-2xl bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
                               >
@@ -1073,8 +1078,8 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                 </div>
                               </article>
                             );
-                          })}
-                        </div>
+                          }}
+                        />
                       </section>
                     ))}
                   </div>

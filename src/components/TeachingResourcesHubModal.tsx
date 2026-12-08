@@ -66,6 +66,7 @@ import {
   isResourceEbookReadable,
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
+import {CardSlideDeck} from './CardSlideDeck';
 import {CoverImageFrame} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
 
@@ -1967,11 +1968,12 @@ export const TeachingResourcesHubModal: React.FC<
                           {section.entries.length} 筆
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {section.entries.map((entry) =>
-                          renderCardArticle(entry, false),
-                        )}
-                      </div>
+                      <CardSlideDeck
+                        items={section.entries}
+                        getKey={(entry) => entry.key}
+                        ariaLabel={`${section.fullLabel}滑動卡片列表`}
+                        renderCard={(entry) => renderCardArticle(entry, false)}
+                      />
                     </section>
                   ))}
                 </div>

@@ -30,6 +30,7 @@ import {
   classBoardItemToEbookResource,
   isEmbeddedReaderDocumentUrl,
 } from '../utils/ebookToc';
+import {CardSlideDeck} from './CardSlideDeck';
 import {EbookViewerModal} from './EbookViewerModal';
 
 interface ClassBoardModalProps {
@@ -1176,16 +1177,19 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
               })}
             </section>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(activeCategory === '行事曆'
-                ? displayedCalendarItems
-                : categoryItems
-              ).map((item) => {
+            <CardSlideDeck
+              items={
+                activeCategory === '行事曆'
+                  ? displayedCalendarItems
+                  : categoryItems
+              }
+              getKey={(item) => `${item.id}-${item.rowIndex ?? item.date}`}
+              ariaLabel={`${activeCategory}滑動卡片列表`}
+              renderCard={(item) => {
                 const isConfirmingDel = confirmDeleteId === item.id;
                 return (
                   <article
-                    key={`${item.id}-${item.rowIndex ?? item.date}`}
-                    className={`bg-white border-2 rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] transition-colors ${
+                    className={`h-full bg-white border-2 rounded-2xl overflow-hidden flex flex-col justify-between shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] transition-colors ${
                       item.isPinned
                         ? 'border-[var(--site-primary)]/60'
                         : 'border-stone-400/80 hover:border-[var(--site-primary)]'
@@ -1328,8 +1332,8 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                     </div>
                   </article>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </div>
       </div>
