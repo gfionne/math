@@ -78,8 +78,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onClick={() => onSelect(post)}
       className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] ${
         spotlightMode
-          ? 'bg-white border border-[#C2D0E8] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.14)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.2)]'
-          : 'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary-border)] hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.18)]'
+          ? 'bg-white border-2 border-[#9EB5DC] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.16)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.22)]'
+          : 'bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.18)]'
       }`}
     >
       {/* Top Category / Soft Curatorial Accent Rule */}

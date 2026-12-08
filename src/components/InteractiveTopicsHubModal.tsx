@@ -36,7 +36,6 @@ import {InteractiveTopic, ResourceGradeBand} from '../types/journal';
 import {normalizeDriveImageUrl} from '../utils/postFormatting';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
 import {XimenScratchTab} from './InteractiveEmbedModal';
-import {VerticalSnapCardFeed} from './VerticalSnapCardFeed';
 
 interface InteractiveTopicsHubModalProps {
   isOpen: boolean;
@@ -813,249 +812,13 @@ export const InteractiveTopicsHubModal: React.FC<
         </div>
       </div>
 
-      {/* Main Workspace: Vertical Single-Card Snap Feed (Cards) OR Scrollable Directory */}
-      {viewMode === 'cards' && filteredTopics.length > 0 ? (
-        <div className="flex-1 min-h-0 flex flex-col max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 pb-2.5 sm:pb-4 gap-2.5 overflow-hidden">
-          {syncError && (
-            <div className="shrink-0 p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
-              {syncError}
-            </div>
-          )}
-
-          {isTeacherAdmin && !hasRemoteTopicsTab && (
-            <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
-              <span className="truncate">
-                尚未建立試算表{' '}
-                <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">
-                  InteractiveTopics
-                </code>{' '}
-                分頁，目前顯示預設與本機專題資料。
-              </span>
-              {hasAccessToken && spreadsheetId ? (
-                <button
-                  type="button"
-                  onClick={handleTriggerSeedSync}
-                  disabled={isSyncingSeedBatch || isSyncing}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <CloudUpload className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isSyncingSeedBatch ? '建立同步中...' : '一鍵建立並同步'}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRequestSheetsAuth}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>授權 Google 試算表</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {isTeacherAdmin &&
-            hasRemoteTopicsTab &&
-            !hasAccessToken &&
-            Boolean(spreadsheetId) && (
-              <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
-                <span className="truncate">
-                  重新整理後需重新授權 Google 寫入權限，才可新增或編輯雲端互動專題。
-                </span>
-                <button
-                  type="button"
-                  onClick={onRequestSheetsAuth}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>立即授權寫入</span>
-                </button>
-              </div>
-            )}
-
-          {(() => {
-            const flattenedTopics = groupedTopicSections.flatMap(
-              (sec) => sec.items,
-            );
-            return (
-              <VerticalSnapCardFeed
-                items={flattenedTopics}
-                getKey={(topic) => topic.id}
-                getItemTitle={(topic) => topic.title}
-                itemUnitLabel="個"
-                resetKey={`${selectedCategory}-${gradeFilter}-${searchQuery}`}
-                className="flex-1 min-h-0"
-                ariaLabel="互動專題卡片滑動瀏覽"
-                renderItem={(topic) => {
-                  const locked = checkTopicLocked(topic);
-                  const normalizedCover = normalizeDriveImageUrl(
-                    topic.coverImageUrl,
-                  );
-                  const hasCover = Boolean(
-                    normalizedCover && !failedCovers[topic.id],
-                  );
-                  return (
-                    <article
-                      onClick={() => setReadingTopic(topic)}
-                      className="w-full rounded-2xl bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)]/60 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
-                    >
-                      <div>
-                        <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
-                        {hasCover && (
-                          <div className="aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
-                            <img
-                              src={normalizedCover}
-                              alt={topic.title}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setFailedCovers((prev) => ({
-                                  ...prev,
-                                  [topic.id]: true,
-                                }))
-                              }
-                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                            />
-                          </div>
-                        )}
-                        <div className="p-5 pb-3 space-y-2.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
-                            <span className="font-semibold text-[var(--site-primary)]">
-                              {topic.category}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {formatResourceGradeBand(topic.gradeBand)}
-                            </span>
-                            {topic.isFeatured && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-[#9A3412] font-semibold">
-                                  精選公開
-                                </span>
-                              </>
-                            )}
-                            {!topic.isPublic && !topic.isFeatured && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-amber-800 font-semibold">
-                                  不公開
-                                </span>
-                              </>
-                            )}
-                            {locked && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
-                                  <Lock className="w-3 h-3" />
-                                  已鎖定
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
-                            {topic.title}
-                          </h3>
-
-                          <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-                            {topic.summary}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div
-                        className="px-5 pb-5 pt-3 border-t border-stone-100 space-y-3"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
-                          <span className="truncate">{topic.author}</span>
-                          <span className="font-mono-tabular shrink-0">
-                            {topic.publishedAt}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onOpenTopicStage(topic)}
-                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                          >
-                            {locked ? (
-                              <Lock className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>
-                              {locked
-                                ? '請登入觀看'
-                                : topic.actionLabel || '開啟互動專題'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setReadingTopic(topic)}
-                            className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-                          >
-                            <FileText className="w-3.5 h-3.5 shrink-0" />
-                            <span>導引</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenShareQr(
-                                resolveShareUrlForTopic(topic),
-                                topic.title,
-                              )
-                            }
-                            className="min-h-[38px] min-w-[38px] p-1.5 text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] inline-flex items-center justify-center transition-colors"
-                            title="分享專題 QR Code"
-                            aria-label={`分享 ${topic.title} QR Code`}
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                          </button>
-
-                          {isTeacherAdmin && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditModal(topic)}
-                                className="min-h-[38px] min-w-[38px] p-1.5 text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center transition-colors"
-                                title="編輯互動專題"
-                                aria-label={`編輯 ${topic.title}`}
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteTopic(topic)}
-                                className="min-h-[38px] min-w-[38px] p-1.5 text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center justify-center transition-colors"
-                                title="刪除互動專題"
-                                aria-label={`刪除 ${topic.title}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                }}
-              />
-            );
-          })()}
-        </div>
-      ) : (
-        <div
-          key={`topics-scroll-${viewMode}`}
-          ref={scrollAreaRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
-        >
-          <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+      {/* Main Workspace: Scrollable Directory OR Card Grid */}
+      <div
+        key={`topics-scroll-${viewMode}`}
+        ref={scrollAreaRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+      >
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
             {syncError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
                 {syncError}
@@ -1133,6 +896,182 @@ export const InteractiveTopicsHubModal: React.FC<
                     顯示全部互動專題
                   </button>
                 )}
+              </div>
+            ) : viewMode === 'cards' ? (
+              <div className="space-y-6">
+                {groupedTopicSections.map((sec) => (
+                  <section key={sec.category} className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                      <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
+                        {sec.category}
+                      </h2>
+                      <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                        {sec.items.length} 個
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {sec.items.map((topic) => {
+                        const locked = checkTopicLocked(topic);
+                        const normalizedCover = normalizeDriveImageUrl(
+                          topic.coverImageUrl,
+                        );
+                        const hasCover = Boolean(
+                          normalizedCover && !failedCovers[topic.id],
+                        );
+                        return (
+                          <article
+                            key={topic.id}
+                            onClick={() => setReadingTopic(topic)}
+                            className="h-full rounded-2xl bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
+                          >
+                            <div>
+                              <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
+                              {hasCover && (
+                                <div className="aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
+                                  <img
+                                    src={normalizedCover}
+                                    alt={topic.title}
+                                    referrerPolicy="no-referrer"
+                                    onError={() =>
+                                      setFailedCovers((prev) => ({
+                                        ...prev,
+                                        [topic.id]: true,
+                                      }))
+                                    }
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                                  />
+                                </div>
+                              )}
+                              <div className="p-5 pb-3 space-y-2.5">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
+                                  <span className="font-semibold text-[var(--site-primary)]">
+                                    {topic.category}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {formatResourceGradeBand(topic.gradeBand)}
+                                  </span>
+                                  {topic.isFeatured && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#9A3412] font-semibold">
+                                        精選公開
+                                      </span>
+                                    </>
+                                  )}
+                                  {!topic.isPublic && !topic.isFeatured && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-amber-800 font-semibold">
+                                        不公開
+                                      </span>
+                                    </>
+                                  )}
+                                  {locked && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
+                                        <Lock className="w-3 h-3" />
+                                        已鎖定
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
+                                  {topic.title}
+                                </h3>
+
+                                <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                                  {topic.summary}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div
+                              className="px-5 pb-5 pt-3 border-t border-stone-200/80 space-y-3"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
+                                <span className="truncate">{topic.author}</span>
+                                <span className="font-mono-tabular shrink-0">
+                                  {topic.publishedAt}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTopicStage(topic)}
+                                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                >
+                                  {locked ? (
+                                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                                  ) : (
+                                    <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span>
+                                    {locked
+                                      ? '請登入觀看'
+                                      : topic.actionLabel || '開啟互動專題'}
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setReadingTopic(topic)}
+                                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                                >
+                                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                                  <span>導引</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenShareQr(
+                                      resolveShareUrlForTopic(topic),
+                                      topic.title,
+                                    )
+                                  }
+                                  className="min-h-[38px] min-w-[38px] p-1.5 text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[var(--site-primary)] hover:border-[var(--site-primary-border)] inline-flex items-center justify-center transition-colors"
+                                  title="分享專題 QR Code"
+                                  aria-label={`分享 ${topic.title} QR Code`}
+                                >
+                                  <QrCode className="w-3.5 h-3.5" />
+                                </button>
+
+                                {isTeacherAdmin && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditModal(topic)}
+                                      className="min-h-[38px] min-w-[38px] p-1.5 text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center transition-colors"
+                                      title="編輯互動專題"
+                                      aria-label={`編輯 ${topic.title}`}
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteTopic(topic)}
+                                      className="min-h-[38px] min-w-[38px] p-1.5 text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                                      title="刪除互動專題"
+                                      aria-label={`刪除 ${topic.title}`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
               <div className="space-y-4">
@@ -1280,7 +1219,6 @@ export const InteractiveTopicsHubModal: React.FC<
             )}
           </div>
         </div>
-      )}
 
       {/* Sub-Modal: Interactive Topic Guide & Built-in Module Shortcuts */}
       {readingTopic && (

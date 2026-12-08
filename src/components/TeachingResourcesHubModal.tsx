@@ -68,7 +68,6 @@ import {
 } from '../utils/ebookToc';
 import {CoverImageFrame} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
-import {VerticalSnapCardFeed} from './VerticalSnapCardFeed';
 
 interface TeachingResourcesHubModalProps {
   isOpen: boolean;
@@ -1260,7 +1259,7 @@ export const TeachingResourcesHubModal: React.FC<
     _isCardFocused: boolean,
   ) => {
     const cardFocusClasses =
-      'bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[#1E3A8A]/60 hover:shadow-md';
+      'bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[#1E3A8A] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)]';
 
     if (entry.kind === 'resource') {
       const res = entry.resource;
@@ -1275,10 +1274,12 @@ export const TeachingResourcesHubModal: React.FC<
 
       return (
         <article
+          key={entry.key}
           onClick={() => setReadingResource(res)}
-          className={`w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
+          className={`h-full w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
         >
           <div className="flex-1 flex flex-col">
+            <div className="h-1.5 w-full bg-[#1E3A8A] shrink-0" />
             <CoverImageFrame
               src={res.coverImageUrl}
               alt={res.title}
@@ -1438,10 +1439,12 @@ export const TeachingResourcesHubModal: React.FC<
 
     return (
       <article
+        key={entry.key}
         onClick={() => onOpenPost(post)}
-        className={`w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
+        className={`h-full w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
       >
         <div className="flex-1 flex flex-col">
+          <div className="h-1.5 w-full bg-[#14532D] shrink-0" />
           {!locked && (
             <CoverImageFrame
               src={post.coverImageUrl}
@@ -1815,97 +1818,13 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </div>
 
-      {/* Main Workspace: Vertical Single-Card Snap Feed (Cards) OR Scrollable Grouped Directory */}
-      {viewMode === 'cards' && groupedDirectorySections.length > 0 ? (
-        <div className="flex-1 min-h-0 flex flex-col max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 pb-2.5 sm:pb-4 gap-2.5 overflow-hidden">
-          {syncError && (
-            <div className="shrink-0 p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
-              {syncError}
-            </div>
-          )}
-
-          {isTeacherAdmin && !hasRemoteResourcesTab && (
-            <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
-              <span className="truncate">
-                尚未建立試算表{' '}
-                <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">
-                  Resources
-                </code>{' '}
-                分頁，目前使用精選與本機資料。
-              </span>
-              {hasAccessToken && spreadsheetId ? (
-                <button
-                  type="button"
-                  onClick={handleTriggerSeedSync}
-                  disabled={isSyncingSeedBatch || isSyncing}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <CloudUpload className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isSyncingSeedBatch ? '建立同步中...' : '一鍵建立並同步'}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRequestSheetsAuth}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>授權 Google 試算表</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {isTeacherAdmin &&
-            hasRemoteResourcesTab &&
-            !hasAccessToken &&
-            Boolean(spreadsheetId) && (
-              <div className="shrink-0 px-3.5 py-2 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
-                <span className="truncate">
-                  重新整理後需重新授權 Google 寫入權限，才可上傳或發布新資源。
-                </span>
-                <button
-                  type="button"
-                  onClick={onRequestSheetsAuth}
-                  className="min-h-[32px] px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>立即授權寫入</span>
-                </button>
-              </div>
-            )}
-
-          {(() => {
-            const flattenedEntries = groupedDirectorySections.flatMap(
-              (sec) => sec.entries,
-            );
-            return (
-              <VerticalSnapCardFeed
-                items={flattenedEntries}
-                getKey={(entry) => entry.key}
-                getItemTitle={(entry) =>
-                  entry.kind === 'resource'
-                    ? entry.resource.title
-                    : entry.post.title
-                }
-                itemUnitLabel="筆"
-                resetKey={`${typeFilter}-${gradeFilter}-${searchQuery}`}
-                className="flex-1 min-h-0"
-                ariaLabel="教學資源卡片滑動瀏覽"
-                renderItem={(entry) => renderCardArticle(entry, false)}
-              />
-            );
-          })()}
-        </div>
-      ) : (
-        <div
-          key={`hub-scroll-${viewMode}`}
-          ref={scrollAreaRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
-        >
-          <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+      {/* Main Workspace: Scrollable Grouped Directory OR Card Grid */}
+      <div
+        key={`hub-scroll-${viewMode}`}
+        ref={scrollAreaRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+      >
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
             {/* Compact Admin Notices & Errors */}
             {syncError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
@@ -2036,6 +1955,26 @@ export const TeachingResourcesHubModal: React.FC<
                     </button>
                   )}
                 </div>
+              ) : viewMode === 'cards' ? (
+                <div className="space-y-6">
+                  {groupedDirectorySections.map((section) => (
+                    <section key={section.id} id={`hub-sec-${section.id}`} className="space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                        <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
+                          {section.fullLabel}
+                        </h2>
+                        <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                          {section.entries.length} 筆
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {section.entries.map((entry) =>
+                          renderCardArticle(entry, false),
+                        )}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               ) : (
                 <div className="space-y-4">
                   {groupedDirectorySections.map((section) => (
@@ -2062,7 +2001,6 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
         </div>
-      )}
 
       {/* Sub-Modal: Resource Detail / Reflection Reader */}
       {readingResource && (

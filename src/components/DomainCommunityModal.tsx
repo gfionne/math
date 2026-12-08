@@ -48,7 +48,6 @@ import {
   TopicGroup,
 } from '../utils/postFormatting';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
-import {VerticalSnapCardFeed} from './VerticalSnapCardFeed';
 
 interface DomainCommunityModalProps {
   isOpen: boolean;
@@ -804,218 +803,13 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
             </div>
           </div>
 
-          {/* Main Browser Area: Directory Scroll List OR Vertical Single-Card Snap Feed */}
-          {viewMode === 'cards' && visibleSections.length > 0 ? (
-            <div className="flex-1 min-h-0 flex flex-col max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 pb-2.5 sm:pb-4 overflow-hidden">
-              {(() => {
-                const feedCards = visibleSections.flatMap((grp) =>
-                  grp.posts.map((post, idx) => ({
-                    key: `${grp.topic}-${post.slug}-${post.rowIndex ?? idx}`,
-                    topic: grp.topic,
-                    post,
-                  })),
-                );
-                return (
-                  <VerticalSnapCardFeed
-                    items={feedCards}
-                    getKey={(item) => item.key}
-                    getItemTitle={(item) => item.post.title}
-                    itemUnitLabel="篇"
-                    resetKey={`${selectedCategory}-${selectedYear}-${searchQuery}-${includeDrafts}`}
-                    className="flex-1 min-h-0"
-                    ariaLabel="領域社群文章卡片滑動瀏覽"
-                    renderItem={({post, topic}) => {
-                      const locked = checkPostLocked(post);
-                      const readMins = estimateReadMinutes(
-                        post.content || post.summary,
-                      );
-                      const normalizedCover = normalizeDriveImageUrl(
-                        post.coverImageUrl,
-                      );
-                      const hasCover = Boolean(
-                        !locked &&
-                          normalizedCover &&
-                          !failedImages[post.slug],
-                      );
-                      const embedMeta = post.embedUrl
-                        ? inferEmbedProvider(post.embedUrl)
-                        : null;
-                      const providerLabel = embedMeta?.provider;
-                      const canOpenPostEbook = Boolean(
-                        !locked &&
-                          post.embedUrl &&
-                          onOpenPostEbook &&
-                          isEmbeddedReaderDocumentUrl(post.embedUrl),
-                      );
-                      const postAccent = getCategoryAccent(
-                        post.category || topic,
-                      );
-
-                      return (
-                        <article
-                          onClick={() => onSelectPost(post)}
-                          className="w-full rounded-2xl bg-white border border-stone-300 shadow-[0_6px_20px_-6px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)]/60 hover:shadow-md flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
-                        >
-                          <div>
-                            <div className={`h-1.5 w-full shrink-0 ${postAccent.barClass}`} />
-                            {hasCover ? (
-                              <div className="aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
-                                <img
-                                  src={normalizedCover}
-                                  alt={post.title}
-                                  draggable={false}
-                                  referrerPolicy="no-referrer"
-                                  onError={() =>
-                                    setFailedImages((prev) => ({
-                                      ...prev,
-                                      [post.slug]: true,
-                                    }))
-                                  }
-                                  className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-                                />
-                              </div>
-                            ) : post.embedUrl && providerLabel ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (canOpenPostEbook && onOpenPostEbook) {
-                                    onOpenPostEbook(post);
-                                  } else {
-                                    onSelectPost(post);
-                                  }
-                                }}
-                                className="w-full bg-[#F7F4EE] border-b border-stone-200 px-4 py-3 flex items-center gap-3 text-left hover:bg-[#EFEAE0] transition-colors"
-                              >
-                                <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
-                                  {canOpenPostEbook ? (
-                                    <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
-                                  ) : (
-                                    renderEmbedIcon(providerLabel)
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
-                                    {canOpenPostEbook
-                                      ? `${providerLabel} · 電子書`
-                                      : providerLabel}
-                                  </div>
-                                  <div className="text-xs font-semibold text-stone-900 truncate">
-                                    {post.embedLabel ||
-                                      (canOpenPostEbook
-                                        ? '點擊開啟電子書閱讀'
-                                        : '檢視雲端教案與附件')}
-                                  </div>
-                                </div>
-                              </button>
-                            ) : null}
-
-                            <div className="p-5 pb-3 space-y-2.5">
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
-                                <span
-                                  className={`font-semibold ${postAccent.textClass}`}
-                                >
-                                  {formatCategoryDisplay(
-                                    post.category,
-                                    topic,
-                                  )}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono-tabular">
-                                  {normalizeAcademicYear(post.academicYear) ||
-                                    post.academicYear}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>{readMins} 分鐘閱讀</span>
-                                {locked && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
-                                      <Lock className="w-3 h-3" />
-                                      限西門教師
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-
-                              <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug group-hover:text-[var(--site-primary)] transition-colors">
-                                {post.title}
-                              </h3>
-
-                              <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-                                {formatSummaryPreview(post.summary) ||
-                                  '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div
-                            className="px-5 pb-5 pt-3 border-t border-stone-100 space-y-3"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
-                              <span className="truncate">{post.author}</span>
-                              <span className="font-mono-tabular shrink-0">
-                                {post.publishedAt}
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {canOpenPostEbook && onOpenPostEbook && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenPostEbook(post)}
-                                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                                >
-                                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                                  <span>閱讀電子書</span>
-                                </button>
-                              )}
-
-                              {!canOpenPostEbook &&
-                                !locked &&
-                                post.embedUrl &&
-                                /^https?:\/\//i.test(post.embedUrl) && (
-                                  <a
-                                    href={post.embedUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                                  >
-                                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                                    <span>附件</span>
-                                  </a>
-                                )}
-
-                              <button
-                                type="button"
-                                onClick={() => onSelectPost(post)}
-                                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                                  canOpenPostEbook
-                                    ? 'text-stone-800 bg-[#F7F4EE] border border-stone-200 hover:bg-stone-200/70'
-                                    : 'text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
-                                }`}
-                              >
-                                {locked && <Lock className="w-3 h-3 shrink-0" />}
-                                <span>{locked ? '請登入觀看' : '閱讀全文'}</span>
-                                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                              </button>
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    }}
-                  />
-                );
-              })()}
-            </div>
-          ) : (
-            <div
-              key={`community-scroll-${viewMode}`}
-              ref={scrollAreaRef}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
-            >
-              <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+          {/* Main Browser Area: Scrollable Grouped Directory OR Card Grid */}
+          <div
+            key={`community-scroll-${viewMode}`}
+            ref={scrollAreaRef}
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]"
+          >
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
                 {visibleSections.length === 0 ? (
                   <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto my-8">
                     <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
@@ -1071,6 +865,218 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                         </button>
                       </>
                     )}
+                  </div>
+                ) : viewMode === 'cards' ? (
+                  <div className="space-y-6">
+                    {visibleSections.map((grp) => (
+                      <section key={grp.topic} className="space-y-3">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300">
+                          <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
+                            {grp.topic}
+                          </h2>
+                          <span className="text-xs font-mono-tabular font-semibold text-stone-600 shrink-0">
+                            {grp.posts.length} 篇
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {grp.posts.map((post, idx) => {
+                            const locked = checkPostLocked(post);
+                            const readMins = estimateReadMinutes(
+                              post.content || post.summary,
+                            );
+                            const normalizedCover = normalizeDriveImageUrl(
+                              post.coverImageUrl,
+                            );
+                            const hasCover = Boolean(
+                              !locked &&
+                                normalizedCover &&
+                                !failedImages[post.slug],
+                            );
+                            const embedMeta = post.embedUrl
+                              ? inferEmbedProvider(post.embedUrl)
+                              : null;
+                            const providerLabel = embedMeta?.provider;
+                            const canOpenPostEbook = Boolean(
+                              !locked &&
+                                post.embedUrl &&
+                                onOpenPostEbook &&
+                                isEmbeddedReaderDocumentUrl(post.embedUrl),
+                            );
+                            const postAccent = getCategoryAccent(
+                              post.category || grp.topic,
+                            );
+
+                            return (
+                              <article
+                                key={`${grp.topic}-${post.slug}-${post.rowIndex ?? idx}`}
+                                onClick={() => onSelectPost(post)}
+                                className="h-full rounded-2xl bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)] hover:shadow-[0_12px_24px_-6px_rgba(30,58,138,0.18)] flex flex-col justify-between overflow-hidden transition-all duration-200 cursor-pointer group"
+                              >
+                                <div>
+                                  <div
+                                    className={`h-1.5 w-full shrink-0 ${postAccent.barClass}`}
+                                  />
+                                  {hasCover ? (
+                                    <div className="aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
+                                      <img
+                                        src={normalizedCover}
+                                        alt={post.title}
+                                        draggable={false}
+                                        referrerPolicy="no-referrer"
+                                        onError={() =>
+                                          setFailedImages((prev) => ({
+                                            ...prev,
+                                            [post.slug]: true,
+                                          }))
+                                        }
+                                        className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                                      />
+                                    </div>
+                                  ) : post.embedUrl && providerLabel ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (
+                                          canOpenPostEbook &&
+                                          onOpenPostEbook
+                                        ) {
+                                          onOpenPostEbook(post);
+                                        } else {
+                                          onSelectPost(post);
+                                        }
+                                      }}
+                                      className="w-full bg-[#F7F4EE] border-b border-stone-200 px-4 py-3 flex items-center gap-3 text-left hover:bg-[#EFEAE0] transition-colors"
+                                    >
+                                      <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
+                                        {canOpenPostEbook ? (
+                                          <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
+                                        ) : (
+                                          renderEmbedIcon(providerLabel)
+                                        )}
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
+                                          {canOpenPostEbook
+                                            ? `${providerLabel} · 電子書`
+                                            : providerLabel}
+                                        </div>
+                                        <div className="text-xs font-semibold text-stone-900 truncate">
+                                          {post.embedLabel ||
+                                            (canOpenPostEbook
+                                              ? '點擊開啟電子書閱讀'
+                                              : '檢視雲端教案與附件')}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  ) : null}
+
+                                  <div className="p-5 pb-3 space-y-2.5">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
+                                      <span
+                                        className={`font-semibold ${postAccent.textClass}`}
+                                      >
+                                        {formatCategoryDisplay(
+                                          post.category,
+                                          grp.topic,
+                                        )}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono-tabular">
+                                        {normalizeAcademicYear(
+                                          post.academicYear,
+                                        ) || post.academicYear}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{readMins} 分鐘閱讀</span>
+                                      {locked && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
+                                            <Lock className="w-3 h-3" />
+                                            限西門教師
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+
+                                    <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug group-hover:text-[var(--site-primary)] transition-colors">
+                                      {post.title}
+                                    </h3>
+
+                                    <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                                      {formatSummaryPreview(post.summary) ||
+                                        '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div
+                                  className="px-5 pb-5 pt-3 border-t border-stone-200/80 space-y-3"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
+                                    <span className="truncate">
+                                      {post.author}
+                                    </span>
+                                    <span className="font-mono-tabular shrink-0">
+                                      {post.publishedAt}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {canOpenPostEbook && onOpenPostEbook && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenPostEbook(post)}
+                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                      >
+                                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                        <span>閱讀電子書</span>
+                                      </button>
+                                    )}
+
+                                    {!canOpenPostEbook &&
+                                      !locked &&
+                                      post.embedUrl &&
+                                      /^https?:\/\//i.test(post.embedUrl) && (
+                                        <a
+                                          href={post.embedUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                        >
+                                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                          <span>附件</span>
+                                        </a>
+                                      )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectPost(post)}
+                                      className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                                        canOpenPostEbook
+                                          ? 'text-stone-800 bg-[#F7F4EE] border border-stone-200 hover:bg-stone-200/70'
+                                          : 'text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
+                                      }`}
+                                    >
+                                      {locked && (
+                                        <Lock className="w-3 h-3 shrink-0" />
+                                      )}
+                                      <span>
+                                        {locked ? '請登入觀看' : '閱讀全文'}
+                                      </span>
+                                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    ))}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1195,7 +1201,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 )}
               </div>
             </div>
-          )}
         </div>
       )}
 
