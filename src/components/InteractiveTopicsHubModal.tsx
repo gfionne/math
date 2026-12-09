@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
   Check,
@@ -31,9 +32,17 @@ import {
   normalizeInteractiveTopicEmbedUrl,
 } from '../data/seedInteractiveTopics';
 import {formatResourceGradeBand, RESOURCE_GRADE_BANDS} from '../data/seedResources';
-import {DriveUploadResult} from '../services/driveUpload';
+import {
+  DriveUploadResult,
+  uploadImageToGoogleDrive,
+} from '../services/driveUpload';
+import {getAccessToken} from '../services/googleAuth';
 import {InteractiveTopic, ResourceGradeBand} from '../types/journal';
-import {normalizeDriveImageUrl} from '../utils/postFormatting';
+import {
+  extractGoogleDriveFileId,
+  getDriveThumbnailFallbackUrl,
+  normalizeDriveImageUrl,
+} from '../utils/postFormatting';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
@@ -302,10 +311,15 @@ export const InteractiveTopicsHubModal: React.FC<
   const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [coverUploadMsg, setCoverUploadMsg] = useState<string | null>(null);
+  const [coverImgFailed, setCoverImgFailed] = useState(false);
+  const [triedCoverFallback, setTriedCoverFallback] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSyncingSeedBatch, setIsSyncingSeedBatch] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -431,6 +445,9 @@ export const InteractiveTopicsHubModal: React.FC<
     setFormError(null);
     setUploadNotice(null);
     setStagedFile(null);
+    setCoverUploadMsg(null);
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
     setShowAdvancedFields(false);
     setEditorState({
       isOpen: true,
@@ -443,6 +460,9 @@ export const InteractiveTopicsHubModal: React.FC<
     setFormError(null);
     setUploadNotice(null);
     setStagedFile(null);
+    setCoverUploadMsg(null);
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
     setShowAdvancedFields(
       Boolean(
         topic.content?.trim() ||
@@ -455,6 +475,53 @@ export const InteractiveTopicsHubModal: React.FC<
       isNew: false,
       draft: {...topic},
     });
+  };
+
+  const handleUploadCoverToDrive = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    const isImageFile =
+      file.type.startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif|svg)$/i.test(lower);
+    if (!isImageFile) {
+      setFormError('請選取圖片檔案（JPG、PNG、WebP 或 SVG）作為封面圖。');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setFormError('封面圖片請勿超過 15MB。');
+      return;
+    }
+
+    setFormError(null);
+    setIsUploadingCover(true);
+    setCoverUploadMsg('正在上傳封面圖片至 Google Drive...');
+    setCoverImgFailed(false);
+    setTriedCoverFallback(false);
+    try {
+      let directImageUrl = '';
+      if (onUploadTopicFile) {
+        const uploaded = await onUploadTopicFile(file, 'Covers');
+        directImageUrl = uploaded.directImageUrl;
+      } else {
+        const token = getAccessToken();
+        if (!token) {
+          throw new Error(
+            '上傳封面至 Google Drive 需要先登入並取得 Google 雲端授權。',
+          );
+        }
+        const uploaded = await uploadImageToGoogleDrive(file, token);
+        directImageUrl = uploaded.directImageUrl;
+      }
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {...prev.draft, coverImageUrl: directImageUrl},
+      }));
+      setCoverUploadMsg('封面圖片已上傳並設為公開檢視。');
+    } catch (err: any) {
+      setFormError(err?.message || '封面圖片上傳失敗。');
+      setCoverUploadMsg(null);
+    } finally {
+      setIsUploadingCover(false);
+    }
   };
 
   const handleTopicFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -500,6 +567,12 @@ export const InteractiveTopicsHubModal: React.FC<
 
     if (cleanUrl && !isSafeExternalOrLocalUrl(cleanUrl)) {
       setFormError('專題網址須以 https://、http:// 或站內相對路徑（./）開頭。');
+      return;
+    }
+
+    const cleanCover = (editorState.draft.coverImageUrl || '').trim();
+    if (cleanCover && !isSafeExternalOrLocalUrl(cleanCover)) {
+      setFormError('封面圖片網址須以 https://、http:// 或站內相對路徑（./）開頭。');
       return;
     }
 
@@ -1723,29 +1796,143 @@ export const InteractiveTopicsHubModal: React.FC<
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-stone-700 mb-1">
-                        封面圖片網址（選填，支援 Google Drive 圖片連結）
-                      </label>
-                      <div className="relative">
-                        <ImageIcon className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={editorState.draft.coverImageUrl || ''}
-                          onChange={(e) =>
-                            setEditorState((prev) => ({
-                              ...prev,
-                              draft: {
-                                ...prev.draft,
-                                coverImageUrl: e.target.value,
-                              },
-                            }))
-                          }
-                          placeholder="https://..."
-                          className="w-full min-h-[36px] pl-9 pr-3 py-1.5 text-xs font-mono-tabular border border-stone-300 rounded-lg"
-                        />
-                      </div>
-                    </div>
+                    {/* Cover Image Upload & URL (consistent with PostEditorModal & TeachingResourcesHubModal) */}
+                    {(() => {
+                      const coverUrl = editorState.draft.coverImageUrl || '';
+                      const coverDriveId = extractGoogleDriveFileId(coverUrl);
+                      const normalizedCover = normalizeDriveImageUrl(coverUrl);
+                      const displayCoverUrl =
+                        triedCoverFallback && coverDriveId
+                          ? getDriveThumbnailFallbackUrl(coverDriveId)
+                          : normalizedCover;
+                      return (
+                        <div className="p-3 rounded-xl bg-[#FBF9F5] border border-stone-200 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-xs font-medium text-stone-700">
+                              專題封面圖（選填，可上傳圖片或貼上 Drive 連結）
+                            </label>
+                            <input
+                              ref={coverFileInputRef}
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                if (f) void handleUploadCoverToDrive(f);
+                              }}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              disabled={isUploadingCover || isSavingDraft}
+                              onClick={() => coverFileInputRef.current?.click()}
+                              className="px-2.5 py-1 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-100 disabled:opacity-60 inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              {isUploadingCover ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                              ) : (
+                                <Upload className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                              )}
+                              <span>
+                                {isUploadingCover ? '上傳中...' : '上傳封面圖'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {coverUploadMsg && (
+                            <div className="text-[11px] text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5">
+                              {coverUploadMsg}
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2.5">
+                            {coverUrl ? (
+                              <div className="w-16 h-10 rounded-lg border border-stone-200 overflow-hidden shrink-0 bg-stone-100">
+                                {!coverImgFailed ? (
+                                  <img
+                                    src={displayCoverUrl}
+                                    alt="封面預覽"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => {
+                                      if (coverDriveId && !triedCoverFallback) {
+                                        setTriedCoverFallback(true);
+                                      } else {
+                                        setCoverImgFailed(true);
+                                      }
+                                    }}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-amber-50 flex items-center justify-center text-amber-700">
+                                    <AlertTriangle className="w-4 h-4" />
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="w-16 h-10 rounded-lg border border-dashed border-stone-300 bg-white flex items-center justify-center shrink-0 text-stone-300">
+                                <ImageIcon className="w-4 h-4" />
+                              </div>
+                            )}
+
+                            <div className="flex-1 min-w-0 relative flex items-center">
+                              <input
+                                type="text"
+                                value={coverUrl}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  setEditorState((prev) => ({
+                                    ...prev,
+                                    draft: {
+                                      ...prev.draft,
+                                      coverImageUrl: nextVal,
+                                    },
+                                  }));
+                                  setCoverImgFailed(false);
+                                  setTriedCoverFallback(false);
+                                }}
+                                placeholder="封面圖片網址（支援 Google Drive 分享連結）"
+                                className="w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg pr-8 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                              />
+                              {coverUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditorState((prev) => ({
+                                      ...prev,
+                                      draft: {...prev.draft, coverImageUrl: ''},
+                                    }));
+                                    setCoverImgFailed(false);
+                                    setTriedCoverFallback(false);
+                                    setCoverUploadMsg(null);
+                                  }}
+                                  className="absolute right-2 text-stone-400 hover:text-stone-700 p-0.5"
+                                  title="清除封面圖"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {coverImgFailed && coverDriveId && (
+                            <div className="p-2.5 bg-white border border-stone-200 rounded-lg text-[11px] text-stone-700 space-y-1">
+                              <div>
+                                封面圖片無法於站內顯示，請確認 Google Drive 已設為「知道連結的任何人均可查看」。
+                              </div>
+                              <a
+                                href={`https://drive.google.com/file/d/${coverDriveId}/view`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] hover:underline"
+                              >
+                                <span>開啟 Drive 檢查權限</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
@@ -1836,7 +2023,7 @@ export const InteractiveTopicsHubModal: React.FC<
                   </button>
                   <button
                     type="submit"
-                    disabled={isSavingDraft}
+                    disabled={isSavingDraft || isUploadingCover}
                     className="min-h-[40px] px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 transition-colors"
                   >
                     {isUploadingFile ? (
