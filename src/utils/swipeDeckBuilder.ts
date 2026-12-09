@@ -1,6 +1,10 @@
 import {ASSESSMENT_COGNITIVE_LEVELS, ASSESSMENT_GRADES} from '../data/seedAssessments';
 import {formatResourceGradeBand} from '../data/seedResources';
-import {getAssessmentGradeCover} from '../data/assessmentCovers';
+import {
+  ASSESSMENT_LITERACY_COVER,
+  getAssessmentGradeCover,
+} from '../data/assessmentCovers';
+import {isLiteracyQuestion} from '../services/assessmentDb';
 import class403AgendaCoverImg from '../assets/images/class403_agenda_cover_1796818956948.jpg';
 import class403NewsCoverImg from '../assets/images/class403_news_cover_1796818957973.jpg';
 import class403ResourcesCoverImg from '../assets/images/class403_resources_cover_1796818956434.jpg';
@@ -630,16 +634,34 @@ export function buildChannelSwipeDeck(
 
   if (activeChannel === 'assessment') {
     if (assessmentGradeFilter === '全部年級') {
+      const literacyItems = publishedAssessmentQuestions.filter(
+        isLiteracyQuestion,
+      );
       const gradeGroups = sortAssessmentGradeGroups(publishedAssessmentQuestions);
-      const groups: SwipeDeckGroup[] = gradeGroups.map(({grade, items}) => ({
-        id: `assess-grade-${grade}`,
-        topic: `${grade}學力檢測`,
-        accentBarClass: 'bg-emerald-700',
-        accentTextClass: 'text-emerald-800',
-        cards: items.map((q, idx) =>
-          mapAssessmentToDeckCard(q, idx, onOpenAssessmentBank),
-        ),
-      }));
+      const groups: SwipeDeckGroup[] = [
+        ...(literacyItems.length > 0
+          ? [
+              {
+                id: 'assess-literacy-group',
+                topic: '素養題專區（各年級 5 題）',
+                accentBarClass: 'bg-[#1E3A8A]',
+                accentTextClass: 'text-[#1E3A8A]',
+                cards: literacyItems.map((q, idx) =>
+                  mapAssessmentToDeckCard(q, idx, onOpenAssessmentBank),
+                ),
+              },
+            ]
+          : []),
+        ...gradeGroups.map(({grade, items}) => ({
+          id: `assess-grade-${grade}`,
+          topic: `${grade}學力檢測`,
+          accentBarClass: 'bg-emerald-700',
+          accentTextClass: 'text-emerald-800',
+          cards: items.map((q, idx) =>
+            mapAssessmentToDeckCard(q, idx, onOpenAssessmentBank),
+          ),
+        })),
+      ];
       return {
         scopeLabel: '檢測題庫 · 滑動快覽',
         groups,
@@ -859,6 +881,7 @@ export function buildChannelSwipeDeck(
 
   if (isEnabled('assessment') && publishedAssessmentQuestions.length > 0) {
     offsets.assessmentIdx = groups.length;
+    const literacyItems = publishedAssessmentQuestions.filter(isLiteracyQuestion);
     const gradeGroups = sortAssessmentGradeGroups(publishedAssessmentQuestions);
     const overviewCard: SwipeDeckCard = {
       id: 'assess-all-entry',
@@ -874,6 +897,24 @@ export function buildChannelSwipeDeck(
       actionLabel: '立即練習',
       onAction: () => onOpenAssessmentBank(null, null),
     };
+    const literacyCard: SwipeDeckCard | null =
+      literacyItems.length > 0
+        ? {
+            id: 'assess-literacy-entry',
+            accentBarClass: 'bg-[#1E3A8A]',
+            accentTextClass: 'text-[#1E3A8A]',
+            categoryLabel: '素養題專區',
+            metaPrimary: `各年級 5 題 · 共 ${literacyItems.length} 題`,
+            metaSecondary: '1–6 年級素養精選',
+            title: '素養題（1–6 年級各 5 題）',
+            summary:
+              '結合生活情境、閱讀理解與圖表推理的數學素養題組，一年級至六年級各安排 5 題挑戰。',
+            coverImageUrl: ASSESSMENT_LITERACY_COVER,
+            footerLeft: '生活情境 · 跨單元推理',
+            actionLabel: '練習素養題',
+            onAction: () => onOpenAssessmentBank('素養題', null),
+          }
+        : null;
     const gradeCards: SwipeDeckCard[] = gradeGroups.map(({grade, items}) => {
       const sampleUnits = Array.from(
         new Set(items.map((i) => i.unitTitle).filter(Boolean)),
@@ -901,7 +942,11 @@ export function buildChannelSwipeDeck(
       topic: '學力檢測互動題庫',
       accentBarClass: 'bg-emerald-700',
       accentTextClass: 'text-emerald-800',
-      cards: [overviewCard, ...gradeCards],
+      cards: [
+        overviewCard,
+        ...(literacyCard ? [literacyCard] : []),
+        ...gradeCards,
+      ],
     });
   }
 

@@ -34,10 +34,14 @@ import {
   ASSESSMENT_GRADES,
   SEED_ASSESSMENT_QUESTIONS,
 } from '../data/seedAssessments';
-import {getAssessmentGradeCover} from '../data/assessmentCovers';
+import {
+  ASSESSMENT_LITERACY_COVER,
+  getAssessmentGradeCover,
+} from '../data/assessmentCovers';
 import {
   DEFAULT_ASSESSMENT_TAB_NAME,
   exportAssessmentsAsCsv,
+  isLiteracyQuestion,
 } from '../services/assessmentDb';
 import {DriveUploadResult} from '../services/driveUpload';
 import {
@@ -120,6 +124,7 @@ const createEmptyQuestion = (
   author: defaultAuthor,
   isPublished: true,
   isFeatured: false,
+  isLiteracy: false,
 });
 
 function resolveSingleChoiceCorrectIndex(q: AssessmentQuestion): number {
@@ -163,6 +168,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   disableEscapeClose = false,
 }) => {
   const [mode, setMode] = useState<ModalMode>('practice');
+  const [literacyOnly, setLiteracyOnly] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年級');
   const [cognitiveFilter, setCognitiveFilter] =
     useState<CognitiveFilter>('全部層次');
@@ -186,6 +192,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   const [isSwitchingTab, setIsSwitchingTab] = useState(false);
   const [manageGradeFilter, setManageGradeFilter] =
     useState<GradeFilter>('全部年級');
+  const [manageLiteracyOnly, setManageLiteracyOnly] = useState(false);
   const [manageSearchQuery, setManageSearchQuery] = useState('');
   const [editorState, setEditorState] = useState<{
     isOpen: boolean;
@@ -215,9 +222,23 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   }, [isTeacherAdmin, mode]);
 
   useEffect(() => {
-    if (!isOpen || (!initialGradeFilter && !initialQuestionId)) return;
+    if (!isOpen) {
+      setLiteracyOnly(false);
+      setGradeFilter('全部年級');
+      setCognitiveFilter('全部層次');
+      setTypeFilter('全部題型');
+      setWrongOnlyMode(false);
+      setShowSummaryReport(false);
+      return;
+    }
+    if (!initialGradeFilter && !initialQuestionId) return;
     setMode('practice');
-    const targetGrade = initialGradeFilter || '全部年級';
+    const isInitialLiteracy = initialGradeFilter === '素養題';
+    const targetGrade =
+      !initialGradeFilter || isInitialLiteracy
+        ? '全部年級'
+        : initialGradeFilter;
+    setLiteracyOnly(isInitialLiteracy);
     setGradeFilter(targetGrade);
     setCognitiveFilter('全部層次');
     setTypeFilter('全部題型');
@@ -226,7 +247,8 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
     if (initialQuestionId) {
       const pool = questions.filter(
         (item) =>
-          item.isPublished &&
+          (item.isPublished || item.isFeatured) &&
+          (!isInitialLiteracy || isLiteracyQuestion(item)) &&
           (targetGrade === '全部年級' || item.grade === targetGrade),
       );
       const foundIdx = pool.findIndex((item) => item.id === initialQuestionId);
@@ -264,9 +286,18 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
     [questions],
   );
 
+  const literacyPublishedQuestions = useMemo(
+    () => publishedQuestions.filter(isLiteracyQuestion),
+    [publishedQuestions],
+  );
+
+  const scopeBaseQuestions = literacyOnly
+    ? literacyPublishedQuestions
+    : publishedQuestions;
+
   const availableGradesInBank = useMemo(() => {
     const order = [...ASSESSMENT_GRADES] as string[];
-    const set = new Set<string>(publishedQuestions.map((q) => q.grade));
+    const set = new Set<string>(scopeBaseQuestions.map((q) => q.grade));
     return Array.from(set).sort((a, b) => {
       const ia = order.indexOf(a);
       const ib = order.indexOf(b);
@@ -275,15 +306,15 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       if (ib !== -1) return 1;
       return a.localeCompare(b, 'zh-Hant');
     });
-  }, [publishedQuestions]);
+  }, [scopeBaseQuestions]);
 
   const gradeCountsInBank = useMemo(() => {
     const map = new Map<string, number>();
-    for (const q of publishedQuestions) {
+    for (const q of scopeBaseQuestions) {
       map.set(q.grade, (map.get(q.grade) ?? 0) + 1);
     }
     return map;
-  }, [publishedQuestions]);
+  }, [scopeBaseQuestions]);
 
   const wrongQuestionIds = useMemo(() => {
     const ids = new Set<string>();
@@ -298,6 +329,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   const practiceQuestions = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return publishedQuestions.filter((item) => {
+      if (literacyOnly && !isLiteracyQuestion(item)) return false;
       if (wrongOnlyMode && !wrongQuestionIds.has(item.id)) return false;
       if (gradeFilter !== '全部年級' && item.grade !== gradeFilter) return false;
       if (
@@ -316,6 +348,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
           item.domainTopic,
           item.unitTitle,
           item.cognitiveLevel,
+          isLiteracyQuestion(item) ? '素養題' : '',
           item.stem,
           item.author,
         ]
@@ -327,6 +360,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
     });
   }, [
     publishedQuestions,
+    literacyOnly,
     wrongOnlyMode,
     wrongQuestionIds,
     gradeFilter,
@@ -534,6 +568,9 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
   const managedQuestions = useMemo(() => {
     const qLower = manageSearchQuery.trim().toLowerCase();
     return questions.filter((item) => {
+      if (manageLiteracyOnly && !isLiteracyQuestion(item)) {
+        return false;
+      }
       if (manageGradeFilter !== '全部年級' && item.grade !== manageGradeFilter) {
         return false;
       }
@@ -544,6 +581,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
           item.academicYear,
           item.domainTopic,
           item.unitTitle,
+          isLiteracyQuestion(item) ? '素養題' : '',
           item.stem,
           item.author,
         ]
@@ -553,7 +591,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       }
       return true;
     });
-  }, [questions, manageGradeFilter, manageSearchQuery]);
+  }, [questions, manageGradeFilter, manageLiteracyOnly, manageSearchQuery]);
 
   if (!isOpen) return null;
 
@@ -592,6 +630,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
         hint: q.hint || '',
         imageUrl: q.imageUrl || '',
         isFeatured: Boolean(q.isFeatured),
+        isLiteracy: isLiteracyQuestion(q),
       },
     });
   };
@@ -703,6 +742,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       imageUrl: d.imageUrl?.trim() ? normalizeDriveImageUrl(d.imageUrl.trim()) : '',
       author: d.author.trim() || defaultAuthorName || 'PesMath 數學領域社群',
       isFeatured: Boolean(d.isFeatured),
+      isLiteracy: Boolean(d.isLiteracy),
       isPublished: d.isPublished || Boolean(d.isFeatured),
     };
 
@@ -857,8 +897,49 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       {/* Compact Filter Bar (Unified single-row desktop / 2-row mobile without wrapped button clusters) */}
       <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
         {!isTeacherAdmin || mode === 'practice' ? (
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
+          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center gap-2">
             <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div
+                role="tablist"
+                aria-label="題庫分類切換"
+                className="inline-flex p-0.5 rounded-lg bg-[#F7F4EE] border border-stone-200 shrink-0"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!literacyOnly}
+                  onClick={() => {
+                    setLiteracyOnly(false);
+                    setCurrentIdx(0);
+                    setShowSummaryReport(false);
+                  }}
+                  className={`px-2.5 h-8 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    !literacyOnly
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  全部試題 ({publishedQuestions.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={literacyOnly}
+                  onClick={() => {
+                    setLiteracyOnly(true);
+                    setCurrentIdx(0);
+                    setShowSummaryReport(false);
+                  }}
+                  className={`px-2.5 h-8 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    literacyOnly
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  素養題 ({literacyPublishedQuestions.length})
+                </button>
+              </div>
+
               <div className="relative flex-1 min-w-0">
                 <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -869,7 +950,11 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                     setCurrentIdx(0);
                     setShowSummaryReport(false);
                   }}
-                  placeholder={`搜尋 ${publishedQuestions.length} 題單元、題目或學年度...`}
+                  placeholder={
+                    literacyOnly
+                      ? `搜尋 ${literacyPublishedQuestions.length} 題素養單元或關鍵字...`
+                      : `搜尋 ${publishedQuestions.length} 題單元、題目或學年度...`
+                  }
                   aria-label="搜尋學力檢測試題"
                   className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                 />
@@ -902,7 +987,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
               >
                 <option value="全部年級">
-                  全部年級 ({publishedQuestions.length})
+                  全部年級 ({scopeBaseQuestions.length})
                 </option>
                 {availableGradesInBank.map((g) => (
                   <option key={g} value={g}>
@@ -944,7 +1029,8 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 <option value="constructed-response">建構反應題</option>
               </select>
 
-              {(gradeFilter !== '全部年級' ||
+              {(literacyOnly ||
+                gradeFilter !== '全部年級' ||
                 cognitiveFilter !== '全部層次' ||
                 typeFilter !== '全部題型' ||
                 searchQuery.trim() !== '' ||
@@ -952,6 +1038,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setLiteracyOnly(false);
                     setGradeFilter('全部年級');
                     setCognitiveFilter('全部層次');
                     setTypeFilter('全部題型');
@@ -994,6 +1081,19 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                aria-pressed={manageLiteracyOnly}
+                onClick={() => setManageLiteracyOnly((prev) => !prev)}
+                className={`h-9 px-3 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                  manageLiteracyOnly
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                    : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-stone-400'
+                }`}
+              >
+                素養題 ({questions.filter(isLiteracyQuestion).length})
+              </button>
+
               <select
                 aria-label="篩選管理年級"
                 value={manageGradeFilter}
@@ -1010,11 +1110,13 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 ))}
               </select>
 
-              {(manageGradeFilter !== '全部年級' ||
+              {(manageLiteracyOnly ||
+                manageGradeFilter !== '全部年級' ||
                 manageSearchQuery.trim() !== '') && (
                 <button
                   type="button"
                   onClick={() => {
+                    setManageLiteracyOnly(false);
                     setManageGradeFilter('全部年級');
                     setManageSearchQuery('');
                   }}
@@ -1052,20 +1154,32 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
               {/* Compact Live KPI Score Strip + Quick Practice Actions */}
               <section className="bg-white border border-stone-200 rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-                  {gradeFilter !== '全部年級' &&
-                    getAssessmentGradeCover(gradeFilter) && (
-                      <div className="inline-flex items-center gap-2 pr-2 border-r border-stone-200">
-                        <img
-                          src={getAssessmentGradeCover(gradeFilter)}
-                          alt={`${gradeFilter}檢測題庫封面`}
-                          referrerPolicy="no-referrer"
-                          className="w-12 h-7 rounded object-cover border border-stone-200 shrink-0"
-                        />
-                        <span className="font-bold text-[var(--site-primary)]">
-                          {gradeFilter}
-                        </span>
-                      </div>
-                    )}
+                  {(literacyOnly || gradeFilter !== '全部年級') && (
+                    <div className="inline-flex items-center gap-2 pr-2 border-r border-stone-200">
+                      <img
+                        src={
+                          literacyOnly && gradeFilter === '全部年級'
+                            ? ASSESSMENT_LITERACY_COVER
+                            : getAssessmentGradeCover(gradeFilter) ||
+                              ASSESSMENT_LITERACY_COVER
+                        }
+                        alt={
+                          literacyOnly
+                            ? '素養題專區封面'
+                            : `${gradeFilter}檢測題庫封面`
+                        }
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-7 rounded object-cover border border-stone-200 shrink-0"
+                      />
+                      <span className="font-bold text-[var(--site-primary)]">
+                        {literacyOnly
+                          ? gradeFilter === '全部年級'
+                            ? '素養題專區'
+                            : `素養題 · ${gradeFilter}`
+                          : gradeFilter}
+                      </span>
+                    </div>
+                  )}
                   <span className="font-mono-tabular text-stone-700">
                     已作答{' '}
                     <strong className="text-stone-950 font-semibold">
@@ -1165,6 +1279,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      setLiteracyOnly(false);
                       setGradeFilter('全部年級');
                       setCognitiveFilter('全部層次');
                       setTypeFilter('全部題型');
@@ -1293,6 +1408,14 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                               <span className="text-stone-900 font-semibold">
                                 {activeQuestion.grade}
                               </span>
+                              {isLiteracyQuestion(activeQuestion) && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-bold text-[var(--site-primary)]">
+                                    素養題
+                                  </span>
+                                </>
+                              )}
                               <span aria-hidden="true">·</span>
                               <span>{activeQuestion.domainTopic}</span>
                               <span aria-hidden="true">·</span>
@@ -1681,39 +1804,85 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
 
                   {/* Right / Sidebar Navigator & Diagnostic Deck (4 cols) */}
                   <aside className="lg:col-span-4 space-y-4">
-                    {(gradeFilter !== '全部年級' || activeQuestion?.grade) &&
-                      getAssessmentGradeCover(
-                        gradeFilter !== '全部年級'
-                          ? gradeFilter
-                          : activeQuestion?.grade,
-                      ) && (
-                        <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
-                          <img
-                            src={getAssessmentGradeCover(
-                              gradeFilter !== '全部年級'
-                                ? gradeFilter
-                                : activeQuestion?.grade,
-                            )}
-                            alt={`${
-                              gradeFilter !== '全部年級'
-                                ? gradeFilter
-                                : activeQuestion?.grade
-                            }數學學力檢測題庫封面`}
-                            referrerPolicy="no-referrer"
-                            className="w-full aspect-[16/9] object-cover border-b border-stone-200"
-                          />
-                          <div className="px-4 py-2.5 flex items-center justify-between text-xs">
-                            <span className="font-bold text-[var(--site-primary)]">
-                              {gradeFilter !== '全部年級'
+                    {(literacyOnly ||
+                      gradeFilter !== '全部年級' ||
+                      activeQuestion?.grade) && (
+                      <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
+                        <img
+                          src={
+                            literacyOnly && gradeFilter === '全部年級'
+                              ? ASSESSMENT_LITERACY_COVER
+                              : getAssessmentGradeCover(
+                                  gradeFilter !== '全部年級'
+                                    ? gradeFilter
+                                    : activeQuestion?.grade,
+                                ) || ASSESSMENT_LITERACY_COVER
+                          }
+                          alt={
+                            literacyOnly && gradeFilter === '全部年級'
+                              ? '數學素養題專區封面'
+                              : `${
+                                  gradeFilter !== '全部年級'
+                                    ? gradeFilter
+                                    : activeQuestion?.grade
+                                }數學學力檢測題庫封面`
+                          }
+                          referrerPolicy="no-referrer"
+                          className="w-full aspect-[16/9] object-cover border-b border-stone-200"
+                        />
+                        <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+                          <span className="font-bold text-[var(--site-primary)]">
+                            {literacyOnly
+                              ? gradeFilter !== '全部年級'
+                                ? `素養題 · ${gradeFilter}`
+                                : '素養題專區（各年級 5 題）'
+                              : gradeFilter !== '全部年級'
                                 ? `${gradeFilter}專區`
                                 : `目前題目：${activeQuestion?.grade}`}
-                            </span>
-                            <span className="font-mono-tabular text-stone-500">
-                              本組共 {practiceQuestions.length} 題
-                            </span>
-                          </div>
+                          </span>
+                          <span className="font-mono-tabular text-stone-500">
+                            本組共 {practiceQuestions.length} 題
+                          </span>
                         </div>
-                      )}
+                        {literacyOnly && (
+                          <div className="px-4 pb-3 pt-2 border-t border-stone-100 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGradeFilter('全部年級');
+                                setCurrentIdx(0);
+                                setShowSummaryReport(false);
+                              }}
+                              className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                                gradeFilter === '全部年級'
+                                  ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                                  : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-stone-400'
+                              }`}
+                            >
+                              全選 ({literacyPublishedQuestions.length})
+                            </button>
+                            {ASSESSMENT_GRADES.map((g) => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => {
+                                  setGradeFilter(g);
+                                  setCurrentIdx(0);
+                                  setShowSummaryReport(false);
+                                }}
+                                className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap ${
+                                  gradeFilter === g
+                                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                                    : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-stone-400'
+                                }`}
+                              >
+                                {g.replace('年級', '')} ({gradeCountsInBank.get(g) ?? 0})
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3">
                       <div className="flex items-center justify-between">
@@ -2054,6 +2223,14 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                             <span className="font-semibold text-stone-900">
                               {q.grade}
                             </span>
+                            {isLiteracyQuestion(q) && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-bold text-[var(--site-primary)]">
+                                  素養題
+                                </span>
+                              </>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span>{q.unitTitle}</span>
                             <span aria-hidden="true">·</span>
@@ -2577,6 +2754,27 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                 />
                 <span>
                   加入「全部精選」（勾選即開放公開免登入練習，不用鎖住）
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#F7F4EE] border border-stone-200 text-xs font-semibold text-stone-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editorState.draft.isLiteracy)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setEditorState((prev) => ({
+                      ...prev,
+                      draft: {
+                        ...prev.draft,
+                        isLiteracy: checked,
+                      },
+                    }));
+                  }}
+                  className="w-4 h-4 rounded border-stone-300 text-[#1E3A8A]"
+                />
+                <span>
+                  列入「素養題」專區（結合生活情境、閱讀理解與跨單元推理試題）
                 </span>
               </label>
 

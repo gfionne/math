@@ -143,6 +143,7 @@ export interface AssessmentQuestion {
   author: string;
   isPublished: boolean;
   isFeatured?: boolean;
+  isLiteracy?: boolean;
   rowIndex?: number; // 1-based row index inside Google Sheet assessment tab
 }
 

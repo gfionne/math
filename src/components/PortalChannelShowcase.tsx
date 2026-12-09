@@ -22,7 +22,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
-import {getAssessmentGradeCover} from '../data/assessmentCovers';
+import {
+  ASSESSMENT_LITERACY_COVER,
+  getAssessmentGradeCover,
+} from '../data/assessmentCovers';
+import {isLiteracyQuestion} from '../services/assessmentDb';
 import {
   AssessmentQuestion,
   ClassBoardCategory,
@@ -350,6 +354,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     () =>
       assessmentQuestions.filter((item) => item.isPublished || item.isFeatured),
     [assessmentQuestions],
+  );
+
+  const literacyAssessmentQuestions = useMemo(
+    () => publishedAssessmentQuestions.filter(isLiteracyQuestion),
+    [publishedAssessmentQuestions],
   );
 
   const assessmentGradeGroups = useMemo(
@@ -921,7 +930,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-xs">
             <span className="font-bold text-[var(--site-primary-text)] truncate">
-              {spotlightMode ? `檢測題庫 · ${q.grade}` : `${q.grade} · ${q.domainTopic}`}
+              {spotlightMode
+                ? `檢測題庫 · ${q.grade}${isLiteracyQuestion(q) ? ' · 素養題' : ''}`
+                : `${q.grade} · ${isLiteracyQuestion(q) ? '素養題' : q.domainTopic}`}
             </span>
             <span className="font-mono-tabular text-[var(--site-ink-muted)] whitespace-nowrap shrink-0">
               {spotlightMode
@@ -1582,6 +1593,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               <VerticalCardStream
                 items={[
                   {kind: 'summary' as const},
+                  ...(literacyAssessmentQuestions.length > 0
+                    ? [{kind: 'literacy' as const}]
+                    : []),
                   ...assessmentGradeGroups.map((grp) => ({
                     kind: 'grade' as const,
                     grp,
@@ -1590,7 +1604,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 getKey={(entry) =>
                   entry.kind === 'summary'
                     ? 'assess-summary'
-                    : `assess-grade-${entry.grp.grade}`
+                    : entry.kind === 'literacy'
+                      ? 'assess-literacy'
+                      : `assess-grade-${entry.grp.grade}`
                 }
                 ariaLabel="檢測題庫滑動卡片列表"
                 renderCard={(entry) => {
@@ -1695,10 +1711,66 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       </article>
                     );
                   }
+                  if (entry.kind === 'literacy') {
+                    return (
+                      <article
+                        onClick={() => onOpenAssessmentBank('素養題')}
+                        style={{
+                          borderRadius: 'var(--site-card-radius)',
+                          boxShadow: 'var(--site-card-shadow)',
+                        }}
+                        className="group h-full cursor-pointer bg-[var(--site-surface)] border-2 border-[var(--site-card-border)] overflow-hidden flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--site-primary)] active:scale-[0.99]"
+                      >
+                        <div>
+                          <div
+                            style={{height: 'var(--site-card-accent-h, 6px)'}}
+                            className="w-full bg-[var(--site-primary)] transition-all duration-200"
+                          />
+                          <CoverImageFrame
+                            src={ASSESSMENT_LITERACY_COVER}
+                            alt="國小數學素養題專區封面"
+                            variant="card"
+                            hoverZoom
+                          />
+                          <div className="p-5 space-y-2.5">
+                            <div className="flex items-center justify-between pb-2 border-b border-[var(--site-divider)] text-xs">
+                              <span className="font-bold text-[var(--site-primary-text)]">
+                                素養題專區
+                              </span>
+                              <span className="font-mono-tabular text-[var(--site-ink-muted)]">
+                                各年級 5 題 · 共 {literacyAssessmentQuestions.length} 題
+                              </span>
+                            </div>
+                            <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35] group-hover:text-[var(--site-primary-text)] transition-colors">
+                              素養題（1–6 年級各 5 題）
+                            </h3>
+                            <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
+                              特別收錄生活情境、閱讀理解與圖表推理等數學素養試題，一年級至六年級各安排 5 題分年級挑戰。
+                            </p>
+                          </div>
+                        </div>
+                        <div className="px-5 pb-5 pt-3 border-t border-[var(--site-border)] flex items-center justify-between text-xs">
+                          <span className="text-[var(--site-ink-muted)]">
+                            生活情境 · 跨單元推理
+                          </span>
+                          <span className="font-semibold text-[var(--site-primary-text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                            <span>練習素養題</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  }
                   const grp = entry.grp;
+                  const grpLiteracyCount = grp.items.filter(
+                    isLiteracyQuestion,
+                  ).length;
                   const sampleUnits = Array.from(
                     new Set(
-                      grp.items.map((i) => i.unitTitle).filter(Boolean),
+                      grp.items
+                        .filter((i) => !isLiteracyQuestion(i))
+                        .map((i) => i.unitTitle)
+                        .filter(Boolean),
                     ),
                   ).slice(0, 3);
                   const gradeCoverSrc = getAssessmentGradeCover(grp.grade);
@@ -1736,7 +1808,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           </h3>
                           <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
                             {sampleUnits.length > 0
-                              ? `精選單元：${sampleUnits.join('、')}等概念理解與實作檢測題組。`
+                              ? `精選單元：${sampleUnits.join('、')}等概念理解與素養檢測題組。`
                               : grp.items[0]?.stem ||
                                 '點擊進入年級互動練習與即時解析。'}
                           </p>
@@ -1744,7 +1816,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       </div>
                       <div className="px-5 pb-5 pt-3 border-t border-[var(--site-border)] flex items-center justify-between text-xs">
                         <span className="text-[var(--site-ink-muted)]">
-                          即時回饋 · 錯題複習
+                          {grpLiteracyCount > 0
+                            ? `含素養題 ${grpLiteracyCount} 題`
+                            : '即時回饋 · 錯題複習'}
                         </span>
                         <span className="font-semibold text-[var(--site-primary-text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                           <span>練習 {grp.grade}</span>

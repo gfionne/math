@@ -1434,9 +1434,26 @@ function MainKnowledgeBaseApp() {
         const preferredTab = readSelectedAssessmentTabPreference(spreadsheetId);
         setAssessmentTabName(preferredTab);
         const cached = readLocalAssessmentsCache(spreadsheetId, preferredTab);
-        setAssessmentQuestions(
-          cached && cached.length > 0 ? cached : SEED_ASSESSMENT_QUESTIONS,
-        );
+        if (cached && cached.length > 0) {
+          const seedById = new Map(
+            SEED_ASSESSMENT_QUESTIONS.map((sq) => [sq.id, sq]),
+          );
+          const merged = cached.map((item) => {
+            const matchedSeed = seedById.get(item.id);
+            return matchedSeed?.isLiteracy && item.isLiteracy === undefined
+              ? {...item, isLiteracy: true}
+              : item;
+          });
+          const existingIds = new Set(merged.map((item) => item.id));
+          const missingSeed = SEED_ASSESSMENT_QUESTIONS.filter(
+            (sq) => !existingIds.has(sq.id),
+          );
+          setAssessmentQuestions(
+            missingSeed.length > 0 ? [...merged, ...missingSeed] : merged,
+          );
+        } else {
+          setAssessmentQuestions(SEED_ASSESSMENT_QUESTIONS);
+        }
       }
     },
     [],
