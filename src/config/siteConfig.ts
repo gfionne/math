@@ -1,7 +1,189 @@
 import siteConfig from '../../site-config.json';
-import {SiteSettings} from '../types/journal';
+import {SiteSettings, SiteTemplateId} from '../types/journal';
 
 export const DEFAULT_SITE_PRIMARY_COLOR = '#1E3A8A';
+export const DEFAULT_SITE_TEMPLATE: SiteTemplateId = 'editorial';
+
+export interface SiteTemplateDefinition {
+  id: SiteTemplateId;
+  name: string;
+  badge: string;
+  description: string;
+  recommendedColor: string;
+  isDark: boolean;
+  bg: string;
+  bgTranslucent: string;
+  surface: string;
+  surfaceAlt: string;
+  surfaceHover: string;
+  heroBg: string;
+  border: string;
+  cardBorder: string;
+  divider: string;
+  ink: string;
+  inkSecondary: string;
+  inkMuted: string;
+  fontDisplay: string;
+  fontBody: string;
+  cardRadius: string;
+  panelRadius: string;
+  cardAccentHeight: string;
+  cardShadow: string;
+}
+
+export const SITE_TEMPLATE_OPTIONS: ReadonlyArray<SiteTemplateDefinition> = [
+  {
+    id: 'editorial',
+    name: '典雅期刊',
+    badge: '預設經典',
+    description: '溫潤象牙紙張搭配襯線標題與上方主題色條，適合專欄文章與教學典藏。',
+    recommendedColor: '#1E3A8A',
+    isDark: false,
+    bg: '#FBF9F5',
+    bgTranslucent: 'rgba(251, 249, 245, 0.94)',
+    surface: '#FFFFFF',
+    surfaceAlt: '#F7F4EE',
+    surfaceHover: '#EFEAE0',
+    heroBg: '#FFFFFF',
+    border: '#E7E5E4',
+    cardBorder: 'rgba(168, 162, 158, 0.72)',
+    divider: '#F5F5F4',
+    ink: '#1C1917',
+    inkSecondary: '#44403C',
+    inkMuted: '#78716C',
+    fontDisplay: "'Fraunces', 'Noto Serif TC', Georgia, serif",
+    fontBody: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    cardRadius: '12px',
+    panelRadius: '16px',
+    cardAccentHeight: '6px',
+    cardShadow: '0 6px 18px -4px rgba(28, 25, 23, 0.12)',
+  },
+  {
+    id: 'modern-nordic',
+    name: '極簡北歐',
+    badge: '俐落現代',
+    description: '純淨冷白底色搭配幾何無襯線字體與大圓角留白，版面更輕盈現代。',
+    recommendedColor: '#115E59',
+    isDark: false,
+    bg: '#F3F6FA',
+    bgTranslucent: 'rgba(243, 246, 250, 0.94)',
+    surface: '#FFFFFF',
+    surfaceAlt: '#EAF0F6',
+    surfaceHover: '#DFE8F2',
+    heroBg: 'linear-gradient(135deg, #FFFFFF 0%, #F6F9FC 100%)',
+    border: '#CBD5E1',
+    cardBorder: '#CBD5E1',
+    divider: '#E2E8F0',
+    ink: '#0F172A',
+    inkSecondary: '#334155',
+    inkMuted: '#64748B',
+    fontDisplay: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    fontBody: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    cardRadius: '18px',
+    panelRadius: '22px',
+    cardAccentHeight: '0px',
+    cardShadow: '0 4px 16px -4px rgba(15, 23, 42, 0.08)',
+  },
+  {
+    id: 'campus-warm',
+    name: '陽光校園',
+    badge: '親和班網',
+    description: '柔和晨光米黃底色搭配大圓角卡片與親切字體，非常適合班級經營與親師互動。',
+    recommendedColor: '#9A3412',
+    isDark: false,
+    bg: '#FFFDF6',
+    bgTranslucent: 'rgba(255, 253, 246, 0.95)',
+    surface: '#FFFFFF',
+    surfaceAlt: '#FEF6E4',
+    surfaceHover: '#FCECD0',
+    heroBg: 'linear-gradient(135deg, #FFFFFF 0%, #FFF7E5 100%)',
+    border: '#E9D8B4',
+    cardBorder: '#DEC493',
+    divider: '#F4EAD3',
+    ink: '#292118',
+    inkSecondary: '#544535',
+    inkMuted: '#786752',
+    fontDisplay: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    fontBody: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    cardRadius: '20px',
+    panelRadius: '24px',
+    cardAccentHeight: '5px',
+    cardShadow: '0 8px 20px -6px rgba(146, 102, 34, 0.12)',
+  },
+  {
+    id: 'classic-museum',
+    name: '博物典藏',
+    badge: '策展書卷',
+    description: '亞麻紙質配合方正策展框線與全襯線閱讀字型，呈現穩重細膩的館藏質感。',
+    recommendedColor: '#14532D',
+    isDark: false,
+    bg: '#F2EFE7',
+    bgTranslucent: 'rgba(242, 239, 231, 0.95)',
+    surface: '#FAF8F3',
+    surfaceAlt: '#E9E3D5',
+    surfaceHover: '#E0D8C5',
+    heroBg: '#FAF8F3',
+    border: '#C9C1AD',
+    cardBorder: '#B7AE97',
+    divider: '#DED7C6',
+    ink: '#1B1914',
+    inkSecondary: '#3E3A31',
+    inkMuted: '#6B6558',
+    fontDisplay: "'Fraunces', 'Noto Serif TC', Georgia, serif",
+    fontBody: "'Noto Serif TC', 'Plus Jakarta Sans', Georgia, serif",
+    cardRadius: '4px',
+    panelRadius: '6px',
+    cardAccentHeight: '3px',
+    cardShadow: '0 4px 12px -4px rgba(27, 25, 20, 0.10)',
+  },
+  {
+    id: 'dark-chalkboard',
+    name: '夜間黑板',
+    badge: '沉穩深色',
+    description: '深邃石板夜間畫布搭配高對比柔白文字與亮色導覽重點，夜間閱讀護眼清晰。',
+    recommendedColor: '#0284C7',
+    isDark: true,
+    bg: '#0F172A',
+    bgTranslucent: 'rgba(15, 23, 42, 0.94)',
+    surface: '#1E293B',
+    surfaceAlt: '#162032',
+    surfaceHover: '#273549',
+    heroBg: 'linear-gradient(135deg, #1E293B 0%, #162235 100%)',
+    border: '#334155',
+    cardBorder: '#475569',
+    divider: '#293548',
+    ink: '#F8FAFC',
+    inkSecondary: '#CBD5E1',
+    inkMuted: '#94A3B8',
+    fontDisplay: "'Fraunces', 'Noto Serif TC', Georgia, serif",
+    fontBody: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif",
+    cardRadius: '14px',
+    panelRadius: '18px',
+    cardAccentHeight: '4px',
+    cardShadow: '0 10px 26px -6px rgba(2, 6, 23, 0.55)',
+  },
+];
+
+export const VALID_SITE_TEMPLATE_IDS: ReadonlyArray<SiteTemplateId> =
+  SITE_TEMPLATE_OPTIONS.map((t) => t.id);
+
+export function normalizeSiteTemplate(
+  value: unknown,
+  fallback: SiteTemplateId = DEFAULT_SITE_TEMPLATE,
+): SiteTemplateId {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().toLowerCase() as SiteTemplateId;
+  return VALID_SITE_TEMPLATE_IDS.includes(trimmed) ? trimmed : fallback;
+}
+
+export function getSiteTemplateDefinition(
+  templateId?: SiteTemplateId | string,
+): SiteTemplateDefinition {
+  const id = normalizeSiteTemplate(templateId, DEFAULT_SITE_TEMPLATE);
+  return (
+    SITE_TEMPLATE_OPTIONS.find((t) => t.id === id) || SITE_TEMPLATE_OPTIONS[0]
+  );
+}
 
 export const SITE_PRIMARY_COLOR_PRESETS: ReadonlyArray<{
   name: string;
@@ -11,7 +193,7 @@ export const SITE_PRIMARY_COLOR_PRESETS: ReadonlyArray<{
   {name: '森林墨綠', hex: '#14532D'},
   {name: '青瓷深青', hex: '#115E59'},
   {name: '赭石赤陶', hex: '#9A3412'},
-  {name: '紫羅蘭墨', hex: '#4C1D95'},
+  {name: '晴空湛藍', hex: '#0284C7'},
   {name: '炭墨石硯', hex: '#292524'},
 ];
 
@@ -66,6 +248,7 @@ function mixRgb(
 
 export interface SiteThemeTokens {
   primary: string;
+  primaryText: string;
   hover: string;
   deep: string;
   contrastText: string;
@@ -76,7 +259,10 @@ export interface SiteThemeTokens {
   ring: string;
 }
 
-export function deriveSiteThemeTokens(hexColor?: string): SiteThemeTokens {
+export function deriveSiteThemeTokens(
+  hexColor?: string,
+  isDarkTemplate: boolean = false,
+): SiteThemeTokens {
   const primary = normalizeHexColor(hexColor, DEFAULT_SITE_PRIMARY_COLOR);
   const rgb = hexToRgb(primary);
   const black = {r: 0, g: 0, b: 0};
@@ -93,18 +279,34 @@ export function deriveSiteThemeTokens(hexColor?: string): SiteThemeTokens {
     0.0722 * toLinear(rgb.b);
 
   const isLightPrimary = luminance > 0.44;
+  // On dark templates, lift dark saturated primary hues so links, headings, and borders stay >= 4.5:1 legible
+  const primaryText = isDarkTemplate
+    ? luminance < 0.32
+      ? mixRgb(rgb, white, 0.56)
+      : primary
+    : primary;
+
   return {
     primary,
+    primaryText,
     hover: isLightPrimary
       ? mixRgb(rgb, black, 0.16)
       : mixRgb(rgb, black, 0.28),
     deep: mixRgb(rgb, black, 0.48),
     contrastText: isLightPrimary ? '#1C1917' : '#FFFFFF',
-    soft: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.08)`,
-    softStrong: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`,
-    softTintBg: mixRgb(rgb, white, 0.92),
-    border: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`,
-    ring: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
+    soft: isDarkTemplate
+      ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`
+      : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.08)`,
+    softStrong: isDarkTemplate
+      ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.34)`
+      : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`,
+    softTintBg: isDarkTemplate ? '#1E293B' : mixRgb(rgb, white, 0.92),
+    border: isDarkTemplate
+      ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.52)`
+      : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`,
+    ring: isDarkTemplate
+      ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.38)`
+      : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
   };
 }
 
@@ -115,6 +317,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroDescription:
     '網站彙整pes在數學教育上的設計、開發與研究，結合數位學習工具、ＡＩ模組規劃而建立雲端教案資源；供西門社群教師及班級親師生使用為主。',
   sitePrimaryColor: DEFAULT_SITE_PRIMARY_COLOR,
+  siteTemplate: DEFAULT_SITE_TEMPLATE,
   autoDynamicTitle: true,
   autoTitleFromSheet: true,
   lockedCategories: [],
@@ -129,6 +332,7 @@ const rawConfig = siteConfig as Partial<{
   heroHeading: string;
   heroDescription: string;
   sitePrimaryColor: string;
+  siteTemplate: string;
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories: string[];
@@ -157,6 +361,10 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
     rawConfig.sitePrimaryColor,
     DEFAULT_SITE_PRIMARY_COLOR,
   ),
+  siteTemplate: normalizeSiteTemplate(
+    rawConfig.siteTemplate,
+    DEFAULT_SITE_TEMPLATE,
+  ),
   autoDynamicTitle:
     rawConfig.autoDynamicTitle ?? DEFAULT_SITE_SETTINGS.autoDynamicTitle,
   autoTitleFromSheet:
@@ -183,6 +391,7 @@ export interface SaveSiteConfigPayload {
   heroHeading?: string;
   heroDescription?: string;
   sitePrimaryColor?: string;
+  siteTemplate?: SiteTemplateId;
   autoDynamicTitle?: boolean;
   autoTitleFromSheet?: boolean;
   lockedCategories?: string[];
@@ -216,6 +425,10 @@ export async function saveSiteConfig(
     sitePrimaryColor: normalizeHexColor(
       payload.sitePrimaryColor,
       INITIAL_SITE_SETTINGS.sitePrimaryColor || DEFAULT_SITE_PRIMARY_COLOR,
+    ),
+    siteTemplate: normalizeSiteTemplate(
+      payload.siteTemplate,
+      INITIAL_SITE_SETTINGS.siteTemplate || DEFAULT_SITE_TEMPLATE,
     ),
     autoDynamicTitle:
       payload.autoDynamicTitle ?? INITIAL_SITE_SETTINGS.autoDynamicTitle,

@@ -17,7 +17,9 @@ import {
 } from 'firebase/firestore';
 import {
   DEFAULT_SITE_PRIMARY_COLOR,
+  DEFAULT_SITE_TEMPLATE,
   normalizeHexColor,
+  normalizeSiteTemplate,
 } from '../config/siteConfig';
 import {
   TeacherSiteConfig,
@@ -249,6 +251,10 @@ function mapDocToTeacherSiteConfig(
     sitePrimaryColor: normalizeHexColor(
       d.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
+    ),
+    siteTemplate: normalizeSiteTemplate(
+      d.siteTemplate,
+      DEFAULT_SITE_TEMPLATE,
     ),
     autoDynamicTitle: Boolean(d.autoDynamicTitle ?? true),
     autoTitleFromSheet: Boolean(d.autoTitleFromSheet ?? false),
@@ -705,6 +711,7 @@ export async function approveTeacherSiteRequest(
     heroHeading,
     heroDescription: truncateChars(heroDescription, 1000),
     sitePrimaryColor: DEFAULT_SITE_PRIMARY_COLOR,
+    siteTemplate: DEFAULT_SITE_TEMPLATE,
     autoDynamicTitle: true,
     autoTitleFromSheet: false,
     enabledChannels: {...DEFAULT_TEACHER_SITE_CHANNELS},
@@ -923,6 +930,10 @@ export async function saveTeacherSiteConfig(
     sitePrimaryColor: normalizeHexColor(
       config.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
+    ),
+    siteTemplate: normalizeSiteTemplate(
+      config.siteTemplate,
+      DEFAULT_SITE_TEMPLATE,
     ),
     autoDynamicTitle: Boolean(config.autoDynamicTitle),
     autoTitleFromSheet: Boolean(config.autoTitleFromSheet),

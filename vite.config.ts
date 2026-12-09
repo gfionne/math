@@ -228,6 +228,24 @@ export default defineConfig(() => {
                         ? String(existing.sitePrimaryColor).toUpperCase()
                         : '#1E3A8A';
                   })(),
+                  siteTemplate: (() => {
+                    const allowed = new Set([
+                      'editorial',
+                      'modern-nordic',
+                      'campus-warm',
+                      'classic-museum',
+                      'dark-chalkboard',
+                    ]);
+                    const candidate =
+                      parsed.siteTemplate !== undefined
+                        ? String(parsed.siteTemplate).trim().toLowerCase()
+                        : String(existing.siteTemplate || '').trim().toLowerCase();
+                    if (allowed.has(candidate)) return candidate;
+                    const existingVal = String(existing.siteTemplate || '')
+                      .trim()
+                      .toLowerCase();
+                    return allowed.has(existingVal) ? existingVal : 'editorial';
+                  })(),
                   autoDynamicTitle:
                     typeof parsed.autoDynamicTitle === 'boolean'
                       ? parsed.autoDynamicTitle

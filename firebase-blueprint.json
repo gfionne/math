@@ -44,6 +44,11 @@
           "maxLength": 7,
           "pattern": "^#[0-9A-Fa-f]{6}$"
         },
+        "siteTemplate": {
+          "type": "string",
+          "description": "Whole-website visual layout and typography template ID.",
+          "enum": ["editorial", "modern-nordic", "campus-warm", "classic-museum", "dark-chalkboard"]
+        },
         "autoDynamicTitle": {
           "type": "boolean",
           "description": "Whether browser <title> automatically updates for active article or filters."
@@ -740,6 +745,11 @@
           "minLength": 7,
           "maxLength": 7,
           "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "siteTemplate": {
+          "type": "string",
+          "description": "Whole-website visual layout and typography template ID.",
+          "enum": ["editorial", "modern-nordic", "campus-warm", "classic-museum", "dark-chalkboard"]
         },
         "autoDynamicTitle": {
           "type": "boolean",

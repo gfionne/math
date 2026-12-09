@@ -29,6 +29,7 @@ interface ArticleCardProps {
   isLocked?: boolean;
   lockAudienceLabel?: string;
   spotlightMode?: boolean;
+  isDarkTemplate?: boolean;
 }
 
 export const ArticleCard: React.FC<ArticleCardProps> = ({
@@ -38,6 +39,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   isLocked = false,
   lockAudienceLabel,
   spotlightMode = false,
+  isDarkTemplate = false,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const [triedThumbnail, setTriedThumbnail] = useState(false);
@@ -62,48 +64,55 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   const accent = getCategoryAccent(post.category);
 
   const renderEmbedIcon = () => {
-    if (!embedMeta) return <FileText className="w-4 h-4 text-[var(--site-primary)]" />;
+    if (!embedMeta) return <FileText className="w-4 h-4 text-[var(--site-primary-text)]" />;
     if (embedMeta.provider === '站內互動網頁') {
-      return <MonitorPlay className="w-4 h-4 text-[var(--site-primary)]" />;
+      return <MonitorPlay className="w-4 h-4 text-[var(--site-primary-text)]" />;
     }
     if (embedMeta.provider === 'Google Meet') {
-      return <Video className="w-4 h-4 text-[var(--site-primary)]" />;
+      return <Video className="w-4 h-4 text-[var(--site-primary-text)]" />;
     }
     if (embedMeta.provider === 'Google Sheets') {
-      return <Table2 className="w-4 h-4 text-[var(--site-primary)]" />;
+      return <Table2 className="w-4 h-4 text-[var(--site-primary-text)]" />;
     }
-    return <FileText className="w-4 h-4 text-[var(--site-primary)]" />;
+    return <FileText className="w-4 h-4 text-[var(--site-primary-text)]" />;
   };
 
   return (
     <article
       onClick={() => onSelect(post)}
-      className={`group h-full cursor-pointer rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] ${
+      style={{
+        borderRadius: 'var(--site-card-radius)',
+        boxShadow: 'var(--site-card-shadow)',
+      }}
+      className={`group h-full cursor-pointer bg-[var(--site-surface)] overflow-hidden flex flex-col transition-all duration-200 ease-out hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] ${
         spotlightMode
-          ? 'bg-white border-2 border-[#9EB5DC] shadow-[0_8px_22px_-10px_rgba(30,58,138,0.16)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_30px_-10px_rgba(30,58,138,0.22)]'
-          : 'bg-white border-2 border-stone-400/80 shadow-[0_6px_18px_-4px_rgba(28,25,23,0.12)] hover:border-[var(--site-primary)] hover:shadow-[0_14px_28px_-6px_rgba(30,58,138,0.18)]'
+          ? 'border-2 border-[var(--site-primary-border)] hover:border-[var(--site-primary)]'
+          : 'border-2 border-[var(--site-card-border)] hover:border-[var(--site-primary)]'
       }`}
     >
       {/* Top Category / Soft Curatorial Accent Rule */}
       <div
+        style={{height: 'var(--site-card-accent-h, 6px)'}}
         className={`w-full shrink-0 transition-all duration-200 ${
           spotlightMode
-            ? 'h-1 bg-gradient-to-r from-[#4A6FB5] via-[#7E9FD9] to-[#D4A373]'
-            : `h-1.5 group-hover:h-2 ${accent.barClass}`
+            ? 'bg-gradient-to-r from-[var(--site-primary)] via-[#7E9FD9] to-[#D4A373]'
+            : isDarkTemplate
+              ? 'bg-[var(--site-primary)]'
+              : accent.barClass
         }`}
       />
 
       {/* Clear Image OR Attachment Slot */}
       {isLocked ? (
-        <div className="w-full shrink-0 bg-[#F7F4EE] border-b border-stone-200 px-5 py-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-white border border-amber-200 flex items-center justify-center shrink-0">
-            <Lock className="w-4 h-4 text-amber-800" />
+        <div className="w-full shrink-0 bg-[var(--site-surface-alt)] border-b border-[var(--site-border)] px-5 py-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[var(--site-surface)] border border-amber-400/50 flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4 text-amber-600" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-800 font-semibold">
+            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-600 font-semibold">
               {lockAudienceLabel || '已鎖定 · 限登入教師觀看'}
             </div>
-            <div className="text-sm font-semibold text-stone-900 truncate mt-0.5">
+            <div className="text-sm font-semibold text-[var(--site-ink)] truncate mt-0.5">
               {lockAudienceLabel
                 ? '請登入 @hmes.tp.edu.tw 西門教師帳號觀看'
                 : '請登入 Google 教師帳號觀看'}
@@ -111,7 +120,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </div>
         </div>
       ) : hasCover ? (
-        <div className="aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0">
+        <div className="aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
           <img
             src={currentImgSrc}
             alt={post.title}
@@ -135,27 +144,27 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               onOpenEbook(post);
             }
           }}
-          className="w-full shrink-0 bg-[#F7F4EE] border-b border-stone-200 px-5 py-4 flex items-center gap-3 group-hover:bg-[#EFEAE0] transition-colors"
+          className="w-full shrink-0 bg-[var(--site-surface-alt)] border-b border-[var(--site-border)] px-5 py-4 flex items-center gap-3 group-hover:bg-[var(--site-surface-hover)] transition-colors"
         >
-          <div className="w-10 h-10 rounded-lg bg-white border border-stone-200 group-hover:border-[var(--site-primary-border)] flex items-center justify-center shrink-0 transition-colors">
+          <div className="w-10 h-10 rounded-lg bg-[var(--site-surface)] border border-[var(--site-border)] group-hover:border-[var(--site-primary-border)] flex items-center justify-center shrink-0 transition-colors">
             {isEbookAttachment ? (
-              <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
+              <BookOpen className="w-4 h-4 text-[var(--site-primary-text)]" />
             ) : (
               renderEmbedIcon()
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
+            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[var(--site-ink-muted)]">
               {isEbookAttachment ? `${embedMeta.provider} · 電子書` : embedMeta.provider}
             </div>
-            <div className="text-sm font-semibold text-stone-900 group-hover:text-[var(--site-primary)] truncate mt-0.5 transition-colors">
+            <div className="text-sm font-semibold text-[var(--site-ink)] group-hover:text-[var(--site-primary-text)] truncate mt-0.5 transition-colors">
               {post.embedLabel || (isEbookAttachment ? '點擊開啟電子書閱讀' : '檢視雲端教案與附件')}
             </div>
           </div>
           {isEbookAttachment ? (
-            <BookOpen className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
+            <BookOpen className="w-4 h-4 text-[var(--site-primary-text)] shrink-0" />
           ) : (
-            <ExternalLink className="w-4 h-4 text-stone-400 group-hover:text-[var(--site-primary)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
+            <ExternalLink className="w-4 h-4 text-[var(--site-ink-muted)] group-hover:text-[var(--site-primary-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
           )}
         </div>
       ) : null}
@@ -164,14 +173,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-2.5">
           {/* Unboxed High-Contrast Category & Metadata Row */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2 border-b border-stone-100 text-xs min-w-0">
-            <span className={`font-bold tracking-wide truncate min-w-0 ${accent.textClass}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2 border-b border-[var(--site-divider)] text-xs min-w-0">
+            <span
+              className={`font-bold tracking-wide truncate min-w-0 ${
+                isDarkTemplate ? 'text-[var(--site-primary-text)]' : accent.textClass
+              }`}
+            >
               {formatCategoryDisplay(post.category)}
             </span>
-            <div className="flex items-center gap-1.5 text-stone-500 font-mono-tabular whitespace-nowrap shrink-0">
+            <div className="flex items-center gap-1.5 text-[var(--site-ink-muted)] font-mono-tabular whitespace-nowrap shrink-0">
               {isLocked && (
                 <>
-                  <span className="font-sans font-semibold text-amber-800 inline-flex items-center gap-1">
+                  <span className="font-sans font-semibold text-amber-600 inline-flex items-center gap-1">
                     <Lock className="w-3 h-3" />
                     <span>已鎖定</span>
                   </span>
@@ -180,13 +193,13 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               )}
               {post.isFeatured && (
                 <>
-                  <span className="font-sans font-semibold text-[var(--site-primary)]">精選</span>
+                  <span className="font-sans font-semibold text-[var(--site-primary-text)]">精選</span>
                   <span aria-hidden="true">·</span>
                 </>
               )}
               {post.status === 'Draft' && (
                 <>
-                  <span className="font-sans font-semibold text-amber-800">草稿</span>
+                  <span className="font-sans font-semibold text-amber-600">草稿</span>
                   <span aria-hidden="true">·</span>
                 </>
               )}
@@ -201,7 +214,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </div>
 
           <h3
-            className={`font-editorial font-bold text-stone-950 leading-[1.35] text-balance line-clamp-2 ${
+            className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] text-balance line-clamp-2 ${
               spotlightMode ? 'text-xl' : 'text-[19px]'
             }`}
           >
@@ -211,14 +224,14 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
                 e.stopPropagation();
                 onSelect(post);
               }}
-              className="text-left group-hover:text-[var(--site-primary)] transition-colors focus-visible:outline-none focus-visible:underline"
+              className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
             >
               {post.title}
             </button>
           </h3>
 
           <p
-            className={`text-sm text-stone-700 leading-[1.65] ${
+            className={`text-sm text-[var(--site-ink-secondary)] leading-[1.65] ${
               hasCover ? 'line-clamp-3' : 'line-clamp-5'
             }`}
           >
@@ -230,9 +243,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </p>
         </div>
 
-        <div className="pt-3.5 border-t border-stone-200/80 flex items-center justify-between gap-2 text-xs">
-          <div className="text-stone-500 truncate min-w-0">
-            <span className="font-medium text-stone-700">{post.author}</span>
+        <div className="pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-2 text-xs">
+          <div className="text-[var(--site-ink-muted)] truncate min-w-0">
+            <span className="font-medium text-[var(--site-ink-secondary)]">{post.author}</span>
             <span className="mx-1.5" aria-hidden="true">·</span>
             <span className="font-mono-tabular">{post.publishedAt}</span>
           </div>
@@ -253,8 +266,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             <span
               className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 ${
                 spotlightMode
-                  ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
-                  : 'text-[var(--site-primary)] px-2 py-1 -mr-2 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)]'
+                  ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                  : 'text-[var(--site-primary-text)] px-2 py-1 -mr-2 rounded-md group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)]'
               }`}
             >
               {isLocked ? (

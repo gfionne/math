@@ -6,6 +6,7 @@
     --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     --site-primary: #1E3A8A;
+    --site-primary-text: #1E3A8A;
     --site-primary-hover: #172554;
     --site-primary-deep: #0C1D47;
     --site-primary-contrast: #FFFFFF;
@@ -14,12 +15,31 @@
     --site-primary-tint: #EDF2FA;
     --site-primary-border: rgba(30, 58, 138, 0.25);
     --site-primary-ring: rgba(30, 58, 138, 0.22);
+    --site-bg: #FBF9F5;
+    --site-bg-translucent: rgba(251, 249, 245, 0.94);
+    --site-surface: #FFFFFF;
+    --site-surface-alt: #F7F4EE;
+    --site-surface-hover: #EFEAE0;
+    --site-hero-bg: #FFFFFF;
+    --site-border: #E7E5E4;
+    --site-card-border: rgba(168, 162, 158, 0.72);
+    --site-divider: #F5F5F4;
+    --site-ink: #1C1917;
+    --site-ink-secondary: #44403C;
+    --site-ink-muted: #78716C;
+    --site-font-display: var(--font-display);
+    --site-font-body: var(--font-sans);
+    --site-card-radius: 12px;
+    --site-panel-radius: 16px;
+    --site-card-accent-h: 6px;
+    --site-card-shadow: 0 6px 18px -4px rgba(28, 25, 23, 0.12);
   }
 
   body {
-    font-family: var(--font-sans);
-    background-color: #FBF9F5;
-    color: #1C1917;
+    font-family: var(--site-font-body, var(--font-sans));
+    background-color: var(--site-bg, #FBF9F5);
+    color: var(--site-ink, #1C1917);
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   button:not(:disabled),
@@ -56,7 +76,7 @@
 }
 
 .font-editorial {
-  font-family: var(--font-display);
+  font-family: var(--site-font-display, var(--font-display));
 }
 
 .font-mono-tabular {

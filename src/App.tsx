@@ -76,9 +76,12 @@ import {
   DEFAULT_PUBLIC_SHEET_TAB,
   DEFAULT_SITE_PRIMARY_COLOR,
   DEFAULT_SITE_SETTINGS,
+  DEFAULT_SITE_TEMPLATE,
   deriveSiteThemeTokens,
+  getSiteTemplateDefinition,
   INITIAL_SITE_SETTINGS,
   normalizeHexColor,
+  normalizeSiteTemplate,
   saveSiteConfig,
 } from './config/siteConfig';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -221,6 +224,7 @@ import {
   ResourceGradeBand,
   SignatureStorageConfig,
   SiteSettings,
+  SiteTemplateId,
   SpotlightEntry,
   SpreadsheetMeta,
   TeacherSiteConfig,
@@ -348,16 +352,33 @@ function MainKnowledgeBaseApp() {
   const [previewPrimaryColor, setPreviewPrimaryColor] = useState<string | null>(
     null,
   );
+  const [previewSiteTemplate, setPreviewSiteTemplate] =
+    useState<SiteTemplateId | null>(null);
+  const activeSiteTemplateId = normalizeSiteTemplate(
+    previewSiteTemplate || siteSettings.siteTemplate,
+    DEFAULT_SITE_TEMPLATE,
+  );
+  const activeTemplateDef = useMemo(
+    () => getSiteTemplateDefinition(activeSiteTemplateId),
+    [activeSiteTemplateId],
+  );
   const activeThemeTokens = useMemo(
     () =>
       deriveSiteThemeTokens(
         previewPrimaryColor || siteSettings.sitePrimaryColor,
+        activeTemplateDef.isDark,
       ),
-    [previewPrimaryColor, siteSettings.sitePrimaryColor],
+    [
+      previewPrimaryColor,
+      siteSettings.sitePrimaryColor,
+      activeTemplateDef.isDark,
+    ],
   );
   useEffect(() => {
     const root = document.documentElement;
+    root.dataset.siteTemplate = activeTemplateDef.id;
     root.style.setProperty('--site-primary', activeThemeTokens.primary);
+    root.style.setProperty('--site-primary-text', activeThemeTokens.primaryText);
     root.style.setProperty('--site-primary-hover', activeThemeTokens.hover);
     root.style.setProperty('--site-primary-deep', activeThemeTokens.deep);
     root.style.setProperty(
@@ -372,11 +393,58 @@ function MainKnowledgeBaseApp() {
     root.style.setProperty('--site-primary-tint', activeThemeTokens.softTintBg);
     root.style.setProperty('--site-primary-border', activeThemeTokens.border);
     root.style.setProperty('--site-primary-ring', activeThemeTokens.ring);
+
+    root.style.setProperty('--site-bg', activeTemplateDef.bg);
+    root.style.setProperty(
+      '--site-bg-translucent',
+      activeTemplateDef.bgTranslucent,
+    );
+    root.style.setProperty('--site-surface', activeTemplateDef.surface);
+    root.style.setProperty('--site-surface-alt', activeTemplateDef.surfaceAlt);
+    root.style.setProperty(
+      '--site-surface-hover',
+      activeTemplateDef.surfaceHover,
+    );
+    root.style.setProperty('--site-hero-bg', activeTemplateDef.heroBg);
+    root.style.setProperty('--site-border', activeTemplateDef.border);
+    root.style.setProperty('--site-card-border', activeTemplateDef.cardBorder);
+    root.style.setProperty('--site-divider', activeTemplateDef.divider);
+    root.style.setProperty('--site-ink', activeTemplateDef.ink);
+    root.style.setProperty(
+      '--site-ink-secondary',
+      activeTemplateDef.inkSecondary,
+    );
+    root.style.setProperty('--site-ink-muted', activeTemplateDef.inkMuted);
+    root.style.setProperty(
+      '--site-font-display',
+      activeTemplateDef.fontDisplay,
+    );
+    root.style.setProperty('--site-font-body', activeTemplateDef.fontBody);
+    root.style.setProperty(
+      '--site-card-radius',
+      activeTemplateDef.cardRadius,
+    );
+    root.style.setProperty(
+      '--site-panel-radius',
+      activeTemplateDef.panelRadius,
+    );
+    root.style.setProperty(
+      '--site-card-accent-h',
+      activeTemplateDef.cardAccentHeight,
+    );
+    root.style.setProperty(
+      '--site-card-shadow',
+      activeTemplateDef.cardShadow,
+    );
+
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
-      themeMeta.setAttribute('content', activeThemeTokens.primary);
+      themeMeta.setAttribute(
+        'content',
+        activeTemplateDef.isDark ? activeTemplateDef.bg : activeThemeTokens.primary,
+      );
     }
-  }, [activeThemeTokens]);
+  }, [activeThemeTokens, activeTemplateDef]);
   const lastCloudSheetKeyRef = useRef<string>('');
   const lastPersonalSheetKeyRef = useRef<string>('');
   const lastFocusRefreshRef = useRef<number>(0);
@@ -698,6 +766,10 @@ function MainKnowledgeBaseApp() {
       sitePrimaryColor: normalizeHexColor(
         activeTeacherSite.sitePrimaryColor,
         DEFAULT_SITE_PRIMARY_COLOR,
+      ),
+      siteTemplate: normalizeSiteTemplate(
+        activeTeacherSite.siteTemplate,
+        DEFAULT_SITE_TEMPLATE,
       ),
       autoDynamicTitle: activeTeacherSite.autoDynamicTitle,
       autoTitleFromSheet: activeTeacherSite.autoTitleFromSheet,
@@ -1700,6 +1772,12 @@ function MainKnowledgeBaseApp() {
               )
             : INITIAL_SITE_SETTINGS.sitePrimaryColor ||
               DEFAULT_SITE_PRIMARY_COLOR,
+          siteTemplate: cloudCfg.siteTemplate
+            ? normalizeSiteTemplate(
+                cloudCfg.siteTemplate,
+                INITIAL_SITE_SETTINGS.siteTemplate || DEFAULT_SITE_TEMPLATE,
+              )
+            : INITIAL_SITE_SETTINGS.siteTemplate || DEFAULT_SITE_TEMPLATE,
           autoDynamicTitle: cloudCfg.autoDynamicTitle,
           autoTitleFromSheet: cloudCfg.autoTitleFromSheet,
           lockedCategories: cloudCfg.lockedCategories ?? [],
@@ -2638,6 +2716,10 @@ function MainKnowledgeBaseApp() {
             activeTeacherSite.sitePrimaryColor,
             DEFAULT_SITE_PRIMARY_COLOR,
           ),
+          siteTemplate: normalizeSiteTemplate(
+            activeTeacherSite.siteTemplate,
+            DEFAULT_SITE_TEMPLATE,
+          ),
           seedPosts: starterPosts,
           seedClassBoardRows: starterCb.map((item) => classBoardItemToRow(item)),
           classBoardHeaders: CLASS_BOARD_HEADERS,
@@ -3125,6 +3207,10 @@ function MainKnowledgeBaseApp() {
         nextSettings.sitePrimaryColor,
         DEFAULT_SITE_PRIMARY_COLOR,
       ),
+      siteTemplate: normalizeSiteTemplate(
+        nextSettings.siteTemplate,
+        DEFAULT_SITE_TEMPLATE,
+      ),
       signatureStorageTarget:
         nextSettings.signatureStorageTarget ??
         siteSettings.signatureStorageTarget,
@@ -3139,6 +3225,7 @@ function MainKnowledgeBaseApp() {
     };
     setSiteSettings(mergedSettings);
     setPreviewPrimaryColor(null);
+    setPreviewSiteTemplate(null);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -3159,6 +3246,7 @@ function MainKnowledgeBaseApp() {
           heroHeading: mergedSettings.heroHeading,
           heroDescription: mergedSettings.heroDescription,
           sitePrimaryColor: mergedSettings.sitePrimaryColor,
+          siteTemplate: mergedSettings.siteTemplate,
           autoDynamicTitle: mergedSettings.autoDynamicTitle,
           autoTitleFromSheet: mergedSettings.autoTitleFromSheet,
           lockedCategories: mergedSettings.lockedCategories ?? [],
@@ -3397,6 +3485,7 @@ function MainKnowledgeBaseApp() {
         `社群副標題：${nextSettings.siteSubtitle}`,
         `首頁主標語：${nextSettings.heroHeading}`,
         `品牌主題主色：${normalizeHexColor(nextSettings.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR)}`,
+        `網頁整體模板：${getSiteTemplateDefinition(nextSettings.siteTemplate).name}`,
       ],
       confirmLabel: '確認寫入並同步',
       isDestructive: false,
@@ -3428,6 +3517,10 @@ function MainKnowledgeBaseApp() {
               heroHeading: nextSettings.heroHeading,
               heroDescription: nextSettings.heroDescription,
               sitePrimaryColor: nextSettings.sitePrimaryColor,
+              siteTemplate: normalizeSiteTemplate(
+                nextSettings.siteTemplate,
+                DEFAULT_SITE_TEMPLATE,
+              ),
               autoDynamicTitle: nextSettings.autoDynamicTitle,
               autoTitleFromSheet: nextSettings.autoTitleFromSheet,
               lockedCategories: nextSettings.lockedCategories ?? [],
@@ -4797,9 +4890,12 @@ function MainKnowledgeBaseApp() {
   };
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-[#FBF9F5] text-[#1C1917] overflow-hidden">
+    <div className="h-[100dvh] flex flex-col bg-[var(--site-bg)] text-[var(--site-ink)] overflow-hidden transition-colors duration-200">
       {/* Responsive Navigation Bar (prevents title crushing or right-edge clipping on mobile) */}
-      <header className="shrink-0 sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-stone-200">
+      <header
+        style={{backgroundColor: 'var(--site-bg-translucent)'}}
+        className="shrink-0 sticky top-0 z-30 backdrop-blur-sm border-b border-[var(--site-border)] transition-colors duration-200"
+      >
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6">
           <div className="min-h-[3.25rem] sm:min-h-[3.5rem] lg:min-h-[3.75rem] py-1.5 lg:py-0 flex items-center justify-between gap-2 sm:gap-4 lg:gap-6 min-w-0">
             {/* Zone 1: Back-to-root button (on personal sites) + Brand Wordmark */}
@@ -4809,7 +4905,7 @@ function MainKnowledgeBaseApp() {
                   type="button"
                   onClick={() => navigateToSite(null)}
                   title="返回"
-                  className="px-2 py-1 text-[11px] font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
+                  className="px-2 py-1 text-[11px] font-medium text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap"
                 >
                   <ArrowLeft className="w-3 h-3 shrink-0" />
                   <span>返回</span>
@@ -4830,7 +4926,7 @@ function MainKnowledgeBaseApp() {
                         : 'classboard';
                   selectPortalChannel(fallbackChannel);
                 }}
-                className="font-editorial text-base sm:text-xl font-bold tracking-tight text-stone-950 truncate min-w-0"
+                className="font-editorial text-base sm:text-xl font-bold tracking-tight text-[var(--site-ink)] truncate min-w-0"
               >
                 {siteSettings.siteTitle}
               </a>
@@ -4839,7 +4935,7 @@ function MainKnowledgeBaseApp() {
             {/* Zone 2: Desktop Single-line Major Channel Nav Links (hidden on <lg where mobile tab strip takes over) */}
             <nav
               aria-label="主頻道切換"
-              className="hidden lg:flex items-center gap-1 xl:gap-2 text-xs xl:text-sm font-medium text-stone-600 shrink-0"
+              className="hidden lg:flex items-center gap-1 xl:gap-2 text-xs xl:text-sm font-medium text-[var(--site-ink-muted)] shrink-0"
             >
               {PORTAL_MAJOR_CHANNELS.filter((ch) => {
                 if (personalVisibleChannels) {
@@ -4866,16 +4962,16 @@ function MainKnowledgeBaseApp() {
                     onClick={() => selectPortalChannel(ch.id)}
                     className={`relative px-2.5 py-2 inline-flex items-center gap-1 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'text-[var(--site-primary)] font-semibold'
-                        : 'text-stone-600 hover:text-stone-950'
+                        ? 'text-[var(--site-primary-text)] font-semibold'
+                        : 'text-[var(--site-ink-muted)] hover:text-[var(--site-ink)]'
                     }`}
                   >
                     {locked && (
                       <Lock
                         className={`w-3 h-3 shrink-0 ${
                           isActive
-                            ? 'text-[var(--site-primary)]'
-                            : 'text-amber-700'
+                            ? 'text-[var(--site-primary-text)]'
+                            : 'text-amber-600'
                         }`}
                       />
                     )}
@@ -4883,7 +4979,7 @@ function MainKnowledgeBaseApp() {
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary)]"
+                        className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-[var(--site-primary-text)]"
                       />
                     )}
                   </button>
@@ -4919,8 +5015,8 @@ function MainKnowledgeBaseApp() {
                   }
                   className={`relative inline-flex px-2 py-1.5 text-xs font-medium rounded-lg border items-center justify-center transition-all whitespace-nowrap shrink-0 ${
                     uncheckedOpenTeacherSessions.length > 0
-                      ? 'bg-white text-[var(--site-primary)] border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
-                      : 'bg-white text-stone-600 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
+                      ? 'bg-[var(--site-surface)] text-[var(--site-primary-text)] border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
+                      : 'bg-[var(--site-surface)] text-[var(--site-ink-secondary)] border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] hover:bg-[var(--site-surface-alt)]'
                   }`}
                 >
                   <Bell className="w-3.5 h-3.5 shrink-0" />
@@ -4948,7 +5044,7 @@ function MainKnowledgeBaseApp() {
                     className={`inline-flex px-2 md:px-2.5 py-1.5 text-xs font-medium rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
                       siteQrMode !== 'closed'
                         ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
-                        : 'bg-white text-stone-700 border-stone-200 hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE]'
+                        : 'bg-[var(--site-surface)] text-[var(--site-ink-secondary)] border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] hover:bg-[var(--site-surface-alt)]'
                     }`}
                   >
                     <QrCode className="w-3.5 h-3.5 shrink-0" />
@@ -4988,12 +5084,14 @@ function MainKnowledgeBaseApp() {
                       : 'inline-flex'
                   } px-2 py-1.5 text-xs font-medium rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     canManageCurrentSite
-                      ? 'text-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
-                      : isXimenAuthorized
-                        ? 'text-emerald-800 hover:bg-emerald-50'
-                        : isSchoolAuthorized
-                          ? 'text-sky-900 hover:bg-sky-50'
-                          : 'text-amber-800 hover:bg-amber-50'
+                      ? 'text-[var(--site-primary-text)] hover:bg-[var(--site-primary-soft)]'
+                      : activeTemplateDef.isDark
+                        ? 'text-[var(--site-ink-secondary)] hover:bg-[var(--site-surface-alt)]'
+                        : isXimenAuthorized
+                          ? 'text-emerald-800 hover:bg-emerald-50'
+                          : isSchoolAuthorized
+                            ? 'text-sky-900 hover:bg-sky-50'
+                            : 'text-amber-800 hover:bg-amber-50'
                   }`}
                 >
                   {isXimenAuthorized ? (
@@ -5001,7 +5099,11 @@ function MainKnowledgeBaseApp() {
                   ) : (
                     <ShieldCheck
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isSchoolAuthorized ? 'text-sky-700' : 'text-amber-700'
+                        activeTemplateDef.isDark
+                          ? 'text-[var(--site-primary-text)]'
+                          : isSchoolAuthorized
+                            ? 'text-sky-700'
+                            : 'text-amber-700'
                       }`}
                     />
                   )}
@@ -5060,7 +5162,7 @@ function MainKnowledgeBaseApp() {
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="px-2 sm:px-2.5 py-1.5 text-xs font-medium text-stone-600 rounded-lg hover:bg-stone-200/60 hover:text-stone-900 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                    className="px-2 sm:px-2.5 py-1.5 text-xs font-medium text-[var(--site-ink-secondary)] rounded-lg hover:bg-[var(--site-surface-alt)] hover:text-[var(--site-ink)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
                   >
                     登出
                   </button>
@@ -5069,7 +5171,7 @@ function MainKnowledgeBaseApp() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="px-2 py-1.5 text-xs font-medium text-stone-600 rounded-lg hover:bg-stone-200/60 hover:text-stone-900 transition-all whitespace-nowrap shrink-0"
+                  className="px-2 py-1.5 text-xs font-medium text-[var(--site-ink-secondary)] rounded-lg hover:bg-[var(--site-surface-alt)] hover:text-[var(--site-ink)] transition-all whitespace-nowrap shrink-0"
                 >
                   登出
                 </button>
@@ -5088,9 +5190,9 @@ function MainKnowledgeBaseApp() {
                   onClick={() => openSchoolAccessModal()}
                   disabled={isSigningIn}
                   title="Google 帳號／管理者登入"
-                  className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] hover:bg-[#F7F4EE] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] hover:bg-[var(--site-surface-alt)] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                 >
-                  <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                  <Lock className="w-3.5 h-3.5 text-[var(--site-primary-text)]" />
                   <span className="hidden sm:inline">
                     {isSigningIn ? '登入中...' : '帳號／管理者登入'}
                   </span>
@@ -5807,10 +5909,25 @@ function MainKnowledgeBaseApp() {
               )}
 
               {/* Compact Editorial Masthead */}
-              <section className="rounded-2xl border border-stone-200/90 bg-white px-4 sm:px-6 py-3.5 sm:py-4">
+              <section
+                style={{
+                  background: 'var(--site-hero-bg)',
+                  borderRadius: 'var(--site-panel-radius)',
+                  boxShadow:
+                    activeTemplateDef.id === 'classic-museum'
+                      ? 'inset 0 0 0 1px var(--site-border)'
+                      : undefined,
+                }}
+                className={`border border-[var(--site-border)] px-4 sm:px-6 py-4 sm:py-5 transition-all duration-200 ${
+                  activeTemplateDef.id === 'editorial' ||
+                  activeTemplateDef.id === 'classic-museum'
+                    ? 'border-t-[3px] border-t-[var(--site-primary)]'
+                    : ''
+                }`}
+              >
                 <div className="min-w-0 flex flex-col justify-center gap-1.5">
                   {isPersonalSite && activeTeacherSite && (
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--site-primary)]">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--site-primary-text)]">
                       <Globe className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         教師專屬空間 · {activeTeacherSite.ownerName} 老師
@@ -5818,15 +5935,15 @@ function MainKnowledgeBaseApp() {
                     </div>
                   )}
                   {siteSettings.siteSubtitle.trim() && (
-                    <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-stone-500 break-words">
+                    <p className="text-[11px] sm:text-xs font-mono-tabular tracking-widest uppercase text-[var(--site-ink-muted)] break-words">
                       {siteSettings.siteSubtitle}
                     </p>
                   )}
-                  <h1 className="font-editorial text-xl sm:text-3xl lg:text-[34px] font-semibold text-stone-950 leading-[1.2] text-balance break-words">
+                  <h1 className="font-editorial text-xl sm:text-3xl lg:text-[34px] font-semibold text-[var(--site-ink)] leading-[1.2] text-balance break-words">
                     {siteSettings.heroHeading}
                   </h1>
                   {siteSettings.heroDescription.trim() && (
-                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-3xl break-words">
+                    <p className="text-xs sm:text-sm text-[var(--site-ink-secondary)] leading-relaxed max-w-3xl break-words">
                       {siteSettings.heroDescription}
                     </p>
                   )}
@@ -5837,33 +5954,33 @@ function MainKnowledgeBaseApp() {
                         <button
                           type="button"
                           onClick={() => handleOpenClassBoard('聯絡簿')}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-ink)] bg-[var(--site-surface-alt)] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary-text)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <BookOpen className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                          <BookOpen className="w-3.5 h-3.5 text-[var(--site-primary-text)]" />
                           <span>聯絡簿</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenClassBoard('最新消息')}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-ink)] bg-[var(--site-surface-alt)] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary-text)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+                          <Megaphone className="w-3.5 h-3.5 text-amber-500" />
                           <span>最新消息</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenClassBoard('行事曆')}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-ink)] bg-[var(--site-surface-alt)] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary-text)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <CalendarDays className="w-3.5 h-3.5 text-emerald-700" />
+                          <CalendarDays className="w-3.5 h-3.5 text-emerald-500" />
                           <span>行事曆</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenClassBoard('檔案下載')}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary)] border border-stone-200 hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-ink)] bg-[var(--site-surface-alt)] hover:bg-[var(--site-primary-soft)] hover:text-[var(--site-primary-text)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <FileDown className="w-3.5 h-3.5 text-indigo-700" />
+                          <FileDown className="w-3.5 h-3.5 text-[var(--site-primary-text)]" />
                           <span>檔案下載</span>
                         </button>
                         {activeTeacherSite?.enabledChannels.meetings ===
@@ -5876,7 +5993,7 @@ function MainKnowledgeBaseApp() {
                                 audienceMode: 'teacher',
                               })
                             }
-                            className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                            className="px-2.5 py-1.5 text-xs font-medium text-[var(--site-primary-text)] bg-[var(--site-primary-soft)] hover:bg-[var(--site-primary-soft-strong)] border border-[var(--site-primary-border)] rounded-lg inline-flex items-center gap-1.5 transition-colors"
                           >
                             <CalendarCheck className="w-3.5 h-3.5" />
                             <span>會議簽到與紀錄</span>
@@ -5889,9 +6006,12 @@ function MainKnowledgeBaseApp() {
             </>
           }
           bottomFooterSlot={
-            <footer className="rounded-2xl border border-stone-200 bg-white px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-stone-500">
+            <footer
+              style={{borderRadius: 'var(--site-panel-radius)'}}
+              className="border border-[var(--site-border)] bg-[var(--site-surface)] px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[var(--site-ink-muted)] transition-colors duration-200"
+            >
               <div className="space-y-1">
-                <div className="font-editorial text-sm font-semibold text-stone-900">
+                <div className="font-editorial text-sm font-semibold text-[var(--site-ink)]">
                   {siteSettings.siteTitle} | {siteSettings.siteSubtitle}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -5900,11 +6020,11 @@ function MainKnowledgeBaseApp() {
                       <span>
                         {activeTeacherSite.ownerName} 老師個人教學空間 · 資料儲存於教師專屬 Google Sheet
                       </span>
-                      <span className="text-stone-300" aria-hidden="true">|</span>
+                      <span className="text-[var(--site-border)]" aria-hidden="true">|</span>
                       <button
                         type="button"
                         onClick={() => navigateToSite(null)}
-                        className="text-stone-700 hover:text-[var(--site-primary)] underline underline-offset-2 transition-colors"
+                        className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline underline-offset-2 transition-colors"
                       >
                         返回
                       </button>
@@ -5912,12 +6032,12 @@ function MainKnowledgeBaseApp() {
                   ) : (
                     <>
                       <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
-                      <span className="text-stone-300" aria-hidden="true">|</span>
+                      <span className="text-[var(--site-border)]" aria-hidden="true">|</span>
                       <span>
                         聯絡信箱：
                         <a
                           href="mailto:pes@hmes.tp.edu.tw"
-                          className="text-stone-700 hover:text-[var(--site-primary)] underline decoration-stone-300 hover:decoration-[var(--site-primary)] underline-offset-2 transition-colors"
+                          className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline decoration-[var(--site-border)] hover:decoration-[var(--site-primary-text)] underline-offset-2 transition-colors"
                         >
                           pes@hmes.tp.edu.tw
                         </a>
@@ -5939,7 +6059,7 @@ function MainKnowledgeBaseApp() {
                         true,
                       )
                     }
-                    className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
+                    className="inline-flex items-center gap-1.5 text-[var(--site-primary-text)] hover:underline font-medium"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>
@@ -5958,7 +6078,7 @@ function MainKnowledgeBaseApp() {
                       onClick={() =>
                         setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
                       }
-                      className="inline-flex items-center gap-1.5 text-[var(--site-primary)] hover:underline font-medium"
+                      className="inline-flex items-center gap-1.5 text-[var(--site-primary-text)] hover:underline font-medium"
                     >
                       <CalendarCheck className="w-3.5 h-3.5" />
                       <span>管理會議與 QR Code</span>
@@ -5969,7 +6089,7 @@ function MainKnowledgeBaseApp() {
                       onClick={() =>
                         setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
                       }
-                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                      className="inline-flex items-center gap-1.5 text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] font-medium"
                     >
                       <CalendarCheck className="w-3.5 h-3.5" />
                       <span>我的會議簽到紀錄</span>
@@ -5981,7 +6101,7 @@ function MainKnowledgeBaseApp() {
                     setCustomQrTarget(null);
                     setSiteQrMode('modal');
                   }}
-                  className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] font-medium transition-colors"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   <span>網頁 QR</span>
@@ -5991,7 +6111,7 @@ function MainKnowledgeBaseApp() {
                     <button
                       type="button"
                       onClick={() => openDrawer('sheets')}
-                      className="inline-flex items-center gap-1.5 text-stone-700 hover:text-[var(--site-primary)] font-medium"
+                      className="inline-flex items-center gap-1.5 text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] font-medium"
                     >
                       <Sheet className="w-3.5 h-3.5" />
                       <span>管理後台與連線設定</span>
@@ -5999,7 +6119,7 @@ function MainKnowledgeBaseApp() {
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="text-stone-500 hover:text-stone-900"
+                      className="text-[var(--site-ink-muted)] hover:text-[var(--site-ink)]"
                     >
                       登出
                     </button>
@@ -6009,7 +6129,7 @@ function MainKnowledgeBaseApp() {
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="text-stone-500 hover:text-stone-900"
+                      className="text-[var(--site-ink-muted)] hover:text-[var(--site-ink)]"
                     >
                       登出（{user?.email}）
                     </button>
@@ -6019,7 +6139,7 @@ function MainKnowledgeBaseApp() {
                     type="button"
                     onClick={() => openSchoolAccessModal()}
                     disabled={isSigningIn}
-                    className="inline-flex items-center gap-1.5 text-stone-600 hover:text-[var(--site-primary)] font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] font-medium transition-colors"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>{isSigningIn ? '登入中...' : '社群教師登入'}</span>
@@ -6028,6 +6148,7 @@ function MainKnowledgeBaseApp() {
               </div>
             </footer>
           }
+            isDarkTemplate={activeTemplateDef.isDark}
             posts={posts}
             filteredPosts={filteredPosts}
             featuredPosts={featuredSpotlightPosts}
@@ -6266,6 +6387,7 @@ function MainKnowledgeBaseApp() {
         initialTab={drawerInitialTab}
         onClose={() => {
           setPreviewPrimaryColor(null);
+          setPreviewSiteTemplate(null);
           setIsDrawerOpen(false);
         }}
         user={user}
@@ -6320,6 +6442,7 @@ function MainKnowledgeBaseApp() {
         onBatchImportPosts={handleBatchImportPosts}
         siteSettings={siteSettings}
         onPreviewPrimaryColor={setPreviewPrimaryColor}
+        onPreviewSiteTemplate={setPreviewSiteTemplate}
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
         onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}

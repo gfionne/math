@@ -62,12 +62,20 @@ export interface SignatureStorageConfig {
   driveFolderName?: string;
 }
 
+export type SiteTemplateId =
+  | 'editorial'
+  | 'modern-nordic'
+  | 'campus-warm'
+  | 'classic-museum'
+  | 'dark-chalkboard';
+
 export interface SiteSettings {
   siteTitle: string;
   siteSubtitle: string;
   heroHeading: string;
   heroDescription: string;
   sitePrimaryColor?: string;
+  siteTemplate?: SiteTemplateId;
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories?: string[];

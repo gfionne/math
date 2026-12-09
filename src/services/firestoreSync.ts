@@ -10,7 +10,9 @@ import {auth, db} from './googleAuth';
 import {SiteSettings} from '../types/journal';
 import {
   DEFAULT_SITE_PRIMARY_COLOR,
+  DEFAULT_SITE_TEMPLATE,
   normalizeHexColor,
+  normalizeSiteTemplate,
 } from '../config/siteConfig';
 
 export enum OperationType {
@@ -227,6 +229,14 @@ export function subscribeSharedSiteConfig(
               ),
             }
           : {}),
+        ...(typeof d.siteTemplate === 'string' && d.siteTemplate.trim()
+          ? {
+              siteTemplate: normalizeSiteTemplate(
+                d.siteTemplate,
+                DEFAULT_SITE_TEMPLATE,
+              ),
+            }
+          : {}),
         autoDynamicTitle: Boolean(d.autoDynamicTitle ?? true),
         autoTitleFromSheet: Boolean(d.autoTitleFromSheet ?? true),
         ...(hiddenIds !== undefined ? {hiddenOfficialAssetIds: hiddenIds} : {}),
@@ -312,6 +322,10 @@ export async function saveSharedSiteConfig(
     sitePrimaryColor: normalizeHexColor(
       config.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
+    ),
+    siteTemplate: normalizeSiteTemplate(
+      config.siteTemplate,
+      DEFAULT_SITE_TEMPLATE,
     ),
     autoDynamicTitle: Boolean(config.autoDynamicTitle),
     autoTitleFromSheet: Boolean(config.autoTitleFromSheet),

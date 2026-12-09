@@ -14,6 +14,7 @@ import {
   FileText,
   FolderGit2,
   Globe,
+  LayoutTemplate,
   Loader2,
   Lock,
   LogOut,
@@ -34,10 +35,14 @@ import {
 import {
   BUNDLED_SITE_CONFIG,
   DEFAULT_SITE_PRIMARY_COLOR,
+  DEFAULT_SITE_TEMPLATE,
   deriveSiteThemeTokens,
+  getSiteTemplateDefinition,
   normalizeHexColor,
+  normalizeSiteTemplate,
   saveSiteConfig,
   SITE_PRIMARY_COLOR_PRESETS,
+  SITE_TEMPLATE_OPTIONS,
 } from '../config/siteConfig';
 import {isAssessmentTabName} from '../services/assessmentDb';
 import {isClassBoardTabName} from '../services/classBoardDb';
@@ -59,6 +64,7 @@ import {
   DataSourceMode,
   JournalPost,
   SiteSettings,
+  SiteTemplateId,
   SpreadsheetMeta,
   TeacherSiteConfig,
   TeacherSiteEnabledChannels,
@@ -106,6 +112,7 @@ interface SheetsCmsDrawerProps {
   // Site Settings
   siteSettings: SiteSettings;
   onPreviewPrimaryColor?: (hex: string | null) => void;
+  onPreviewSiteTemplate?: (templateId: SiteTemplateId | null) => void;
   onSaveSiteSettings: (
     settings: SiteSettings,
   ) => Promise<{success: boolean; message: string}>;
@@ -200,6 +207,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onBatchImportPosts,
   siteSettings,
   onPreviewPrimaryColor,
+  onPreviewSiteTemplate,
   onSaveSiteSettings,
   onSyncSettingsToSheet,
   onPublishDefaultSpreadsheet,
@@ -258,6 +266,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       siteSettings.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
     ),
+    siteTemplate: normalizeSiteTemplate(
+      siteSettings.siteTemplate,
+      DEFAULT_SITE_TEMPLATE,
+    ),
     lockedCategories: siteSettings.lockedCategories ?? [],
     lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
   });
@@ -267,6 +279,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       DEFAULT_SITE_PRIMARY_COLOR,
     ),
   );
+  const [pairTemplateColor, setPairTemplateColor] = useState(true);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
     null,
@@ -293,6 +306,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           siteSettings.sitePrimaryColor,
           DEFAULT_SITE_PRIMARY_COLOR,
         ),
+        siteTemplate: normalizeSiteTemplate(
+          siteSettings.siteTemplate,
+          DEFAULT_SITE_TEMPLATE,
+        ),
         lockedCategories: siteSettings.lockedCategories ?? [],
         lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
       }),
@@ -311,9 +328,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       siteSettings.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
     );
+    const normalizedTemplate = normalizeSiteTemplate(
+      siteSettings.siteTemplate,
+      DEFAULT_SITE_TEMPLATE,
+    );
     setSettingsDraft({
       ...siteSettings,
       sitePrimaryColor: normalizedColor,
+      siteTemplate: normalizedTemplate,
       lockedCategories: siteSettings.lockedCategories ?? [],
       lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
     });
@@ -323,8 +345,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) {
       onPreviewPrimaryColor?.(null);
+      onPreviewSiteTemplate?.(null);
     }
-  }, [isOpen, onPreviewPrimaryColor]);
+  }, [isOpen, onPreviewPrimaryColor, onPreviewSiteTemplate]);
 
   const savedPrimaryColor = normalizeHexColor(
     siteSettings.sitePrimaryColor,
@@ -334,11 +357,24 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     settingsDraft.sitePrimaryColor,
     DEFAULT_SITE_PRIMARY_COLOR,
   );
+  const savedSiteTemplate = normalizeSiteTemplate(
+    siteSettings.siteTemplate,
+    DEFAULT_SITE_TEMPLATE,
+  );
+  const draftSiteTemplate = normalizeSiteTemplate(
+    settingsDraft.siteTemplate,
+    DEFAULT_SITE_TEMPLATE,
+  );
+  const draftTemplateDef = React.useMemo(
+    () => getSiteTemplateDefinition(draftSiteTemplate),
+    [draftSiteTemplate],
+  );
   const draftThemeTokens = React.useMemo(
-    () => deriveSiteThemeTokens(draftPrimaryColor),
-    [draftPrimaryColor],
+    () => deriveSiteThemeTokens(draftPrimaryColor, draftTemplateDef.isDark),
+    [draftPrimaryColor, draftTemplateDef.isDark],
   );
   const hasUnsavedColorChange = draftPrimaryColor !== savedPrimaryColor;
+  const hasUnsavedTemplateChange = draftSiteTemplate !== savedSiteTemplate;
 
   const applyDraftPrimaryColor = React.useCallback(
     (nextHex: string, updateHexInput: boolean = true) => {
@@ -353,6 +389,29 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       onPreviewPrimaryColor?.(normalized);
     },
     [onPreviewPrimaryColor],
+  );
+
+  const applyDraftSiteTemplate = React.useCallback(
+    (nextTemplateId: SiteTemplateId) => {
+      const normalized = normalizeSiteTemplate(
+        nextTemplateId,
+        DEFAULT_SITE_TEMPLATE,
+      );
+      const def = getSiteTemplateDefinition(normalized);
+      setSettingsDraft((prev) => ({
+        ...prev,
+        siteTemplate: normalized,
+        ...(pairTemplateColor
+          ? {sitePrimaryColor: def.recommendedColor}
+          : {}),
+      }));
+      onPreviewSiteTemplate?.(normalized);
+      if (pairTemplateColor) {
+        setColorHexInput(def.recommendedColor);
+        onPreviewPrimaryColor?.(def.recommendedColor);
+      }
+    },
+    [pairTemplateColor, onPreviewPrimaryColor, onPreviewSiteTemplate],
   );
 
   useEffect(() => {
@@ -501,6 +560,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             settingsDraft.sitePrimaryColor,
             DEFAULT_SITE_PRIMARY_COLOR,
           ),
+          siteTemplate: draftSiteTemplate,
           autoDynamicTitle: settingsDraft.autoDynamicTitle,
           autoTitleFromSheet: settingsDraft.autoTitleFromSheet,
         },
@@ -1511,6 +1571,213 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       }
                       className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
+                  </div>
+
+                  {/* Whole-Website Visual Template Selector */}
+                  <div className="pt-3 border-t border-stone-100 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+                          <LayoutTemplate className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                          <span>網頁整體風格模板（siteTemplate）</span>
+                        </div>
+                        <p className="text-[11px] text-stone-500 mt-0.5">
+                          一次切換全站背景色系、字型、首頁看板與卡片框線圓角，點選即可在背景即時預覽效果。
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#F7F4EE] border border-stone-200 rounded-md text-[11px] font-medium text-stone-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={pairTemplateColor}
+                          onChange={(e) => setPairTemplateColor(e.target.checked)}
+                          className="rounded border-stone-300 accent-[var(--site-primary)]"
+                        />
+                        <span>切換模板時自動搭配推薦主題色</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {SITE_TEMPLATE_OPTIONS.map((tpl) => {
+                        const isSelected = draftSiteTemplate === tpl.id;
+                        const accentColor = pairTemplateColor
+                          ? tpl.recommendedColor
+                          : draftPrimaryColor;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => applyDraftSiteTemplate(tpl.id)}
+                            className={`text-left rounded-xl border p-3 transition-all touch-manipulation active:scale-[0.99] flex flex-col gap-2.5 ${
+                              isSelected
+                                ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary)] ring-2 ring-[var(--site-primary-ring)] shadow-xs'
+                                : 'bg-white border-stone-200 hover:border-stone-400'
+                            }`}
+                          >
+                            {/* Miniature Live Website Wireframe Preview */}
+                            <div
+                              className="w-full h-24 p-2 flex flex-col justify-between overflow-hidden border transition-colors"
+                              style={{
+                                backgroundColor: tpl.bg,
+                                borderColor: tpl.border,
+                                borderRadius: tpl.panelRadius,
+                              }}
+                            >
+                              {/* Mini Header Bar */}
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                    style={{backgroundColor: accentColor}}
+                                  />
+                                  <span
+                                    className="text-[10px] font-bold truncate"
+                                    style={{
+                                      color: tpl.ink,
+                                      fontFamily: tpl.fontDisplay,
+                                    }}
+                                  >
+                                    {settingsDraft.siteTitle || '我的數學期刊'}
+                                  </span>
+                                </div>
+                                <span
+                                  className="px-1.5 py-0.5 text-[8px] font-semibold shrink-0 rounded-xs"
+                                  style={{
+                                    backgroundColor: accentColor,
+                                    color: '#FFFFFF',
+                                  }}
+                                >
+                                  專欄
+                                </span>
+                              </div>
+
+                              {/* Mini Hero + 2 Cards Row */}
+                              <div className="grid grid-cols-3 gap-1.5 items-stretch">
+                                <div
+                                  className="col-span-1 p-1.5 border flex flex-col justify-center"
+                                  style={{
+                                    background: tpl.heroBg,
+                                    borderColor: tpl.border,
+                                    borderRadius: tpl.cardRadius,
+                                  }}
+                                >
+                                  <div
+                                    className="h-1 w-4/5 rounded-xs mb-1"
+                                    style={{backgroundColor: tpl.ink}}
+                                  />
+                                  <div
+                                    className="h-1 w-3/5 rounded-xs opacity-60"
+                                    style={{backgroundColor: tpl.inkMuted}}
+                                  />
+                                </div>
+
+                                {[0, 1].map((cardIdx) => (
+                                  <div
+                                    key={cardIdx}
+                                    className="col-span-1 overflow-hidden border flex flex-col"
+                                    style={{
+                                      backgroundColor: tpl.surface,
+                                      borderColor: tpl.cardBorder,
+                                      borderRadius: tpl.cardRadius,
+                                    }}
+                                  >
+                                    {tpl.cardAccentHeight !== '0px' && (
+                                      <div
+                                        style={{
+                                          height: '3px',
+                                          backgroundColor: accentColor,
+                                        }}
+                                      />
+                                    )}
+                                    <div className="p-1.5 space-y-1">
+                                      <div
+                                        className="h-1 w-3/4 rounded-xs"
+                                        style={{backgroundColor: tpl.ink}}
+                                      />
+                                      <div
+                                        className="h-1 w-1/2 rounded-xs opacity-60"
+                                        style={{backgroundColor: tpl.inkMuted}}
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Template Metadata */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-bold text-stone-900">
+                                    {tpl.name}
+                                  </span>
+                                  <span
+                                    className="px-1.5 py-0.5 text-[10px] font-medium rounded border"
+                                    style={{
+                                      backgroundColor: tpl.surfaceAlt,
+                                      borderColor: tpl.border,
+                                      color: tpl.inkSecondary,
+                                    }}
+                                  >
+                                    {tpl.badge}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-stone-600 leading-snug mt-1">
+                                  {tpl.description}
+                                </p>
+                              </div>
+                              <span
+                                className={`w-5 h-5 rounded-full border shrink-0 flex items-center justify-center mt-0.5 ${
+                                  isSelected
+                                    ? 'bg-[var(--site-primary)] border-[var(--site-primary)] text-[var(--site-primary-contrast)]'
+                                    : 'bg-white border-stone-300 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" />
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="px-3 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="text-[11px] text-stone-700 flex flex-wrap items-center gap-1.5">
+                        <span>目前預覽模板：</span>
+                        <span className="px-2 py-0.5 rounded bg-white border border-stone-200 font-semibold text-stone-900">
+                          {draftTemplateDef.name}（{draftTemplateDef.badge}）
+                        </span>
+                        {hasUnsavedTemplateChange || hasUnsavedColorChange ? (
+                          <span className="font-semibold text-amber-800">
+                            · 即時預覽中（尚未儲存）
+                          </span>
+                        ) : (
+                          <span className="font-medium text-emerald-800">
+                            · 已與目前網站同步
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isSavingSettings}
+                        onClick={() => void handleApplySiteSettings()}
+                        style={{
+                          backgroundColor: draftThemeTokens.primary,
+                          color: draftThemeTokens.contrastText,
+                        }}
+                        className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-opacity touch-manipulation shrink-0 shadow-2xs"
+                      >
+                        <Save className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isSavingSettings
+                            ? '套用模板中...'
+                            : hasUnsavedTemplateChange || hasUnsavedColorChange
+                              ? '套用並儲存此模板'
+                              : '重新同步此模板'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Site Primary Brand Color Picker & Presets */}

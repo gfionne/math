@@ -104,6 +104,7 @@ service cloud.firestore {
         'updatedAt',
         'updatedByUid',
         'sitePrimaryColor',
+        'siteTemplate',
         'hiddenOfficialAssetIds',
         'lockedCategories',
         'lockedNavOptions',
@@ -122,6 +123,10 @@ service cloud.firestore {
         data.sitePrimaryColor is string &&
         data.sitePrimaryColor.size() == 7 &&
         data.sitePrimaryColor.matches('^#[0-9a-fA-F]{6}$')
+      )) &&
+      (!('siteTemplate' in data) || (
+        data.siteTemplate is string &&
+        data.siteTemplate in ['editorial', 'modern-nordic', 'campus-warm', 'classic-museum', 'dark-chalkboard']
       )) &&
       data.autoDynamicTitle is bool &&
       data.autoTitleFromSheet is bool &&
@@ -265,6 +270,7 @@ service cloud.firestore {
         'heroHeading',
         'heroDescription',
         'sitePrimaryColor',
+        'siteTemplate',
         'autoDynamicTitle',
         'autoTitleFromSheet',
         'enabledChannels',
@@ -293,6 +299,10 @@ service cloud.firestore {
       data.sitePrimaryColor is string &&
       data.sitePrimaryColor.size() == 7 &&
       data.sitePrimaryColor.matches('^#[0-9a-fA-F]{6}$') &&
+      (!('siteTemplate' in data) || (
+        data.siteTemplate is string &&
+        data.siteTemplate in ['editorial', 'modern-nordic', 'campus-warm', 'classic-museum', 'dark-chalkboard']
+      )) &&
       data.autoDynamicTitle is bool &&
       data.autoTitleFromSheet is bool &&
       isValidEnabledChannels(data.enabledChannels) &&
@@ -712,6 +722,7 @@ service cloud.firestore {
           'heroHeading',
           'heroDescription',
           'sitePrimaryColor',
+          'siteTemplate',
           'autoDynamicTitle',
           'autoTitleFromSheet',
           'updatedAt',
@@ -1180,6 +1191,7 @@ service cloud.firestore {
               'heroHeading',
               'heroDescription',
               'sitePrimaryColor',
+              'siteTemplate',
               'autoDynamicTitle',
               'autoTitleFromSheet',
               'enabledChannels',
@@ -1206,6 +1218,7 @@ service cloud.firestore {
               'heroHeading',
               'heroDescription',
               'sitePrimaryColor',
+              'siteTemplate',
               'autoDynamicTitle',
               'autoTitleFromSheet',
               'enabledChannels',

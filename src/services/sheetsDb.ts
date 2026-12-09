@@ -13,7 +13,9 @@ import {isAssessmentTabName} from './assessmentDb';
 import {isInteractiveTopicsTabName} from './interactiveTopicsDb';
 import {
   DEFAULT_SITE_PRIMARY_COLOR,
+  DEFAULT_SITE_TEMPLATE,
   normalizeHexColor,
+  normalizeSiteTemplate,
 } from '../config/siteConfig';
 
 export const SETTINGS_TAB_NAME = 'Settings';
@@ -375,6 +377,7 @@ export async function createAndSeedTeacherSiteSheet(
     heroHeading: string;
     heroDescription: string;
     sitePrimaryColor: string;
+    siteTemplate?: string;
     seedPosts: JournalPost[];
     seedClassBoardRows: string[][];
     classBoardHeaders: readonly string[];
@@ -455,6 +458,10 @@ export async function createAndSeedTeacherSiteSheet(
     [
       'sitePrimaryColor',
       normalizeHexColor(options.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR),
+    ],
+    [
+      'siteTemplate',
+      normalizeSiteTemplate(options.siteTemplate, DEFAULT_SITE_TEMPLATE),
     ],
     ['autoDynamicTitle', 'TRUE'],
     ['autoTitleFromSheet', 'FALSE'],
@@ -877,6 +884,20 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
           hasAny = true;
         }
       }
+    } else if (
+      rawKey === 'sitetemplate' ||
+      rawKey === 'template' ||
+      rawKey === '網頁模板' ||
+      rawKey === '網站模板' ||
+      rawKey === '整體模板'
+    ) {
+      if (rawVal) {
+        parsed.siteTemplate = normalizeSiteTemplate(
+          rawVal,
+          DEFAULT_SITE_TEMPLATE,
+        );
+        hasAny = true;
+      }
     } else if (rawKey === 'autodynamictitle') {
       parsed.autoDynamicTitle = parseBool(rawVal);
       hasAny = true;
@@ -1041,6 +1062,10 @@ export async function saveSiteSettingsToSheet(
     [
       'sitePrimaryColor',
       normalizeHexColor(settings.sitePrimaryColor, DEFAULT_SITE_PRIMARY_COLOR),
+    ],
+    [
+      'siteTemplate',
+      normalizeSiteTemplate(settings.siteTemplate, DEFAULT_SITE_TEMPLATE),
     ],
     ['autoDynamicTitle', settings.autoDynamicTitle ? 'TRUE' : 'FALSE'],
     ['autoTitleFromSheet', settings.autoTitleFromSheet ? 'TRUE' : 'FALSE'],
