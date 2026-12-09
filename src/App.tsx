@@ -4386,17 +4386,28 @@ function MainKnowledgeBaseApp() {
       setSyncError('尚未連結目標 Google 試算表。');
       return;
     }
+    const existingLocalIds = new Set(assessmentQuestions.map((q) => q.id));
+    const missingLocalCount = hasRemoteAssessmentTab
+      ? SEED_ASSESSMENT_QUESTIONS.filter((q) => !existingLocalIds.has(q.id))
+          .length
+      : SEED_ASSESSMENT_QUESTIONS.length;
 
     setConfirmState({
       isOpen: true,
-      title: `確認在 Google Sheet 建立「${cleanTab}」題庫分頁？`,
-      description: `系統將在目標 Google 試算表中確認或新建「${cleanTab}」分頁並寫入標準欄位表頭；若該分頁目前為空，將寫入 ${SEED_ASSESSMENT_QUESTIONS.length} 題示範學力檢測試題。`,
+      title:
+        hasRemoteAssessmentTab && assessmentQuestions.length > 0
+          ? `確認補齊「${cleanTab}」分頁的內建題庫？`
+          : `確認在 Google Sheet 建立「${cleanTab}」題庫分頁？`,
+      description:
+        hasRemoteAssessmentTab && assessmentQuestions.length > 0
+          ? `系統將比對「${cleanTab}」分頁既有試題編號，僅補寫入尚未存在的 ${missingLocalCount} 題一至六年級學力檢測試題（不重複、不覆蓋既有試題）。`
+          : `系統將在目標 Google 試算表中確認或新建「${cleanTab}」分頁並寫入標準欄位表頭；若該分頁目前為空，將寫入 ${SEED_ASSESSMENT_QUESTIONS.length} 題一至六年級學力檢測試題。`,
       details: [
         `試算表 ID：${targetId}`,
         `目標分頁名稱：${cleanTab}`,
-        `寫入範例題數：${SEED_ASSESSMENT_QUESTIONS.length} 題（單選題＋建構反應題）`,
+        `預計補入題數：${missingLocalCount} 題（單選題＋建構反應題）`,
       ],
-      confirmLabel: '確認建立並同步',
+      confirmLabel: '確認同步題庫',
       isDestructive: false,
       onConfirm: async () => {
         let token = getAccessToken();
@@ -4427,11 +4438,16 @@ function MainKnowledgeBaseApp() {
             token,
             ensured.tabName,
           );
-          if (existingRemote.questions.length === 0) {
+          const remoteIds = new Set(existingRemote.questions.map((q) => q.id));
+          const questionsToAppend =
+            existingRemote.questions.length === 0
+              ? SEED_ASSESSMENT_QUESTIONS
+              : SEED_ASSESSMENT_QUESTIONS.filter((q) => !remoteIds.has(q.id));
+          if (questionsToAppend.length > 0) {
             await batchAppendAssessmentQuestionsToSheet(
               activeMeta.spreadsheetId,
               ensured.tabName,
-              SEED_ASSESSMENT_QUESTIONS,
+              questionsToAppend,
               token,
               existingRemote.headerRow,
             );

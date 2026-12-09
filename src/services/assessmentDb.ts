@@ -42,7 +42,7 @@ export const ASSESSMENT_SHEET_HEADERS = [
   'IsFeatured',
 ] as const;
 
-const LOCAL_ASSESSMENTS_STORAGE_PREFIX = 'pesmath_assessment_bank_v1';
+const LOCAL_ASSESSMENTS_STORAGE_PREFIX = 'pesmath_assessment_bank_v2';
 const LOCAL_ASSESSMENT_TAB_PREF_PREFIX = 'pesmath_assessment_tab_pref_v1';
 
 function escapeA1SheetName(name: string): string {

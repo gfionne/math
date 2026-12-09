@@ -32,7 +32,9 @@ import {
   ASSESSMENT_DIFFICULTIES,
   ASSESSMENT_DOMAINS,
   ASSESSMENT_GRADES,
+  SEED_ASSESSMENT_QUESTIONS,
 } from '../data/seedAssessments';
+import {getAssessmentGradeCover} from '../data/assessmentCovers';
 import {
   DEFAULT_ASSESSMENT_TAB_NAME,
   exportAssessmentsAsCsv,
@@ -1050,6 +1052,20 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
               {/* Compact Live KPI Score Strip + Quick Practice Actions */}
               <section className="bg-white border border-stone-200 rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                  {gradeFilter !== '全部年級' &&
+                    getAssessmentGradeCover(gradeFilter) && (
+                      <div className="inline-flex items-center gap-2 pr-2 border-r border-stone-200">
+                        <img
+                          src={getAssessmentGradeCover(gradeFilter)}
+                          alt={`${gradeFilter}檢測題庫封面`}
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-7 rounded object-cover border border-stone-200 shrink-0"
+                        />
+                        <span className="font-bold text-[var(--site-primary)]">
+                          {gradeFilter}
+                        </span>
+                      </div>
+                    )}
                   <span className="font-mono-tabular text-stone-700">
                     已作答{' '}
                     <strong className="text-stone-950 font-semibold">
@@ -1665,6 +1681,40 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
 
                   {/* Right / Sidebar Navigator & Diagnostic Deck (4 cols) */}
                   <aside className="lg:col-span-4 space-y-4">
+                    {(gradeFilter !== '全部年級' || activeQuestion?.grade) &&
+                      getAssessmentGradeCover(
+                        gradeFilter !== '全部年級'
+                          ? gradeFilter
+                          : activeQuestion?.grade,
+                      ) && (
+                        <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
+                          <img
+                            src={getAssessmentGradeCover(
+                              gradeFilter !== '全部年級'
+                                ? gradeFilter
+                                : activeQuestion?.grade,
+                            )}
+                            alt={`${
+                              gradeFilter !== '全部年級'
+                                ? gradeFilter
+                                : activeQuestion?.grade
+                            }數學學力檢測題庫封面`}
+                            referrerPolicy="no-referrer"
+                            className="w-full aspect-[16/9] object-cover border-b border-stone-200"
+                          />
+                          <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+                            <span className="font-bold text-[var(--site-primary)]">
+                              {gradeFilter !== '全部年級'
+                                ? `${gradeFilter}專區`
+                                : `目前題目：${activeQuestion?.grade}`}
+                            </span>
+                            <span className="font-mono-tabular text-stone-500">
+                              本組共 {practiceQuestions.length} 題
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
                     <div className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-stone-950">
@@ -1903,25 +1953,54 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                         <Lock className="w-3.5 h-3.5" />
                         <span>授權 Google Sheets 寫入權限</span>
                       </button>
-                    ) : (
-                      (!hasRemoteAssessmentTab || questions.length === 0) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSyncSeedToSheet(
-                              customTabInput.trim() ||
-                                activeTabName ||
-                                DEFAULT_ASSESSMENT_TAB_NAME,
-                            )
-                          }
-                          disabled={isSyncing}
-                          className="h-9 px-3.5 text-xs font-semibold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>建立分頁並寫入 10 題示範題庫</span>
-                        </button>
-                      )
-                    )}
+                    ) : (() => {
+                      const existingIds = new Set(questions.map((q) => q.id));
+                      const missingSeedCount = SEED_ASSESSMENT_QUESTIONS.filter(
+                        (sq) => !existingIds.has(sq.id),
+                      ).length;
+                      if (!hasRemoteAssessmentTab || questions.length === 0) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSyncSeedToSheet(
+                                customTabInput.trim() ||
+                                  activeTabName ||
+                                  DEFAULT_ASSESSMENT_TAB_NAME,
+                              )
+                            }
+                            disabled={isSyncing}
+                            className="h-9 px-3.5 text-xs font-semibold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>
+                              建立分頁並寫入 {SEED_ASSESSMENT_QUESTIONS.length}{' '}
+                              題題庫
+                            </span>
+                          </button>
+                        );
+                      }
+                      if (missingSeedCount > 0) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSyncSeedToSheet(
+                                customTabInput.trim() ||
+                                  activeTabName ||
+                                  DEFAULT_ASSESSMENT_TAB_NAME,
+                              )
+                            }
+                            disabled={isSyncing}
+                            className="h-9 px-3.5 text-xs font-semibold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>補齊內建題庫（+{missingSeedCount} 題）</span>
+                          </button>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                 </div>
 

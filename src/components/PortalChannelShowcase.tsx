@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
+import {getAssessmentGradeCover} from '../data/assessmentCovers';
 import {
   AssessmentQuestion,
   ClassBoardCategory,
@@ -747,6 +748,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               : 'h-1.5 bg-[var(--site-primary)] group-hover:h-2'
           }`}
         />
+        <CoverImageFrame
+          src={q.imageUrl || getAssessmentGradeCover(q.grade)}
+          alt={`${q.grade}${q.unitTitle ? ` ${q.unitTitle}` : ''} 檢測題庫封面`}
+          variant="card"
+          hoverZoom
+        />
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
             <span className="font-bold text-[var(--site-primary)] truncate">
@@ -1400,6 +1407,63 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       >
                         <div>
                           <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
+                          <div className="aspect-[16/9] w-full bg-gradient-to-br from-[#FBF9F5] via-[#F2F5FC] to-[#E6ECF8] border-b border-stone-200 relative overflow-hidden flex items-center justify-center p-5">
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 320 180"
+                              className="absolute inset-0 w-full h-full opacity-45 pointer-events-none"
+                            >
+                              <defs>
+                                <pattern
+                                  id="assess-overview-grid"
+                                  width="24"
+                                  height="24"
+                                  patternUnits="userSpaceOnUse"
+                                >
+                                  <path
+                                    d="M 24 0 L 0 0 0 24"
+                                    fill="none"
+                                    stroke="#9EB5DC"
+                                    strokeWidth="0.7"
+                                  />
+                                </pattern>
+                              </defs>
+                              <rect
+                                width="320"
+                                height="180"
+                                fill="url(#assess-overview-grid)"
+                              />
+                              <circle
+                                cx="268"
+                                cy="44"
+                                r="32"
+                                fill="#1E3A8A"
+                                fillOpacity="0.08"
+                              />
+                              <polygon
+                                points="42,148 76,94 110,148"
+                                fill="#D97706"
+                                fillOpacity="0.12"
+                              />
+                              <rect
+                                x="232"
+                                y="106"
+                                width="48"
+                                height="48"
+                                rx="8"
+                                fill="#047857"
+                                fillOpacity="0.1"
+                              />
+                            </svg>
+                            <div className="relative z-10 text-center space-y-1.5">
+                              <div className="font-mono-tabular text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--site-primary)]">
+                                1–6 年級
+                              </div>
+                              <div className="text-xs font-semibold text-stone-700 tracking-wide">
+                                全年段綜合練習 · 共 {publishedAssessmentQuestions.length} 題
+                              </div>
+                            </div>
+                          </div>
                           <div className="p-5 space-y-2.5">
                             <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
                               <span className="font-bold text-[var(--site-primary)]">
@@ -1435,6 +1499,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       grp.items.map((i) => i.unitTitle).filter(Boolean),
                     ),
                   ).slice(0, 3);
+                  const gradeCoverSrc = getAssessmentGradeCover(grp.grade);
                   return (
                     <article
                       onClick={() => onOpenAssessmentBank(grp.grade)}
@@ -1442,6 +1507,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     >
                       <div>
                         <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
+                        <CoverImageFrame
+                          src={gradeCoverSrc}
+                          alt={`${grp.grade}數學學力檢測題庫封面`}
+                          variant="card"
+                          hoverZoom
+                        />
                         <div className="p-5 space-y-2.5">
                           <div className="flex items-center justify-between pb-2 border-b border-stone-100 text-xs">
                             <span className="font-bold text-[var(--site-primary)]">

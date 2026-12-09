@@ -1,5 +1,6 @@
 import {ASSESSMENT_COGNITIVE_LEVELS, ASSESSMENT_GRADES} from '../data/seedAssessments';
 import {formatResourceGradeBand} from '../data/seedResources';
+import {getAssessmentGradeCover} from '../data/assessmentCovers';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   AssessmentQuestion,
@@ -879,6 +880,7 @@ export function buildChannelSwipeDeck(
           sampleUnits.length > 0
             ? `精選單元：${sampleUnits.join('、')}等概念理解與實作檢測題組。`
             : items[0]?.stem || '點擊進入年級互動練習與即時解析。',
+        coverImageUrl: getAssessmentGradeCover(grade),
         footerLeft: `${grade}素養檢測題組`,
         actionLabel: `練習 ${grade}`,
         onAction: () => onOpenAssessmentBank(grade, null),
