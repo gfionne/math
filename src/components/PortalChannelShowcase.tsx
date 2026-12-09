@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  ArrowUp,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
@@ -151,6 +152,7 @@ interface UnifiedSectionFrameProps {
   sectionIndex: number;
   title: string;
   headerAction?: React.ReactNode;
+  headerRef?: React.Ref<HTMLDivElement>;
   children: React.ReactNode;
 }
 
@@ -159,13 +161,17 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
   sectionIndex,
   title,
   headerAction,
+  headerRef,
   children,
 }) => {
   const sectionNumber = String(sectionIndex).padStart(2, '0');
   return (
     <section id={id} className="space-y-4 min-w-0">
       {/* Unified Single-Row Header: Index + Title + Primary CTA */}
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0 snap-start scroll-mt-3">
+      <div
+        ref={headerRef}
+        className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0 snap-start scroll-mt-3"
+      >
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
             {sectionNumber}
@@ -230,11 +236,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const channelListRef = useRef<HTMLDivElement | null>(null);
   const channelTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const sectionHeaderRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
   const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
   const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
   const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
+  const [showFloatingSectionCta, setShowFloatingSectionCta] = useState(false);
   const lastHandledJumpNonceRef = useRef<number>(0);
 
   const resolvedSpotlightItems: SpotlightEntry[] = useMemo(() => {
@@ -384,6 +392,128 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       behavior: 'smooth',
     });
   }, [safeActiveChannel]);
+
+  const updateFloatingCtaVisibility = useCallback(() => {
+    const scroller = stageScrollRef.current;
+    const header = sectionHeaderRef.current;
+    if (!scroller || !header) {
+      setShowFloatingSectionCta(false);
+      return;
+    }
+    const headerRect = header.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const scrolledPastHeader =
+      headerRect.bottom <= scrollerRect.top + 8 && scroller.scrollTop > 16;
+    setShowFloatingSectionCta((prev) =>
+      prev === scrolledPastHeader ? prev : scrolledPastHeader,
+    );
+  }, []);
+
+  useEffect(() => {
+    setShowFloatingSectionCta(false);
+    const rafId = window.requestAnimationFrame(updateFloatingCtaVisibility);
+    const scroller = stageScrollRef.current;
+    let resizeObserver: ResizeObserver | null = null;
+    if (scroller && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateFloatingCtaVisibility);
+      resizeObserver.observe(scroller);
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
+  }, [safeActiveChannel, updateFloatingCtaVisibility]);
+
+  const activeFloatingAction = useMemo<{
+    label: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+  } | null>(() => {
+    if (safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0) {
+      return {
+        label: '簡報模式',
+        icon: <Presentation className="w-4 h-4 shrink-0" />,
+        onClick: onOpenPresentationMode,
+      };
+    }
+    if (safeActiveChannel === 'journal') {
+      const journalTitle =
+        channelLabelOverrides?.journal ||
+        (isPersonalSite ? '教學專欄' : '領域社群');
+      if (!isPersonalSite && onOpenDomainCommunity) {
+        return {
+          label: `進入${journalTitle}專區`,
+          icon: <BookOpen className="w-4 h-4 shrink-0" />,
+          onClick: onOpenDomainCommunity,
+        };
+      }
+      if (canEditJournal) {
+        return {
+          label: '新增文章',
+          icon: <Plus className="w-4 h-4 shrink-0" />,
+          onClick: onOpenEditor,
+        };
+      }
+      return null;
+    }
+    if (safeActiveChannel === 'classboard' && onOpenClassBoard) {
+      const boardTitle = channelLabelOverrides?.classboard || '班網';
+      return {
+        label: `進入${boardTitle}專區`,
+        icon: <GraduationCap className="w-4 h-4 shrink-0" />,
+        onClick: () => onOpenClassBoard('聯絡簿'),
+      };
+    }
+    if (safeActiveChannel === 'resources') {
+      return {
+        label: '進入教學資源專區',
+        icon: <BookOpen className="w-4 h-4 shrink-0" />,
+        onClick: () => onOpenResourcesHub(),
+      };
+    }
+    if (safeActiveChannel === 'assessment') {
+      return {
+        label: '進入檢測題庫專區',
+        icon: <ClipboardCheck className="w-4 h-4 shrink-0" />,
+        onClick: () => onOpenAssessmentBank(null),
+      };
+    }
+    if (safeActiveChannel === 'ximen' && onOpenInteractiveTopicsHub) {
+      const ximenTitle = channelLabelOverrides?.ximen || '互動專題';
+      return {
+        label: `進入${ximenTitle}專區`,
+        icon: <MonitorPlay className="w-4 h-4 shrink-0" />,
+        onClick: () => onOpenInteractiveTopicsHub(),
+      };
+    }
+    if (safeActiveChannel === 'class403') {
+      return {
+        label: isClass403Locked ? '已鎖定・請登入' : '進入 403 班網專區',
+        icon: isClass403Locked ? (
+          <Lock className="w-4 h-4 shrink-0" />
+        ) : (
+          <GraduationCap className="w-4 h-4 shrink-0" />
+        ),
+        onClick: () => onOpenClass403Stage('agenda'),
+      };
+    }
+    return null;
+  }, [
+    safeActiveChannel,
+    resolvedSpotlightItems.length,
+    onOpenPresentationMode,
+    channelLabelOverrides,
+    isPersonalSite,
+    onOpenDomainCommunity,
+    canEditJournal,
+    onOpenEditor,
+    onOpenClassBoard,
+    onOpenResourcesHub,
+    onOpenAssessmentBank,
+    onOpenInteractiveTopicsHub,
+    isClass403Locked,
+    onOpenClass403Stage,
+  ]);
 
   const spotlightCount = resolvedSpotlightItems.length;
   const spotlightTrackItems = useMemo(() => {
@@ -867,7 +997,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     <section
       id="portal-showcase"
       aria-label="知識頻道分類瀏覽"
-      className="flex-1 min-h-0 flex flex-col w-full overflow-hidden"
+      className="relative flex-1 min-h-0 flex flex-col w-full overflow-hidden"
     >
       {/* Mobile & Tablet Single-Row Major Channel Bar */}
       <div className="lg:hidden shrink-0 z-20 w-full bg-[#FBF9F5]/95 backdrop-blur-md border-b border-stone-200">
@@ -947,13 +1077,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       {/* Main Vertical Scroll Stage (Full-width scroller so scrollbar stays cleanly at viewport edge) */}
       <div
         ref={stageScrollRef}
+        onScroll={updateFloatingCtaVisibility}
         className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
           safeActiveChannel !== 'all'
             ? 'snap-y snap-proximity scroll-smooth'
             : ''
         }`}
       >
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-20 sm:pb-10 space-y-5 min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-24 sm:pb-20 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot && (
           <div className="snap-start">{topHeroSlot}</div>
         )}
@@ -963,6 +1094,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0 && (
           <UnifiedSectionFrame
             id="sec-all"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
             headerAction={
@@ -1130,6 +1262,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               return (
                 <UnifiedSectionFrame
                   id="sec-journal"
+                  headerRef={sectionHeaderRef}
                   sectionIndex={getSectionIndexNumber('journal')}
                   title={journalTitle}
                   headerAction={
@@ -1206,6 +1339,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             return (
               <UnifiedSectionFrame
                 id="sec-journal"
+                headerRef={sectionHeaderRef}
                 sectionIndex={getSectionIndexNumber('journal')}
                 title={journalTitle}
                 headerAction={
@@ -1282,6 +1416,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'classboard' && (
           <UnifiedSectionFrame
             id="sec-classboard"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('classboard')}
             title={channelLabelOverrides?.classboard || '班網'}
             headerAction={
@@ -1326,6 +1461,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'resources' && (
           <UnifiedSectionFrame
             id="sec-resources"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('resources')}
             title="教學資源"
             headerAction={
@@ -1362,6 +1498,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'assessment' && (
           <UnifiedSectionFrame
             id="sec-assessment"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('assessment')}
             title="檢測題庫"
             headerAction={
@@ -1554,6 +1691,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'ximen' && (
           <UnifiedSectionFrame
             id="sec-ximen"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('ximen')}
             title={channelLabelOverrides?.ximen || '互動專題'}
             headerAction={
@@ -1590,6 +1728,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         {safeActiveChannel === 'class403' && (
           <UnifiedSectionFrame
             id="sec-class403"
+            headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('class403')}
             title="403 班網"
             headerAction={
@@ -1644,6 +1783,52 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         </div>
 
         {bottomFooterSlot && <div className="snap-end">{bottomFooterSlot}</div>}
+        </div>
+      </div>
+
+      {/* Floating Quick-Access Bar (Appears once the section header scrolls above the fold) */}
+      <div
+        aria-hidden={!showFloatingSectionCta}
+        className={`pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6 z-30 transition-all duration-200 ease-out ${
+          showFloatingSectionCta
+            ? 'opacity-100 translate-y-0'
+            : 'opacity-0 translate-y-3'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-end">
+          <div
+            className={`${
+              showFloatingSectionCta ? 'pointer-events-auto' : 'pointer-events-none'
+            } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300 shadow-[0_10px_28px_-6px_rgba(28,25,23,0.22)]`}
+          >
+            {activeFloatingAction && (
+              <button
+                type="button"
+                tabIndex={showFloatingSectionCta ? 0 : -1}
+                onClick={activeFloatingAction.onClick}
+                className="min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap active:scale-[0.98]"
+              >
+                {activeFloatingAction.icon}
+                <span>{activeFloatingAction.label}</span>
+                {safeActiveChannel !== 'all' && (
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              tabIndex={showFloatingSectionCta ? 0 : -1}
+              onClick={() =>
+                stageScrollRef.current?.scrollTo({top: 0, behavior: 'smooth'})
+              }
+              title="回到頁面頂端"
+              aria-label="回到頁面頂端"
+              className="min-h-[40px] min-w-[40px] px-2.5 py-2 text-xs font-semibold text-stone-700 bg-[#F7F4EE] hover:bg-stone-200/80 border border-stone-200 rounded-xl inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap active:scale-[0.98]"
+            >
+              <ArrowUp className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">頂端</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
