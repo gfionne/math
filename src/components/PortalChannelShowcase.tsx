@@ -149,7 +149,6 @@ interface UnifiedSectionFrameProps {
   id: string;
   sectionIndex: number;
   title: string;
-  metaText: string;
   headerAction?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -158,7 +157,6 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
   id,
   sectionIndex,
   title,
-  metaText,
   headerAction,
   children,
 }) => {
@@ -167,20 +165,13 @@ const UnifiedSectionFrame: React.FC<UnifiedSectionFrameProps> = ({
     <section id={id} className="space-y-4 min-w-0">
       {/* Unified Single-Row Header: Index + Title + Primary CTA */}
       <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 min-w-0 snap-start scroll-mt-3">
-        <div className="flex-1 min-w-0 space-y-0.5">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
-              {sectionNumber}
-            </span>
-            <h2 className="font-editorial text-lg sm:text-2xl font-bold text-stone-950 tracking-tight truncate">
-              {title}
-            </h2>
-          </div>
-          {metaText && (
-            <p className="text-xs font-mono-tabular text-stone-500 truncate pl-0.5">
-              {metaText}
-            </p>
-          )}
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <span className="font-mono-tabular text-xs font-bold px-2 py-0.5 rounded-md bg-[var(--site-primary)] text-[var(--site-primary-contrast)] shrink-0">
+            {sectionNumber}
+          </span>
+          <h2 className="font-editorial text-lg sm:text-2xl font-bold text-stone-950 tracking-tight truncate">
+            {title}
+          </h2>
         </div>
 
         {headerAction && (
@@ -967,9 +958,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-all"
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
-            metaText={`共 ${resolvedSpotlightItems.length} 則跨專區公開精選（免登入觀看）${
-              resolvedSpotlightItems.length > 1 ? ' · 每 5 秒自動往右下一個' : ''
-            }`}
             headerAction={
               <button
                 type="button"
@@ -1137,7 +1125,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   id="sec-journal"
                   sectionIndex={getSectionIndexNumber('journal')}
                   title={journalTitle}
-                  metaText="已鎖定 · 限西門教師 @hmes.tp.edu.tw 開啟"
                   headerAction={
                     onOpenDomainCommunity && (
                       <button
@@ -1214,7 +1201,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 id="sec-journal"
                 sectionIndex={getSectionIndexNumber('journal')}
                 title={journalTitle}
-                metaText={`共 ${showcaseJournalPosts.length} 篇文章`}
                 headerAction={
                   !isPersonalSite && onOpenDomainCommunity ? (
                     <button
@@ -1291,7 +1277,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-classboard"
             sectionIndex={getSectionIndexNumber('classboard')}
             title={channelLabelOverrides?.classboard || '班網'}
-            metaText={`共 ${CLASSBOARD_CARDS.length} 個班務模組 · 聯絡簿 · 最新消息 · 行事曆 · 檔案下載`}
             headerAction={
               <button
                 type="button"
@@ -1336,7 +1321,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-resources"
             sectionIndex={getSectionIndexNumber('resources')}
             title="教學資源"
-            metaText={`共 ${visibleResources.length} 項公開教學資源`}
             headerAction={
               <button
                 type="button"
@@ -1373,7 +1357,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-assessment"
             sectionIndex={getSectionIndexNumber('assessment')}
             title="檢測題庫"
-            metaText={`共 ${publishedAssessmentQuestions.length} 題 · 分頁：${assessmentTabName}`}
             headerAction={
               <button
                 type="button"
@@ -1502,7 +1485,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-ximen"
             sectionIndex={getSectionIndexNumber('ximen')}
             title={channelLabelOverrides?.ximen || '互動專題'}
-            metaText={`共 ${visibleInteractiveTopics.length} 個互動專題`}
             headerAction={
               <button
                 type="button"
@@ -1539,7 +1521,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             id="sec-class403"
             sectionIndex={getSectionIndexNumber('class403')}
             title="403 班網"
-            metaText={`403 班級網站與互動聯絡簿 · Pes Class 115 · 共 ${CLASS403_CARDS.length} 項班務系統`}
             headerAction={
               <>
                 <button
