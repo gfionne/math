@@ -1,6 +1,10 @@
 import {ASSESSMENT_COGNITIVE_LEVELS, ASSESSMENT_GRADES} from '../data/seedAssessments';
 import {formatResourceGradeBand} from '../data/seedResources';
 import {getAssessmentGradeCover} from '../data/assessmentCovers';
+import class403AgendaCoverImg from '../assets/images/class403_agenda_cover_1796818956948.jpg';
+import class403NewsCoverImg from '../assets/images/class403_news_cover_1796818957973.jpg';
+import class403ResourcesCoverImg from '../assets/images/class403_resources_cover_1796818956434.jpg';
+import class403ContactCoverImg from '../assets/images/class403_contact_cover_1796818956423.jpg';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   AssessmentQuestion,
@@ -55,6 +59,7 @@ export interface InteractiveModuleCardMeta<TId extends string> {
   kicker: string;
   summary: string;
   actionLabel: string;
+  coverImageUrl?: string;
   iconKey:
     | 'map'
     | 'sparkles'
@@ -118,6 +123,7 @@ export const CLASS403_CARDS: InteractiveModuleCardMeta<Class403TabId>[] = [
     summary:
       '即時查看每日功課、學習用品與重要事項通知，方便親師生同步掌握進度。',
     actionLabel: '開啟聯絡簿',
+    coverImageUrl: class403AgendaCoverImg,
     iconKey: 'book',
   },
   {
@@ -128,6 +134,7 @@ export const CLASS403_CARDS: InteractiveModuleCardMeta<Class403TabId>[] = [
     summary:
       '整合校務活動、段考期程與班級重要日程，支援月曆與清單快速切換瀏覽。',
     actionLabel: '檢視行事曆',
+    coverImageUrl: class403NewsCoverImg,
     iconKey: 'calendar',
   },
   {
@@ -138,6 +145,7 @@ export const CLASS403_CARDS: InteractiveModuleCardMeta<Class403TabId>[] = [
     summary:
       '提供班級常用學習網站連結、複習教材與家長請假表單線上查閱與下載。',
     actionLabel: '開啟學習資源',
+    coverImageUrl: class403ResourcesCoverImg,
     iconKey: 'folder',
   },
   {
@@ -148,6 +156,7 @@ export const CLASS403_CARDS: InteractiveModuleCardMeta<Class403TabId>[] = [
     summary:
       '完整呈現每週作息課表、導師聯絡資訊與班級留言板，建立即時親師溝通橋樑。',
     actionLabel: '查看課表聯絡',
+    coverImageUrl: class403ContactCoverImg,
     iconKey: 'message',
   },
 ];
@@ -398,6 +407,7 @@ function mapInteractiveModuleToDeckCard<TId extends string>(
     isLocked,
     lockedTitle: '已鎖定 · 限登入教師觀看',
     lockedSubtitle: `請登入教師 Google 帳號即可開啟「${item.title}」`,
+    coverImageUrl: item.coverImageUrl,
     onAction: onOpen,
   };
 }

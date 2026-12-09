@@ -812,7 +812,16 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     >
       <div>
         <div className="h-1.5 w-full bg-[var(--site-primary)] group-hover:h-2 transition-all duration-200" />
-        <div className="p-5 space-y-2.5">
+        {item.coverImageUrl && (
+          <CoverImageFrame
+            src={item.coverImageUrl}
+            alt={item.title}
+            variant="card"
+            hoverZoom
+            className="max-md:aspect-[2/1]"
+          />
+        )}
+        <div className="p-4 sm:p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100 text-xs">
             <span className="font-mono-tabular font-bold text-[var(--site-primary)] truncate">
               {item.indexLabel}
