@@ -105,6 +105,7 @@ interface SheetsCmsDrawerProps {
   onBatchImportPosts: (posts: JournalPost[]) => void;
   // Site Settings
   siteSettings: SiteSettings;
+  onPreviewPrimaryColor?: (hex: string | null) => void;
   onSaveSiteSettings: (
     settings: SiteSettings,
   ) => Promise<{success: boolean; message: string}>;
@@ -198,6 +199,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onImportJsonPosts,
   onBatchImportPosts,
   siteSettings,
+  onPreviewPrimaryColor,
   onSaveSiteSettings,
   onSyncSettingsToSheet,
   onPublishDefaultSpreadsheet,
@@ -265,11 +267,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       DEFAULT_SITE_PRIMARY_COLOR,
     ),
   );
-  const previewContainerRef = React.useRef<HTMLDivElement>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
     null,
   );
+  const lastSyncedSettingsSigRef = React.useRef<string>('');
+  const wasOpenRef = React.useRef<boolean>(false);
 
   const [channelsDraft, setChannelsDraft] = useState<TeacherSiteEnabledChannels>(
     () =>
@@ -282,7 +285,28 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     }
   }, [teacherSiteConfig?.enabledChannels]);
 
+  const serializedSiteSettings = React.useMemo(
+    () =>
+      JSON.stringify({
+        ...siteSettings,
+        sitePrimaryColor: normalizeHexColor(
+          siteSettings.sitePrimaryColor,
+          DEFAULT_SITE_PRIMARY_COLOR,
+        ),
+        lockedCategories: siteSettings.lockedCategories ?? [],
+        lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
+      }),
+    [siteSettings],
+  );
+
   useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (!isOpen) return;
+    if (!justOpened && serializedSiteSettings === lastSyncedSettingsSigRef.current) {
+      return;
+    }
+    lastSyncedSettingsSigRef.current = serializedSiteSettings;
     const normalizedColor = normalizeHexColor(
       siteSettings.sitePrimaryColor,
       DEFAULT_SITE_PRIMARY_COLOR,
@@ -294,23 +318,42 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
     });
     setColorHexInput(normalizedColor);
-  }, [siteSettings]);
+  }, [isOpen, serializedSiteSettings, siteSettings]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      onPreviewPrimaryColor?.(null);
+    }
+  }, [isOpen, onPreviewPrimaryColor]);
+
+  const savedPrimaryColor = normalizeHexColor(
+    siteSettings.sitePrimaryColor,
+    DEFAULT_SITE_PRIMARY_COLOR,
+  );
   const draftPrimaryColor = normalizeHexColor(
     settingsDraft.sitePrimaryColor,
     DEFAULT_SITE_PRIMARY_COLOR,
   );
+  const draftThemeTokens = React.useMemo(
+    () => deriveSiteThemeTokens(draftPrimaryColor),
+    [draftPrimaryColor],
+  );
+  const hasUnsavedColorChange = draftPrimaryColor !== savedPrimaryColor;
 
-  useEffect(() => {
-    const el = previewContainerRef.current;
-    if (!el) return;
-    const tokens = deriveSiteThemeTokens(draftPrimaryColor);
-    el.style.setProperty('--preview-primary', tokens.primary);
-    el.style.setProperty('--preview-primary-hover', tokens.hover);
-    el.style.setProperty('--preview-primary-contrast', tokens.contrastText);
-    el.style.setProperty('--preview-primary-soft', tokens.soft);
-    el.style.setProperty('--preview-primary-border', tokens.border);
-  }, [draftPrimaryColor]);
+  const applyDraftPrimaryColor = React.useCallback(
+    (nextHex: string, updateHexInput: boolean = true) => {
+      const normalized = normalizeHexColor(nextHex, DEFAULT_SITE_PRIMARY_COLOR);
+      setSettingsDraft((prev) => ({
+        ...prev,
+        sitePrimaryColor: normalized,
+      }));
+      if (updateHexInput) {
+        setColorHexInput(normalized);
+      }
+      onPreviewPrimaryColor?.(normalized);
+    },
+    [onPreviewPrimaryColor],
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -427,10 +470,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
         await onSaveTeacherSiteChannels(channelsDraft);
       }
       const res = await onSaveSiteSettings(settingsDraft);
-      if (res.success) {
+      if (res?.message) {
         setSettingsStatusMsg(res.message);
-        setTimeout(() => setSettingsStatusMsg(null), 6000);
+        if (res.success) {
+          setTimeout(() => setSettingsStatusMsg(null), 6000);
+        }
       }
+    } catch (err: any) {
+      setSettingsStatusMsg(err?.message || '儲存網站設定失敗，請稍後再試。');
     } finally {
       setIsSavingSettings(false);
     }
@@ -829,7 +876,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         type="button"
                         onClick={() => onCreateNewSheet(false)}
                         disabled={isSyncing}
-                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                       >
                         <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
                         <span>建立空白試算表（從零開始）</span>
@@ -873,7 +920,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       value={sheetInput}
                       onChange={(e) => setSheetInput(e.target.value)}
                       placeholder="https://docs.google.com/spreadsheets/d/... 或試算表 ID"
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
                   </div>
 
@@ -891,7 +938,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         value={publicTabInput}
                         onChange={(e) => setPublicTabInput(e.target.value)}
                         placeholder="例如：Posts"
-                        className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                        className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                       />
                     </div>
                     <div className="flex items-end gap-2">
@@ -902,7 +949,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             onConnectSheetApi(extractSpreadsheetId(sheetInput))
                           }
                           disabled={!sheetInput.trim() || isSyncing}
-                          className="flex-1 px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors whitespace-nowrap shrink-0"
+                          className="flex-1 px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-300 transition-colors whitespace-nowrap shrink-0"
                         >
                           API 讀寫連線
                         </button>
@@ -987,7 +1034,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             onClick={() => onSwitchSheetTab(tab.title)}
                             className={`px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                               sheetMeta.activeTab === tab.title
-                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
                                 : 'bg-white text-stone-700 border-stone-200 hover:border-stone-300'
                             }`}
                           >
@@ -1022,7 +1069,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         href={`https://docs.google.com/spreadsheets/d/${sheetMeta.spreadsheetId}/edit`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="ml-auto inline-flex items-center gap-1 text-[#1E3A8A] hover:underline"
+                        className="ml-auto inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
                       >
                         <span>開啟 Google Sheet</span>
                         <ExternalLink className="w-3 h-3" />
@@ -1069,7 +1116,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                 <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
                   <div>
                     <h3 className="font-editorial text-base font-semibold text-stone-900 flex items-center gap-2">
-                      <FolderGit2 className="w-4 h-4 text-[#1E3A8A]" />
+                      <FolderGit2 className="w-4 h-4 text-[var(--site-primary)]" />
                       <span>03. 全站預設資料庫設定（Git 部署一氣呵成）</span>
                     </h3>
                     <p className="text-xs text-stone-600 mt-1 leading-relaxed">
@@ -1105,7 +1152,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         type="button"
                         onClick={handleSaveToSiteConfig}
                         disabled={isSavingConfig || (!activeSpreadsheetId && !sheetInput.trim())}
-                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
+                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
                       >
                         <Save className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -1154,13 +1201,13 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     value={rssUrl}
                     onChange={(e) => setRssUrl(e.target.value)}
                     placeholder="https://ximen-math.blogspot.com/feeds/posts/default?max-results=500"
-                    className="flex-1 min-w-0 px-3.5 py-2 text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    className="flex-1 min-w-0 px-3.5 py-2 text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                   />
                   <button
                     type="button"
                     onClick={handleFetchRss}
                     disabled={isFetchingRss || !rssUrl.trim()}
-                    className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug shrink-0"
+                    className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug shrink-0"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${
@@ -1177,7 +1224,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowXmlFallback((v) => !v)}
-                    className="text-xs text-stone-500 hover:text-[#1E3A8A] underline underline-offset-2"
+                    className="text-xs text-stone-500 hover:text-[var(--site-primary)] underline underline-offset-2"
                   >
                     {showXmlFallback
                       ? '隱藏 XML 原始碼匯入區'
@@ -1191,7 +1238,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         value={rssXmlFallback}
                         onChange={(e) => setRssXmlFallback(e.target.value)}
                         placeholder="在此貼上從瀏覽器複製的 <feed> 或 <rss> XML 完整內容..."
-                        className="w-full px-3.5 py-2 text-xs font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                        className="w-full px-3.5 py-2 text-xs font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                       />
                       <button
                         type="button"
@@ -1224,7 +1271,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           type="checkbox"
                           checked={skipDuplicates}
                           onChange={(e) => setSkipDuplicates(e.target.checked)}
-                          className="rounded border-stone-300 text-[#1E3A8A]"
+                          className="rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                         />
                         <span>略過已存在文章</span>
                       </label>
@@ -1240,7 +1287,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             );
                           }
                         }}
-                        className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
+                        className="text-xs font-medium text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
                       >
                         {selectedSlugs.size === rssResult.posts.length
                           ? '全部取消'
@@ -1257,7 +1304,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTab('sheets')}
-                        className="font-medium text-[#1E3A8A] underline underline-offset-2 whitespace-nowrap shrink-0 text-left"
+                        className="font-medium text-[var(--site-primary)] underline underline-offset-2 whitespace-nowrap shrink-0 text-left"
                       >
                         前往 API 讀寫連線
                       </button>
@@ -1281,7 +1328,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             checked={checked}
                             disabled={skipDuplicates && dup}
                             onChange={() => toggleSelectSlug(p.slug)}
-                            className="mt-1 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-1 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="text-sm font-medium text-stone-900 truncate">
@@ -1322,7 +1369,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       type="button"
                       disabled={rssPostsToImport.length === 0 || isSyncing}
                       onClick={() => onBatchImportPosts(rssPostsToImport)}
-                      className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 transition-colors text-center leading-snug shrink-0"
+                      className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 transition-colors text-center leading-snug shrink-0"
                     >
                       {dataSourceMode === 'sheets-api'
                         ? `批次寫入 Google Sheet (${rssPostsToImport.length} 篇)`
@@ -1358,7 +1405,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           siteTitle: sheetMeta.title,
                         }))
                       }
-                      className="max-w-full px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#1E3A8A]/5 border border-[#1E3A8A]/20 rounded-lg hover:bg-[#1E3A8A]/10 text-center leading-snug"
+                      className="max-w-full px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft-strong)] text-center leading-snug transition-colors"
                     >
                       套用試算表名稱：{sheetMeta.title}
                     </button>
@@ -1398,7 +1445,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         })
                       }
                       placeholder="例如：○○國小數學領域教學期刊"
-                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
                   </div>
 
@@ -1420,7 +1467,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         })
                       }
                       placeholder="例如：數學教學社群 · 期刊與知識專欄"
-                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
                   </div>
 
@@ -1441,7 +1488,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           heroHeading: e.target.value,
                         })
                       }
-                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
                   </div>
 
@@ -1478,19 +1525,13 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           <span>品牌主題主色（sitePrimaryColor）</span>
                         </label>
                         <p className="text-[11px] text-stone-500 mt-0.5">
-                          調整全站導覽欄高亮色、主要按鈕底色與重點連結色調，支援預置色票與自訂 Hex 色碼。
+                          點選色票或調色盤即可即時預覽全站導覽欄、按鈕與連結色調，確認後點擊儲存立即同步上線。
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSettingsDraft((prev) => ({
-                            ...prev,
-                            sitePrimaryColor: DEFAULT_SITE_PRIMARY_COLOR,
-                          }));
-                          setColorHexInput(DEFAULT_SITE_PRIMARY_COLOR);
-                        }}
-                        className="px-2.5 py-1 text-[11px] font-medium text-stone-600 bg-[#F7F4EE] border border-stone-200 rounded-md hover:text-stone-900 hover:border-stone-300 inline-flex items-center gap-1 transition-colors"
+                        onClick={() => applyDraftPrimaryColor(DEFAULT_SITE_PRIMARY_COLOR)}
+                        className="px-2.5 py-1.5 text-[11px] font-medium text-stone-600 bg-[#F7F4EE] border border-stone-200 rounded-md hover:text-stone-900 hover:border-stone-300 inline-flex items-center gap-1 transition-colors touch-manipulation"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>重設預設 ({DEFAULT_SITE_PRIMARY_COLOR})</span>
@@ -1500,26 +1541,25 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {SITE_PRIMARY_COLOR_PRESETS.map((preset) => {
                         const isSelected = draftPrimaryColor === preset.hex;
+                        const presetTokens = deriveSiteThemeTokens(preset.hex);
                         return (
                           <button
                             key={preset.hex}
                             type="button"
-                            onClick={() => {
-                              setSettingsDraft((prev) => ({
-                                ...prev,
-                                sitePrimaryColor: preset.hex,
-                              }));
-                              setColorHexInput(preset.hex);
-                            }}
-                            className={`px-2.5 py-2 rounded-lg border text-left flex items-center gap-2 transition-all ${
+                            aria-pressed={isSelected}
+                            onClick={() => applyDraftPrimaryColor(preset.hex)}
+                            className={`px-2.5 py-2 rounded-lg border text-left flex items-center gap-2 transition-all touch-manipulation active:scale-[0.98] ${
                               isSelected
-                                ? 'bg-[#F7F4EE] border-stone-900 ring-1 ring-stone-900/20 font-semibold text-stone-950'
+                                ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary)] ring-2 ring-[var(--site-primary-ring)] font-semibold text-stone-950 shadow-2xs'
                                 : 'bg-white border-stone-200 hover:border-stone-400 text-stone-700'
                             }`}
                           >
                             <span
-                              className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center text-white"
-                              style={{backgroundColor: preset.hex}}
+                              className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center"
+                              style={{
+                                backgroundColor: preset.hex,
+                                color: presetTokens.contrastText,
+                              }}
                             >
                               {isSelected && <Check className="w-3 h-3" />}
                             </span>
@@ -1537,28 +1577,29 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <label className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg cursor-pointer hover:border-stone-400">
-                        <input
-                          type="color"
-                          aria-label="選擇品牌主題主色"
-                          value={draftPrimaryColor}
-                          onChange={(e) => {
-                            const nextHex = normalizeHexColor(
-                              e.target.value,
-                              DEFAULT_SITE_PRIMARY_COLOR,
-                            );
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              sitePrimaryColor: nextHex,
-                            }));
-                            setColorHexInput(nextHex);
-                          }}
-                          className="w-7 h-7 p-0 border-0 bg-transparent cursor-pointer rounded"
+                      <div className="relative inline-flex items-center gap-2 px-3 py-2 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] transition-colors touch-manipulation select-none">
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded border border-black/15 shrink-0"
+                          style={{backgroundColor: draftPrimaryColor}}
                         />
                         <span className="text-xs font-medium text-stone-700">
                           自訂調色盤
                         </span>
-                      </label>
+                        <input
+                          type="color"
+                          aria-label="選擇品牌主題主色"
+                          value={draftPrimaryColor}
+                          onInput={(e) => {
+                            const val = (e.target as HTMLInputElement).value;
+                            applyDraftPrimaryColor(val);
+                          }}
+                          onChange={(e) => {
+                            applyDraftPrimaryColor(e.target.value);
+                          }}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                      </div>
 
                       <input
                         id="site-primary-color-hex"
@@ -1569,44 +1610,104 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         onChange={(e) => {
                           const raw = e.target.value.toUpperCase();
                           setColorHexInput(raw);
-                          if (/^#[0-9A-F]{6}$/.test(raw.trim())) {
-                            setSettingsDraft((prev) => ({
-                              ...prev,
-                              sitePrimaryColor: raw.trim(),
-                            }));
+                          const candidate = raw.trim().startsWith('#')
+                            ? raw.trim()
+                            : `#${raw.trim()}`;
+                          if (/^#[0-9A-F]{6}$/.test(candidate)) {
+                            applyDraftPrimaryColor(candidate, false);
                           }
                         }}
                         onBlur={() => {
+                          const candidate = colorHexInput.trim().startsWith('#')
+                            ? colorHexInput.trim()
+                            : `#${colorHexInput.trim()}`;
                           const normalized = normalizeHexColor(
-                            colorHexInput,
+                            candidate,
                             draftPrimaryColor,
                           );
-                          setColorHexInput(normalized);
-                          setSettingsDraft((prev) => ({
-                            ...prev,
-                            sitePrimaryColor: normalized,
-                          }));
+                          applyDraftPrimaryColor(normalized);
                         }}
-                        className="w-28 px-3 py-1.5 text-xs font-mono-tabular font-semibold text-stone-900 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                        className="w-28 px-3 py-2 text-xs font-mono-tabular font-semibold text-stone-900 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                       />
 
-                      <div
-                        ref={previewContainerRef}
-                        className="flex-1 min-w-[200px] px-3 py-2 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-wrap items-center justify-between gap-2"
-                      >
+                      <div className="flex-1 min-w-[200px] px-3 py-2 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-[11px]">
-                          <span className="px-2 py-1 rounded-md font-semibold bg-[var(--preview-primary)] text-[var(--preview-primary-contrast)]">
+                          <span
+                            className="px-2 py-1 rounded-md font-semibold transition-colors"
+                            style={{
+                              backgroundColor: draftThemeTokens.primary,
+                              color: draftThemeTokens.contrastText,
+                            }}
+                          >
                             導覽欄選中項目
                           </span>
-                          <span className="px-2 py-1 rounded-md font-medium bg-[var(--preview-primary-soft)] text-[var(--preview-primary)] border border-[var(--preview-primary-border)]">
+                          <span
+                            className="px-2 py-1 rounded-md font-medium border transition-colors"
+                            style={{
+                              backgroundColor: draftThemeTokens.soft,
+                              color: draftThemeTokens.primary,
+                              borderColor: draftThemeTokens.border,
+                            }}
+                          >
                             次要標籤
                           </span>
                         </div>
-                        <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[var(--preview-primary)] text-[var(--preview-primary-contrast)]">
+                        <span
+                          className="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
+                          style={{
+                            backgroundColor: draftThemeTokens.primary,
+                            color: draftThemeTokens.contrastText,
+                          }}
+                        >
                           主要按鈕預覽
                         </span>
                       </div>
                     </div>
+
+                    <div className="px-3 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="text-[11px] text-stone-700 flex flex-wrap items-center gap-1.5">
+                        <span>目前預覽色碼：</span>
+                        <code className="px-1.5 py-0.5 rounded bg-white border border-stone-200 font-mono-tabular font-semibold text-stone-900">
+                          {draftPrimaryColor}
+                        </code>
+                        {hasUnsavedColorChange ? (
+                          <span className="font-semibold text-amber-800">
+                            · 即時預覽中（尚未儲存）
+                          </span>
+                        ) : (
+                          <span className="font-medium text-emerald-800">
+                            · 已與目前網站同步
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isSavingSettings}
+                        onClick={() => void handleApplySiteSettings()}
+                        style={{
+                          backgroundColor: draftThemeTokens.primary,
+                          color: draftThemeTokens.contrastText,
+                        }}
+                        className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-opacity touch-manipulation shrink-0 shadow-2xs"
+                      >
+                        <Save className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isSavingSettings
+                            ? '儲存主色中...'
+                            : hasUnsavedColorChange
+                              ? '套用並儲存此主色'
+                              : '重新同步此主色'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {settingsStatusMsg && (
+                      <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>{settingsStatusMsg}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1622,7 +1723,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           autoDynamicTitle: e.target.checked,
                         })
                       }
-                      className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                      className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
                     />
                     <span>
                       <strong className="text-stone-900 block">
@@ -1642,7 +1743,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           autoTitleFromSheet: e.target.checked,
                         })
                       }
-                      className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                      className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
                     />
                     <span>
                       <strong className="text-stone-900 block">
@@ -1657,7 +1758,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                 <div className="pt-4 border-t border-stone-200 space-y-4">
                   <div className="space-y-1">
                     <h4 className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                      <Lock className="w-3.5 h-3.5 text-[var(--site-primary)]" />
                       <span>鎖定選項與登入限定設定</span>
                     </h4>
                     <p className="text-xs text-stone-600 leading-relaxed">
@@ -1685,7 +1786,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 journal: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <span>
                             <strong className="text-stone-900 block">
@@ -1705,7 +1806,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 classBoard: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <span>
                             <strong className="text-stone-900 block">
@@ -1715,7 +1816,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           </span>
                         </label>
 
-                        <label className="p-3 bg-[#F7F4EE] border border-[#1E3A8A]/25 rounded-lg flex items-start gap-2 cursor-pointer">
+                        <label className="p-3 bg-[#F7F4EE] border border-[var(--site-primary-border)] rounded-lg flex items-start gap-2 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={channelsDraft.meetings}
@@ -1725,7 +1826,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 meetings: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <span>
                             <strong className="text-stone-900 block">
@@ -1745,7 +1846,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 resources: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <span>
                             <strong className="text-stone-900 block">
@@ -1765,7 +1866,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 assessment: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
                           />
                           <span>
                             <strong className="text-stone-900 block">
@@ -1786,7 +1887,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg text-xs text-stone-700">
                         <div className="font-semibold text-stone-900 flex items-center gap-1.5">
-                          <Lock className="w-3 h-3 text-[#1E3A8A]" />
+                          <Lock className="w-3 h-3 text-[var(--site-primary)]" />
                           <span>會議簽到專區（預設鎖定）</span>
                         </div>
                         <p className="text-[11px] text-stone-500 mt-0.5">
@@ -1806,7 +1907,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             </p>
                           </div>
 
-                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
+                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[var(--site-primary-border)]">
                             <input
                               type="checkbox"
                               checked={(settingsDraft.lockedNavOptions ?? []).includes(
@@ -1822,7 +1923,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   lockedNavOptions: next,
                                 });
                               }}
-                              className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                              className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
                             />
                             <span>
                               <strong className="text-stone-900 block">
@@ -1832,7 +1933,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             </span>
                           </label>
 
-                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[#1E3A8A]/40">
+                          <label className="p-3 bg-white border border-stone-200 rounded-lg text-xs text-stone-700 flex items-start gap-2 cursor-pointer hover:border-[var(--site-primary-border)]">
                             <input
                               type="checkbox"
                               checked={(settingsDraft.lockedNavOptions ?? []).includes(
@@ -1848,7 +1949,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   lockedNavOptions: next,
                                 });
                               }}
-                              className="mt-0.5 rounded border-stone-300 text-[#1E3A8A] focus:ring-[#1E3A8A]"
+                              className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
                             />
                             <span>
                               <strong className="text-stone-900 block">
@@ -1888,7 +1989,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             }}
                             className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                               isCatLocked
-                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
                                 : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-300'
                             }`}
                           >
@@ -1948,7 +2049,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               {/* Architectural Comparison Table */}
               <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
                 <div className="flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[#1E3A8A]" />
+                  <Database className="w-4 h-4 text-[var(--site-primary)]" />
                   <h3 className="font-editorial text-base font-semibold text-stone-900">
                     GitHub Pages 靜態網站的後端資料庫方案比較
                   </h3>
@@ -1977,7 +2078,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </thead>
                     <tbody className="divide-y divide-stone-100 text-stone-700">
                       <tr>
-                        <td className="py-2.5 px-3 font-semibold text-[#1E3A8A]">
+                        <td className="py-2.5 px-3 font-semibold text-[var(--site-primary)]">
                           Google Sheets（本系統已整合）
                         </td>
                         <td className="py-2.5 px-3">
@@ -2055,7 +2156,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <span>匯出 CSV 試算表</span>
                   </button>
 
-                  <label className="px-4 py-2 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                  <label className="px-4 py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     <span>匯入本機 JSON 預覽</span>
                     <input
@@ -2074,7 +2175,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               {/* Site Config & GitHub Pages Deployment Strategy */}
               <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
                 <div className="flex items-center gap-2">
-                  <FolderGit2 className="w-4 h-4 text-[#1E3A8A]" />
+                  <FolderGit2 className="w-4 h-4 text-[var(--site-primary)]" />
                   <h3 className="font-editorial text-base font-semibold text-stone-900">
                     全站試算表綁定與部署機制（推薦：site-config.json 一氣呵成）
                   </h3>
@@ -2111,7 +2212,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => copyText('VITE_DEFAULT_SHEET_ID', 'var_name')}
-                        className="text-[#1E3A8A] hover:underline"
+                        className="text-[var(--site-primary)] hover:underline"
                       >
                         {copiedId === 'var_name' ? '已複製' : '複製名稱'}
                       </button>
@@ -2152,7 +2253,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               {/* Handover & Client Documentation Guide */}
               <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-3">
                 <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#1E3A8A]" />
+                  <FileText className="w-4 h-4 text-[var(--site-primary)]" />
                   <h3 className="font-editorial text-base font-semibold text-stone-900">
                     專案交付與操作手冊文檔（已收錄於專案根目錄）
                   </h3>

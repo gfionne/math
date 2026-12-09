@@ -345,9 +345,15 @@ function MainKnowledgeBaseApp() {
     }
     return INITIAL_SITE_SETTINGS;
   });
+  const [previewPrimaryColor, setPreviewPrimaryColor] = useState<string | null>(
+    null,
+  );
   const activeThemeTokens = useMemo(
-    () => deriveSiteThemeTokens(siteSettings.sitePrimaryColor),
-    [siteSettings.sitePrimaryColor],
+    () =>
+      deriveSiteThemeTokens(
+        previewPrimaryColor || siteSettings.sitePrimaryColor,
+      ),
+    [previewPrimaryColor, siteSettings.sitePrimaryColor],
   );
   useEffect(() => {
     const root = document.documentElement;
@@ -3132,6 +3138,7 @@ function MainKnowledgeBaseApp() {
         siteSettings.signatureDriveFolderName,
     };
     setSiteSettings(mergedSettings);
+    setPreviewPrimaryColor(null);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -6257,7 +6264,10 @@ function MainKnowledgeBaseApp() {
       <SheetsCmsDrawer
         isOpen={isDrawerOpen}
         initialTab={drawerInitialTab}
-        onClose={() => setIsDrawerOpen(false)}
+        onClose={() => {
+          setPreviewPrimaryColor(null);
+          setIsDrawerOpen(false);
+        }}
         user={user}
         hasAccessToken={hasAccessToken}
         isSigningIn={isSigningIn}
@@ -6309,6 +6319,7 @@ function MainKnowledgeBaseApp() {
         }}
         onBatchImportPosts={handleBatchImportPosts}
         siteSettings={siteSettings}
+        onPreviewPrimaryColor={setPreviewPrimaryColor}
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
         onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}
