@@ -136,7 +136,7 @@ export function VerticalCardStream<T>({
         return (
           <div
             key={getKey(item, idx)}
-            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[54dvh] md:min-h-0 max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.7] max-md:[&_p]:line-clamp-5 ${
+            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[42dvh] md:min-h-0 max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.7] max-md:[&_p]:line-clamp-3 ${
               shouldSnap ? 'snap-start scroll-mt-3 sm:scroll-mt-4' : ''
             } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
               items.length > 1 && !isFocused

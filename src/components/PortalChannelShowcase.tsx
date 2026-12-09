@@ -949,11 +949,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         ref={stageScrollRef}
         className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
           safeActiveChannel !== 'all'
-            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+            ? 'snap-y snap-proximity scroll-smooth'
             : ''
         }`}
       >
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-5 space-y-5 min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-20 sm:pb-10 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot && (
           <div className="snap-start">{topHeroSlot}</div>
         )}
