@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   AssessmentQuestion,
   ClassBoardItem,
@@ -275,7 +276,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         author: p.author,
         date: p.publishedAt,
         readLabel: `${estimateReadMinutes(p.content || p.summary)} 分鐘閱讀`,
-        coverImageUrl: p.coverImageUrl || '',
+        coverImageUrl: resolvePostCoverImageUrl(p),
         embedUrl: p.embedUrl || '',
         embedLabel: p.embedLabel || '附帶隨課互動網頁與雲端教材',
         isLocked: checkPostLocked ? checkPostLocked(p) : false,

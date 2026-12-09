@@ -37,6 +37,7 @@ import {
   RESOURCE_TYPES,
   SUGGESTED_TOPIC_TAGS,
 } from '../data/seedResources';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   DriveUploadResult,
   uploadImageToGoogleDrive,
@@ -1448,7 +1449,7 @@ export const TeachingResourcesHubModal: React.FC<
           <div className="h-1.5 w-full bg-[#14532D] shrink-0" />
           {!locked && (
             <CoverImageFrame
-              src={post.coverImageUrl}
+              src={resolvePostCoverImageUrl(post)}
               alt={post.title}
               variant="card"
               hoverZoom

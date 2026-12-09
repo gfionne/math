@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import {JournalPost, PostStatus} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {ACADEMIC_YEAR_OPTIONS, CATEGORY_OPTIONS} from '../data/seedPosts';
 import {isHmesStudentEmail} from '../services/googleAuth';
 import {DriveUploadResult} from '../services/driveUpload';
@@ -896,7 +897,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                               post.content || post.summary,
                             );
                             const normalizedCover = normalizeDriveImageUrl(
-                              post.coverImageUrl,
+                              resolvePostCoverImageUrl(post),
                             );
                             const hasCover = Boolean(
                               !locked &&

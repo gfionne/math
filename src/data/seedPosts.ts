@@ -2,6 +2,7 @@ import heroMathImg from '../assets/images/hero_math_journal_1795051654965.jpg';
 import boardgameCoverImg from '../assets/images/cover_math_boardgame_1795051655094.jpg';
 import analyticsCoverImg from '../assets/images/cover_math_analytics_1795051655896.jpg';
 import storybookCoverImg from '../assets/images/cover_math_storybook_1795051656136.jpg';
+import communityPlanCoverImg from '../assets/images/community_plan_cover_1796818278468.jpg';
 import {JournalPost} from '../types/journal';
 
 export const XIMEN_SCRATCH_POST: JournalPost = {
@@ -204,6 +205,7 @@ export const SEED_POSTS: JournalPost[] = [
     author: '數學領域召集人',
     isFeatured: false,
     status: 'Published',
+    coverImageUrl: communityPlanCoverImg,
     embedUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSfDemoForm/viewform',
     embedLabel: '社群課程回饋與成效評鑑問卷 (Google Forms)',
   },

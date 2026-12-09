@@ -10,6 +10,7 @@ import {
   Video,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
@@ -41,8 +42,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   const [imgFailed, setImgFailed] = useState(false);
   const [triedThumbnail, setTriedThumbnail] = useState(false);
 
-  const driveId = extractGoogleDriveFileId(post.coverImageUrl);
-  const normalizedCover = normalizeDriveImageUrl(post.coverImageUrl);
+  const resolvedCover = resolvePostCoverImageUrl(post);
+  const driveId = extractGoogleDriveFileId(resolvedCover);
+  const normalizedCover = normalizeDriveImageUrl(resolvedCover);
   const currentImgSrc =
     triedThumbnail && driveId
       ? getDriveThumbnailFallbackUrl(driveId)

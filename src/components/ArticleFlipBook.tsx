@@ -15,6 +15,7 @@ import {
   Sun,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
@@ -473,11 +474,11 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
           )}
         </div>
 
-        {post.coverImageUrl && (
+        {resolvePostCoverImageUrl(post) && (
           <div className="relative z-10 pl-2 my-3">
             <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-white/15 bg-black/20">
               <img
-                src={normalizeDriveImageUrl(post.coverImageUrl)}
+                src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                 alt={post.title}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

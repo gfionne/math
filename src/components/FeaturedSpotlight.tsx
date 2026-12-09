@@ -12,6 +12,7 @@ import {
   Video,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   estimateReadMinutes,
@@ -62,7 +63,9 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
 
   const currentPost = posts[activeIndex] ?? posts[0];
   const isLocked = checkPostLocked ? checkPostLocked(currentPost) : false;
-  const normalizedCover = normalizeDriveImageUrl(currentPost.coverImageUrl);
+  const normalizedCover = normalizeDriveImageUrl(
+    resolvePostCoverImageUrl(currentPost),
+  );
   const hasCover = Boolean(
     !isLocked && normalizedCover && !failedImageSlugs[currentPost.slug],
   );

@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {ArticleFlipBook} from './ArticleFlipBook';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
@@ -748,11 +749,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           ) : (
             <>
               {/* Optional Cover Image */}
-              {post.coverImageUrl && (
+              {resolvePostCoverImageUrl(post) && (
                 <figure className="bg-[#F7F4EE] border-b border-stone-200 px-4 sm:px-12 py-5 sm:py-6 min-w-0">
                   <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
                     <img
-                      src={normalizeDriveImageUrl(post.coverImageUrl)}
+                      src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                       alt={post.title}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
+import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {findPresetDeckForPost} from '../config/presetDecks';
 import {auth} from '../services/googleAuth';
 import {
@@ -514,7 +515,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   if (!post) return null;
 
   const currentSlide = deck?.slides[activeIndex] ?? null;
-  const normalizedCover = normalizeDriveImageUrl(post.coverImageUrl);
+  const normalizedCover = normalizeDriveImageUrl(
+    resolvePostCoverImageUrl(post),
+  );
   const hasCover = Boolean(normalizedCover && !coverBroken);
   const categoryText = formatCategoryDisplay(post.category);
   const activePresetPage = activeIndex + 1;
