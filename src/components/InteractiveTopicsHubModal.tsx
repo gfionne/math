@@ -892,7 +892,7 @@ export const InteractiveTopicsHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
           viewMode === 'cards'
-            ? 'snap-y snap-proximity scroll-smooth'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
             : ''
         }`}
       >
@@ -1008,7 +1008,7 @@ export const InteractiveTopicsHubModal: React.FC<
                             <div>
                               <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
                               {hasCover && (
-                                <div className="aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
+                                <div className="max-md:aspect-[2/1] aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
                                   <img
                                     src={normalizedCover}
                                     alt={topic.title}
@@ -1023,7 +1023,7 @@ export const InteractiveTopicsHubModal: React.FC<
                                   />
                                 </div>
                               )}
-                              <div className="p-5 pb-3 space-y-2.5">
+                              <div className="p-4 sm:p-5 pb-2.5 sm:pb-3 space-y-2 sm:space-y-2.5">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
                                   <span className="font-semibold text-[var(--site-primary)]">
                                     {topic.category}
@@ -1070,7 +1070,7 @@ export const InteractiveTopicsHubModal: React.FC<
                             </div>
 
                             <div
-                              className="px-5 pb-5 pt-3 border-t border-stone-200/80 space-y-3"
+                              className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2.5 sm:pt-3 border-t border-stone-200/80 space-y-2 sm:space-y-3"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="flex items-center justify-between gap-2 text-xs text-stone-500">

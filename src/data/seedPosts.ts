@@ -2,7 +2,7 @@ import heroMathImg from '../assets/images/hero_math_journal_1795051654965.jpg';
 import boardgameCoverImg from '../assets/images/cover_math_boardgame_1795051655094.jpg';
 import analyticsCoverImg from '../assets/images/cover_math_analytics_1795051655896.jpg';
 import storybookCoverImg from '../assets/images/cover_math_storybook_1795051656136.jpg';
-import communityPlanCoverImg from '../assets/images/community_plan_cover_1796818278468.jpg';
+import communityPlanCoverImg from '../assets/images/community_plan_abstract_1796818613561.jpg';
 import {JournalPost} from '../types/journal';
 
 export const XIMEN_SCRATCH_POST: JournalPost = {

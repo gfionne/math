@@ -1,4 +1,4 @@
-import communityPlanCoverImg from '../assets/images/community_plan_cover_1796818278468.jpg';
+import communityPlanCoverImg from '../assets/images/community_plan_abstract_1796818613561.jpg';
 import {JournalPost} from '../types/journal';
 
 export const COMMUNITY_PLAN_COVER_URL = communityPlanCoverImg;

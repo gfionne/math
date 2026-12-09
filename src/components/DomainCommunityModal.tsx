@@ -811,7 +811,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
             ref={scrollAreaRef}
             className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
               viewMode === 'cards'
-                ? 'snap-y snap-proximity scroll-smooth'
+                ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
                 : ''
             }`}
           >
