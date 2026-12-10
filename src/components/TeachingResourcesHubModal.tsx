@@ -70,7 +70,10 @@ import {
   isResourceEbookReadable,
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
-import {CoverImageFrame} from './CoverImageFrame';
+import {
+  CoverImageFrame,
+  resolveResourceCoverTheme,
+} from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
 import {VerticalCardStream} from './VerticalCardStream';
 
@@ -1417,6 +1420,7 @@ export const TeachingResourcesHubModal: React.FC<
       const hasValidUrl = isSafeExternalOrLocalUrl(res.resourceUrl);
       const isInteractive = isInternalInteractiveHtmlUrl(res.resourceUrl);
       const openInEbookReader = isResourceEbookReadable(res);
+      const coverTheme = resolveResourceCoverTheme(res);
       const resolvedShareUrl =
         hasValidUrl && !isInteractive && typeof window !== 'undefined'
           ? new URL(res.resourceUrl!, window.location.href).toString()
@@ -1429,12 +1433,20 @@ export const TeachingResourcesHubModal: React.FC<
           className={`h-full w-full rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer group ${cardFocusClasses}`}
         >
           <div className="flex-1 flex flex-col">
-            <div className="h-1.5 w-full bg-[#1E3A8A] shrink-0" />
+            <div className={`h-1.5 w-full shrink-0 ${coverTheme.topBarGradient}`} />
             <CoverImageFrame
               src={res.coverImageUrl}
               alt={res.title}
               variant="card"
               hoverZoom
+              fallbackCover={{
+                title: res.title,
+                kicker: `${formatResourceGradeBand(res.gradeBand)} · ${res.resourceType}`,
+                subtitle: res.summary,
+                footerLeft: res.author,
+                footerRight: res.publishedAt,
+                theme: coverTheme,
+              }}
             />
             <div className="p-4 sm:p-5 pb-0 space-y-2 sm:space-y-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
@@ -1841,150 +1853,148 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </header>
 
-      {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
-      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`搜尋 ${typeCounts['全部類型']} 項資源或作者...`}
-                aria-label="搜尋教學資源"
-                className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="清除搜尋"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div
-              className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-              role="group"
-              aria-label="切換瀏覽檢視模式"
-            >
+      {/* Single-Row Compact Filter Bar (mobile & desktop) */}
+      <div className="shrink-0 bg-white border-b border-stone-200 px-3 sm:px-6 py-1.5 sm:py-2 z-20">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="relative flex-1 min-w-[84px]">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 sm:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`搜尋 (${typeCounts['全部類型']})...`}
+              aria-label="搜尋教學資源"
+              className="w-full h-8 sm:h-9 pl-7 sm:pl-8 pr-6 sm:pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => handleChangeViewMode('directory')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'directory'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
+                onClick={() => setSearchQuery('')}
+                aria-label="清除搜尋"
+                className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
               >
-                <List className="w-3.5 h-3.5 shrink-0" />
-                <span>目錄</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('cards')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                <span>卡片</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 min-w-0">
-            <select
-              aria-label="篩選教學資源分類"
-              value={typeFilter}
-              onChange={(e) => {
-                setTypeFilter(e.target.value as TypeFilter);
-                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-              }}
-              className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-            >
-              <option value="全部類型">
-                全部分類 ({filteredEntries.length})
-              </option>
-              {CATEGORY_META.filter(
-                (meta) =>
-                  (typeCounts[meta.id] ?? 0) > 0 ||
-                  (filteredTypeCounts[meta.id] ?? 0) > 0 ||
-                  typeFilter === meta.id,
-              ).map((meta) => (
-                <option key={meta.id} value={meta.id}>
-                  {meta.shortLabel} ({filteredTypeCounts[meta.id] ?? 0})
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="篩選年段"
-              value={gradeFilter}
-              onChange={(e) => {
-                setGradeFilter(e.target.value as GradeFilter);
-                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-              }}
-              className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-            >
-              {(
-                [
-                  '全部年段',
-                  ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
-                ] as GradeFilter[]
-              ).map((grade) => (
-                <option key={grade} value={grade}>
-                  {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
-                </option>
-              ))}
-            </select>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
-              >
-                重設
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
 
-            <div
-              className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-              role="group"
-              aria-label="切換瀏覽檢視模式"
+          <select
+            aria-label="篩選教學資源分類"
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value as TypeFilter);
+              scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+            }}
+            className={`w-[92px] sm:w-36 md:w-44 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+              typeFilter !== '全部類型'
+                ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+            }`}
+          >
+            <option value="全部類型">
+              分類 ({filteredEntries.length})
+            </option>
+            {CATEGORY_META.filter(
+              (meta) =>
+                (typeCounts[meta.id] ?? 0) > 0 ||
+                (filteredTypeCounts[meta.id] ?? 0) > 0 ||
+                typeFilter === meta.id,
+            ).map((meta) => (
+              <option key={meta.id} value={meta.id}>
+                {meta.shortLabel} ({filteredTypeCounts[meta.id] ?? 0})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="篩選年段"
+            value={gradeFilter}
+            onChange={(e) => {
+              setGradeFilter(e.target.value as GradeFilter);
+              scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+            }}
+            className={`w-[74px] sm:w-28 md:w-36 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+              gradeFilter !== '全部年段'
+                ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+            }`}
+          >
+            {(
+              [
+                '全部年段',
+                ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+              ] as GradeFilter[]
+            ).map((grade) => (
+              <option key={grade} value={grade}>
+                {grade === '全部年段' ? '年段' : getShortGradeLabel(grade)}
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="hidden sm:inline-flex h-8 sm:h-9 px-2 items-center text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
             >
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('directory')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'directory'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
+              重設
+            </button>
+          )}
+
+          {/* Mobile single-tap view switcher */}
+          <button
+            type="button"
+            onClick={() =>
+              handleChangeViewMode(viewMode === 'cards' ? 'directory' : 'cards')
+            }
+            aria-label={
+              viewMode === 'cards' ? '切換為目錄檢視' : '切換為卡片檢視'
+            }
+            title={viewMode === 'cards' ? '切換為目錄列表' : '切換為大卡片'}
+            className="md:hidden h-8 px-2 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+          >
+            {viewMode === 'cards' ? (
+              <>
                 <List className="w-3.5 h-3.5 shrink-0" />
                 <span>目錄</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('cards')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
+              </>
+            ) : (
+              <>
                 <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                 <span>卡片</span>
-              </button>
-            </div>
+              </>
+            )}
+          </button>
+
+          <div
+            className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+            role="group"
+            aria-label="切換瀏覽檢視模式"
+          >
+            <button
+              type="button"
+              onClick={() => handleChangeViewMode('directory')}
+              className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                viewMode === 'directory'
+                  ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-950'
+              }`}
+            >
+              <List className="w-3.5 h-3.5 shrink-0" />
+              <span>目錄</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeViewMode('cards')}
+              className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                viewMode === 'cards'
+                  ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                  : 'text-stone-600 hover:text-stone-950'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+              <span>卡片</span>
+            </button>
           </div>
         </div>
       </div>
@@ -2405,6 +2415,14 @@ export const TeachingResourcesHubModal: React.FC<
                 src={readingResource.coverImageUrl}
                 alt={readingResource.title}
                 variant="detail"
+                fallbackCover={{
+                  title: readingResource.title,
+                  kicker: `${formatResourceGradeBand(readingResource.gradeBand)} · ${readingResource.resourceType}`,
+                  subtitle: readingResource.summary,
+                  footerLeft: readingResource.author,
+                  footerRight: readingResource.publishedAt,
+                  theme: resolveResourceCoverTheme(readingResource),
+                }}
               />
 
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
