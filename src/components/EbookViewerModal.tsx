@@ -199,7 +199,10 @@ function resolveEbookSource(
                 : normalizedTitle.includes('點亮課堂的跨域魔法') &&
                     normalizedTitle.includes('從AIGC到XR')
                   ? './assets/ebooks/aigc-to-xr-steam-2026.pdf'
-                  : undefined);
+                  : normalizedTitle.includes('STEAM科學實驗') &&
+                      normalizedTitle.includes('程式設計')
+                    ? './assets/ebooks/steam-science-programming-2026.pdf'
+                    : undefined);
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
         return {
           mode: 'pdf',

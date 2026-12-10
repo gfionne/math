@@ -13,6 +13,7 @@ export interface ResourceCoverTheme {
   subtitleColor: string;
   strokeColor: string;
   motif: 'compass' | 'cube' | 'grid' | 'bars' | 'prism';
+  isLight?: boolean;
 }
 
 const RESOURCE_COLOR_THEMES: ResourceCoverTheme[] = [
@@ -35,13 +36,14 @@ const RESOURCE_COLOR_THEMES: ResourceCoverTheme[] = [
     motif: 'compass',
   },
   {
-    id: 'cobalt',
-    gradientClass: 'bg-gradient-to-br from-[#1E3A8A] via-[#172554] to-[#0F172A]',
-    topBarGradient: 'bg-gradient-to-r from-[#60A5FA] via-[#3B82F6] to-[#1E40AF]',
-    kickerColor: 'text-[#93C5FD]',
-    subtitleColor: 'text-[#DBEAFE]',
-    strokeColor: '#93C5FD',
+    id: 'sand',
+    gradientClass: 'bg-gradient-to-br from-[#FBF6EC] via-[#F4EBD9] to-[#EADBC2]',
+    topBarGradient: 'bg-gradient-to-r from-[#C2410C] via-[#D97706] to-[#0F766E]',
+    kickerColor: 'text-[#9A3412]',
+    subtitleColor: 'text-[#44403C]',
+    strokeColor: '#0F766E',
     motif: 'grid',
+    isLight: true,
   },
   {
     id: 'plum',
@@ -62,13 +64,14 @@ const RESOURCE_COLOR_THEMES: ResourceCoverTheme[] = [
     motif: 'bars',
   },
   {
-    id: 'teal',
-    gradientClass: 'bg-gradient-to-br from-[#0F4C5C] via-[#0B3B48] to-[#051F26]',
-    topBarGradient: 'bg-gradient-to-r from-[#38BDF8] via-[#2DD4BF] to-[#0F766E]',
-    kickerColor: 'text-[#99F6E4]',
-    subtitleColor: 'text-[#CCFBF1]',
-    strokeColor: '#5EEAD4',
+    id: 'sagePaper',
+    gradientClass: 'bg-gradient-to-br from-[#F3F8F5] via-[#E6F0EB] to-[#D6E6DD]',
+    topBarGradient: 'bg-gradient-to-r from-[#0F766E] via-[#059669] to-[#D97706]',
+    kickerColor: 'text-[#065F46]',
+    subtitleColor: 'text-[#374151]',
+    strokeColor: '#0F766E',
     motif: 'compass',
+    isLight: true,
   },
 ];
 
@@ -79,6 +82,12 @@ export function resolveResourceCoverTheme(resource: {
 }): ResourceCoverTheme {
   const id = resource.id || '';
   const title = resource.title || '';
+  if (
+    id === 'res-steam-science-programming-2026' ||
+    (title.includes('科學實驗') && title.includes('程式設計'))
+  ) {
+    return RESOURCE_COLOR_THEMES[2]; // warm ivory sand
+  }
   if (id === 'res-aigc-to-xr-steam-2026' || title.includes('點亮課堂的跨域魔法')) {
     return RESOURCE_COLOR_THEMES[0]; // terracotta
   }
@@ -86,7 +95,7 @@ export function resolveResourceCoverTheme(resource: {
     return RESOURCE_COLOR_THEMES[1]; // emerald
   }
   if (id === 'res-ximen-scratch-tool') {
-    return RESOURCE_COLOR_THEMES[2]; // cobalt
+    return RESOURCE_COLOR_THEMES[5]; // sagePaper
   }
   if (id === 'res-steam-math-ebook') {
     return RESOURCE_COLOR_THEMES[0]; // terracotta
@@ -101,7 +110,7 @@ export function resolveResourceCoverTheme(resource: {
     return RESOURCE_COLOR_THEMES[3]; // plum
   }
   if (id === 'res-geogebra-elementary-collection') {
-    return RESOURCE_COLOR_THEMES[5]; // teal
+    return RESOURCE_COLOR_THEMES[5]; // sagePaper
   }
   if (id === 'res-low-grade-clock-boardgame') {
     return RESOURCE_COLOR_THEMES[4]; // ochre
@@ -362,12 +371,20 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
     if (!fallbackCover) return null;
     const {theme, kicker, title, subtitle, footerLeft, footerRight} =
       fallbackCover;
+    const isLight = Boolean(theme.isLight);
     return (
       <div
-        className={`${containerClass} relative ${theme.gradientClass} text-white select-none`}
+        className={`${containerClass} relative ${theme.gradientClass} ${
+          isLight ? 'text-[#1C1917]' : 'text-white'
+        } select-none`}
       >
         <div
-          className={`absolute right-[-6%] top-[-4%] w-[46%] h-[108%] pointer-events-none opacity-85 ${
+          className={`absolute top-0 inset-x-0 h-1.5 z-20 ${theme.topBarGradient}`}
+        />
+        <div
+          className={`absolute right-[-6%] top-[-4%] w-[46%] h-[108%] pointer-events-none ${
+            isLight ? 'opacity-75' : 'opacity-85'
+          } ${
             hoverZoom
               ? 'transition-transform duration-300 group-hover:scale-[1.04]'
               : ''
@@ -387,7 +404,11 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
                 {kicker}
               </div>
             )}
-            <div className="font-editorial text-lg sm:text-[22px] font-bold leading-snug text-white line-clamp-2 drop-shadow-2xs">
+            <div
+              className={`font-editorial text-lg sm:text-[22px] font-bold leading-snug line-clamp-2 ${
+                isLight ? 'text-[#1C1917]' : 'text-white drop-shadow-2xs'
+              }`}
+            >
               {title}
             </div>
             {subtitle && (
@@ -399,7 +420,13 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
             )}
           </div>
           {(footerLeft || footerRight) && (
-            <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-white/85">
+            <div
+              className={`pt-2 border-t flex items-center justify-between gap-2 text-[11px] sm:text-xs ${
+                isLight
+                  ? 'border-stone-900/15 text-stone-700'
+                  : 'border-white/15 text-white/85'
+              }`}
+            >
               <span className="truncate">{footerLeft || ''}</span>
               <span className="shrink-0 font-mono-tabular">
                 {footerRight || ''}

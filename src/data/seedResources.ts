@@ -221,6 +221,34 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     isPinned: true,
   },
   {
+    id: 'res-steam-science-programming-2026',
+    title: 'STEAM 科學實驗與程式設計：從實驗誤差到 WebEJS 模擬',
+    gradeBand: '跨年級通用',
+    resourceType: '研習心得筆記',
+    sourceOrigin: '研習筆記',
+    topicTags: '跨領域 STEAM, 數位工具, 探究教學篇, 素養導向',
+    summary:
+      '整理自2026/09/16中山女高 STEAM Lab 專題研習（黃福坤教授主講），涵蓋可證偽科學本質、理論/實驗/計算物理、近端遠端實驗四象限、誤差精密度與常態分佈、二進位猜數與室溫25°C吸管排笛聲學、尺度物理與行車煞車平方比、Phyphox 手機感測器量測、WebEJS 互動模擬程式架構與 PlanetMotion 誤差警示，以及化繁為簡的教學反思。',
+    content: `## 研習整理說明
+
+本資源整理自 **2026/09/16 中山女高 莊敬樓 3 樓 STEAM Lab 跨學段共備研習**（主講：**黃福坤 教授 Fu-Kwun Hwang**），從科學可證偽本質與實驗誤差處理出發，串聯二進位猜數、吸管排笛、生活尺度物理與 Phyphox 手機量測，並實作無須安裝的 WebEJS 互動物理模擬。
+
+### 電子書章節目錄導覽
+
+1. **第 2 頁**：科學本質、科學革命與實驗模擬四象限
+2. **第 3 頁**：科學實驗控制變因、精密度與數據常態分析
+3. **第 4 頁**：跨領域課堂破冰：二進位猜數、吸管排笛與光學錯覺
+4. **第 5 頁**：物理知識四分法、尺度概念與手機感測器實測
+5. **第 6 頁**：WebEJS 互動模擬程式設計架構與誤差警示
+6. **第 7 頁**：科展評審視角、化繁為簡教學法與反思結語`,
+    resourceUrl: './assets/ebooks/steam-science-programming-2026.pdf',
+    coverImageUrl: './assets/ebooks/steam-science-programming-2026-cover.png',
+    author: 'pes huang',
+    publishedAt: '2026-09-16',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
     id: 'res-geogebra-elementary-collection',
     title: 'GeoGebra 國小數學幾何與分數動態操作精選集',
     gradeBand: '跨年級通用',
