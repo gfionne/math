@@ -2123,7 +2123,14 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                         <span>授權 Google Sheets 寫入權限</span>
                       </button>
                     ) : (() => {
-                      const existingIds = new Set(questions.map((q) => q.id));
+                      const existingIds = new Set(
+                        questions
+                          .filter(
+                            (q) =>
+                              !hasRemoteAssessmentTab || q.rowIndex !== undefined,
+                          )
+                          .map((q) => q.id),
+                      );
                       const missingSeedCount = SEED_ASSESSMENT_QUESTIONS.filter(
                         (sq) => !existingIds.has(sq.id),
                       ).length;

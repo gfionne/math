@@ -234,6 +234,32 @@ import {
   TeachingResource,
 } from './types/journal';
 
+const SEED_LITERACY_QUESTIONS = SEED_ASSESSMENT_QUESTIONS.filter((sq) =>
+  Boolean(sq.isLiteracy),
+);
+const SEED_LITERACY_ID_SET = new Set(SEED_LITERACY_QUESTIONS.map((sq) => sq.id));
+
+function mergeBuiltInLiteracyQuestions(
+  items: AssessmentQuestion[],
+  dismissedIds?: Set<string>,
+): AssessmentQuestion[] {
+  if (items.length === 0) return items;
+  const hasAnySeedLiteracy = items.some((item) =>
+    SEED_LITERACY_ID_SET.has(item.id),
+  );
+  if (hasAnySeedLiteracy) {
+    return items.map((item) =>
+      SEED_LITERACY_ID_SET.has(item.id) && item.isLiteracy === undefined
+        ? {...item, isLiteracy: true}
+        : item,
+    );
+  }
+  const extraLiteracy = dismissedIds
+    ? SEED_LITERACY_QUESTIONS.filter((sq) => !dismissedIds.has(sq.id))
+    : SEED_LITERACY_QUESTIONS;
+  return extraLiteracy.length > 0 ? [...items, ...extraLiteracy] : items;
+}
+
 const SchoolEmblemIcon: React.FC<{className?: string}> = ({
   className = 'w-3.5 h-3.5',
 }) => (
@@ -581,10 +607,13 @@ function MainKnowledgeBaseApp() {
     const preferredTab = readSelectedAssessmentTabPreference(
       DEFAULT_PUBLIC_SHEET_ID,
     );
-    return (
-      readLocalAssessmentsCache(DEFAULT_PUBLIC_SHEET_ID, preferredTab) ||
-      SEED_ASSESSMENT_QUESTIONS
+    const cached = readLocalAssessmentsCache(
+      DEFAULT_PUBLIC_SHEET_ID,
+      preferredTab,
     );
+    return cached && cached.length > 0
+      ? mergeBuiltInLiteracyQuestions(cached)
+      : SEED_ASSESSMENT_QUESTIONS;
   });
   const [hasRemoteAssessmentTab, setHasRemoteAssessmentTab] = useState(false);
   const [isAssessmentBankOpen, setIsAssessmentBankOpen] = useState(false);
@@ -599,6 +628,7 @@ function MainKnowledgeBaseApp() {
     null,
   );
   const handledQueryStageRef = useRef(false);
+  const dismissedSeedAssessmentIdsRef = useRef<Set<string>>(new Set());
 
   const isPersonalSite = Boolean(activeSiteSlug);
   const isCurrentUserSiteOwner = Boolean(
@@ -1421,13 +1451,17 @@ function MainKnowledgeBaseApp() {
       },
     ) => {
       if (assessData.hasTab) {
+        const mergedRemote = mergeBuiltInLiteracyQuestions(
+          assessData.questions,
+          dismissedSeedAssessmentIdsRef.current,
+        );
         setHasRemoteAssessmentTab(true);
         setAssessmentTabName(assessData.tabName);
-        setAssessmentQuestions(assessData.questions);
+        setAssessmentQuestions(mergedRemote);
         writeLocalAssessmentsCache(
           spreadsheetId,
           assessData.tabName,
-          assessData.questions,
+          mergedRemote,
         );
       } else {
         setHasRemoteAssessmentTab(false);
@@ -1446,7 +1480,9 @@ function MainKnowledgeBaseApp() {
           });
           const existingIds = new Set(merged.map((item) => item.id));
           const missingSeed = SEED_ASSESSMENT_QUESTIONS.filter(
-            (sq) => !existingIds.has(sq.id),
+            (sq) =>
+              !existingIds.has(sq.id) &&
+              !dismissedSeedAssessmentIdsRef.current.has(sq.id),
           );
           setAssessmentQuestions(
             missingSeed.length > 0 ? [...merged, ...missingSeed] : merged,
@@ -4503,9 +4539,13 @@ function MainKnowledgeBaseApp() {
       setSyncError('尚未連結目標 Google 試算表。');
       return;
     }
-    const existingLocalIds = new Set(assessmentQuestions.map((q) => q.id));
+    const existingRemoteIds = new Set(
+      assessmentQuestions
+        .filter((q) => !hasRemoteAssessmentTab || q.rowIndex !== undefined)
+        .map((q) => q.id),
+    );
     const missingLocalCount = hasRemoteAssessmentTab
-      ? SEED_ASSESSMENT_QUESTIONS.filter((q) => !existingLocalIds.has(q.id))
+      ? SEED_ASSESSMENT_QUESTIONS.filter((q) => !existingRemoteIds.has(q.id))
           .length
       : SEED_ASSESSMENT_QUESTIONS.length;
 
@@ -4812,7 +4852,13 @@ function MainKnowledgeBaseApp() {
               existingRemote.questions.find((item) => item.id === question.id)
                 ?.rowIndex;
             if (!targetRowIndex) {
-              throw new Error('在 Google Sheet 中找不到該試題列，請先重新同步。');
+              dismissedSeedAssessmentIdsRef.current.add(question.id);
+              setAssessmentQuestions((prev) => {
+                const next = prev.filter((item) => item.id !== question.id);
+                writeLocalAssessmentsCache(targetId, targetTabObj.title, next);
+                return next;
+              });
+              return;
             }
             await deleteAssessmentQuestionFromSheet(
               activeMeta.spreadsheetId,
