@@ -367,7 +367,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
         title: cleanTitle,
         summary:
           quickPostDraft.summary.trim() ||
-          `${quickPostDraft.academicYear} · ${categoryDisplay}｜點擊「閱讀電子書」可開啟擬真翻頁或捲動閱讀。`,
+          `${quickPostDraft.academicYear} · ${categoryDisplay}｜點擊「閱讀電子書」可開啟翻頁或捲動閱讀。`,
         content: quickPostDraft.summary.trim()
           ? `## ${cleanTitle}\n\n${quickPostDraft.summary.trim()}`
           : `## ${cleanTitle}\n\n本篇收錄「${categoryDisplay}」相關檔案與紀錄，歡迎點擊上方或下方「閱讀電子書」瀏覽完整文件內容。`,
@@ -1240,7 +1240,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   {!spreadsheetId
                     ? '尚未連結試算表，將儲存於本機工作階段'
                     : hasAccessToken
-                      ? '發布後將自動上傳檔案（若有）並寫入雲端文章試算表，支援電子書擬真翻頁閱讀'
+                      ? '發布後將自動上傳檔案（若有）並寫入雲端文章試算表，支援電子書翻頁閱讀'
                       : '按下「一鍵上傳並發布」時將先引導完成 Google 帳號授權'}
                 </p>
               </div>

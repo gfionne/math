@@ -18,6 +18,12 @@ import {
 import {formatResourceGradeBand} from '../data/seedResources';
 import {TeachingResource} from '../types/journal';
 import {EbookReadingTheme} from '../utils/epubLoader';
+import {normalizeDriveImageUrl} from '../utils/postFormatting';
+import {
+  CoverImageFrame,
+  GeometricMotifSvg,
+  resolveResourceCoverTheme,
+} from './CoverImageFrame';
 
 interface FlipBookBoundsRect {
   left: number;
@@ -644,49 +650,107 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   // and this array MUST remain stable across page flips because react-pageflip uses renderOnlyPageLengthChange={true}.
   const bookPages = useMemo(() => {
     const pages: React.ReactElement[] = [];
+    const coverTheme = resolveResourceCoverTheme(resource);
+    const hasCoverImg = Boolean(normalizeDriveImageUrl(resource.coverImageUrl));
+    const isLightCover = Boolean(coverTheme.isLight);
 
-    // 0: Hardcover Front Cover
+    // 0: Hardcover Front Cover (inner div avoids react-pageflip's inline display:block override)
     pages.push(
       <div
         key={`pdf-cover-front-${resource.id}`}
         data-density="hard"
-        className="w-full h-full bg-[#162756] text-white border border-[#0F1B3D] shadow-inner relative overflow-hidden flex flex-col justify-between p-3.5 sm:p-6 md:p-8 select-none"
+        className="w-full h-full relative"
       >
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-4 sm:w-5 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
-        />
-
-        <div className="relative z-10 space-y-1.5 sm:space-y-3 pl-1.5 sm:pl-2 min-h-0 overflow-hidden">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[11px] font-mono-tabular text-blue-200 tracking-wide">
-            <span>{resource.resourceType}</span>
-            <span aria-hidden="true">·</span>
-            <span>{formatResourceGradeBand(resource.gradeBand)}</span>
+          className={`w-full h-full relative overflow-hidden flex flex-col justify-between p-5 sm:p-7 md:p-8 select-none border ${
+            coverTheme.gradientClass
+          } ${
+            isLightCover
+              ? 'text-[#1C1917] border-[#D6C7B0]'
+              : 'text-white border-black/25'
+          }`}
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-0 inset-x-0 h-1.5 sm:h-2 z-20 ${coverTheme.topBarGradient}`}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-4 sm:w-5 z-20 bg-gradient-to-r from-black/20 via-black/5 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute right-[-8%] bottom-[4%] w-[58%] h-[58%] ${
+              isLightCover ? 'opacity-45' : 'opacity-35'
+            }`}
+          >
+            <GeometricMotifSvg
+              motif={coverTheme.motif}
+              strokeColor={coverTheme.strokeColor}
+            />
           </div>
 
-          <h2 className="font-editorial text-sm sm:text-xl md:text-2xl font-bold leading-snug text-white text-balance line-clamp-3">
-            {resource.title}
-          </h2>
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center gap-3 sm:gap-4 pl-2 overflow-hidden">
+            <div
+              className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm font-bold tracking-wide ${coverTheme.kickerColor}`}
+            >
+              <span>{resource.resourceType}</span>
+              <span aria-hidden="true">·</span>
+              <span>{formatResourceGradeBand(resource.gradeBand)}</span>
+            </div>
 
-          {resource.summary && (
-            <p className="text-[11px] sm:text-sm text-blue-100/90 leading-relaxed line-clamp-2 sm:line-clamp-4">
-              {resource.summary}
-            </p>
-          )}
-        </div>
+            <h2
+              className={`font-editorial text-xl sm:text-2xl md:text-[26px] font-bold leading-[1.32] text-balance line-clamp-3 ${
+                isLightCover ? 'text-[#1C1917]' : 'text-white'
+              }`}
+            >
+              {resource.title}
+            </h2>
 
-        <div className="relative z-10 pl-1.5 sm:pl-2 pt-2 sm:pt-4 border-t border-white/15 flex items-end justify-between gap-2 shrink-0">
-          <div className="text-[11px] sm:text-xs text-blue-100/85 space-y-0.5 min-w-0">
-            <div className="text-[10px] sm:text-[11px] text-blue-200/75 truncate">
+            {hasCoverImg && (
+              <div className="shrink-0">
+                <CoverImageFrame
+                  src={resource.coverImageUrl}
+                  alt={resource.title}
+                  variant="detail"
+                  className="shadow-md"
+                />
+              </div>
+            )}
+
+            {resource.summary && (
+              <p
+                className={`text-sm sm:text-[15px] leading-[1.6] ${coverTheme.subtitleColor} ${
+                  hasCoverImg
+                    ? 'line-clamp-2 sm:line-clamp-4'
+                    : 'line-clamp-6 sm:line-clamp-7'
+                }`}
+              >
+                {resource.summary}
+              </p>
+            )}
+          </div>
+
+          <div
+            className={`relative z-10 pl-2 pt-3 sm:pt-4 border-t flex items-center justify-between gap-2 shrink-0 ${
+              isLightCover ? 'border-stone-900/15' : 'border-white/20'
+            }`}
+          >
+            <span
+              className={`text-xs sm:text-sm font-medium truncate ${
+                isLightCover ? 'text-stone-700' : 'text-white/85'
+              }`}
+            >
               {resource.author} · 共 {numPages} 頁
+            </span>
+            <div
+              className={`text-right text-xs sm:text-sm font-semibold flex items-center gap-0.5 shrink-0 ${
+                isLightCover ? 'text-[#9A3412]' : 'text-amber-200'
+              }`}
+            >
+              <span>點擊書角翻頁</span>
+              <ChevronRight className="w-4 h-4" />
             </div>
-            <div className="font-semibold text-white truncate">
-              PesMath 擬真翻頁電子書
-            </div>
-          </div>
-          <div className="text-right text-[10px] sm:text-[11px] text-amber-200 font-medium flex items-center gap-0.5 shrink-0">
-            <span>點擊書角翻頁</span>
-            <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </div>
         </div>
       </div>,

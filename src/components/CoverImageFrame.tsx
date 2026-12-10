@@ -145,7 +145,7 @@ interface CoverImageFrameProps {
   fallbackCover?: FallbackCoverSpec;
 }
 
-const GeometricMotifSvg: React.FC<{
+export const GeometricMotifSvg: React.FC<{
   motif: ResourceCoverTheme['motif'];
   strokeColor: string;
 }> = ({motif, strokeColor}) => {

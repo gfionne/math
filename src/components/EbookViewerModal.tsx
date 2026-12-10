@@ -2725,7 +2725,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           ? 'text-stone-300 hover:text-white'
                           : 'text-stone-600 hover:text-stone-950'
                     }`}
-                    title="擬真電子書翻頁模式（可點擊書角或拖曳翻頁）"
+                    title="電子書翻頁模式（可點擊書角或拖曳翻頁）"
                   >
                     <BookOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>電子書翻頁</span>

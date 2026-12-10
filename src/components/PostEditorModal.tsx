@@ -665,7 +665,7 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
                       className="hidden"
                     />
                     <div className="text-[11px] text-stone-600 leading-relaxed">
-                      上傳 PDF / EPUB 至 Google Drive，文章會自動支援「電子書擬真翻頁閱讀」。
+                      上傳 PDF / EPUB 至 Google Drive，文章會自動支援「電子書翻頁閱讀」。
                     </div>
                     <button
                       type="button"

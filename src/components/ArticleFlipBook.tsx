@@ -441,60 +441,63 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
   const bookPageElements = useMemo(() => {
     const pages: React.ReactElement[] = [];
 
-    // Page 0: Hardcover Front Cover
+    // Page 0: Hardcover Front Cover (inner div avoids react-pageflip inline display:block override)
     pages.push(
       <div
         key={`cover-front-${post.slug}`}
         data-density="hard"
-        className="w-full h-full bg-[#162756] text-white border border-[#0F1B3D] shadow-inner relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 select-none"
+        className="w-full h-full relative"
       >
-        {/* Spine crease highlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-black/35 via-white/10 to-transparent"
-        />
+        <div className="w-full h-full bg-gradient-to-br from-[#FBF6EC] via-[#F4EBD9] to-[#EADBC2] text-[#1C1917] border border-[#D6C7B0] shadow-inner relative overflow-hidden flex flex-col justify-between p-5 sm:p-7 md:p-8 select-none">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 inset-x-0 h-1.5 sm:h-2 bg-gradient-to-r from-[#C2410C] via-[#D97706] to-[#0F766E]"
+          />
+          {/* Spine crease highlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-4 sm:w-5 bg-gradient-to-r from-black/15 via-black/5 to-transparent"
+          />
 
-        <div className="relative z-10 space-y-4 pl-2">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular text-blue-200 tracking-wide">
-            <span>{post.academicYear}</span>
-            <span aria-hidden="true">·</span>
-            <span>{formatCategoryDisplay(post.category)}</span>
-            <span aria-hidden="true">·</span>
-            <span>{post.publishedAt}</span>
-          </div>
-
-          <h2 className="font-editorial text-xl sm:text-2xl font-bold leading-snug text-white text-balance">
-            {post.title}
-          </h2>
-
-          {post.summary && (
-            <p className="text-xs sm:text-sm text-blue-100/90 leading-relaxed line-clamp-4">
-              {post.summary}
-            </p>
-          )}
-        </div>
-
-        {resolvePostCoverImageUrl(post) && (
-          <div className="relative z-10 pl-2 my-3">
-            <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-white/15 bg-black/20">
-              <img
-                src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
-                alt={post.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center gap-3 sm:gap-4 pl-2 overflow-hidden">
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-[#9A3412] tracking-wide">
+              <span>{post.academicYear}</span>
+              <span aria-hidden="true">·</span>
+              <span>{formatCategoryDisplay(post.category)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{post.publishedAt}</span>
             </div>
-          </div>
-        )}
 
-        <div className="relative z-10 pl-2 pt-4 border-t border-white/15 flex items-end justify-between gap-3">
-          <div className="text-xs text-blue-100/85 space-y-0.5">
-            <div className="text-[11px] text-blue-200/75">撰稿與彙整</div>
-            <div className="font-semibold text-white">{post.author}</div>
+            <h2 className="font-editorial text-xl sm:text-2xl md:text-[26px] font-bold leading-[1.32] text-[#1C1917] text-balance line-clamp-3">
+              {post.title}
+            </h2>
+
+            {resolvePostCoverImageUrl(post) && (
+              <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-300/80 bg-stone-100 shadow-sm shrink-0">
+                <img
+                  src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
+                  alt={post.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {post.summary && (
+              <p className="text-sm sm:text-[15px] text-stone-700 leading-[1.6] line-clamp-4 sm:line-clamp-5">
+                {post.summary}
+              </p>
+            )}
           </div>
-          <div className="text-right text-[11px] text-amber-200 font-medium flex items-center gap-1">
-            <span>點擊右下書角翻頁</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+
+          <div className="relative z-10 pl-2 pt-3 sm:pt-4 border-t border-stone-900/15 flex items-center justify-between gap-3 shrink-0">
+            <span className="text-xs sm:text-sm font-medium text-stone-700 truncate">
+              {post.author}
+            </span>
+            <div className="text-right text-xs sm:text-sm text-[#9A3412] font-semibold flex items-center gap-1 shrink-0">
+              <span>點擊右下書角翻頁</span>
+              <ChevronRight className="w-4 h-4" />
+            </div>
           </div>
         </div>
       </div>,
@@ -820,7 +823,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
       <div className="px-4 sm:px-8 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 text-stone-600">
           <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-          <span className="font-semibold text-stone-900">擬真翻頁電子書模式</span>
+          <span className="font-semibold text-stone-900">翻頁電子書模式</span>
           <span className="hidden md:inline text-stone-500">
             · 滑鼠移至書角可預覽摺角，點擊書角或左右拖曳即可翻頁
           </span>

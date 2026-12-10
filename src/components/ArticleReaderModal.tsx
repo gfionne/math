@@ -863,7 +863,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                                   className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
                                 >
                                   <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                                  <span>閱讀電子書（擬真翻頁）</span>
+                                  <span>閱讀電子書（翻頁模式）</span>
                                 </button>
                               )}
                             {inlineEmbedUrl && (
