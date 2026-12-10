@@ -187,20 +187,22 @@ function resolveEbookSource(
       const fileId = extractDriveFileId(trimmed);
       if (fileId) {
         const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
+        const normalizedTitleLower = normalizedTitle.toLowerCase();
         const mirroredLocalUrl =
           fileId === '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv'
             ? normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')
               ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
               : undefined
             : LOCAL_DRIVE_PDF_MIRRORS[fileId] ||
-              (normalizedTitle.includes('STEAM教學方法') &&
-              normalizedTitle.includes('從真實問題到跨域課程設計')
+              (normalizedTitleLower.includes('steam教學方法') &&
+              normalizedTitleLower.includes('從真實問題到跨域課程設計')
                 ? './assets/ebooks/steam-teaching-methods-2026.pdf'
-                : normalizedTitle.includes('點亮課堂的跨域魔法') &&
-                    normalizedTitle.includes('從AIGC到XR')
+                : normalizedTitleLower.includes('點亮課堂的跨域魔法') &&
+                    normalizedTitleLower.includes('aigc') &&
+                    normalizedTitleLower.includes('xr')
                   ? './assets/ebooks/aigc-to-xr-steam-2026.pdf'
-                  : normalizedTitle.includes('STEAM科學實驗') &&
-                      normalizedTitle.includes('程式設計')
+                  : normalizedTitleLower.includes('steam科學實驗') &&
+                      normalizedTitleLower.includes('程式設計')
                     ? './assets/ebooks/steam-science-programming-2026.pdf'
                     : undefined);
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
