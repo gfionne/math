@@ -166,6 +166,35 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     isPinned: false,
   },
   {
+    id: 'res-steam-teaching-methods-2026',
+    title: 'STEAM教學方法：從真實問題到跨域課程設計',
+    gradeBand: '跨年級通用',
+    resourceType: '研習心得筆記',
+    sourceOrigin: '研習筆記',
+    topicTags: '跨領域 STEAM, 素養導向, 工程設計, 問題與專題導向',
+    summary:
+      '整理自115/09/06臺北市STEAM課程地圖與種子教師培訓（國立屏東大學古芷蓉博士主講），涵蓋杜威《經驗與教育》三層檢視、十二年國教總綱彈性課程與臺北市STEAM學校認證指標、沙拉／燉菜／蛋糕三層統整光譜、S-T-E-A-M五大學科角色分工、Inquiry／PBL／PjBL／EDP四大教學途徑比較，並以「一張A4紙手機支架」8項限制條件與五問反思反推可落地的跨域課程設計三原則。',
+    content: `## 研習整理說明
+
+本資源整理自 **115/09/06 臺北市 STEAM 課程地圖與種子教師培訓實施計畫**（主講：國立屏東大學大武山學院／STEM 教育中心執行長 **古芷蓉 博士**），從教學現場最常見的迷思出發，協助教師釐清「有動手做」與「真正的素養導向 STEAM 課程」之間的關鍵差異。
+
+### 電子書章節目錄導覽
+
+1. **第 2 頁**：導論：培訓目標、杜威有效經驗檢視與臺北市 STEAM 認證規範
+2. **第 3 頁**：跨領域深度光譜：多學科（沙拉）、科際（燉菜）與超學科（蛋糕）整合
+3. **第 4 頁**：S-T-E-A-M 五大學科課程定位與 MagSafe 設計思考案例
+4. **第 5 頁**：四大常用教學途徑對照：Inquiry、PBL、PjBL 與 EDP（附校園降溫 A/B 情境比較）
+5. **第 6 頁**：課堂實作案例與「一張 A4 紙手機支架」8 項限制條件及五問反思
+6. **第 7 頁**：STEAM 課程設計黃金三原則、跨學習階段深度調整與多元歷程評量
+7. **第 8 頁**：結語金句（素養教育與 STEAM 的關係）、五點自我檢核與 ERIC 延伸閱讀`,
+    resourceUrl: './assets/ebooks/steam-teaching-methods-2026.pdf',
+    coverImageUrl: './assets/ebooks/steam-teaching-methods-2026-cover.png',
+    author: 'pes huang',
+    publishedAt: '2026-09-06',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
     id: 'res-geogebra-elementary-collection',
     title: 'GeoGebra 國小數學幾何與分數動態操作精選集',
     gradeBand: '跨年級通用',

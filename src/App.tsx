@@ -260,6 +260,32 @@ function mergeBuiltInLiteracyQuestions(
   return extraLiteracy.length > 0 ? [...items, ...extraLiteracy] : items;
 }
 
+const BUILT_IN_MERGED_RESOURCE_IDS = new Set([
+  'res-steam-teaching-methods-2026',
+]);
+const BUILT_IN_MERGED_RESOURCES = SEED_TEACHING_RESOURCES.filter((res) =>
+  BUILT_IN_MERGED_RESOURCE_IDS.has(res.id),
+);
+
+function mergeBuiltInTeachingResources(
+  items: TeachingResource[],
+  dismissedIds?: Set<string>,
+): TeachingResource[] {
+  if (items.length === 0) return items;
+  const existingIds = new Set(items.map((item) => item.id));
+  const existingNormalizedTitles = new Set(
+    items.map((item) => item.title.replace(/\s+/g, '').toLowerCase()),
+  );
+  const extraBuiltIn = BUILT_IN_MERGED_RESOURCES.filter((seedItem) => {
+    if (dismissedIds?.has(seedItem.id)) return false;
+    if (existingIds.has(seedItem.id)) return false;
+    const normalizedTitle = seedItem.title.replace(/\s+/g, '').toLowerCase();
+    if (existingNormalizedTitles.has(normalizedTitle)) return false;
+    return true;
+  });
+  return extraBuiltIn.length > 0 ? [...items, ...extraBuiltIn] : items;
+}
+
 const SchoolEmblemIcon: React.FC<{className?: string}> = ({
   className = 'w-3.5 h-3.5',
 }) => (
@@ -578,9 +604,12 @@ function MainKnowledgeBaseApp() {
   const [minutesModalPost, setMinutesModalPost] = useState<JournalPost | null>(
     null,
   );
-  const [resources, setResources] = useState<TeachingResource[]>(
-    () => readLocalResourcesCache(DEFAULT_PUBLIC_SHEET_ID) || SEED_TEACHING_RESOURCES,
-  );
+  const [resources, setResources] = useState<TeachingResource[]>(() => {
+    const cached = readLocalResourcesCache(DEFAULT_PUBLIC_SHEET_ID);
+    return cached && cached.length > 0
+      ? mergeBuiltInTeachingResources(cached)
+      : SEED_TEACHING_RESOURCES;
+  });
   const [hasRemoteResourcesTab, setHasRemoteResourcesTab] = useState(false);
   const [isResourcesHubOpen, setIsResourcesHubOpen] = useState(false);
   const [pendingOpenResource, setPendingOpenResource] =
@@ -629,6 +658,7 @@ function MainKnowledgeBaseApp() {
   );
   const handledQueryStageRef = useRef(false);
   const dismissedSeedAssessmentIdsRef = useRef<Set<string>>(new Set());
+  const dismissedSeedResourceIdsRef = useRef<Set<string>>(new Set());
 
   const isPersonalSite = Boolean(activeSiteSlug);
   const isCurrentUserSiteOwner = Boolean(
@@ -1407,14 +1437,23 @@ function MainKnowledgeBaseApp() {
       resData: {hasTab: boolean; resources: TeachingResource[]},
     ) => {
       if (resData.hasTab) {
+        const mergedRemote = mergeBuiltInTeachingResources(
+          resData.resources,
+          dismissedSeedResourceIdsRef.current,
+        );
         setHasRemoteResourcesTab(true);
-        setResources(resData.resources);
-        writeLocalResourcesCache(spreadsheetId, resData.resources);
+        setResources(mergedRemote);
+        writeLocalResourcesCache(spreadsheetId, mergedRemote);
       } else {
         setHasRemoteResourcesTab(false);
         const cached = readLocalResourcesCache(spreadsheetId);
         setResources(
-          cached && cached.length > 0 ? cached : SEED_TEACHING_RESOURCES,
+          cached && cached.length > 0
+            ? mergeBuiltInTeachingResources(
+                cached,
+                dismissedSeedResourceIdsRef.current,
+              )
+            : SEED_TEACHING_RESOURCES,
         );
       }
     },
@@ -3921,10 +3960,14 @@ function MainKnowledgeBaseApp() {
         activeTab: publicTabName || activeMeta.activeTab,
         tabs: ensured.tabs,
       });
+      const mergedRefreshed = mergeBuiltInTeachingResources(
+        refreshed.resources,
+        dismissedSeedResourceIdsRef.current,
+      );
       setDataSourceMode('sheets-api');
       setHasRemoteResourcesTab(true);
-      setResources(refreshed.resources);
-      writeLocalResourcesCache(activeMeta.spreadsheetId, refreshed.resources);
+      setResources(mergedRefreshed);
+      writeLocalResourcesCache(activeMeta.spreadsheetId, mergedRefreshed);
     } catch (err: any) {
       if (isSheetsAuthExpired(err)) {
         clearAccessToken();
@@ -4032,10 +4075,14 @@ function MainKnowledgeBaseApp() {
           activeTab: publicTabName || activeMeta.activeTab,
           tabs: ensured.tabs,
         });
+        const mergedRefreshed = mergeBuiltInTeachingResources(
+          refreshed.resources,
+          dismissedSeedResourceIdsRef.current,
+        );
         setDataSourceMode('sheets-api');
         setHasRemoteResourcesTab(true);
-        setResources(refreshed.resources);
-        writeLocalResourcesCache(activeMeta.spreadsheetId, refreshed.resources);
+        setResources(mergedRefreshed);
+        writeLocalResourcesCache(activeMeta.spreadsheetId, mergedRefreshed);
         return;
       } catch (err: any) {
         if (isSheetsAuthExpired(err)) {
@@ -4116,6 +4163,15 @@ function MainKnowledgeBaseApp() {
               existingRemote.resources.find((r) => r.id === resource.id)
                 ?.rowIndex;
             if (!targetRowIndex) {
+              if (BUILT_IN_MERGED_RESOURCE_IDS.has(resource.id)) {
+                dismissedSeedResourceIdsRef.current.add(resource.id);
+                setResources((prev) => {
+                  const next = prev.filter((item) => item.id !== resource.id);
+                  writeLocalResourcesCache(activeMeta.spreadsheetId, next);
+                  return next;
+                });
+                return;
+              }
               throw new Error(
                 '在 Google Sheet 中找不到此資源列，請按「重新同步」後再試。',
               );
@@ -4131,15 +4187,19 @@ function MainKnowledgeBaseApp() {
               activeMeta.tabs,
               token,
             );
+            const mergedRefreshed = mergeBuiltInTeachingResources(
+              refreshed.resources,
+              dismissedSeedResourceIdsRef.current,
+            );
             setSheetMeta({
               ...activeMeta,
               activeTab: publicTabName || activeMeta.activeTab,
             });
             setDataSourceMode('sheets-api');
-            setResources(refreshed.resources);
+            setResources(mergedRefreshed);
             writeLocalResourcesCache(
               activeMeta.spreadsheetId,
-              refreshed.resources,
+              mergedRefreshed,
             );
           } catch (err: any) {
             if (isSheetsAuthExpired(err)) {
@@ -4155,6 +4215,9 @@ function MainKnowledgeBaseApp() {
             setIsSyncing(false);
           }
         } else {
+          if (BUILT_IN_MERGED_RESOURCE_IDS.has(resource.id)) {
+            dismissedSeedResourceIdsRef.current.add(resource.id);
+          }
           setResources((prev) => {
             const next = prev.filter((item) => item.id !== resource.id);
             writeLocalResourcesCache(targetId, next);
