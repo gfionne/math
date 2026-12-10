@@ -192,7 +192,11 @@ function resolveEbookSource(
             ? normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')
               ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
               : undefined
-            : LOCAL_DRIVE_PDF_MIRRORS[fileId];
+            : LOCAL_DRIVE_PDF_MIRRORS[fileId] ||
+              (normalizedTitle.includes('STEAM教學方法') &&
+              normalizedTitle.includes('從真實問題到跨域課程設計')
+                ? './assets/ebooks/steam-teaching-methods-2026.pdf'
+                : undefined);
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
         return {
           mode: 'pdf',

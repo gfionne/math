@@ -453,17 +453,203 @@ export async function uploadGalleryImageToDrive(
   );
 }
 
-/**
- * 將大型 PDF、電子書（EPUB/MD）或教案檔案上傳至 Google Drive
- * 存放路徑：PesMath_Journal_Assets/TeachingResources/{categoryFolder}，並設為任何知道連結者皆可檢視
- */
-export async function uploadTeachingResourceFileToDrive(
-  file: File,
+const CUSTOM_RESOURCES_DRIVE_FOLDER_KEY = 'pesmath_resources_drive_folder_id_v1';
+
+export function extractDriveFolderIdFromInput(rawInput: string): string {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return '';
+  const folderPathMatch = trimmed.match(
+    /drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|open\?id=)([a-zA-Z0-9_-]{10,})/i,
+  );
+  if (folderPathMatch?.[1]) {
+    return folderPathMatch[1];
+  }
+  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]{10,})/i);
+  if (idParamMatch?.[1]) {
+    return idParamMatch[1];
+  }
+  if (/^[a-zA-Z0-9_-]{15,}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function readCustomResourcesDriveFolderId(): string {
+  try {
+    return (
+      localStorage.getItem(CUSTOM_RESOURCES_DRIVE_FOLDER_KEY)?.trim() || ''
+    );
+  } catch {
+    return '';
+  }
+}
+
+export function writeCustomResourcesDriveFolderId(rawOrId: string): string {
+  const extracted = extractDriveFolderIdFromInput(rawOrId);
+  try {
+    if (extracted) {
+      localStorage.setItem(CUSTOM_RESOURCES_DRIVE_FOLDER_KEY, extracted);
+    } else {
+      localStorage.removeItem(CUSTOM_RESOURCES_DRIVE_FOLDER_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+  return extracted;
+}
+
+export interface ResolvedResourcesDriveFolder {
+  folderId: string;
+  folderName: string;
+  webViewLink: string;
+  usedCustomFolder: boolean;
+  permissionWarning?: string;
+}
+
+async function fetchAccessibleDriveFolderMeta(
+  folderId: string,
   accessToken: string,
-  categoryFolder?: string,
-): Promise<DriveUploadResult> {
+): Promise<{id: string; name: string; webViewLink: string} | null> {
+  if (!folderId) return null;
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        folderId,
+      )}?fields=id,name,mimeType,trashed,webViewLink`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (
+      data?.id &&
+      data?.mimeType === 'application/vnd.google-apps.folder' &&
+      !data?.trashed
+    ) {
+      return {
+        id: data.id,
+        name: data.name || '教學資源',
+        webViewLink:
+          data.webViewLink ||
+          `https://drive.google.com/drive/folders/${encodeURIComponent(data.id)}`,
+      };
+    }
+  } catch {
+    // Ignore inaccessible folder lookup
+  }
+  return null;
+}
+
+/**
+ * 解析教師個人 Google 雲端硬碟「教學資源」資料夾：
+ * 1. 若教師有手動指定資料夾連結且在 drive.file 權限內可存取，直接寫入該資料夾
+ * 2. 自動搜尋雲端硬碟內已存在且可存取之「教學資源」資料夾（含曾重新命名者）
+ * 3. 若無，追蹤曾上傳之 resource_* 檔案所屬父資料夾（如教學資源／TeachingResources）
+ * 4. 最後於 PesMath_Journal_Assets 下建立「教學資源」資料夾，不再分多層子資料夾
+ */
+export async function resolveTeachingResourcesDriveFolder(
+  accessToken: string,
+  customFolderIdOverride?: string,
+): Promise<ResolvedResourcesDriveFolder> {
   if (!accessToken) {
     throw new Error('未取得 Google Drive 授權憑證，請先完成 Google 帳號授權。');
+  }
+
+  const customFolderId = extractDriveFolderIdFromInput(
+    customFolderIdOverride ?? readCustomResourcesDriveFolderId(),
+  );
+  let permissionWarning: string | undefined;
+
+  if (customFolderId) {
+    const customMeta = await fetchAccessibleDriveFolderMeta(
+      customFolderId,
+      accessToken,
+    );
+    if (customMeta) {
+      return {
+        folderId: customMeta.id,
+        folderName: customMeta.name,
+        webViewLink: customMeta.webViewLink,
+        usedCustomFolder: true,
+      };
+    }
+    permissionWarning =
+      '因 Google 最小權限（drive.file）限制，無法直接寫入非本系統建立的手動資料夾，已自動改存於本系統管理之「教學資源」資料夾。';
+  }
+
+  // Search Drive for any app-accessible folder already named "教學資源"
+  try {
+    const namedSearchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        "name = '教學資源' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+      )}&fields=files(id,name,webViewLink)&pageSize=5`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    );
+    if (namedSearchRes.ok) {
+      const namedData = await namedSearchRes.json();
+      const firstMatch = namedData?.files?.[0];
+      if (firstMatch?.id) {
+        return {
+          folderId: firstMatch.id,
+          folderName: firstMatch.name || '教學資源',
+          webViewLink:
+            firstMatch.webViewLink ||
+            `https://drive.google.com/drive/folders/${encodeURIComponent(firstMatch.id)}`,
+          usedCustomFolder: false,
+          permissionWarning,
+        };
+      }
+    }
+  } catch {
+    // Continue to next discovery step
+  }
+
+  // Trace parent folder of previous resource_* uploads if accessible under drive.file
+  try {
+    const fileSearchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+        "name contains 'resource_' and trashed = false",
+      )}&orderBy=modifiedTime desc&pageSize=10&fields=files(id,name,parents)`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    );
+    if (fileSearchRes.ok) {
+      const fileData = await fileSearchRes.json();
+      const files: Array<{parents?: string[]}> = fileData?.files || [];
+      for (const f of files) {
+        const parentId = f.parents?.[0];
+        if (!parentId) continue;
+        const parentMeta = await fetchAccessibleDriveFolderMeta(
+          parentId,
+          accessToken,
+        );
+        if (
+          parentMeta &&
+          (parentMeta.name.includes('教學資源') ||
+            parentMeta.name.toLowerCase().includes('teachingresources'))
+        ) {
+          return {
+            folderId: parentMeta.id,
+            folderName: parentMeta.name,
+            webViewLink: parentMeta.webViewLink,
+            usedCustomFolder: false,
+            permissionWarning,
+          };
+        }
+      }
+    }
+  } catch {
+    // Continue to fallback folder creation
   }
 
   const rootFolderId = await getOrCreatePesMathFolder(accessToken);
@@ -471,37 +657,51 @@ export async function uploadTeachingResourceFileToDrive(
 
   if (rootFolderId) {
     const resourcesRootId = await getOrCreateFolder(
-      'TeachingResources',
+      '教學資源',
       accessToken,
       rootFolderId,
-      'PesMath 國小數學教學資源平台 PDF / 電子書 / 教案檔案庫',
+      'PesMath 國小數學教學資源平台 PDF / 電子書 / 封面檔案庫',
     );
     if (resourcesRootId) {
       targetFolderId = resourcesRootId;
-      const cleanedSubfolder = (categoryFolder ?? '')
-        .trim()
-        .replace(/[<>:"/\\|?*]/g, '_')
-        .slice(0, 80);
-      if (cleanedSubfolder) {
-        const subId = await getOrCreateFolder(
-          cleanedSubfolder,
-          accessToken,
-          resourcesRootId,
-          `教學資源分類資料夾：${cleanedSubfolder}`,
-        );
-        if (subId) {
-          targetFolderId = subId;
-        }
-      }
     }
   }
+
+  return {
+    folderId: targetFolderId,
+    folderName: targetFolderId === rootFolderId ? 'PesMath_Journal_Assets' : '教學資源',
+    webViewLink: targetFolderId
+      ? `https://drive.google.com/drive/folders/${encodeURIComponent(targetFolderId)}`
+      : 'https://drive.google.com/drive/my-drive',
+    usedCustomFolder: false,
+    permissionWarning,
+  };
+}
+
+/**
+ * 將 PDF、電子書（EPUB/MD）或封面圖檔直接上傳至教師 Google Drive 的「教學資源」資料夾，並設為任何知道連結者皆可檢視
+ */
+export async function uploadTeachingResourceFileToDrive(
+  file: File,
+  accessToken: string,
+  _categoryFolder?: string,
+  customFolderIdOverride?: string,
+): Promise<DriveUploadResult> {
+  if (!accessToken) {
+    throw new Error('未取得 Google Drive 授權憑證，請先完成 Google 帳號授權。');
+  }
+
+  const resolved = await resolveTeachingResourcesDriveFolder(
+    accessToken,
+    customFolderIdOverride,
+  );
 
   return uploadMultipartToFolder(
     file,
     accessToken,
-    targetFolderId,
+    resolved.folderId,
     'resource',
-    '由 PesMath 國小數學教學資源平台上傳之教學 PDF / 電子書檔案',
+    '由 PesMath 國小數學教學資源平台上傳之教學資源 PDF／電子書／封面檔案',
   );
 }
 

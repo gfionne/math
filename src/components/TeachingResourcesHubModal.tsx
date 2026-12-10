@@ -40,7 +40,10 @@ import {
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   DriveUploadResult,
+  extractDriveFolderIdFromInput,
+  readCustomResourcesDriveFolderId,
   uploadImageToGoogleDrive,
+  writeCustomResourcesDriveFolderId,
 } from '../services/driveUpload';
 import {getAccessToken} from '../services/googleAuth';
 import {exportResourcesAsCsv} from '../services/resourcesDb';
@@ -96,6 +99,13 @@ interface TeachingResourcesHubModalProps {
     file: File,
     categoryFolder?: string,
   ) => Promise<DriveUploadResult>;
+  onSyncResourcesToMyDrive?: (targets: TeachingResource[]) => Promise<{
+    syncedCount: number;
+    folderName: string;
+    folderWebViewLink: string;
+    updatedResources: TeachingResource[];
+    warning?: string;
+  }>;
   onOpenPost: (post: JournalPost) => void;
   onOpenEmbedStage: (url: string, title: string) => void;
   onOpenShareQr: (url: string, title: string) => void;
@@ -359,6 +369,7 @@ export const TeachingResourcesHubModal: React.FC<
   onSaveResource,
   onDeleteResource,
   onUploadResourceFile,
+  onSyncResourcesToMyDrive,
   onOpenPost,
   onOpenEmbedStage,
   onOpenShareQr,
@@ -402,10 +413,121 @@ export const TeachingResourcesHubModal: React.FC<
   const [coverUploadMsg, setCoverUploadMsg] = useState<string | null>(null);
   const [coverImgFailed, setCoverImgFailed] = useState(false);
   const [triedCoverFallback, setTriedCoverFallback] = useState(false);
+  const [isFolderConfigOpen, setIsFolderConfigOpen] = useState(false);
+  const [customDriveFolderInput, setCustomDriveFolderInput] = useState(() =>
+    readCustomResourcesDriveFolderId(),
+  );
+  const [savedCustomDriveFolderId, setSavedCustomDriveFolderId] = useState(() =>
+    readCustomResourcesDriveFolderId(),
+  );
+  const [driveFolderNotice, setDriveFolderNotice] = useState<{
+    text: string;
+    isError?: boolean;
+    folderUrl?: string;
+  } | null>(null);
+  const [isSyncingToMyDrive, setIsSyncingToMyDrive] = useState(false);
+  const [syncingSingleResourceId, setSyncingSingleResourceId] = useState<
+    string | null
+  >(null);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickDropFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+
+  const localOrUnsyncedResources = useMemo(() => {
+    if (!isTeacherAdmin) return [];
+    return resources.filter((res) => {
+      const hasLocalDoc = Boolean(
+        res.resourceUrl &&
+          /^\.?\/assets\//i.test(res.resourceUrl.trim()) &&
+          !/\.html(?:[?#].*)?$/i.test(res.resourceUrl.trim()),
+      );
+      const hasLocalCover = Boolean(
+        res.coverImageUrl && /^\.?\/assets\//i.test(res.coverImageUrl.trim()),
+      );
+      const unsyncedToSheet = hasRemoteResourcesTab && !res.rowIndex;
+      return hasLocalDoc || hasLocalCover || unsyncedToSheet;
+    });
+  }, [isTeacherAdmin, resources, hasRemoteResourcesTab]);
+
+  const handleSaveCustomDriveFolder = () => {
+    const raw = customDriveFolderInput.trim();
+    if (!raw) {
+      writeCustomResourcesDriveFolderId('');
+      setSavedCustomDriveFolderId('');
+      setDriveFolderNotice({
+        text: '已重設為自動偵測／建立 Google Drive「教學資源」資料夾。',
+      });
+      setIsFolderConfigOpen(false);
+      return;
+    }
+    const extracted = extractDriveFolderIdFromInput(raw);
+    if (!extracted) {
+      setDriveFolderNotice({
+        text: '請貼上有效的 Google Drive 資料夾分享連結或資料夾 ID。',
+        isError: true,
+      });
+      return;
+    }
+    writeCustomResourcesDriveFolderId(extracted);
+    setSavedCustomDriveFolderId(extracted);
+    setCustomDriveFolderInput(extracted);
+    setDriveFolderNotice({
+      text: `已綁定自訂 Google Drive 資料夾（${extracted.slice(0, 12)}…），後續上傳與同步將優先寫入此資料夾。`,
+      folderUrl: `https://drive.google.com/drive/folders/${encodeURIComponent(extracted)}`,
+    });
+    setIsFolderConfigOpen(false);
+  };
+
+  const handleBatchSyncToMyDrive = async () => {
+    if (!onSyncResourcesToMyDrive || localOrUnsyncedResources.length === 0) {
+      return;
+    }
+    setIsSyncingToMyDrive(true);
+    setDriveFolderNotice(null);
+    try {
+      const result = await onSyncResourcesToMyDrive(localOrUnsyncedResources);
+      setDriveFolderNotice({
+        text: result.warning
+          ? `已將 ${result.syncedCount} 筆資源存入「${result.folderName}」並同步至試算表。（${result.warning}）`
+          : `已成功將 ${result.syncedCount} 筆教學資源的檔案與封面存入您的 Google Drive「${result.folderName}」資料夾，並同步至 Google 試算表！`,
+        folderUrl: result.folderWebViewLink,
+      });
+    } catch (err: any) {
+      setDriveFolderNotice({
+        text: err?.message || '同步至 Google Drive「教學資源」資料夾失敗。',
+        isError: true,
+      });
+    } finally {
+      setIsSyncingToMyDrive(false);
+    }
+  };
+
+  const handleSingleSyncToMyDrive = async (target: TeachingResource) => {
+    if (!onSyncResourcesToMyDrive) return;
+    setSyncingSingleResourceId(target.id);
+    setDriveFolderNotice(null);
+    try {
+      const result = await onSyncResourcesToMyDrive([target]);
+      const updated = result.updatedResources.find((u) => u.id === target.id);
+      if (updated && readingResource?.id === target.id) {
+        setReadingResource(updated);
+      }
+      setDriveFolderNotice({
+        text: result.warning
+          ? `「${target.title}」已存入「${result.folderName}」與試算表。（${result.warning}）`
+          : `「${target.title}」的 PDF／封面已存入您的 Google Drive「${result.folderName}」資料夾並同步至試算表！`,
+        folderUrl: result.folderWebViewLink,
+      });
+    } catch (err: any) {
+      setDriveFolderNotice({
+        text: err?.message || '存進 Google Drive「教學資源」資料夾失敗。',
+        isError: true,
+      });
+    } finally {
+      setSyncingSingleResourceId(null);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1889,6 +2011,125 @@ export const TeachingResourcesHubModal: React.FC<
                 </div>
               )}
 
+            {/* Admin Google Drive「教學資源」資料夾與雲端移轉控制列 */}
+            {isTeacherAdmin && (
+              <div className="px-4 py-3 bg-white border border-stone-200 rounded-xl space-y-2.5 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <FolderOpen className="w-4 h-4 text-[#1E3A8A] shrink-0 mt-0.5 sm:mt-0" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-stone-900">
+                        雲端存放位置：Google Drive「教學資源」資料夾
+                      </div>
+                      <div className="text-[11px] text-stone-500">
+                        {savedCustomDriveFolderId
+                          ? `已指定資料夾 ID：${savedCustomDriveFolderId.slice(0, 14)}…（PDF 與封面圖皆集中於此）`
+                          : '自動對應您的「教學資源」資料夾，PDF 電子書與封面圖集中存放不分散。'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsFolderConfigOpen((prev) => !prev)}
+                      className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {savedCustomDriveFolderId
+                          ? '變更 Drive 資料夾'
+                          : '指定 Drive 資料夾'}
+                      </span>
+                    </button>
+
+                    {onSyncResourcesToMyDrive &&
+                      localOrUnsyncedResources.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleBatchSyncToMyDrive()}
+                          disabled={isSyncingToMyDrive || isSyncing}
+                          className="min-h-[34px] px-3 py-1 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          {isSyncingToMyDrive ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isSyncingToMyDrive
+                              ? '上傳與同步中...'
+                              : `將 ${localOrUnsyncedResources.length} 筆存進我的「教學資源」`}
+                          </span>
+                        </button>
+                      )}
+                  </div>
+                </div>
+
+                {isFolderConfigOpen && (
+                  <div className="pt-2 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input
+                      type="text"
+                      value={customDriveFolderInput}
+                      onChange={(e) => setCustomDriveFolderInput(e.target.value)}
+                      placeholder="貼上 Google Drive「教學資源」資料夾網址或 ID（留空則自動偵測）"
+                      className="flex-1 min-h-[36px] px-3 py-1 text-xs bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleSaveCustomDriveFolder}
+                        className="min-h-[36px] px-3 py-1 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>套用</span>
+                      </button>
+                      {savedCustomDriveFolderId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomDriveFolderInput('');
+                            writeCustomResourcesDriveFolderId('');
+                            setSavedCustomDriveFolderId('');
+                            setIsFolderConfigOpen(false);
+                            setDriveFolderNotice({
+                              text: '已恢復為自動偵測「教學資源」資料夾。',
+                            });
+                          }}
+                          className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-600 bg-stone-100 rounded-lg hover:bg-stone-200"
+                        >
+                          清除設定
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {driveFolderNotice && (
+                  <div
+                    className={`px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+                      driveFolderNotice.isError
+                        ? 'bg-red-50 border-red-200 text-red-900'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    }`}
+                  >
+                    <span>{driveFolderNotice.text}</span>
+                    {driveFolderNotice.folderUrl && (
+                      <a
+                        href={driveFolderNotice.folderUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#1E3A8A] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <span>開啟 Drive 資料夾</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Admin 1-Step Quick PDF Drop & Categorize Strip */}
             {isTeacherAdmin && onUploadResourceFile && (
               <div
@@ -2155,18 +2396,54 @@ export const TeachingResourcesHubModal: React.FC<
               </div>
 
               {isTeacherAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = readingResource;
-                    setReadingResource(null);
-                    handleOpenEditModal(target);
-                  }}
-                  className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>編輯此資源</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onSyncResourcesToMyDrive &&
+                    ((readingResource.resourceUrl &&
+                      /^\.?\/assets\//i.test(
+                        readingResource.resourceUrl.trim(),
+                      ) &&
+                      !/\.html(?:[?#].*)?$/i.test(
+                        readingResource.resourceUrl.trim(),
+                      )) ||
+                      (readingResource.coverImageUrl &&
+                        /^\.?\/assets\//i.test(
+                          readingResource.coverImageUrl.trim(),
+                        )) ||
+                      (hasRemoteResourcesTab && !readingResource.rowIndex)) && (
+                      <button
+                        type="button"
+                        disabled={syncingSingleResourceId === readingResource.id}
+                        onClick={() =>
+                          void handleSingleSyncToMyDrive(readingResource)
+                        }
+                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-[#EFF4FA] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        {syncingSingleResourceId === readingResource.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CloudUpload className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {syncingSingleResourceId === readingResource.id
+                            ? '存入中...'
+                            : '存進我的「教學資源」'}
+                        </span>
+                      </button>
+                    )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = readingResource;
+                      setReadingResource(null);
+                      handleOpenEditModal(target);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>編輯此資源</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>

@@ -117,6 +117,7 @@ import {
 } from './services/googleAuth';
 import {
   DriveUploadResult,
+  resolveTeachingResourcesDriveFolder,
   uploadTeachingResourceFileToDrive,
 } from './services/driveUpload';
 import {
@@ -4554,6 +4555,212 @@ function MainKnowledgeBaseApp() {
     }
   };
 
+  const handleSyncResourcesToMyDriveAndSheet = async (
+    targetResources: TeachingResource[],
+  ): Promise<{
+    syncedCount: number;
+    folderName: string;
+    folderWebViewLink: string;
+    updatedResources: TeachingResource[];
+    warning?: string;
+  }> => {
+    const isLocalAssetUrl = (raw?: string): boolean => {
+      if (!raw) return false;
+      const trimmed = raw.trim();
+      return (
+        /^\.?\/assets\//i.test(trimmed) &&
+        !/\.html(?:[?#].*)?$/i.test(trimmed)
+      );
+    };
+
+    const sanitizeFileStem = (raw: string): string => {
+      const cleaned = raw
+        .replace(/[<>:"/\\|?*\s]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 60);
+      return cleaned || 'teaching_resource';
+    };
+
+    const fetchLocalAssetFile = async (
+      assetUrl: string,
+      titleStem: string,
+      fallbackExt: string,
+      fallbackMime: string,
+    ): Promise<File> => {
+      const resolvedUrl = new URL(assetUrl, window.location.href).toString();
+      const res = await fetch(resolvedUrl);
+      if (!res.ok) {
+        throw new Error(`無法讀取站內檔案 (${assetUrl})，請稍後再試。`);
+      }
+      const blob = await res.blob();
+      const extMatch = assetUrl.match(/\.([a-z0-9]+)(?:[?#].*)?$/i);
+      const ext = extMatch?.[1]?.toLowerCase() || fallbackExt;
+      const mimeType =
+        blob.type && blob.type !== 'application/octet-stream'
+          ? blob.type
+          : fallbackMime;
+      return new File([blob], `${titleStem}.${ext}`, {type: mimeType});
+    };
+
+    let token = getAccessToken();
+    if (!token) {
+      const authResult = await handleSignIn();
+      token = authResult?.accessToken || getAccessToken();
+      if (!token) {
+        throw new Error(
+          '請先完成 Google 帳號授權，才能將檔案存進您的 Google Drive「教學資源」資料夾與試算表。',
+        );
+      }
+    }
+
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const resolvedFolder = await resolveTeachingResourcesDriveFolder(token);
+      const targetId = resolveActiveTargetSheetId();
+
+      let activeMeta: SpreadsheetMeta | null = null;
+      let resourcesTabName = 'Resources';
+      let existingRemoteResources: TeachingResource[] = [];
+      let headerRow: unknown[] | undefined;
+
+      if (targetId) {
+        activeMeta =
+          sheetMeta && sheetMeta.spreadsheetId === targetId
+            ? sheetMeta
+            : await fetchSpreadsheetMeta(targetId, token);
+        const ensured = await ensureResourcesTabExists(
+          activeMeta.spreadsheetId,
+          activeMeta.tabs,
+          token,
+        );
+        activeMeta = {
+          ...activeMeta,
+          tabs: ensured.tabs,
+        };
+        resourcesTabName = ensured.tabName;
+        const remoteRes = await fetchResourcesFromSheetsApi(
+          activeMeta.spreadsheetId,
+          ensured.tabs,
+          token,
+        );
+        existingRemoteResources = remoteRes.resources;
+        headerRow = remoteRes.headerRow;
+      }
+
+      const updatedResources: TeachingResource[] = [];
+      for (const item of targetResources) {
+        const stem = sanitizeFileStem(item.title);
+        let nextResourceUrl = item.resourceUrl || '';
+        let nextCoverUrl = item.coverImageUrl || '';
+
+        if (isLocalAssetUrl(nextResourceUrl)) {
+          const pdfFile = await fetchLocalAssetFile(
+            nextResourceUrl,
+            stem,
+            'pdf',
+            'application/pdf',
+          );
+          const uploadedDoc = await uploadTeachingResourceFileToDrive(
+            pdfFile,
+            token,
+          );
+          nextResourceUrl = uploadedDoc.webViewLink;
+        }
+
+        if (isLocalAssetUrl(nextCoverUrl)) {
+          const coverFile = await fetchLocalAssetFile(
+            nextCoverUrl,
+            `${stem}_封面`,
+            'png',
+            'image/png',
+          );
+          const uploadedCover = await uploadTeachingResourceFileToDrive(
+            coverFile,
+            token,
+          );
+          nextCoverUrl = uploadedCover.directImageUrl;
+        }
+
+        const updatedItem: TeachingResource = {
+          ...item,
+          resourceUrl: nextResourceUrl,
+          coverImageUrl: nextCoverUrl,
+        };
+
+        if (activeMeta) {
+          const matchedRow =
+            updatedItem.rowIndex ||
+            existingRemoteResources.find((r) => r.id === updatedItem.id)
+              ?.rowIndex;
+          if (matchedRow) {
+            await updateResourceInSheet(
+              activeMeta.spreadsheetId,
+              resourcesTabName,
+              matchedRow,
+              updatedItem,
+              token,
+              headerRow,
+            );
+          } else {
+            await appendResourceToSheet(
+              activeMeta.spreadsheetId,
+              resourcesTabName,
+              updatedItem,
+              token,
+              headerRow,
+            );
+          }
+        }
+        updatedResources.push(updatedItem);
+      }
+
+      if (activeMeta) {
+        const refreshed = await fetchResourcesFromSheetsApi(
+          activeMeta.spreadsheetId,
+          activeMeta.tabs,
+          token,
+        );
+        const mergedRefreshed = mergeBuiltInTeachingResources(
+          refreshed.resources,
+          dismissedSeedResourceIdsRef.current,
+        );
+        setSheetMeta({
+          ...activeMeta,
+          activeTab: publicTabName || activeMeta.activeTab,
+        });
+        setDataSourceMode('sheets-api');
+        setHasRemoteResourcesTab(true);
+        setResources(mergedRefreshed);
+        writeLocalResourcesCache(activeMeta.spreadsheetId, mergedRefreshed);
+      } else {
+        const updatedMap = new Map(updatedResources.map((u) => [u.id, u]));
+        setResources((prev) => {
+          const next = prev.map((r) => updatedMap.get(r.id) || r);
+          writeLocalResourcesCache(targetId, next);
+          return next;
+        });
+      }
+
+      return {
+        syncedCount: updatedResources.length,
+        folderName: resolvedFolder.folderName,
+        folderWebViewLink: resolvedFolder.webViewLink,
+        updatedResources,
+        warning: resolvedFolder.permissionWarning,
+      };
+    } catch (err: any) {
+      if (isSheetsAuthExpired(err)) {
+        clearAccessToken();
+        setHasAccessToken(false);
+        throw new Error('Google 授權已過期，請重新授權後再試一次。');
+      }
+      throw err;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleSelectAssessmentTab = async (tabName: string) => {
     const cleanTab = tabName.trim() || DEFAULT_ASSESSMENT_TAB_NAME;
     const targetId = resolveActiveTargetSheetId();
@@ -6755,6 +6962,7 @@ function MainKnowledgeBaseApp() {
         onSaveResource={handleSaveResource}
         onDeleteResource={handleDeleteResource}
         onUploadResourceFile={handleUploadResourceFile}
+        onSyncResourcesToMyDrive={handleSyncResourcesToMyDriveAndSheet}
         onOpenPost={(targetPost) => setActivePost(targetPost)}
         onOpenEmbedStage={(url, title) => {
           if (url.includes('ximen-scratch.html')) {
