@@ -904,7 +904,7 @@ export const InteractiveTopicsHubModal: React.FC<
             )}
 
             {isTeacherAdmin && !hasRemoteTopicsTab && (
-              <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
+              <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700 snap-start scroll-mt-3">
                 <span>
                   尚未建立試算表{' '}
                   <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">
@@ -941,7 +941,7 @@ export const InteractiveTopicsHubModal: React.FC<
               hasRemoteTopicsTab &&
               !hasAccessToken &&
               Boolean(spreadsheetId) && (
-                <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700">
+                <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700 snap-start scroll-mt-3">
                   <span>
                     重新整理後需重新授權 Google 寫入權限，才可新增或編輯雲端互動專題。
                   </span>
@@ -979,7 +979,7 @@ export const InteractiveTopicsHubModal: React.FC<
               <div className="space-y-6">
                 {groupedTopicSections.map((sec) => (
                   <section key={sec.category} className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
                       <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                         {sec.category}
                       </h2>
@@ -1008,7 +1008,7 @@ export const InteractiveTopicsHubModal: React.FC<
                             <div>
                               <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
                               {hasCover && (
-                                <div className="max-md:aspect-[2/1] aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
+                                <div className="aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
                                   <img
                                     src={normalizedCover}
                                     alt={topic.title}

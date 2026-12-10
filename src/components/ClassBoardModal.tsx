@@ -610,7 +610,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 
           {/* Owner Setup / Google Sheet Tab Status Banner */}
           {canManage && (!spreadsheetId || !hasClassBoardTab || !hasAccessToken) && (
-            <div className="p-4 rounded-xl bg-white border border-[var(--site-primary-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="p-4 rounded-xl bg-white border border-[var(--site-primary-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs snap-start scroll-mt-3">
               <div className="space-y-1 min-w-0">
                 <div className="font-semibold text-stone-950 flex items-center gap-1.5">
                   <Sheet className="w-4 h-4 text-[var(--site-primary)] shrink-0" />
@@ -655,7 +655,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           {canManage && isEditorOpen && (
             <form
               onSubmit={handleSave}
-              className="bg-white border-2 border-[var(--site-primary-border)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs"
+              className="bg-white border-2 border-[var(--site-primary-border)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs snap-start scroll-mt-3"
             >
               <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
                 <h3 className="font-editorial text-base font-bold text-stone-950">
@@ -907,7 +907,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           )}
 
           {/* Active Category Section Header */}
-          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200 snap-start scroll-mt-3">
+          <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-stone-200 snap-start snap-always scroll-mt-3">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                 {currentMeta.label}
@@ -923,7 +923,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 
           {/* Interactive Calendar View when activeCategory === '行事曆' */}
           {activeCategory === '行事曆' && (
-            <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
+            <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3 snap-start scroll-mt-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-editorial text-base font-bold text-stone-950">
                   {calendarCursor.year} 年 {calendarCursor.month + 1} 月行事曆

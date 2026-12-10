@@ -876,7 +876,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <div className="space-y-6">
                     {visibleSections.map((grp) => (
                       <section key={grp.topic} className="space-y-3">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
+                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
                           <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                             {grp.topic}
                           </h2>

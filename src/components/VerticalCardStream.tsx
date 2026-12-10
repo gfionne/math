@@ -46,20 +46,35 @@ export function VerticalCardStream<T>({
     if (!container || container.children.length === 0) return;
 
     const scrollParent = findVerticalScrollParent(container);
-    if (scrollParent && scrollParent.scrollTop <= 14 && !snapFirstCard) {
-      setFocusedIndex((prev) => (prev === 0 ? prev : 0));
-      return;
-    }
-
     const viewportTop = scrollParent
       ? scrollParent.getBoundingClientRect().top
       : 0;
     const viewportHeight = scrollParent
       ? scrollParent.clientHeight
       : window.innerHeight;
+    const containerRect = container.getBoundingClientRect();
+
+    if (
+      containerRect.bottom < viewportTop + viewportHeight * 0.1 ||
+      containerRect.top > viewportTop + viewportHeight * 0.78
+    ) {
+      setFocusedIndex((prev) => (prev === -1 ? prev : -1));
+      return;
+    }
+
+    if (
+      scrollParent &&
+      scrollParent.scrollTop <= 14 &&
+      !snapFirstCard &&
+      containerRect.top <= viewportTop + viewportHeight * 0.55
+    ) {
+      setFocusedIndex((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+
     const focalY = viewportTop + viewportHeight * 0.36;
 
-    let closestIdx = 0;
+    let closestIdx = -1;
     let closestDist = Infinity;
 
     const children = container.children;
@@ -74,7 +89,9 @@ export function VerticalCardStream<T>({
       }
     }
 
-    setFocusedIndex((prev) => (prev === closestIdx ? prev : closestIdx));
+    const resolvedIdx =
+      closestDist <= viewportHeight * 0.48 ? closestIdx : -1;
+    setFocusedIndex((prev) => (prev === resolvedIdx ? prev : resolvedIdx));
   }, [snapFirstCard]);
 
   useEffect(() => {

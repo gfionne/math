@@ -1448,7 +1448,7 @@ export const TeachingResourcesHubModal: React.FC<
                 theme: coverTheme,
               }}
             />
-            <div className="p-4 sm:p-5 pb-0 space-y-2 sm:space-y-3">
+            <div className="px-4 pt-3.5 pb-0 sm:p-5 sm:pb-0 space-y-1.5 sm:space-y-2.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
                 <span className="text-[#1E3A8A] font-semibold">
                   {formatResourceGradeBand(res.gradeBand)}
@@ -1503,7 +1503,7 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2.5 sm:pt-3 mt-2.5 sm:mt-4 border-t border-stone-100 space-y-2 sm:space-y-3">
+          <div className="px-4 pb-3.5 pt-2.5 mt-2 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-2 sm:space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
               <span className="truncate">{res.author}</span>
               <span className="font-mono-tabular shrink-0">{res.publishedAt}</span>
@@ -2136,7 +2136,7 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
           viewMode === 'cards'
-            ? 'snap-y snap-proximity scroll-smooth'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
             : ''
         }`}
       >
@@ -2248,7 +2248,7 @@ export const TeachingResourcesHubModal: React.FC<
                     handleOpenCreateModal(droppedFile);
                   }
                 }}
-                className={`rounded-xl border border-dashed px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                className={`rounded-xl border border-dashed px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors snap-start scroll-mt-3 ${
                   isDraggingQuickDrop
                     ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
                     : 'bg-white border-stone-300 hover:border-[#1E3A8A]/50'
@@ -2310,7 +2310,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <div className="space-y-6">
                   {groupedDirectorySections.map((section) => (
                     <section key={section.id} id={`hub-sec-${section.id}`} className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
                         <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                           {section.fullLabel}
                         </h2>
