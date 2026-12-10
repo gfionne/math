@@ -195,6 +195,32 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     isPinned: true,
   },
   {
+    id: 'res-aigc-to-xr-steam-2026',
+    title: '點亮課堂的跨域魔法：從 AIGC 到 XR 的 STEAM 教案',
+    gradeBand: '跨年級通用',
+    resourceType: '研習心得筆記',
+    sourceOrigin: '研習筆記',
+    topicTags: '跨領域 STEAM, AI 融入教學, 素養導向, 數位工具',
+    summary:
+      '整理自115/09/06臺北市STEAM教師團專題講座（國立臺北科技大學互動設計系/所曹篠玥教授主講），涵蓋LED多屏展演與白天戶外白底黑圖高對比設計、新莊保元宮VR《碳火之溪》性別包容與屏東五溝水客家聚落數位還原（米蘭MEET展演）、ChatGPT×Leonardo.ai×Meshy AI（Full body／White background／T-pose）2D轉3D工作流、AI零件協作與商用配樂授權界線、北科大×NVIDIA Omniverse與Audio2Face技術、鼠夾車實作誤差驗證、課堂AI討論歷程紀錄與Local AI資安治理，並附工作坊「作品二」實作規範。',
+    content: `## 研習整理說明
+
+本資源整理自 **115/09/06 臺北市 STEAM 教師團專題講座**（主講：國立臺北科技大學互動設計系/所專任教授、廣達文教基金會董事、巨弘電子獨立董事 **曹篠玥 教授**），聚焦如何融合美感、科技、性別包容與元宇宙體驗，將生成式 AI 與 XR 技術轉化為課堂可落地的跨域創客教案。
+
+### 電子書章節目錄導覽
+
+1. **第 2 頁**：文化轉譯與多媒體／VR 科技之在地應用
+2. **第 3 頁**：AIGC 角色與 3D 建模工作流、智財權暨 XR 中心技術
+3. **第 4 頁**：STEAM Maker 實務演進與課堂 AI 資安管理
+4. **第 5 頁**：課程革新方向、工作坊作業規範與講者資訊`,
+    resourceUrl: './assets/ebooks/aigc-to-xr-steam-2026.pdf',
+    coverImageUrl: './assets/ebooks/aigc-to-xr-steam-2026-cover.png',
+    author: 'pes huang',
+    publishedAt: '2026-09-06',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
     id: 'res-geogebra-elementary-collection',
     title: 'GeoGebra 國小數學幾何與分數動態操作精選集',
     gradeBand: '跨年級通用',
