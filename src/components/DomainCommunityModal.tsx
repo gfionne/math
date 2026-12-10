@@ -815,7 +815,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 : ''
             }`}
           >
-            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
                 {visibleSections.length === 0 ? (
                   <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto my-8">
                     <BookOpen className="w-8 h-8 text-[var(--site-primary)] mx-auto" />
@@ -928,7 +928,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                     className={`h-1.5 w-full shrink-0 ${postAccent.barClass}`}
                                   />
                                   {hasCover ? (
-                                    <div className="aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
+                                    <div className="aspect-[16/10] sm:aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
                                       <img
                                         src={normalizedCover}
                                         alt={post.title}
@@ -983,7 +983,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                   ) : null}
 
                                   <div className="p-5 pb-3 space-y-2.5">
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-stone-500">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
                                       <span
                                         className={`font-semibold ${postAccent.textClass}`}
                                       >
@@ -1004,18 +1004,18 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                         <>
                                           <span aria-hidden="true">·</span>
                                           <span className="text-amber-800 font-semibold inline-flex items-center gap-1">
-                                            <Lock className="w-3 h-3" />
+                                            <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                                             限西門教師
                                           </span>
                                         </>
                                       )}
                                     </div>
 
-                                    <h3 className="font-editorial text-lg font-bold text-stone-950 leading-snug group-hover:text-[var(--site-primary)] transition-colors">
+                                    <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 leading-snug group-hover:text-[var(--site-primary)] transition-colors">
                                       {post.title}
                                     </h3>
 
-                                    <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                                    <p className="text-[16px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
                                       {formatSummaryPreview(post.summary) ||
                                         '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'}
                                     </p>
@@ -1023,10 +1023,10 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                 </div>
 
                                 <div
-                                  className="px-5 pb-5 pt-3 border-t border-stone-200/80 space-y-3"
+                                  className="px-5 pb-4 sm:pb-5 pt-3 border-t border-stone-200/80 space-y-2.5 sm:space-y-3"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  <div className="flex items-center justify-between gap-2 text-xs text-stone-500">
+                                  <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
                                     <span className="truncate">
                                       {post.author}
                                     </span>
@@ -1040,9 +1040,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onOpenPostEbook(post)}
-                                        className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                        className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                                       >
-                                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                        <BookOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                                         <span>閱讀電子書</span>
                                       </button>
                                     )}
@@ -1055,9 +1055,9 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                           href={post.embedUrl}
                                           target="_blank"
                                           rel="noopener noreferrer"
-                                          className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                          className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                                         >
-                                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                          <ExternalLink className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                                           <span>附件</span>
                                         </a>
                                       )}
@@ -1065,19 +1065,19 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onSelectPost(post)}
-                                      className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                                      className={`min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                                         canOpenPostEbook
                                           ? 'text-stone-800 bg-[#F7F4EE] border border-stone-200 hover:bg-stone-200/70'
                                           : 'text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)]'
                                       }`}
                                     >
                                       {locked && (
-                                        <Lock className="w-3 h-3 shrink-0" />
+                                        <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0" />
                                       )}
                                       <span>
                                         {locked ? '請登入觀看' : '閱讀全文'}
                                       </span>
-                                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                                      <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                                     </button>
                                   </div>
                                 </div>

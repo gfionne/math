@@ -18,10 +18,7 @@ function findVerticalScrollParent(el: HTMLElement | null): HTMLElement | null {
   while (current) {
     const style = window.getComputedStyle(current);
     const overflowY = style.overflowY;
-    if (
-      (overflowY === 'auto' || overflowY === 'scroll') &&
-      current.scrollHeight > current.clientHeight + 2
-    ) {
+    if (overflowY === 'auto' || overflowY === 'scroll') {
       return current;
     }
     current = current.parentElement;
@@ -52,11 +49,12 @@ export function VerticalCardStream<T>({
     const viewportHeight = scrollParent
       ? scrollParent.clientHeight
       : window.innerHeight;
+    const viewportBottom = viewportTop + viewportHeight;
     const containerRect = container.getBoundingClientRect();
 
     if (
-      containerRect.bottom < viewportTop + viewportHeight * 0.1 ||
-      containerRect.top > viewportTop + viewportHeight * 0.78
+      containerRect.bottom < viewportTop + viewportHeight * 0.08 ||
+      containerRect.top > viewportTop + viewportHeight * 0.85
     ) {
       setFocusedIndex((prev) => (prev === -1 ? prev : -1));
       return;
@@ -66,31 +64,39 @@ export function VerticalCardStream<T>({
       scrollParent &&
       scrollParent.scrollTop <= 14 &&
       !snapFirstCard &&
-      containerRect.top <= viewportTop + viewportHeight * 0.55
+      containerRect.top <= viewportTop + viewportHeight * 0.58
     ) {
       setFocusedIndex((prev) => (prev === 0 ? prev : 0));
       return;
     }
 
-    const focalY = viewportTop + viewportHeight * 0.36;
+    const focalY = viewportTop + viewportHeight * 0.42;
 
-    let closestIdx = -1;
-    let closestDist = Infinity;
+    let bestIdx = -1;
+    let bestVisible = 0;
+    let bestDist = Infinity;
 
     const children = container.children;
     for (let i = 0; i < children.length; i++) {
       const child = children[i] as HTMLElement;
       const rect = child.getBoundingClientRect();
+      const visibleH = Math.max(
+        0,
+        Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop),
+      );
       const midY = rect.top + rect.height / 2;
       const dist = Math.abs(midY - focalY);
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestIdx = i;
+      if (
+        visibleH > bestVisible + 8 ||
+        (Math.abs(visibleH - bestVisible) <= 8 && dist < bestDist)
+      ) {
+        bestVisible = visibleH;
+        bestDist = dist;
+        bestIdx = i;
       }
     }
 
-    const resolvedIdx =
-      closestDist <= viewportHeight * 0.48 ? closestIdx : -1;
+    const resolvedIdx = bestVisible > 24 ? bestIdx : -1;
     setFocusedIndex((prev) => (prev === resolvedIdx ? prev : resolvedIdx));
   }, [snapFirstCard]);
 
@@ -153,11 +159,11 @@ export function VerticalCardStream<T>({
         return (
           <div
             key={getKey(item, idx)}
-            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[54dvh] md:min-h-0 max-md:[&_h3]:text-[19px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[14px] max-md:[&_p]:leading-[1.6] max-md:[&_p]:line-clamp-2 md:[&_p]:line-clamp-3 ${
+            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[68dvh] md:min-h-0 max-md:[&_h3]:text-[22px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[16px] max-md:[&_p]:leading-[1.68] max-md:[&_p]:line-clamp-3 md:[&_p]:line-clamp-3 ${
               shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
             } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
               items.length > 1 && !isFocused
-                ? 'max-md:scale-[0.955] max-md:opacity-75'
+                ? 'max-md:scale-[0.985] max-md:opacity-80'
                 : 'max-md:scale-100 max-md:opacity-100'
             }`}
           >

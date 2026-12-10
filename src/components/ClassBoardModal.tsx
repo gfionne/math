@@ -572,7 +572,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
             : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
           {errorMessage && (
             <div
               role="alert"
@@ -1204,15 +1204,15 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                     <div className="p-5 space-y-2.5 flex-1 flex flex-col justify-between">
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="space-y-1 min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs">
                             <span className="font-mono-tabular font-semibold text-[var(--site-primary)]">
                               {item.date}
                               {item.endDate ? ` ~ ${item.endDate}` : ''}
                             </span>
                             {item.isPinned && (
                               <span className="inline-flex items-center gap-1 text-[#9A3412] font-semibold">
-                                <Pin className="w-3 h-3" />
+                                <Pin className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                                 <span>置頂</span>
                               </span>
                             )}
@@ -1222,7 +1222,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                               </span>
                             )}
                           </div>
-                          <h3 className="font-editorial text-lg font-bold text-stone-950 break-words leading-snug">
+                          <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 break-words leading-snug">
                             {item.title}
                           </h3>
                         </div>
@@ -1269,13 +1269,13 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                       </div>
 
                       {item.summary && (
-                        <p className="text-xs sm:text-sm font-medium text-stone-700">
+                        <p className="text-[16px] sm:text-sm font-medium text-stone-700">
                           {item.summary}
                         </p>
                       )}
 
                       {item.content && (
-                        <div className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
+                        <div className="text-[15px] sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
                           {item.content}
                         </div>
                       )}
@@ -1295,21 +1295,21 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                                   ),
                                 )
                               }
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors"
+                              className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors"
                             >
-                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                              <BookOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                               <span>閱讀電子書</span>
                             </button>
                             <a
                               href={item.fileUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors"
+                              className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors"
                             >
                               {activeCategory === '檔案下載' ? (
-                                <Download className="w-3.5 h-3.5 shrink-0" />
+                                <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                               ) : (
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                <ExternalLink className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                               )}
                               <span>{item.fileLabel || '另開檔案'}</span>
                             </a>
@@ -1319,12 +1319,12 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                             href={item.fileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] inline-flex items-center gap-1.5 transition-colors"
                           >
                             {activeCategory === '檔案下載' ? (
-                              <Download className="w-3.5 h-3.5 shrink-0" />
+                              <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                             ) : (
-                              <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                              <Paperclip className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                             )}
                             <span>
                               {item.fileLabel || '開啟 / 下載附件檔案'}

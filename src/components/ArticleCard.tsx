@@ -120,7 +120,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </div>
         </div>
       ) : hasCover ? (
-        <div className="aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
+        <div className="aspect-[16/10] sm:aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
           <img
             src={currentImgSrc}
             alt={post.title}
@@ -173,7 +173,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-2.5">
           {/* Unboxed High-Contrast Category & Metadata Row */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2 border-b border-[var(--site-divider)] text-xs min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs min-w-0">
             <span
               className={`font-bold tracking-wide truncate min-w-0 ${
                 isDarkTemplate ? 'text-[var(--site-primary-text)]' : accent.textClass
@@ -185,7 +185,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               {isLocked && (
                 <>
                   <span className="font-sans font-semibold text-amber-600 inline-flex items-center gap-1">
-                    <Lock className="w-3 h-3" />
+                    <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                     <span>已鎖定</span>
                   </span>
                   <span aria-hidden="true">·</span>
@@ -215,7 +215,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 
           <h3
             className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] text-balance line-clamp-2 ${
-              spotlightMode ? 'text-xl' : 'text-[19px]'
+              spotlightMode ? 'text-[22px] sm:text-xl' : 'text-[22px] sm:text-[19px]'
             }`}
           >
             <button
@@ -231,7 +231,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </h3>
 
           <p
-            className={`text-sm text-[var(--site-ink-secondary)] leading-[1.65] ${
+            className={`text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] ${
               hasCover ? 'line-clamp-3' : 'line-clamp-5'
             }`}
           >
@@ -243,7 +243,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </p>
         </div>
 
-        <div className="pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-2 text-xs">
+        <div className="pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-2 text-[13px] sm:text-xs">
           <div className="text-[var(--site-ink-muted)] truncate min-w-0">
             <span className="font-medium text-[var(--site-ink-secondary)]">{post.author}</span>
             <span className="mx-1.5" aria-hidden="true">·</span>

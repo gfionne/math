@@ -365,7 +365,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
   const containerClass =
     variant === 'detail'
       ? `aspect-[16/9] w-full bg-stone-100 overflow-hidden rounded-xl border border-stone-200 shrink-0 ${className}`
-      : `aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
+      : `aspect-[16/10] sm:aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;
@@ -396,16 +396,16 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
           />
         </div>
         <div className="relative z-10 h-full w-full px-5 py-4 sm:px-6 sm:py-5 flex flex-col justify-between">
-          <div className="max-w-[82%] space-y-1.5">
+          <div className="max-w-[86%] space-y-1.5">
             {kicker && (
               <div
-                className={`text-[11px] sm:text-xs font-bold tracking-[0.12em] uppercase truncate ${theme.kickerColor}`}
+                className={`text-xs font-bold tracking-[0.1em] uppercase truncate ${theme.kickerColor}`}
               >
                 {kicker}
               </div>
             )}
             <div
-              className={`font-editorial text-lg sm:text-[22px] font-bold leading-snug line-clamp-2 ${
+              className={`font-editorial text-[20px] sm:text-[22px] font-bold leading-snug line-clamp-2 ${
                 isLight ? 'text-[#1C1917]' : 'text-white drop-shadow-2xs'
               }`}
             >
@@ -413,7 +413,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
             </div>
             {subtitle && (
               <div
-                className={`text-xs sm:text-[13px] leading-relaxed line-clamp-2 ${theme.subtitleColor}`}
+                className={`text-[13.5px] sm:text-[13px] leading-relaxed line-clamp-2 ${theme.subtitleColor}`}
               >
                 {subtitle}
               </div>
@@ -421,7 +421,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
           </div>
           {(footerLeft || footerRight) && (
             <div
-              className={`pt-2 border-t flex items-center justify-between gap-2 text-[11px] sm:text-xs ${
+              className={`pt-2 border-t flex items-center justify-between gap-2 text-xs ${
                 isLight
                   ? 'border-stone-900/15 text-stone-700'
                   : 'border-white/15 text-white/85'

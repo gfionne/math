@@ -644,7 +644,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             hoverZoom
           />
           <div className="p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">
               <span className="font-bold text-[var(--site-primary-text)] truncate">
                 {spotlightMode
                   ? `教學資源 · ${res.resourceType}`
@@ -662,25 +662,25 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
             <h3
               className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary-text)] transition-colors ${
-                spotlightMode ? 'text-xl' : 'text-[19px]'
+                spotlightMode ? 'text-[22px] sm:text-xl' : 'text-[22px] sm:text-[19px]'
               }`}
             >
               {res.title}
             </h3>
 
-            <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
+            <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
               {res.summary || '點擊開啟完整教材說明與互動電子書閱覽。'}
             </p>
 
             {res.topicTags && (
-              <div className="text-xs text-[var(--site-ink-muted)] truncate pt-0.5">
+              <div className="text-[13px] sm:text-xs text-[var(--site-ink-muted)] truncate pt-0.5">
                 {res.topicTags}
               </div>
             )}
           </div>
         </div>
 
-        <div className="px-5 pb-5 pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-3 text-xs">
+        <div className="px-5 pb-5 pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-3 text-[13px] sm:text-xs">
           <span className="text-[var(--site-ink-muted)] truncate">
             <span className="font-medium text-[var(--site-ink-secondary)]">{res.author}</span>
             <span aria-hidden="true" className="mx-1.5">
@@ -691,12 +691,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <span
             className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
               spotlightMode
-                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
                 : 'text-[var(--site-primary-text)]'
             }`}
           >
             <span>{isEbook ? '閱讀電子書' : '開啟精選資源'}</span>
-            <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>
       </article>
@@ -752,14 +752,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             hoverZoom
           />
           <div className="p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">
               <span className="font-bold text-[var(--site-primary-text)] truncate">
                 {spotlightMode
                   ? `互動專題 · ${topic.category}`
                   : topic.category}
               </span>
               <span className="font-mono-tabular text-[var(--site-ink-muted)] whitespace-nowrap shrink-0 inline-flex items-center gap-1">
-                {isLocked && <Lock className="w-3 h-3 text-amber-600" />}
+                {isLocked && <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-amber-600" />}
                 <span>
                   {isLocked
                     ? '已鎖定'
@@ -772,25 +772,25 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </span>
             </div>
 
-            <div className="text-xs text-[var(--site-ink-muted)] truncate">
+            <div className="text-[13px] sm:text-xs text-[var(--site-ink-muted)] truncate">
               {topic.kicker}
             </div>
 
             <h3
               className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary-text)] transition-colors ${
-                spotlightMode ? 'text-xl' : 'text-[19px]'
+                spotlightMode ? 'text-[22px] sm:text-xl' : 'text-[22px] sm:text-[19px]'
               }`}
             >
               {topic.title}
             </h3>
 
-            <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
+            <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
               {topic.summary || '點擊立即進入互動專題網頁與操作指引。'}
             </p>
           </div>
         </div>
 
-        <div className="px-5 pb-5 pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-3 text-xs">
+        <div className="px-5 pb-5 pt-3.5 border-t border-[var(--site-border)] flex items-center justify-between gap-3 text-[13px] sm:text-xs">
           <span className="text-[var(--site-ink-muted)] truncate">
             <span className="font-medium text-[var(--site-ink-secondary)]">{topic.author}</span>
             <span aria-hidden="true" className="mx-1.5">
@@ -801,17 +801,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           <span
             className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
               spotlightMode
-                ? 'px-3 py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
                 : 'text-[var(--site-primary-text)]'
             }`}
           >
-            {isLocked && <Lock className="w-3 h-3" />}
+            {isLocked && <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3" />}
             <span>
               {isLocked
                 ? '請登入觀看'
                 : topic.actionLabel || '開啟互動專題'}
             </span>
-            <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </span>
         </div>
       </article>
