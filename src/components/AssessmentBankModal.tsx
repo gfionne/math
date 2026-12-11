@@ -1131,7 +1131,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
       </div>
 
       {/* Main Scrollable Workspace */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch]">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
           {syncError && (
             <div

@@ -122,7 +122,7 @@ export function VerticalCardStream<T>({
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
-        updateFocusedCard();
+        onScroll();
       });
       resizeObserver.observe(container);
       if (scrollParent) resizeObserver.observe(scrollParent);

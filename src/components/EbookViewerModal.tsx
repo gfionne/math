@@ -771,6 +771,16 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   const [shouldRender, setShouldRender] = useState(!lazyVisibleOnly);
 
   useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!lazyVisibleOnly) {
       setShouldRender(true);
       return;
@@ -1047,6 +1057,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('thumbs');
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
+  const thumbsRef = useRef<Record<number, string>>({});
+  thumbsRef.current = thumbs;
   const [stageSize, setStageSize] = useState({width: 960, height: 640});
 
   // Sidebar Quick TOC Navigation states
@@ -1270,6 +1282,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setIsPermissionLocked(false);
     setPdfError(null);
     setPdfOutline([]);
+    thumbsRef.current = {};
     setThumbs({});
     setShowSidebar(shouldAutoOpenToc);
     setSidebarTab(initialToc.entries.length > 0 ? 'toc' : 'thumbs');
@@ -1815,11 +1828,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     pdfCorsFallback,
   ]);
 
-  // Cleanup pdfDoc when replaced or unmounted
+  // Cleanup pdfDoc page/font caches when replaced or unmounted (activeLoadingTask.destroy handles worker teardown)
   useEffect(() => {
     return () => {
       if (pdfDoc) {
-        void pdfDoc.cleanup().catch(() => {});
+        void pdfDoc.cleanup(false).catch(() => {});
       }
     };
   }, [pdfDoc]);
@@ -1962,13 +1975,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     void (async () => {
       for (let p = 1; p <= pdfDoc.numPages; p++) {
         if (cancelled) return;
-        if (thumbs[p]) continue;
+        if (thumbsRef.current[p]) continue;
+        let canvas: HTMLCanvasElement | null = null;
         try {
           const page = await pdfDoc.getPage(p);
           if (cancelled) return;
           const base = page.getViewport({scale: 1});
           const viewport = page.getViewport({scale: 360 / base.width});
-          const canvas = document.createElement('canvas');
+          canvas = document.createElement('canvas');
           canvas.width = Math.round(viewport.width);
           canvas.height = Math.round(viewport.height);
           const ctx =
@@ -1979,9 +1993,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           await page.render({canvas, canvasContext: ctx, viewport}).promise;
           if (cancelled) return;
           const url = canvas.toDataURL('image/jpeg', 0.88);
+          thumbsRef.current = {...thumbsRef.current, [p]: url};
           setThumbs((prev) => (prev[p] ? prev : {...prev, [p]: url}));
         } catch {
           // ignore thumbnail error
+        } finally {
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
         }
       }
     })();
@@ -1989,7 +2009,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [showSidebar, sidebarTab, pdfDoc, activeMode, thumbs]);
+  }, [showSidebar, sidebarTab, pdfDoc, activeMode]);
 
   // Track native Fullscreen API changes cleanly (when browser supports it)
   useEffect(() => {

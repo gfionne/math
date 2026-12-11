@@ -7194,26 +7194,26 @@ function MainKnowledgeBaseApp() {
       )}
 
       {/* Standalone Ebook / PDF Flipbook Reader for Journal & Domain Community Posts */}
-      <EbookViewerModal
-        resource={
-          viewingPostEbook ? journalPostToEbookResource(viewingPostEbook) : null
-        }
-        onClose={() => {
-          setCustomQrTarget(null);
-          setViewingPostEbook(null);
-        }}
-        onOpenShareQr={(url, title) => {
-          setCustomQrTarget({url, title});
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        hubShareUrl={
-          viewingPostEbook && typeof window !== 'undefined'
-            ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(viewingPostEbook.slug)}`
-            : ''
-        }
-        onRequestSchoolSignIn={handleSignIn}
-      />
+      {viewingPostEbook && (
+        <EbookViewerModal
+          resource={journalPostToEbookResource(viewingPostEbook)}
+          onClose={() => {
+            setCustomQrTarget(null);
+            setViewingPostEbook(null);
+          }}
+          onOpenShareQr={(url, title) => {
+            setCustomQrTarget({url, title});
+            setSiteQrTargetMode('current');
+            setSiteQrMode('modal');
+          }}
+          hubShareUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(viewingPostEbook.slug)}`
+              : ''
+          }
+          onRequestSchoolSignIn={handleSignIn}
+        />
+      )}
 
       <PresentationModeModal
         isOpen={isPresentationModeOpen}

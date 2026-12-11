@@ -24,6 +24,7 @@ import {
   GeometricMotifSvg,
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
+import {destroyPageFlipInstance} from '../utils/pageFlipCleanup';
 
 interface FlipBookBoundsRect {
   left: number;
@@ -99,17 +100,27 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
     const renderedOnceRef = useRef(false);
     const [rendering, setRendering] = useState(true);
 
-    // Render pages within +-5 of current spread; release distant canvases on large books (> 24 pages)
+    // Render pages within +-5 of current spread; release distant canvases (>9 pages away) to bound mobile GPU memory
     const distance = Math.abs(pageNumber - activePdfPage);
     const shouldMountRender =
-      numPages <= 24
+      numPages <= 14
         ? distance <= 5 || renderedOnceRef.current
         : distance <= 5;
 
     useEffect(() => {
+      const canvas = canvasRef.current;
+      return () => {
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+      };
+    }, []);
+
+    useEffect(() => {
       if (!shouldMountRender) {
         const canvas = canvasRef.current;
-        if (canvas && numPages > 24 && distance > 9) {
+        if (canvas && numPages > 14 && distance > 9) {
           canvas.width = 0;
           canvas.height = 0;
           renderedOnceRef.current = false;
@@ -406,6 +417,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   handleRef,
 }) => {
   const flipBookRef = useRef<FlipBookComponentRef | null>(null);
+  const activePageFlipRef = useRef<FlipBookApi | null>(null);
+  const isTornDownRef = useRef(false);
   const onPageChangeRef = useRef(onPageChange);
   onPageChangeRef.current = onPageChange;
 
@@ -455,7 +468,11 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   }, []);
 
   const ensureLeftFlipPatched = useCallback(() => {
+    if (isTornDownRef.current) return;
     const pf = flipBookRef.current?.pageFlip();
+    if (pf) {
+      activePageFlipRef.current = pf;
+    }
     const controller = pf?.getFlipController?.();
     const render = pf?.getRender?.();
     if (!controller || !render || controller.__pesPatchedLeftFlip) return;
@@ -494,8 +511,27 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     };
   }, []);
 
+  const isWideStage = stageSize.width >= 768;
+
+  // React clears flipBookRef.current before useEffect cleanup runs on unmount/remount,
+  // so capture the live PageFlip instance and deterministically destroy it on cleanup.
+  useEffect(() => {
+    isTornDownRef.current = false;
+    const mountedPf = flipBookRef.current?.pageFlip();
+    if (mountedPf) {
+      activePageFlipRef.current = mountedPf;
+    }
+    return () => {
+      isTornDownRef.current = true;
+      const pf = activePageFlipRef.current ?? flipBookRef.current?.pageFlip();
+      activePageFlipRef.current = null;
+      destroyPageFlipInstance(pf);
+    };
+  }, [resource.id, numPages, isWideStage]);
+
   const syncPageState = useCallback(
     (idx: number) => {
+      if (isTornDownRef.current) return;
       setCurrentFlipIdx(idx);
       const pdfPage = idx <= 0 ? 1 : idx > numPages ? numPages : idx;
       onPageChangeRef.current(pdfPage, idx, totalBookPages);
@@ -505,6 +541,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
   const handleFlip = useCallback(
     (e: {data?: number}) => {
+      if (isTornDownRef.current) return;
       if (typeof e?.data === 'number') {
         syncPageState(e.data);
       }
@@ -514,6 +551,14 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
   const handleInit = useCallback(
     (e: {data?: {page?: number; mode?: 'portrait' | 'landscape'}}) => {
+      const pf = flipBookRef.current?.pageFlip();
+      if (isTornDownRef.current) {
+        if (pf) destroyPageFlipInstance(pf);
+        return;
+      }
+      if (pf) {
+        activePageFlipRef.current = pf;
+      }
       ensureLeftFlipPatched();
       if (typeof e?.data?.page === 'number') {
         syncPageState(e.data.page);
@@ -527,6 +572,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
   const handleOrientationChange = useCallback(
     (e: {data?: 'portrait' | 'landscape'}) => {
+      if (isTornDownRef.current) return;
       ensureLeftFlipPatched();
       if (e?.data === 'portrait' || e?.data === 'landscape') {
         setOrientation(e.data);
@@ -593,7 +639,6 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const basePageHeight = Math.round(basePageWidth / safeAspect);
   const exactBookRatio = basePageWidth / basePageHeight;
 
-  const isWideStage = stageSize.width >= 768;
   const isShortViewport = stageSize.height < 460;
   const sideGutter = isWideStage ? 76 : stageSize.width >= 480 ? 84 : 16;
   const availW = Math.max(180, stageSize.width - sideGutter);
@@ -631,6 +676,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
   useEffect(() => {
     const rafId = window.requestAnimationFrame(() => {
+      if (isTornDownRef.current) return;
       const pf = flipBookRef.current?.pageFlip();
       pf?.getUI?.()?.update?.();
       pf?.getRender?.()?.update?.();

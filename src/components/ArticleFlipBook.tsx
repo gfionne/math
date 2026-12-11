@@ -21,6 +21,7 @@ import {
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
+import {destroyPageFlipInstance} from '../utils/pageFlipCleanup';
 
 interface FlipBookBoundsRect {
   left: number;
@@ -269,6 +270,8 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
   onOpenPostEbook,
 }) => {
   const flipBookRef = useRef<FlipBookComponentRef | null>(null);
+  const activePageFlipRef = useRef<FlipBookApi | null>(null);
+  const isTornDownRef = useRef(false);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [paperTheme, setPaperTheme] = useState<BookPaperTheme>('paper');
@@ -298,7 +301,22 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  useEffect(() => {
+    isTornDownRef.current = false;
+    const mountedPf = flipBookRef.current?.pageFlip();
+    if (mountedPf) {
+      activePageFlipRef.current = mountedPf;
+    }
+    return () => {
+      isTornDownRef.current = true;
+      const pf = activePageFlipRef.current ?? flipBookRef.current?.pageFlip();
+      activePageFlipRef.current = null;
+      destroyPageFlipInstance(pf);
+    };
+  }, [post.slug]);
+
   const handleFlip = useCallback((e: {data?: number}) => {
+    if (isTornDownRef.current) return;
     if (typeof e?.data === 'number') {
       setCurrentPageIdx(e.data);
     }
@@ -312,7 +330,11 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
    * swipes, and `flipPrev()`. Patch the controller once per instance.
    */
   const ensureLeftFlipPatched = useCallback(() => {
+    if (isTornDownRef.current) return;
     const pf = flipBookRef.current?.pageFlip();
+    if (pf) {
+      activePageFlipRef.current = pf;
+    }
     const controller = pf?.getFlipController?.();
     const render = pf?.getRender?.();
     if (!controller || !render || controller.__pesPatchedLeftFlip) return;
@@ -353,6 +375,14 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
 
   const handleInit = useCallback(
     (e: {data?: {page?: number; mode?: 'portrait' | 'landscape'}}) => {
+      const pf = flipBookRef.current?.pageFlip();
+      if (isTornDownRef.current) {
+        if (pf) destroyPageFlipInstance(pf);
+        return;
+      }
+      if (pf) {
+        activePageFlipRef.current = pf;
+      }
       ensureLeftFlipPatched();
       if (typeof e?.data?.page === 'number') {
         setCurrentPageIdx(e.data.page);
@@ -366,6 +396,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
 
   const handleOrientationChange = useCallback(
     (e: {data?: 'portrait' | 'landscape'}) => {
+      if (isTornDownRef.current) return;
       ensureLeftFlipPatched();
       if (e?.data === 'portrait' || e?.data === 'landscape') {
         setOrientation(e.data);
@@ -375,6 +406,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
   );
 
   const handleStateChange = useCallback((e: {data?: string}) => {
+    if (isTornDownRef.current) return;
     if (typeof e?.data === 'string') {
       setFlipStateLabel(e.data);
     }

@@ -1759,13 +1759,21 @@ export const TeachingResourcesHubModal: React.FC<
     );
   };
 
+  const hasSubModalOpen = Boolean(
+    readingResource || viewingEbook || (editorState.isOpen && isTeacherAdmin),
+  );
+
   return (
-    <div
-      className="fixed inset-0 z-[45] bg-[#FBF9F5] flex flex-col overflow-hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="resources-hub-title"
-    >
+    <>
+      <div
+        className={`fixed inset-0 z-[45] bg-[#FBF9F5] flex flex-col overflow-hidden ${
+          hasSubModalOpen ? 'pointer-events-none' : ''
+        }`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={hasSubModalOpen}
+        aria-labelledby="resources-hub-title"
+      >
       {/* Top Bar */}
       <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 sm:py-3 shrink-0">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -2134,9 +2142,9 @@ export const TeachingResourcesHubModal: React.FC<
       <div
         key={`hub-scroll-${viewMode}`}
         ref={scrollAreaRef}
-        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] ${
-          viewMode === 'cards'
-            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity scroll-smooth'
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
+          viewMode === 'cards' && !hasSubModalOpen
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
             : ''
         }`}
       >
@@ -2354,6 +2362,7 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
         </div>
+      </div>
 
       {/* Sub-Modal: Resource Detail / Reflection Reader */}
       {readingResource && (
@@ -3208,18 +3217,20 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       )}
       {/* Sub-Modal: Embedded Lightweight PDF / HTML5 Ebook Viewer */}
-      <EbookViewerModal
-        resource={viewingEbook}
-        initialPage={viewingEbookInitialPage}
-        onClose={() => {
-          setViewingEbook(null);
-          setViewingEbookInitialPage(null);
-        }}
-        onOpenShareQr={onOpenShareQr}
-        hubShareUrl={hubShareUrl}
-        onRequestSchoolSignIn={onRequestSheetsAuth}
-        renderNotes={(content) => <SafeMarkdownNotes content={content} />}
-      />
-    </div>
+      {viewingEbook && (
+        <EbookViewerModal
+          resource={viewingEbook}
+          initialPage={viewingEbookInitialPage}
+          onClose={() => {
+            setViewingEbook(null);
+            setViewingEbookInitialPage(null);
+          }}
+          onOpenShareQr={onOpenShareQr}
+          hubShareUrl={hubShareUrl}
+          onRequestSchoolSignIn={onRequestSheetsAuth}
+          renderNotes={(content) => <SafeMarkdownNotes content={content} />}
+        />
+      )}
+    </>
   );
 };
