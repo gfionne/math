@@ -245,7 +245,19 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const sectionHeaderRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
+  const spotlightSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    lockedAxis: 'x' | 'y' | null;
+    pointerId: number | null;
+    source: 'touch' | 'mouse';
+  } | null>(null);
+  const spotlightSuppressClickRef = useRef(false);
+  const spotlightSuppressTimerRef = useRef<number | null>(null);
   const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
+  const [spotlightDragOffsetPx, setSpotlightDragOffsetPx] = useState(0);
+  const [isSpotlightDragging, setIsSpotlightDragging] = useState(false);
   const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
   const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
@@ -595,7 +607,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       safeActiveChannel !== 'all' ||
       spotlightCount <= 1 ||
       isSpotlightPaused ||
-      isSpotlightHovering
+      isSpotlightHovering ||
+      isSpotlightDragging
     ) {
       return;
     }
@@ -608,9 +621,117 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     spotlightCount,
     isSpotlightPaused,
     isSpotlightHovering,
+    isSpotlightDragging,
     spotlightSlideIndex,
     advanceSpotlightRight,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (spotlightSuppressTimerRef.current !== null) {
+        window.clearTimeout(spotlightSuppressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const suppressSpotlightClickBriefly = useCallback(() => {
+    spotlightSuppressClickRef.current = true;
+    if (spotlightSuppressTimerRef.current !== null) {
+      window.clearTimeout(spotlightSuppressTimerRef.current);
+    }
+    spotlightSuppressTimerRef.current = window.setTimeout(() => {
+      spotlightSuppressClickRef.current = false;
+      spotlightSuppressTimerRef.current = null;
+    }, 280);
+  }, []);
+
+  const beginSpotlightSwipe = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+      source: 'touch' | 'mouse',
+      pointerId: number | null = null,
+    ) => {
+      if (spotlightCount <= 1) return;
+      if (spotlightSuppressTimerRef.current !== null) {
+        window.clearTimeout(spotlightSuppressTimerRef.current);
+        spotlightSuppressTimerRef.current = null;
+      }
+      spotlightSuppressClickRef.current = false;
+      spotlightSwipeRef.current = {
+        startX: clientX,
+        startY: clientY,
+        startTime: Date.now(),
+        lockedAxis: null,
+        pointerId,
+        source,
+      };
+    },
+    [spotlightCount],
+  );
+
+  const moveSpotlightSwipe = useCallback(
+    (clientX: number, clientY: number) => {
+      const swipe = spotlightSwipeRef.current;
+      if (!swipe || spotlightCount <= 1) return;
+
+      const dx = clientX - swipe.startX;
+      const dy = clientY - swipe.startY;
+
+      if (!swipe.lockedAxis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+          swipe.lockedAxis = 'x';
+          setIsSpotlightDragging(true);
+          spotlightSuppressClickRef.current = true;
+        } else {
+          swipe.lockedAxis = 'y';
+          return;
+        }
+      }
+
+      if (swipe.lockedAxis === 'x') {
+        const isDampedRightAtStart =
+          spotlightSlideIndex % spotlightCount === 0 && dx > 0;
+        const clampedDx = isDampedRightAtStart ? dx * 0.35 : dx;
+        setSpotlightDragOffsetPx(clampedDx);
+      }
+    },
+    [spotlightCount, spotlightSlideIndex],
+  );
+
+  const endSpotlightSwipe = useCallback(
+    (clientX: number) => {
+      const swipe = spotlightSwipeRef.current;
+      spotlightSwipeRef.current = null;
+      if (!swipe) return;
+
+      const dx = clientX - swipe.startX;
+      const elapsed = Math.max(1, Date.now() - swipe.startTime);
+      const velocity = Math.abs(dx) / elapsed;
+
+      setIsSpotlightDragging(false);
+      setSpotlightDragOffsetPx(0);
+
+      if (swipe.lockedAxis === 'x') {
+        suppressSpotlightClickBriefly();
+        if (Math.abs(dx) >= 40 || (Math.abs(dx) >= 18 && velocity >= 0.35)) {
+          if (dx < 0) {
+            advanceSpotlightRight();
+          } else {
+            stepSpotlightLeft();
+          }
+        }
+      }
+    },
+    [advanceSpotlightRight, stepSpotlightLeft, suppressSpotlightClickBriefly],
+  );
+
+  const cancelSpotlightSwipe = useCallback(() => {
+    spotlightSwipeRef.current = null;
+    setIsSpotlightDragging(false);
+    setSpotlightDragOffsetPx(0);
+  }, []);
 
   const renderResourceCard = (res: TeachingResource, spotlightMode = false) => {
     const isEbook = isResourceEbookReadable(res);
@@ -1177,7 +1298,60 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 }}
                 className="space-y-3.5"
               >
-                <div className="w-full overflow-hidden">
+                <div
+                  onTouchStart={(e) => {
+                    if (e.touches.length !== 1) {
+                      cancelSpotlightSwipe();
+                      return;
+                    }
+                    const t = e.touches[0];
+                    beginSpotlightSwipe(t.clientX, t.clientY, 'touch');
+                  }}
+                  onTouchMove={(e) => {
+                    if (e.touches.length !== 1) return;
+                    const t = e.touches[0];
+                    moveSpotlightSwipe(t.clientX, t.clientY);
+                  }}
+                  onTouchEnd={(e) => {
+                    const t = e.changedTouches[0];
+                    if (t) {
+                      endSpotlightSwipe(t.clientX);
+                    } else {
+                      cancelSpotlightSwipe();
+                    }
+                  }}
+                  onTouchCancel={cancelSpotlightSwipe}
+                  onPointerDown={(e) => {
+                    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                    beginSpotlightSwipe(
+                      e.clientX,
+                      e.clientY,
+                      'mouse',
+                      e.pointerId,
+                    );
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    if (spotlightSwipeRef.current?.source !== 'mouse') return;
+                    moveSpotlightSwipe(e.clientX, e.clientY);
+                  }}
+                  onPointerUp={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    if (spotlightSwipeRef.current?.source !== 'mouse') return;
+                    endSpotlightSwipe(e.clientX);
+                  }}
+                  onPointerCancel={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    cancelSpotlightSwipe();
+                  }}
+                  onClickCapture={(e) => {
+                    if (spotlightSuppressClickRef.current) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
+                  className="w-full overflow-hidden touch-pan-y select-none"
+                >
                   <div
                     ref={spotlightTrackRef}
                     onTransitionEnd={(e) => {
@@ -1192,11 +1366,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     style={
                       {
                         '--spotlight-step': '100%',
-                        transform: `translate3d(calc(-1 * ${spotlightSlideIndex} * var(--spotlight-step)), 0, 0)`,
+                        transform: `translate3d(calc(-1 * ${spotlightSlideIndex} * var(--spotlight-step) + ${spotlightDragOffsetPx}px), 0, 0)`,
                       } as React.CSSProperties
                     }
                     className={`flex items-stretch md:[--spotlight-step:50%] motion-reduce:transition-none ${
-                      isSpotlightSnapReset
+                      isSpotlightSnapReset || isSpotlightDragging
                         ? 'transition-none'
                         : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
                     }`}
