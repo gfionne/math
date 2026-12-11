@@ -751,12 +751,19 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               {/* Optional Cover Image */}
               {resolvePostCoverImageUrl(post) && (
                 <figure className="bg-[#F7F4EE] border-b border-stone-200 px-4 sm:px-12 py-5 sm:py-6 min-w-0">
-                  <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
+                    <img
+                      src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+                    />
                     <img
                       src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                       alt={post.title}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className="relative z-10 w-full h-full object-contain object-center"
                     />
                   </div>
                   <figcaption className="mt-2.5 text-xs text-stone-500 font-editorial italic">

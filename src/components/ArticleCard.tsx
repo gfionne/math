@@ -120,7 +120,15 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </div>
         </div>
       ) : hasCover ? (
-        <div className="aspect-[16/10] sm:aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
+        <div className="relative aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
+          <img
+            src={currentImgSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+          />
           <img
             src={currentImgSrc}
             alt={post.title}
@@ -133,7 +141,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
                 setImgFailed(true);
               }
             }}
-            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+            className="relative z-10 w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </div>
       ) : post.embedUrl && embedMeta ? (

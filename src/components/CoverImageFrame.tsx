@@ -364,8 +364,8 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
 
   const containerClass =
     variant === 'detail'
-      ? `aspect-[16/9] w-full bg-stone-100 overflow-hidden rounded-xl border border-stone-200 shrink-0 ${className}`
-      : `aspect-[16/10] sm:aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
+      ? `relative aspect-[16/9] w-full bg-stone-100 overflow-hidden rounded-xl border border-stone-200 shrink-0 ${className}`
+      : `relative aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;
@@ -374,7 +374,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
     const isLight = Boolean(theme.isLight);
     return (
       <div
-        className={`${containerClass} relative ${theme.gradientClass} ${
+        className={`${containerClass} ${theme.gradientClass} ${
           isLight ? 'text-[#1C1917]' : 'text-white'
         } select-none`}
       >
@@ -447,6 +447,14 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
     <div className={containerClass}>
       <img
         src={currentImgSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+      />
+      <img
+        src={currentImgSrc}
         alt={alt}
         draggable={false}
         referrerPolicy="no-referrer"
@@ -457,9 +465,9 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
             setImgFailed(true);
           }
         }}
-        className={`w-full h-full object-cover object-top ${
+        className={`relative z-10 w-full h-full object-contain object-center ${
           hoverZoom
-            ? 'transition-transform duration-300 group-hover:scale-[1.04]'
+            ? 'transition-transform duration-300 group-hover:scale-[1.03]'
             : ''
         }`}
       />

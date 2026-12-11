@@ -847,7 +847,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             alt={item.title}
             variant="card"
             hoverZoom
-            className="max-md:aspect-[2/1]"
           />
         )}
         <div className="p-4 sm:p-5 space-y-2.5">

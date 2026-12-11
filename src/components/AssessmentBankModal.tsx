@@ -1808,28 +1808,45 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                       gradeFilter !== '全部年級' ||
                       activeQuestion?.grade) && (
                       <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">
-                        <img
-                          src={
-                            literacyOnly && gradeFilter === '全部年級'
-                              ? ASSESSMENT_LITERACY_COVER
-                              : getAssessmentGradeCover(
-                                  gradeFilter !== '全部年級'
-                                    ? gradeFilter
-                                    : activeQuestion?.grade,
-                                ) || ASSESSMENT_LITERACY_COVER
-                          }
-                          alt={
-                            literacyOnly && gradeFilter === '全部年級'
-                              ? '數學素養題專區封面'
-                              : `${
-                                  gradeFilter !== '全部年級'
-                                    ? gradeFilter
-                                    : activeQuestion?.grade
-                                }數學學力檢測題庫封面`
-                          }
-                          referrerPolicy="no-referrer"
-                          className="w-full aspect-[16/9] object-cover border-b border-stone-200"
-                        />
+                        <div className="relative w-full aspect-[16/9] overflow-hidden border-b border-stone-200 bg-stone-100">
+                          <img
+                            src={
+                              literacyOnly && gradeFilter === '全部年級'
+                                ? ASSESSMENT_LITERACY_COVER
+                                : getAssessmentGradeCover(
+                                    gradeFilter !== '全部年級'
+                                      ? gradeFilter
+                                      : activeQuestion?.grade,
+                                  ) || ASSESSMENT_LITERACY_COVER
+                            }
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+                          />
+                          <img
+                            src={
+                              literacyOnly && gradeFilter === '全部年級'
+                                ? ASSESSMENT_LITERACY_COVER
+                                : getAssessmentGradeCover(
+                                    gradeFilter !== '全部年級'
+                                      ? gradeFilter
+                                      : activeQuestion?.grade,
+                                  ) || ASSESSMENT_LITERACY_COVER
+                            }
+                            alt={
+                              literacyOnly && gradeFilter === '全部年級'
+                                ? '數學素養題專區封面'
+                                : `${
+                                    gradeFilter !== '全部年級'
+                                      ? gradeFilter
+                                      : activeQuestion?.grade
+                                  }數學學力檢測題庫封面`
+                            }
+                            referrerPolicy="no-referrer"
+                            className="relative z-10 w-full h-full object-contain object-center"
+                          />
+                        </div>
                         <div className="px-4 py-2.5 flex items-center justify-between text-xs">
                           <span className="font-bold text-[var(--site-primary)]">
                             {literacyOnly

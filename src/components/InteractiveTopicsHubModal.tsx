@@ -1008,7 +1008,14 @@ export const InteractiveTopicsHubModal: React.FC<
                             <div>
                               <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
                               {hasCover && (
-                                <div className="aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
+                                <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
+                                  <img
+                                    src={normalizedCover}
+                                    alt=""
+                                    aria-hidden="true"
+                                    referrerPolicy="no-referrer"
+                                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+                                  />
                                   <img
                                     src={normalizedCover}
                                     alt={topic.title}
@@ -1019,7 +1026,7 @@ export const InteractiveTopicsHubModal: React.FC<
                                         [topic.id]: true,
                                       }))
                                     }
-                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                                    className="relative z-10 w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.02]"
                                   />
                                 </div>
                               )}
@@ -1343,12 +1350,19 @@ export const InteractiveTopicsHubModal: React.FC<
             <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4">
               {readingTopic.coverImageUrl &&
                 !failedCovers[readingTopic.id] && (
-                  <div className="aspect-[16/9] w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                  <div className="relative aspect-[16/9] w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                    <img
+                      src={normalizeDriveImageUrl(readingTopic.coverImageUrl)}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+                    />
                     <img
                       src={normalizeDriveImageUrl(readingTopic.coverImageUrl)}
                       alt={readingTopic.title}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className="relative z-10 w-full h-full object-contain object-center"
                     />
                   </div>
                 )}

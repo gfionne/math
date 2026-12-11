@@ -473,12 +473,19 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
             </h2>
 
             {resolvePostCoverImageUrl(post) && (
-              <div className="aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-300/80 bg-stone-100 shadow-sm shrink-0">
+              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-stone-300/80 bg-stone-100 shadow-sm shrink-0">
+                <img
+                  src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
+                />
                 <img
                   src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                   alt={post.title}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="relative z-10 w-full h-full object-contain object-center"
                 />
               </div>
             )}
