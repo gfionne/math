@@ -19,10 +19,7 @@ import {
   UpsertXimenCustomTabInput,
   XimenCustomTab,
 } from '../services/ximenCustomTabsDb';
-import {
-  XimenCustomTabEditorModal,
-  XimenCustomTabStage,
-} from './XimenCustomTabView';
+import {XimenCustomTabEditorModal} from './XimenCustomTabView';
 import {XimenGalleryPanel} from './XimenGalleryPanel';
 
 export type XimenBuiltInTab = 'map' | 'gallery' | 'blocks' | 'naming';
@@ -141,6 +138,8 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   const [activeTab, setActiveTab] = useState<XimenScratchTab>(
     isXimenTab(initialTab) ? initialTab : 'map',
   );
+  const [ximenIframeSeedTab, setXimenIframeSeedTab] =
+    useState<XimenScratchTab>('map');
   const [activeClassTab, setActiveClassTab] = useState<Class403Tab>(
     isClass403Tab(initialTab) ? initialTab : 'agenda',
   );
@@ -174,7 +173,9 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
       return;
     }
     if (isXimenSite) {
-      setActiveTab(isXimenTab(initialTab) ? initialTab : 'map');
+      const nextXimenTab = isXimenTab(initialTab) ? initialTab : 'map';
+      setActiveTab(nextXimenTab);
+      setXimenIframeSeedTab(nextXimenTab === 'gallery' ? 'map' : nextXimenTab);
     } else if (isClass403Site) {
       const nextClassTab = isClass403Tab(initialTab) ? initialTab : 'agenda';
       setActiveClassTab(nextClassTab);
@@ -192,6 +193,29 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, disableEscapeClose, isTabEditorOpen, onClose]);
+
+  const syncXimenIframeState = useCallback(() => {
+    if (!isOpen || !isXimenSite) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage(
+        {
+          type: 'XIMEN_SYNC_STATE',
+          tabs: customTabs,
+          isTeacher,
+          activeTab,
+        },
+        window.location.origin,
+      );
+    } catch {
+      // ignore transient postMessage errors
+    }
+  }, [isOpen, isXimenSite, customTabs, isTeacher, activeTab]);
+
+  useEffect(() => {
+    syncXimenIframeState();
+  }, [syncXimenIframeState]);
 
   const syncParentAuthToClass403 = useCallback(async () => {
     if (!isOpen || !isClass403Site) return;
@@ -233,28 +257,118 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     void syncParentAuthToClass403();
   }, [syncParentAuthToClass403]);
 
+  const handleSaveCustomTab = async (
+    input: UpsertXimenCustomTabInput,
+    editingId: string | null,
+  ) => {
+    if (editingId) {
+      await updateXimenCustomTab(editingId, input);
+    } else {
+      const created = await createXimenCustomTab(input, customTabs.length);
+      setActiveTab(created.id);
+    }
+  };
+
+  const handleDeleteCustomTab = useCallback(
+    async (tab: XimenCustomTab) => {
+      await deleteXimenCustomTab(tab.id);
+      if (activeTab === tab.id) {
+        setActiveTab('map');
+      }
+    },
+    [activeTab],
+  );
+
+  const handleMoveCustomTab = useCallback(
+    async (tab: XimenCustomTab, direction: 'prev' | 'next') => {
+      const idx = customTabs.findIndex((t) => t.id === tab.id);
+      if (idx < 0) return;
+      const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= customTabs.length) return;
+      const reordered = [...customTabs];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(targetIdx, 0, moved);
+      await reorderXimenCustomTabs(reordered);
+    },
+    [customTabs],
+  );
+
   useEffect(() => {
     if (!isOpen) return;
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
-      const data = event.data as {type?: string; tab?: string} | null;
-      if (data?.type === 'XIMEN_OPEN_TAB' && data.tab === 'gallery') {
+      const data = event.data as {
+        type?: string;
+        tab?: string;
+        tabId?: string | null;
+        direction?: 'prev' | 'next';
+      } | null;
+      if (!data?.type) return;
+
+      if (data.type === 'XIMEN_REQUEST_SYNC_STATE') {
+        syncXimenIframeState();
+      } else if (data.type === 'XIMEN_OPEN_TAB' && data.tab === 'gallery') {
         setActiveTab('gallery');
-      }
-      if (
-        data?.type === 'CLASS403_TAB_CHANGED' &&
+      } else if (
+        data.type === 'XIMEN_TAB_CHANGED' &&
+        typeof data.tab === 'string' &&
+        isXimenTab(data.tab)
+      ) {
+        setActiveTab(data.tab);
+      } else if (data.type === 'XIMEN_OPEN_CUSTOM_TAB_EDITOR') {
+        if (!isTeacher) return;
+        const target = data.tabId
+          ? customTabs.find((t) => t.id === data.tabId) ?? null
+          : null;
+        setEditingCustomTab(target);
+        setIsTabEditorOpen(true);
+      } else if (data.type === 'XIMEN_MOVE_CUSTOM_TAB') {
+        if (!isTeacher || typeof data.tabId !== 'string') return;
+        const target = customTabs.find((t) => t.id === data.tabId);
+        if (target && (data.direction === 'prev' || data.direction === 'next')) {
+          void handleMoveCustomTab(target, data.direction);
+        }
+      } else if (data.type === 'XIMEN_DELETE_CUSTOM_TAB') {
+        if (!isTeacher || typeof data.tabId !== 'string') return;
+        const target = customTabs.find((t) => t.id === data.tabId);
+        if (target) {
+          void handleDeleteCustomTab(target);
+        }
+      } else if (
+        data.type === 'CLASS403_TAB_CHANGED' &&
         typeof data.tab === 'string' &&
         isClass403Tab(data.tab)
       ) {
         setActiveClassTab(data.tab);
-      }
-      if (data?.type === 'CLASS403_REQUEST_PARENT_AUTH') {
+      } else if (data.type === 'CLASS403_REQUEST_PARENT_AUTH') {
         void syncParentAuthToClass403();
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [isOpen, syncParentAuthToClass403]);
+  }, [
+    isOpen,
+    isTeacher,
+    customTabs,
+    syncXimenIframeState,
+    syncParentAuthToClass403,
+    handleMoveCustomTab,
+    handleDeleteCustomTab,
+  ]);
+
+  const handleSelectXimenTab = (tab: XimenScratchTab) => {
+    setActiveTab(tab);
+    if (tab !== 'gallery') {
+      try {
+        iframeRef.current?.contentWindow?.postMessage(
+          {type: 'XIMEN_SWITCH_TAB', tab},
+          window.location.origin,
+        );
+      } catch {
+        setXimenIframeSeedTab(tab);
+      }
+    }
+  };
 
   const handleSelectClassTab = (tab: Class403Tab) => {
     setActiveClassTab(tab);
@@ -278,75 +392,39 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   const activeCustomTab =
     activeCustomTabIndex >= 0 ? customTabs[activeCustomTabIndex] : null;
 
-  const handleSaveCustomTab = async (
-    input: UpsertXimenCustomTabInput,
-    editingId: string | null,
-  ) => {
-    if (editingId) {
-      await updateXimenCustomTab(editingId, input);
-    } else {
-      const created = await createXimenCustomTab(input, customTabs.length);
-      setActiveTab(created.id);
-    }
-  };
-
-  const handleDeleteCustomTab = async (tab: XimenCustomTab) => {
-    await deleteXimenCustomTab(tab.id);
-    if (activeTab === tab.id) {
-      setActiveTab('map');
-    }
-  };
-
-  const handleMoveCustomTab = async (
-    tab: XimenCustomTab,
-    direction: 'prev' | 'next',
-  ) => {
-    const idx = customTabs.findIndex((t) => t.id === tab.id);
-    if (idx < 0) return;
-    const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= customTabs.length) return;
-    const reordered = [...customTabs];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(targetIdx, 0, moved);
-    await reorderXimenCustomTabs(reordered);
-  };
-
   const iframeSrc = useMemo(() => {
     if (isXimenSite) {
-      const safeTab = isXimenBuiltInTab(activeTab) && activeTab !== 'gallery'
-        ? activeTab
-        : 'map';
-      return buildTabbedUrl(url, safeTab, customMapBg);
+      return buildTabbedUrl(url, ximenIframeSeedTab, customMapBg);
     }
     if (isClass403Site) {
       return buildTabbedUrl(url, classIframeSeedTab);
     }
     return url;
-  }, [url, isXimenSite, isClass403Site, activeTab, customMapBg, classIframeSeedTab]);
+  }, [
+    url,
+    isXimenSite,
+    isClass403Site,
+    ximenIframeSeedTab,
+    customMapBg,
+    classIframeSeedTab,
+  ]);
 
   const standaloneHref = useMemo(() => {
     if (isXimenSite) {
       if (activeTab === 'gallery') {
         return './?ximen=gallery';
       }
-      if (activeCustomTab) {
-        return `./?ximen=${encodeURIComponent(activeCustomTab.id)}`;
-      }
-      return iframeSrc;
+      return buildTabbedUrl(
+        url,
+        activeTab,
+        activeTab === 'map' ? customMapBg : null,
+      );
     }
     if (isClass403Site) {
       return buildTabbedUrl(url, activeClassTab);
     }
     return url;
-  }, [
-    isXimenSite,
-    isClass403Site,
-    activeTab,
-    activeCustomTab,
-    activeClassTab,
-    url,
-    iframeSrc,
-  ]);
+  }, [isXimenSite, isClass403Site, activeTab, activeClassTab, url, customMapBg]);
 
   if (!isOpen || !url) return null;
 
@@ -450,7 +528,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => handleSelectXimenTab(tab.id)}
                         className={`h-8 px-3 text-xs rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                           isActive
                             ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
@@ -468,7 +546,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                       <button
                         key={cTab.id}
                         type="button"
-                        onClick={() => setActiveTab(cTab.id)}
+                        onClick={() => handleSelectXimenTab(cTab.id)}
                         className={`h-8 px-3 text-xs rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                           isActive
                             ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] font-bold shadow-2xs'
@@ -481,18 +559,20 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   })}
                 </nav>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingCustomTab(null);
-                    setIsTabEditorOpen(true);
-                  }}
-                  title="新增並編輯自訂頁籤"
-                  className="h-8 px-2.5 sm:px-3 text-xs font-semibold text-[var(--site-primary)] bg-[#F7F4EE] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-white rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>新增頁籤</span>
-                </button>
+                {isTeacher && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCustomTab(null);
+                      setIsTabEditorOpen(true);
+                    }}
+                    title="新增並編輯自訂頁籤"
+                    className="h-8 px-2.5 sm:px-3 text-xs font-semibold text-[var(--site-primary)] bg-[#F7F4EE] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-white rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>新增頁籤</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -549,14 +629,21 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                 setActiveTab('map');
                 setTimeout(() => {
                   try {
-                    iframeRef.current?.contentWindow?.postMessage(
-                      {
-                        type: 'XIMEN_SET_MAP_BG',
-                        url: imageUrl,
-                        name: displayName,
-                      },
-                      window.location.origin,
-                    );
+                    const win = iframeRef.current?.contentWindow;
+                    if (win) {
+                      win.postMessage(
+                        {type: 'XIMEN_SWITCH_TAB', tab: 'map'},
+                        window.location.origin,
+                      );
+                      win.postMessage(
+                        {
+                          type: 'XIMEN_SET_MAP_BG',
+                          url: imageUrl,
+                          name: displayName,
+                        },
+                        window.location.origin,
+                      );
+                    }
                   } catch {
                     // Fallback handled via query params on iframe src update
                   }
@@ -565,36 +652,24 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
             />
           </div>
         )}
-        {isXimenSite && activeCustomTab && (
-          <div className="h-full w-full">
-            <XimenCustomTabStage
-              tab={activeCustomTab}
-              tabIndex={activeCustomTabIndex}
-              totalCustomTabs={customTabs.length}
-              isTeacher={isTeacher}
-              onEditTab={(targetTab) => {
-                setEditingCustomTab(targetTab);
-                setIsTabEditorOpen(true);
-              }}
-              onDeleteTab={handleDeleteCustomTab}
-              onMoveTab={handleMoveCustomTab}
-            />
-          </div>
-        )}
-        {(!isXimenSite || (activeTab !== 'gallery' && !activeCustomTab)) && (
-          <iframe
-            ref={iframeRef}
-            key={iframeSrc}
-            src={iframeSrc}
-            title={title}
-            onLoad={() => {
-              if (isClass403Site) {
-                void syncParentAuthToClass403();
-              }
-            }}
-            className="w-full h-full border-0 bg-white"
-          />
-        )}
+        <iframe
+          ref={iframeRef}
+          key={iframeSrc}
+          src={iframeSrc}
+          title={title}
+          onLoad={() => {
+            if (isXimenSite) {
+              syncXimenIframeState();
+            } else if (isClass403Site) {
+              void syncParentAuthToClass403();
+            }
+          }}
+          className={
+            isXimenSite && activeTab === 'gallery'
+              ? 'hidden'
+              : 'w-full h-full border-0 bg-white'
+          }
+        />
       </div>
 
       {isXimenSite && (

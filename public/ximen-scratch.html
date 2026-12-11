@@ -145,8 +145,8 @@
         </div>
       </div>
 
-      <!-- 四大功能分頁導覽按鈕 -->
-      <nav class="flex flex-wrap justify-center gap-1.5 sm:gap-2 bg-white/10 p-1.5 rounded-2xl backdrop-blur-sm">
+      <!-- 四大功能與自訂分頁導覽按鈕 -->
+      <nav id="ximen-main-nav" class="flex flex-wrap justify-center gap-1.5 sm:gap-2 bg-white/10 p-1.5 rounded-2xl backdrop-blur-sm">
         <button onclick="switchTab('map')" id="tab-btn-map" class="nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-purple-800 shadow">
           🗺️ 互動商圈地圖
         </button>
@@ -158,6 +158,10 @@
         </button>
         <button onclick="switchTab('naming')" id="tab-btn-naming" class="nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-white hover:bg-white/20">
           📋 命名規範與檢核
+        </button>
+        <span id="ximen-custom-nav-slots" class="contents"></span>
+        <button type="button" id="ximen-admin-add-tab-btn" onclick="requestParentOpenTabEditor(null)" class="hidden px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-amber-400 hover:bg-amber-300 text-indigo-950 shadow-sm">
+          ＋ 新增頁籤
         </button>
       </nav>
     </div>
@@ -582,6 +586,11 @@
       </div>
     </section>
 
+    <!-- ===================================================================== -->
+    <!-- 自訂教學頁籤內容檢視區（動態渲染）                                    -->
+    <!-- ===================================================================== -->
+    <section id="section-custom-tab" class="tab-section hidden space-y-5"></section>
+
   </main>
 
   <!-- ======================================================================= -->
@@ -918,8 +927,501 @@
     let checkedState = new Array(CHECKLIST_ITEMS.length).fill(false);
 
     // =========================================================================
-    // 2. 分頁切換與 Toast 通知工具
+    // 2. 分頁切換、自訂頁籤同步與 Toast 通知工具
     // =========================================================================
+    const XIMEN_CUSTOM_TABS_CACHE_KEY = 'pesmath_ximen_custom_tabs_v1';
+    const XIMEN_CUSTOM_TABS_REST_URL =
+      'https://firestore.googleapis.com/v1/projects/my-project-1150619/databases/ai-studio-remixpesmath-473fb20f-daf7-4243-a072-b92491e2a632/documents/ximenCustomTabs?pageSize=40';
+
+    let customTabsState = [];
+    let parentIsTeacher = false;
+    let currentXimenTab = 'map';
+    let pendingDeleteTabId = null;
+
+    function sortCustomTabsList(tabs) {
+      return [...tabs].sort((a, b) => {
+        const orderA = Number(a.sortOrder || 0);
+        const orderB = Number(b.sortOrder || 0);
+        if (orderA !== orderB) return orderA - orderB;
+        return Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0);
+      });
+    }
+
+    function readCachedCustomTabs() {
+      try {
+        const raw = localStorage.getItem(XIMEN_CUSTOM_TABS_CACHE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? sortCustomTabsList(parsed) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function isSafeCustomTabHref(rawUrl) {
+      const trimmed = String(rawUrl || '').trim();
+      if (!trimmed) return false;
+      return /^https?:\/\/.+/i.test(trimmed) || /^\.\/.+/.test(trimmed);
+    }
+
+    function normalizeCustomEmbedUrl(rawUrl) {
+      const trimmed = String(rawUrl || '').trim();
+      if (!trimmed) return '';
+      const scratchMatch = trimmed.match(/^https?:\/\/scratch\.mit\.edu\/projects\/(\d+)/i);
+      if (scratchMatch && !trimmed.includes('/embed')) {
+        return `https://scratch.mit.edu/projects/${scratchMatch[1]}/embed`;
+      }
+      const ytWatchMatch = trimmed.match(/^https?:\/\/(?:www\.)?youtube\.com\/watch\?[^#]*v=([a-zA-Z0-9_-]{6,})/i);
+      if (ytWatchMatch) {
+        return `https://www.youtube.com/embed/${ytWatchMatch[1]}`;
+      }
+      const ytShortMatch = trimmed.match(/^https?:\/\/youtu\.be\/([a-zA-Z0-9_-]{6,})/i);
+      if (ytShortMatch) {
+        return `https://www.youtube.com/embed/${ytShortMatch[1]}`;
+      }
+      const driveFileMatch = trimmed.match(/https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+      if (driveFileMatch) {
+        return `https://drive.google.com/file/d/${driveFileMatch[1]}/preview`;
+      }
+      const slidesMatch = trimmed.match(/^(https?:\/\/docs\.google\.com\/presentation\/d\/[a-zA-Z0-9_-]+)/i);
+      if (slidesMatch && !trimmed.includes('/embed')) {
+        return `${slidesMatch[1]}/embed?start=false&loop=false&delayms=3000`;
+      }
+      return trimmed;
+    }
+
+    function appendSafeInlineMarkdown(parentEl, text) {
+      const str = String(text || '');
+      const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+      let lastIdx = 0;
+      let match;
+      while ((match = regex.exec(str)) !== null) {
+        if (match.index > lastIdx) {
+          parentEl.appendChild(document.createTextNode(str.slice(lastIdx, match.index)));
+        }
+        const token = match[0];
+        if (token.startsWith('**') && token.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.className = 'font-bold text-slate-950';
+          strong.textContent = token.slice(2, -2);
+          parentEl.appendChild(strong);
+        } else if (token.startsWith('`') && token.endsWith('`')) {
+          const code = document.createElement('code');
+          code.className = 'px-1.5 py-0.5 mx-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-xs text-purple-800';
+          code.textContent = token.slice(1, -1);
+          parentEl.appendChild(code);
+        } else if (token.startsWith('[')) {
+          const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+          if (linkMatch && isSafeCustomTabHref(linkMatch[2])) {
+            const a = document.createElement('a');
+            a.href = linkMatch[2].trim();
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'text-indigo-700 underline underline-offset-2 hover:text-indigo-900 font-semibold';
+            a.textContent = linkMatch[1];
+            parentEl.appendChild(a);
+          } else {
+            parentEl.appendChild(document.createTextNode(token));
+          }
+        }
+        lastIdx = match.index + token.length;
+      }
+      if (lastIdx < str.length) {
+        parentEl.appendChild(document.createTextNode(str.slice(lastIdx)));
+      }
+    }
+
+    function buildSafeMarkdownContainer(markdownText) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'space-y-3';
+      const lines = String(markdownText || '').replace(/\r\n/g, '\n').split('\n');
+      let i = 0;
+
+      while (i < lines.length) {
+        const trimmed = lines[i].trim();
+        if (!trimmed) {
+          i++;
+          continue;
+        }
+        if (trimmed.startsWith('### ')) {
+          const h3 = document.createElement('h3');
+          h3.className = 'text-base sm:text-lg font-extrabold text-slate-900 pt-2';
+          appendSafeInlineMarkdown(h3, trimmed.slice(4));
+          wrapper.appendChild(h3);
+          i++;
+          continue;
+        }
+        if (trimmed.startsWith('## ')) {
+          const h2 = document.createElement('h2');
+          h2.className = 'text-lg sm:text-xl font-black text-slate-900 pt-3 pb-1.5 border-b border-slate-200';
+          appendSafeInlineMarkdown(h2, trimmed.slice(3));
+          wrapper.appendChild(h2);
+          i++;
+          continue;
+        }
+        if (trimmed.startsWith('# ')) {
+          const h2 = document.createElement('h2');
+          h2.className = 'text-xl sm:text-2xl font-black text-slate-900 pt-2';
+          appendSafeInlineMarkdown(h2, trimmed.slice(2));
+          wrapper.appendChild(h2);
+          i++;
+          continue;
+        }
+        if (trimmed.startsWith('> ')) {
+          const bq = document.createElement('blockquote');
+          bq.className = 'border-l-4 border-purple-600 bg-purple-50/70 px-4 py-2.5 rounded-r-xl text-sm text-slate-700 space-y-1';
+          while (i < lines.length && lines[i].trim().startsWith('> ')) {
+            const p = document.createElement('p');
+            appendSafeInlineMarkdown(p, lines[i].trim().slice(2));
+            bq.appendChild(p);
+            i++;
+          }
+          wrapper.appendChild(bq);
+          continue;
+        }
+        if (/^[-*•]\s+/.test(trimmed)) {
+          const ul = document.createElement('ul');
+          ul.className = 'list-disc pl-5 space-y-1.5 text-sm sm:text-base text-slate-800 leading-relaxed';
+          while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+            const li = document.createElement('li');
+            appendSafeInlineMarkdown(li, lines[i].trim().replace(/^[-*•]\s+/, ''));
+            ul.appendChild(li);
+            i++;
+          }
+          wrapper.appendChild(ul);
+          continue;
+        }
+        if (/^\d+[.)]\s+/.test(trimmed)) {
+          const ol = document.createElement('ol');
+          ol.className = 'list-decimal pl-5 space-y-1.5 text-sm sm:text-base text-slate-800 leading-relaxed';
+          while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+            const li = document.createElement('li');
+            appendSafeInlineMarkdown(li, lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+            ol.appendChild(li);
+            i++;
+          }
+          wrapper.appendChild(ol);
+          continue;
+        }
+        if (trimmed === '---' || trimmed === '***') {
+          const hr = document.createElement('hr');
+          hr.className = 'border-slate-200 my-2';
+          wrapper.appendChild(hr);
+          i++;
+          continue;
+        }
+        const p = document.createElement('p');
+        p.className = 'text-sm sm:text-base text-slate-800 leading-relaxed';
+        let firstLine = true;
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^(#{1,3}\s|>\s|[-*•]\s|\d+[.)]\s|---|[*]{3}$)/.test(lines[i].trim())
+        ) {
+          if (!firstLine) {
+            p.appendChild(document.createElement('br'));
+          }
+          appendSafeInlineMarkdown(p, lines[i].trim());
+          firstLine = false;
+          i++;
+        }
+        wrapper.appendChild(p);
+      }
+
+      return wrapper;
+    }
+
+    function requestParentOpenTabEditor(tabId) {
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            { type: 'XIMEN_OPEN_CUSTOM_TAB_EDITOR', tabId: tabId || null },
+            window.location.origin
+          );
+        } catch (e) {}
+      }
+    }
+
+    function requestParentMoveCustomTab(tabId, direction) {
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            { type: 'XIMEN_MOVE_CUSTOM_TAB', tabId, direction },
+            window.location.origin
+          );
+        } catch (e) {}
+      }
+    }
+
+    function requestParentDeleteCustomTab(tabId) {
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            { type: 'XIMEN_DELETE_CUSTOM_TAB', tabId },
+            window.location.origin
+          );
+        } catch (e) {}
+      }
+    }
+
+    function renderCustomTabNav() {
+      const slots = document.getElementById('ximen-custom-nav-slots');
+      if (slots) {
+        slots.innerHTML = '';
+        customTabsState.forEach((tab) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.id = `tab-btn-${tab.id}`;
+          const isActive = currentXimenTab === tab.id;
+          btn.className = isActive
+            ? 'nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-purple-800 shadow'
+            : 'nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-white hover:bg-white/20';
+          btn.textContent = `📌 ${tab.label}`;
+          btn.onclick = () => switchTab(tab.id);
+          slots.appendChild(btn);
+        });
+      }
+
+      const adminAddBtn = document.getElementById('ximen-admin-add-tab-btn');
+      if (adminAddBtn) {
+        if (parentIsTeacher && window.parent && window.parent !== window) {
+          adminAddBtn.classList.remove('hidden');
+        } else {
+          adminAddBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function renderCustomTabSection(tab) {
+      const container = document.getElementById('section-custom-tab');
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (!tab) {
+        const emptyCard = document.createElement('div');
+        emptyCard.className = 'bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-sm space-y-3';
+        const p = document.createElement('p');
+        p.className = 'text-sm text-slate-600';
+        p.textContent = '找不到此自訂頁籤或資料載入中…';
+        emptyCard.appendChild(p);
+        container.appendChild(emptyCard);
+        return;
+      }
+
+      const tabIdx = customTabsState.findIndex((t) => t.id === tab.id);
+
+      // Header Card
+      const headerCard = document.createElement('div');
+      headerCard.className = 'bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-4';
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'flex flex-col sm:flex-row sm:items-start justify-between gap-3';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'min-w-0 space-y-1.5';
+
+      const badge = document.createElement('div');
+      badge.className = 'text-xs font-extrabold text-purple-700';
+      badge.textContent = '📌 教師自訂專區頁籤';
+      titleWrap.appendChild(badge);
+
+      const h2 = document.createElement('h2');
+      h2.className = 'text-xl sm:text-2xl font-black text-slate-900 break-words';
+      h2.textContent = tab.label;
+      titleWrap.appendChild(h2);
+
+      if (tab.subtitle) {
+        const sub = document.createElement('p');
+        sub.className = 'text-sm text-slate-600 leading-relaxed';
+        sub.textContent = tab.subtitle;
+        titleWrap.appendChild(sub);
+      }
+
+      headerRow.appendChild(titleWrap);
+
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'flex flex-wrap items-center gap-2 shrink-0';
+
+      if (tab.linkUrl && isSafeCustomTabHref(tab.linkUrl)) {
+        const actionLink = document.createElement('a');
+        actionLink.href = tab.linkUrl;
+        actionLink.target = '_blank';
+        actionLink.rel = 'noopener noreferrer';
+        actionLink.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm inline-flex items-center gap-1.5 transition';
+        actionLink.textContent = `${tab.linkLabel || '開啟相關連結'} ↗`;
+        actionsWrap.appendChild(actionLink);
+      }
+
+      if (parentIsTeacher && window.parent && window.parent !== window) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition';
+        editBtn.textContent = '✏️ 編輯此頁';
+        editBtn.onclick = () => requestParentOpenTabEditor(tab.id);
+        actionsWrap.appendChild(editBtn);
+
+        if (customTabsState.length > 1) {
+          const moveGroup = document.createElement('div');
+          moveGroup.className = 'inline-flex rounded-xl border border-slate-200 overflow-hidden bg-white';
+
+          const prevBtn = document.createElement('button');
+          prevBtn.type = 'button';
+          prevBtn.disabled = tabIdx <= 0;
+          prevBtn.title = '往前移動';
+          prevBtn.className = 'px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 border-r border-slate-200';
+          prevBtn.textContent = '←';
+          prevBtn.onclick = () => requestParentMoveCustomTab(tab.id, 'prev');
+
+          const nextBtn = document.createElement('button');
+          nextBtn.type = 'button';
+          nextBtn.disabled = tabIdx >= customTabsState.length - 1;
+          nextBtn.title = '往後移動';
+          nextBtn.className = 'px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35';
+          nextBtn.textContent = '→';
+          nextBtn.onclick = () => requestParentMoveCustomTab(tab.id, 'next');
+
+          moveGroup.appendChild(prevBtn);
+          moveGroup.appendChild(nextBtn);
+          actionsWrap.appendChild(moveGroup);
+        }
+
+        if (pendingDeleteTabId === tab.id) {
+          const confirmWrap = document.createElement('div');
+          confirmWrap.className = 'inline-flex items-center gap-1.5 bg-rose-50 border border-rose-300 rounded-xl px-2.5 py-1';
+
+          const confirmLbl = document.createElement('span');
+          confirmLbl.className = 'text-xs font-bold text-rose-800';
+          confirmLbl.textContent = '確定刪除？';
+
+          const yesBtn = document.createElement('button');
+          yesBtn.type = 'button';
+          yesBtn.className = 'px-2 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg';
+          yesBtn.textContent = '確認';
+          yesBtn.onclick = () => {
+            pendingDeleteTabId = null;
+            requestParentDeleteCustomTab(tab.id);
+          };
+
+          const noBtn = document.createElement('button');
+          noBtn.type = 'button';
+          noBtn.className = 'px-2 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg';
+          noBtn.textContent = '取消';
+          noBtn.onclick = () => {
+            pendingDeleteTabId = null;
+            renderCustomTabSection(tab);
+          };
+
+          confirmWrap.appendChild(confirmLbl);
+          confirmWrap.appendChild(yesBtn);
+          confirmWrap.appendChild(noBtn);
+          actionsWrap.appendChild(confirmWrap);
+        } else {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'px-3 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition';
+          delBtn.textContent = '🗑️ 刪除';
+          delBtn.onclick = () => {
+            pendingDeleteTabId = tab.id;
+            renderCustomTabSection(tab);
+          };
+          actionsWrap.appendChild(delBtn);
+        }
+      }
+
+      headerRow.appendChild(actionsWrap);
+      headerCard.appendChild(headerRow);
+      container.appendChild(headerCard);
+
+      const normalizedEmbed = tab.embedUrl ? normalizeCustomEmbedUrl(tab.embedUrl) : '';
+
+      if (tab.content && String(tab.content).trim()) {
+        const bodyCard = document.createElement('div');
+        bodyCard.className = 'bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-slate-200';
+        bodyCard.appendChild(buildSafeMarkdownContainer(tab.content));
+        container.appendChild(bodyCard);
+      } else if (!normalizedEmbed) {
+        const emptyBody = document.createElement('div');
+        emptyBody.className = 'bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 space-y-2';
+        const ep = document.createElement('p');
+        ep.className = 'text-sm text-slate-500';
+        ep.textContent = '此自訂頁籤尚未填入說明內容。';
+        emptyBody.appendChild(ep);
+        if (parentIsTeacher && window.parent && window.parent !== window) {
+          const eBtn = document.createElement('button');
+          eBtn.type = 'button';
+          eBtn.className = 'mt-2 px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-700 hover:bg-purple-800';
+          eBtn.textContent = '✏️ 立即編輯內容';
+          eBtn.onclick = () => requestParentOpenTabEditor(tab.id);
+          emptyBody.appendChild(eBtn);
+        }
+        container.appendChild(emptyBody);
+      }
+
+      if (normalizedEmbed && isSafeCustomTabHref(normalizedEmbed)) {
+        const embedCard = document.createElement('div');
+        embedCard.className = 'bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm';
+
+        const embedBar = document.createElement('div');
+        embedBar.className = 'px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2';
+
+        const embedTitle = document.createElement('span');
+        embedTitle.className = 'text-xs font-bold text-slate-700';
+        embedTitle.textContent = '🌐 互動內嵌視窗';
+
+        const embedExt = document.createElement('a');
+        embedExt.href = tab.embedUrl;
+        embedExt.target = '_blank';
+        embedExt.rel = 'noopener noreferrer';
+        embedExt.className = 'text-xs font-bold text-indigo-700 hover:underline';
+        embedExt.textContent = '另開新分頁 ↗';
+
+        embedBar.appendChild(embedTitle);
+        embedBar.appendChild(embedExt);
+        embedCard.appendChild(embedBar);
+
+        const frame = document.createElement('iframe');
+        frame.src = normalizedEmbed;
+        frame.title = tab.label;
+        frame.allowFullscreen = true;
+        frame.className = 'w-full h-[460px] sm:h-[580px] border-0 bg-white';
+        embedCard.appendChild(frame);
+        container.appendChild(embedCard);
+      }
+    }
+
+    async function loadStandaloneCustomTabsFromFirestore() {
+      try {
+        const res = await fetch(XIMEN_CUSTOM_TABS_REST_URL);
+        if (!res.ok) return;
+        const json = await res.json();
+        const docs = Array.isArray(json.documents) ? json.documents : [];
+        const loaded = docs.map((docItem) => {
+          const nameParts = String(docItem.name || '').split('/');
+          const id = nameParts[nameParts.length - 1] || '';
+          const f = docItem.fields || {};
+          return {
+            id,
+            label: String((f.label && f.label.stringValue) || ''),
+            subtitle: String((f.subtitle && f.subtitle.stringValue) || ''),
+            content: String((f.content && f.content.stringValue) || ''),
+            embedUrl: String((f.embedUrl && f.embedUrl.stringValue) || ''),
+            linkUrl: String((f.linkUrl && f.linkUrl.stringValue) || ''),
+            linkLabel: String((f.linkLabel && f.linkLabel.stringValue) || ''),
+            sortOrder: Number((f.sortOrder && f.sortOrder.integerValue) || 0),
+            createdAtMs: f.createdAt && f.createdAt.timestampValue ? Date.parse(f.createdAt.timestampValue) : 0,
+          };
+        }).filter((t) => t.id && t.label);
+        customTabsState = sortCustomTabsList(loaded);
+        renderCustomTabNav();
+        if (currentXimenTab && !['map', 'gallery', 'blocks', 'naming'].includes(currentXimenTab)) {
+          const match = customTabsState.find((t) => t.id === currentXimenTab);
+          if (match) {
+            switchTab(match.id, true);
+          }
+        }
+      } catch (e) {}
+    }
+
     function openAuthenticatedGallery() {
       if (window.parent && window.parent !== window) {
         try {
@@ -930,7 +1432,7 @@
       window.location.href = './?ximen=gallery';
     }
 
-    function switchTab(tabId) {
+    function switchTab(tabId, skipNotifyParent = false) {
       if (tabId === 'gallery') {
         if (window.parent && window.parent !== window) {
           try {
@@ -942,16 +1444,36 @@
         }
       }
 
+      currentXimenTab = tabId;
+      pendingDeleteTabId = null;
       document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
-      document.getElementById(`section-${tabId}`).classList.remove('hidden');
+
+      const isBuiltIn = ['map', 'gallery', 'blocks', 'naming'].includes(tabId);
+      if (isBuiltIn) {
+        const targetSec = document.getElementById(`section-${tabId}`);
+        if (targetSec) targetSec.classList.remove('hidden');
+      } else {
+        const customTab = customTabsState.find((t) => t.id === tabId) || null;
+        renderCustomTabSection(customTab);
+        const customSec = document.getElementById('section-custom-tab');
+        if (customSec) customSec.classList.remove('hidden');
+      }
 
       document.querySelectorAll('.nav-tab').forEach(btn => {
         btn.classList.remove('bg-white', 'text-purple-800', 'shadow');
         btn.classList.add('text-white', 'hover:bg-white/20');
       });
       const activeBtn = document.getElementById(`tab-btn-${tabId}`);
-      activeBtn.classList.remove('text-white', 'hover:bg-white/20');
-      activeBtn.classList.add('bg-white', 'text-purple-800', 'shadow');
+      if (activeBtn) {
+        activeBtn.classList.remove('text-white', 'hover:bg-white/20');
+        activeBtn.classList.add('bg-white', 'text-purple-800', 'shadow');
+      }
+
+      if (!skipNotifyParent && tabId !== 'gallery' && window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'XIMEN_TAB_CHANGED', tab: tabId }, window.location.origin);
+        } catch (e) {}
+      }
     }
 
     function showToast(message, type = 'info') {
@@ -1642,23 +2164,60 @@
     // =========================================================================
     // 8. 頁面載入初始化
     // =========================================================================
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'XIMEN_SYNC_STATE') {
+        parentIsTeacher = Boolean(data.isTeacher);
+        if (Array.isArray(data.tabs)) {
+          customTabsState = sortCustomTabsList(data.tabs);
+        }
+        renderCustomTabNav();
+        if (typeof data.activeTab === 'string' && data.activeTab && data.activeTab !== 'gallery') {
+          switchTab(data.activeTab, true);
+        } else if (!['map', 'gallery', 'blocks', 'naming'].includes(currentXimenTab)) {
+          const match = customTabsState.find((t) => t.id === currentXimenTab);
+          if (match) {
+            renderCustomTabSection(match);
+          }
+        }
+      } else if (data.type === 'XIMEN_SWITCH_TAB' && typeof data.tab === 'string' && data.tab !== 'gallery') {
+        switchTab(data.tab, true);
+      } else if (data.type === 'XIMEN_SET_MAP_BG' && data.url) {
+        applyExternalMapBackground(data.url, data.name || '圖庫底圖');
+      }
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
       renderMapButtons();
       initBlockPrefixSelector();
       renderScratchBlocks();
       initNamingAndChecklist();
+
+      customTabsState = readCachedCustomTabs();
+      renderCustomTabNav();
+
       const params = new URLSearchParams(window.location.search);
       const initialTab = params.get('tab');
       if (initialTab === 'gallery' && window.parent === window) {
         window.location.replace('./?ximen=gallery');
         return;
       }
-      if (initialTab && ['map', 'gallery', 'blocks', 'naming'].includes(initialTab)) {
-        switchTab(initialTab);
+      if (initialTab && (['map', 'gallery', 'blocks', 'naming'].includes(initialTab) || initialTab.startsWith('ximen_tab_'))) {
+        switchTab(initialTab, true);
       }
       const mapBg = params.get('mapBg');
       if (mapBg) {
         applyExternalMapBackground(mapBg, params.get('mapName') || '圖庫底圖');
+      }
+
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'XIMEN_REQUEST_SYNC_STATE' }, window.location.origin);
+        } catch (e) {}
+      } else {
+        void loadStandaloneCustomTabsFromFirestore();
       }
     });
   </script>
