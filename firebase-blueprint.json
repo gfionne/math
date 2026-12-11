@@ -227,6 +227,87 @@
         "createdAt"
       ]
     },
+    "XimenCustomTab": {
+      "title": "XimenCustomTab",
+      "description": "Teacher-created custom tab inside the Ximen Scratch Stage Show interactive learning site, publicly readable and writable only by admins/teachers.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Display label on the custom tab button.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Optional subtitle or brief summary shown at the top of the custom tab.",
+          "maxLength": 200
+        },
+        "content": {
+          "type": "string",
+          "description": "Markdown body content authored by the teacher for this custom tab.",
+          "maxLength": 20000
+        },
+        "embedUrl": {
+          "type": "string",
+          "description": "Optional embedded webpage, Scratch project, Slides, or YouTube URL.",
+          "maxLength": 1000,
+          "pattern": "^(|https?://.*|\\./.*)$"
+        },
+        "linkUrl": {
+          "type": "string",
+          "description": "Optional external action link URL.",
+          "maxLength": 1000,
+          "pattern": "^(|https?://.*|\\./.*)$"
+        },
+        "linkLabel": {
+          "type": "string",
+          "description": "Optional label for the external action link button.",
+          "maxLength": 60
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index for custom tabs."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who created the custom tab.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who last updated the custom tab.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the custom tab was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the custom tab was last updated."
+        }
+      },
+      "required": [
+        "label",
+        "subtitle",
+        "content",
+        "embedUrl",
+        "linkUrl",
+        "linkLabel",
+        "sortOrder",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "MeetingSession": {
       "title": "MeetingSession",
       "description": "Meeting or School Day check-in session. Sessions with audience 'teacher' (or omitted) require verified Google sign-in for check-in; sessions with audience 'parent' (e.g. School Day) allow login-free parent check-in.",
@@ -1024,6 +1105,12 @@
         "$ref": "#/entities/XimenGalleryItem"
       },
       "description": "Role-gated gallery images readable/downloadable by verified signed-in Google users and teachers, writable/deletable only by teachers/admins."
+    },
+    "/ximenCustomTabs/{tabId}": {
+      "schema": {
+        "$ref": "#/entities/XimenCustomTab"
+      },
+      "description": "Teacher-authored custom tabs for the Ximen Scratch Stage Show interactive site, publicly readable and created/edited/deleted only by admins."
     },
     "/meetings/{meetingId}": {
       "schema": {

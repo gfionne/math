@@ -438,6 +438,48 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    function isValidXimenCustomTab(data) {
+      return data.keys().hasAll([
+        'label',
+        'subtitle',
+        'content',
+        'embedUrl',
+        'linkUrl',
+        'linkLabel',
+        'sortOrder',
+        'createdByUid',
+        'updatedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'label',
+        'subtitle',
+        'content',
+        'embedUrl',
+        'linkUrl',
+        'linkLabel',
+        'sortOrder',
+        'createdByUid',
+        'updatedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
+      data.subtitle is string && data.subtitle.size() <= 200 &&
+      data.content is string && data.content.size() <= 20000 &&
+      data.embedUrl is string && data.embedUrl.size() <= 1000 &&
+      (data.embedUrl == '' || data.embedUrl.matches('^https?://.*') || data.embedUrl.matches('^[.]/.*')) &&
+      data.linkUrl is string && data.linkUrl.size() <= 1000 &&
+      (data.linkUrl == '' || data.linkUrl.matches('^https?://.*') || data.linkUrl.matches('^[.]/.*')) &&
+      data.linkLabel is string && data.linkLabel.size() <= 60 &&
+      data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+      data.createdByUid is string && isValidId(data.createdByUid) &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidMeetingSession(data) {
       return data.keys().hasAll([
         'title',
@@ -766,6 +808,41 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /ximenCustomTabs/{tabId} {
+      // Teacher-created custom tabs inside Ximen interactive site: publicly readable, strictly admin-managed
+      allow get: if isValidId(tabId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+        isValidId(tabId) &&
+        isValidXimenCustomTab(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(tabId) &&
+        isValidXimenCustomTab(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label',
+          'subtitle',
+          'content',
+          'embedUrl',
+          'linkUrl',
+          'linkLabel',
+          'sortOrder',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(tabId);
     }
 
     match /meetings/{meetingId} {

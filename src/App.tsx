@@ -1650,10 +1650,12 @@ function MainKnowledgeBaseApp() {
       const tabParam = params.get('tab');
       if (
         !activeSiteSlug &&
+        ximenParam &&
         (ximenParam === 'map' ||
           ximenParam === 'gallery' ||
           ximenParam === 'blocks' ||
-          ximenParam === 'naming')
+          ximenParam === 'naming' ||
+          ximenParam.startsWith('ximen_tab_'))
       ) {
         openXimenStage(ximenParam);
       } else if (
