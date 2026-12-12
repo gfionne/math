@@ -42,10 +42,12 @@ interface AudioOrganizerModalProps {
   isOpen: boolean;
   onClose: () => void;
   activeSiteSlug?: string | null;
+  targetKind?: 'post' | 'resource';
   applyButtonLabel?: string;
   initialScenario?: AudioOrganizeScenario;
   initialContextHint?: string;
   onApplyToPost: (payload: AudioOrganizedPayload) => void;
+  onApplyToResource?: (payload: AudioOrganizedPayload) => void;
   disableEscapeClose?: boolean;
 }
 
@@ -317,10 +319,12 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
   isOpen,
   onClose,
   activeSiteSlug = null,
-  applyButtonLabel = '匯入文章編輯器',
+  targetKind = 'post',
+  applyButtonLabel,
   initialScenario = 'meeting',
   initialContextHint = '',
   onApplyToPost,
+  onApplyToResource,
   disableEscapeClose = false,
 }) => {
   const [inputTab, setInputTab] = useState<InputTab>('record');
@@ -825,10 +829,9 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleApplyResult = () => {
+  const buildOrganizedPayload = (): AudioOrganizedPayload => {
     const finalMd = buildFinalMarkdown();
-    if (!organized && !transcript.trim()) return;
-    onApplyToPost({
+    return {
       title:
         organized?.suggestedTitle?.trim() ||
         contextHint.trim() ||
@@ -841,8 +844,22 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
       keyHighlights: organized?.keyHighlights ?? [],
       actionItems: organized?.actionItems ?? [],
       scenario,
-    });
+    };
   };
+
+  const handleApplyResult = () => {
+    if (!organized && !transcript.trim()) return;
+    const payload = buildOrganizedPayload();
+    if (targetKind === 'resource' && onApplyToResource) {
+      onApplyToResource(payload);
+      return;
+    }
+    onApplyToPost(payload);
+  };
+
+  const resolvedApplyLabel =
+    applyButtonLabel ||
+    (targetKind === 'resource' ? '匯入教學資源' : '匯入文章編輯器');
 
   if (!isOpen) return null;
 
@@ -1372,8 +1389,21 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       className="min-h-[34px] px-3 py-1 text-xs font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shadow-2xs"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{applyButtonLabel}</span>
+                      <span>{resolvedApplyLabel}</span>
                     </button>
+
+                    {targetKind === 'post' && onApplyToResource && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!organized && !transcript.trim()) return;
+                          onApplyToResource(buildOrganizedPayload());
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <span>匯入教學資源</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

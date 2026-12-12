@@ -20,6 +20,7 @@ import {
   List,
   Loader2,
   Lock,
+  Mic,
   MonitorPlay,
   Plus,
   QrCode,
@@ -114,6 +115,15 @@ interface TeachingResourcesHubModalProps {
   onOpenShareQr: (url: string, title: string) => void;
   initialOpenResource?: TeachingResource | null;
   onConsumeInitialResource?: () => void;
+  onOpenAudioOrganizer?: () => void;
+  externalAudioDraft?: {
+    nonce: number;
+    title: string;
+    summary: string;
+    contentMarkdown: string;
+    topicTags: string;
+    resourceType?: ResourceType;
+  } | null;
   disableEscapeClose?: boolean;
 }
 
@@ -378,8 +388,11 @@ export const TeachingResourcesHubModal: React.FC<
   onOpenShareQr,
   initialOpenResource = null,
   onConsumeInitialResource,
+  onOpenAudioOrganizer,
+  externalAudioDraft = null,
   disableEscapeClose = false,
 }) => {
+  const lastAudioPatchNonceRef = useRef<number>(0);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('全部類型');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
   const [searchQuery, setSearchQuery] = useState('');
@@ -583,6 +596,57 @@ export const TeachingResourcesHubModal: React.FC<
     }
     onConsumeInitialResource?.();
   }, [isOpen, initialOpenResource, onConsumeInitialResource]);
+
+  useEffect(() => {
+    if (!isOpen || !externalAudioDraft) return;
+    if (externalAudioDraft.nonce === lastAudioPatchNonceRef.current) return;
+    lastAudioPatchNonceRef.current = externalAudioDraft.nonce;
+
+    setFormError(null);
+    setUploadNotice(null);
+    setShowAdvancedFields(true);
+    setEditorState((prev) => {
+      if (prev.isOpen) {
+        const incomingBody = externalAudioDraft.contentMarkdown.trim();
+        const existingBody = (prev.draft.content || '').trim();
+        const mergedContent =
+          existingBody && incomingBody
+            ? `${existingBody}\n\n---\n\n${incomingBody}`
+            : incomingBody || existingBody;
+        return {
+          ...prev,
+          draft: {
+            ...prev.draft,
+            title: prev.draft.title.trim() || externalAudioDraft.title,
+            summary: prev.draft.summary.trim() || externalAudioDraft.summary,
+            topicTags:
+              prev.draft.topicTags.trim() || externalAudioDraft.topicTags,
+            content: mergedContent,
+          },
+        };
+      }
+
+      const emptyDraft = createEmptyResourceForm(defaultAuthorName);
+      return {
+        isOpen: true,
+        isNew: true,
+        draft: {
+          ...emptyDraft,
+          title: externalAudioDraft.title,
+          resourceType: externalAudioDraft.resourceType || '研習心得筆記',
+          gradeBand: '跨年級通用',
+          sourceOrigin:
+            externalAudioDraft.resourceType === '自製教案 / 學習單'
+              ? '原創自製'
+              : '研習筆記',
+          summary: externalAudioDraft.summary,
+          content: externalAudioDraft.contentMarkdown,
+          topicTags: externalAudioDraft.topicTags,
+          isPublic: true,
+        },
+      };
+    });
+  }, [isOpen, externalAudioDraft, defaultAuthorName]);
 
   // Filter journal posts belonging to Teaching Resources category
   const journalTeachingPosts = useMemo(() => {
@@ -1838,6 +1902,17 @@ export const TeachingResourcesHubModal: React.FC<
                   <span className="hidden sm:inline">匯出清冊</span>
                 </button>
 
+                {onOpenAudioOrganizer && (
+                  <button
+                    type="button"
+                    onClick={onOpenAudioOrganizer}
+                    className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#EDF2FA] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <Mic className="w-3.5 h-3.5 shrink-0" />
+                    <span>錄音整理</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => handleOpenCreateModal()}
@@ -2588,16 +2663,29 @@ export const TeachingResourcesHubModal: React.FC<
                       : '按下「發布」時將先引導您授權 Google 帳號，一次完成上傳與寫入'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setEditorState((prev) => ({...prev, isOpen: false}))
-                }
-                className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center"
-                aria-label="關閉表單"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onOpenAudioOrganizer && (
+                  <button
+                    type="button"
+                    disabled={isSavingDraft}
+                    onClick={onOpenAudioOrganizer}
+                    className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#EDF2FA] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Mic className="w-3.5 h-3.5 shrink-0" />
+                    <span>錄音整理</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditorState((prev) => ({...prev, isOpen: false}))
+                  }
+                  className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center"
+                  aria-label="關閉表單"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <form

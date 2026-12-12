@@ -97,6 +97,7 @@ interface PortalChannelShowcaseProps {
   onChangeResourceGradeFilter: (grade: '全部年段' | ResourceGradeBand) => void;
   isTeacherAdmin: boolean;
   onOpenResourcesHub: (initialResource?: TeachingResource) => void;
+  onOpenAudioOrganizerForResources?: () => void;
   // Assessment Bank state
   assessmentQuestions: AssessmentQuestion[];
   assessmentGradeFilter: string;
@@ -219,6 +220,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   resources,
   isTeacherAdmin,
   onOpenResourcesHub,
+  onOpenAudioOrganizerForResources,
   assessmentQuestions,
   assessmentTabName,
   onOpenAssessmentBank,
@@ -1773,15 +1775,27 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             sectionIndex={getSectionIndexNumber('resources')}
             title="教學資源"
             headerAction={
-              <button
-                type="button"
-                onClick={() => onOpenResourcesHub()}
-                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>進入專區</span>
-                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
+              <div className="flex items-center gap-2">
+                {isTeacherAdmin && onOpenAudioOrganizerForResources && (
+                  <button
+                    type="button"
+                    onClick={onOpenAudioOrganizerForResources}
+                    className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Mic className="w-3.5 h-3.5 shrink-0" />
+                    <span>錄音整理</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenResourcesHub()}
+                  className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>進入專區</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
             }
           >
             {visibleResources.length > 0 ? (
