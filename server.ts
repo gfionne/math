@@ -68,6 +68,101 @@ function getStyleDirective(style: AudienceStyle): string {
   }
 }
 
+type AudioOrganizeScenario =
+  | 'meeting'
+  | 'observation'
+  | 'workshop'
+  | 'classroom';
+
+type AudioOrganizeMode =
+  | 'transcribe-and-organize'
+  | 'transcribe-only'
+  | 'organize-text';
+
+interface OrganizeAudioRequestBody {
+  mode?: AudioOrganizeMode;
+  scenario?: AudioOrganizeScenario;
+  contextHint?: string;
+  siteSlug?: string;
+  mimeType?: string;
+  audioBase64?: string;
+  transcript?: string;
+}
+
+interface OrganizedAudioResult {
+  suggestedTitle: string;
+  suggestedCategory: string;
+  summary: string;
+  keyHighlights: string[];
+  actionItems: string[];
+  organizedMarkdown: string;
+}
+
+const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+
+function normalizeAudioMimeType(rawMime: string): string | null {
+  const base = String(rawMime || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (!base) return null;
+  const aliasMap: Record<string, string> = {
+    'audio/webm': 'audio/webm',
+    'video/webm': 'audio/webm',
+    'audio/mp4': 'audio/mp4',
+    'audio/m4a': 'audio/mp4',
+    'audio/x-m4a': 'audio/mp4',
+    'audio/mpeg': 'audio/mp3',
+    'audio/mp3': 'audio/mp3',
+    'audio/wav': 'audio/wav',
+    'audio/x-wav': 'audio/wav',
+    'audio/wave': 'audio/wav',
+    'audio/ogg': 'audio/ogg',
+    'audio/aac': 'audio/aac',
+    'audio/flac': 'audio/flac',
+    'audio/x-flac': 'audio/flac',
+  };
+  return aliasMap[base] ?? null;
+}
+
+function getAudioScenarioDirective(scenario: AudioOrganizeScenario): {
+  label: string;
+  defaultCategory: string;
+  instruction: string;
+} {
+  switch (scenario) {
+    case 'observation':
+      return {
+        label: '公開觀議課',
+        defaultCategory: '公開授課',
+        instruction:
+          '這是國小數學「公開觀議課（說課、觀課或議課）」的紀錄。organizedMarkdown 請依序分節整理：「## 教學設計脈絡與說課重點」、「## 課堂觀察與學生學習表現」、「## 議課回饋與亮點」、「## 後續教學調整建議」。',
+      };
+    case 'workshop':
+      return {
+        label: '研習講座筆記',
+        defaultCategory: '教師研習',
+        instruction:
+          '這是「教師專業研習或專題講座」的錄音整理。organizedMarkdown 請依序分節整理：「## 研習核心主題與理念」、「## 關鍵方法與實務案例」、「## 可帶回教室的教學策略」、「## 後續實踐行動清單」。',
+      };
+    case 'classroom':
+      return {
+        label: '課堂教學實錄',
+        defaultCategory: '教學實踐',
+        instruction:
+          '這是「數學課堂現場教學與師生對話」的實錄整理。organizedMarkdown 請依序分節整理：「## 本節核心概念與提問設計」、「## 師生互動與學生思考亮點」、「## 迷思概念與即時引導」、「## 教學省思與延伸練習」。',
+      };
+    case 'meeting':
+    default:
+      return {
+        label: '領域共備會議',
+        defaultCategory: '領域會議',
+        instruction:
+          '這是國小數學「領域教學研究會／教師共備會議」的錄音整理。organizedMarkdown 請依序分節整理：「## 會議核心摘要」、「## 主要討論議題與教學共識」、「## 學生迷思與教材調整方向」、「## 待辦分工與下次追蹤事項」。',
+      };
+  }
+}
+
 interface FirebaseAppletConfig {
   projectId: string;
   apiKey: string;
@@ -185,10 +280,341 @@ async function verifyAdminRequest(
   }
 }
 
+async function verifyAdminOrSiteOwnerRequest(
+  req: Request,
+  siteSlug?: string,
+): Promise<
+  | {ok: true; email: string; uid: string}
+  | {ok: false; status: number; error: string}
+> {
+  const adminResult = await verifyAdminRequest(req);
+  if (adminResult.ok) return adminResult;
+
+  const cleanSlug = String(siteSlug || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{2,29}$/.test(cleanSlug)) {
+    return adminResult;
+  }
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const idToken = match?.[1]?.trim();
+  const fbConfig = loadFirebaseConfig();
+  if (!idToken || !fbConfig) {
+    return adminResult;
+  }
+
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({idToken}),
+      },
+    );
+    if (!lookupRes.ok) return adminResult;
+
+    const lookupData = (await lookupRes.json()) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+      }>;
+    };
+    const fbUser = lookupData.users?.[0];
+    const uid = String(fbUser?.localId || '').trim();
+    const email = String(fbUser?.email || '').trim().toLowerCase();
+    if (!uid || !email || !fbUser?.emailVerified) return adminResult;
+
+    const siteDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(fbConfig.projectId)}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/teacherSites/${encodeURIComponent(cleanSlug)}`;
+    const siteDocRes = await fetch(siteDocUrl, {
+      headers: {Authorization: `Bearer ${idToken}`},
+    });
+    if (!siteDocRes.ok) return adminResult;
+
+    const siteDoc = (await siteDocRes.json()) as {
+      fields?: {
+        ownerUid?: {stringValue?: string};
+      };
+    };
+    if (siteDoc.fields?.ownerUid?.stringValue === uid) {
+      return {ok: true, email, uid};
+    }
+    return adminResult;
+  } catch {
+    return adminResult;
+  }
+}
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
+
+  app.post(
+    '/api/ai/organize-audio',
+    express.json({limit: '30mb'}),
+    async (req: Request, res: Response) => {
+      const body = (req.body || {}) as OrganizeAudioRequestBody;
+      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(500).json({
+          error:
+            '尚未偵測到伺服器端 GEMINI_API_KEY，請於 AI Studio 的 Settings > Secrets 面板確認金鑰設定。',
+        });
+        return;
+      }
+
+      const mode: AudioOrganizeMode =
+        body.mode === 'transcribe-only' || body.mode === 'organize-text'
+          ? body.mode
+          : 'transcribe-and-organize';
+      const scenario: AudioOrganizeScenario =
+        body.scenario === 'observation' ||
+        body.scenario === 'workshop' ||
+        body.scenario === 'classroom'
+          ? body.scenario
+          : 'meeting';
+      const contextHint = String(body.contextHint ?? '').trim().slice(0, 600);
+      let transcript = String(body.transcript ?? '').trim().slice(0, 60000);
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      try {
+        if (mode !== 'organize-text') {
+          const cleanMimeType = normalizeAudioMimeType(
+            String(body.mimeType ?? ''),
+          );
+          if (!cleanMimeType) {
+            res.status(400).json({
+              error:
+                '不支援的音訊格式，請使用 MP3、M4A、WAV、WEBM、OGG、AAC 或 FLAC 音訊檔。',
+            });
+            return;
+          }
+
+          const rawBase64 = String(body.audioBase64 ?? '')
+            .replace(/^data:[^;]+;base64,/i, '')
+            .replace(/\s+/g, '');
+          if (!rawBase64) {
+            res.status(400).json({
+              error: '請先錄製音訊或選擇要整理的音訊檔案。',
+            });
+            return;
+          }
+
+          const audioBuffer = Buffer.from(rawBase64, 'base64');
+          if (audioBuffer.byteLength === 0) {
+            res.status(400).json({error: '音訊內容為空，無法進行轉錄。'});
+            return;
+          }
+          if (audioBuffer.byteLength > MAX_AUDIO_BYTES) {
+            res.status(413).json({
+              error:
+                '音訊檔案超過 20 MB 上限，建議先剪輯分段或改以較低位元率匯出後再上傳。',
+            });
+            return;
+          }
+
+          const scenarioMeta = getAudioScenarioDirective(scenario);
+          const transcribePrompt = [
+            '請將這段錄音完整、忠實地轉錄為繁體中文（台灣教育與數學教學常用語彙）逐字稿。',
+            `情境參考：${scenarioMeta.label}。`,
+            contextHint ? `補充主題／背景資訊：${contextHint}` : '',
+            '要求：',
+            '1. 請保留完整說話脈絡並適當加上繁體中文標點符號與段落換行。',
+            '2. 若有多位老師或師生對話且能明顯分辨輪替，請換行分段標示；無法分辨時維持自然分段即可，切勿自行杜撰人名或未曾說過的內容。',
+            '3. 只輸出逐字稿正文，不要附加多餘前言或說明。',
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          const transcribeRes = await ai.models.generateContent({
+            model: 'gemini-3.5-transcribe',
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: cleanMimeType,
+                    data: rawBase64,
+                  },
+                },
+                {text: transcribePrompt},
+              ],
+            },
+          });
+
+          transcript = (transcribeRes.text ?? '').trim();
+          if (!transcript) {
+            res.status(502).json({
+              error:
+                '語音轉錄未產生文字內容（可能音訊過於安靜或無人聲），請確認錄音內容後再試。',
+            });
+            return;
+          }
+        }
+
+        if (mode === 'transcribe-only') {
+          res.status(200).json({transcript});
+          return;
+        }
+
+        if (!transcript) {
+          res.status(400).json({
+            error: '請先提供逐字稿或文字紀錄，再進行重點整理。',
+          });
+          return;
+        }
+
+        const scenarioMeta = getAudioScenarioDirective(scenario);
+        const organizePrompt = [
+          `整理情境：${scenarioMeta.label}`,
+          contextHint ? `主題／備註線索：${contextHint}` : '',
+          '',
+          '【完整逐字稿與原始筆記內容】',
+          transcript.slice(0, 48000),
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const organizeRes = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: organizePrompt,
+          config: {
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+            systemInstruction:
+              '你是一位專精於台灣國小數學教育社群、公開觀議課與教師共備紀錄的資深編輯。' +
+              '請將提供的語音逐字稿（或筆記草稿）整理成可直接發布於教師教學社群網站的結構化文章與會議／課堂重點紀錄。' +
+              '一律使用繁體中文（台灣教育用語），語氣專業、清晰、具體，不可憑空捏造逐字稿中不存在的數字或決議。' +
+              scenarioMeta.instruction +
+              '\n補充格式規範：\n' +
+              '1. suggestedTitle：提供 1 個精煉、具體、適合刊登的標題（12 至 32 字內）。\n' +
+              '2. suggestedCategory：從「領域會議、公開授課、教學實踐、教師研習、數位工具、素養評量」中選出最適合的 1 至 2 個分類，若兩個請以半形逗號分隔。\n' +
+              '3. summary：以 40 至 90 字簡明概括本次錄音核心重點。\n' +
+              '4. keyHighlights：提煉 3 至 6 條最關鍵的教學發現、概念共識或課堂亮點。\n' +
+              '5. actionItems：整理 2 至 5 條具體可執行的後續待辦事項或教學調整（若逐字稿無明確分工，可寫成具體追蹤建議）。\n' +
+              '6. organizedMarkdown：產出排版美觀、條理分明的完整 Markdown 文章正文（使用 `##` 次標題、條列與重點粗體），可直接放入網站編輯器發布。',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                suggestedTitle: {
+                  type: Type.STRING,
+                  description: '建議的文章或會議紀錄標題',
+                },
+                suggestedCategory: {
+                  type: Type.STRING,
+                  description:
+                    '建議分類，例如「領域會議」、「公開授課」、「教師研習」或「教學實踐」',
+                },
+                summary: {
+                  type: Type.STRING,
+                  description: '40 至 90 字的核心摘要',
+                },
+                keyHighlights: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '3 至 6 條核心重點與亮點',
+                },
+                actionItems: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '2 至 5 條後續行動事項或教學建議',
+                },
+                organizedMarkdown: {
+                  type: Type.STRING,
+                  description: '可直接發布的完整繁體中文 Markdown 整理正文',
+                },
+              },
+              required: [
+                'suggestedTitle',
+                'suggestedCategory',
+                'summary',
+                'keyHighlights',
+                'actionItems',
+                'organizedMarkdown',
+              ],
+            },
+          },
+        });
+
+        const rawJson = (organizeRes.text ?? '').trim();
+        if (!rawJson) {
+          res.status(502).json({
+            error: 'AI 整理重點時未回傳內容，請點擊「重新整理」再試一次。',
+          });
+          return;
+        }
+
+        const parsed = JSON.parse(rawJson) as Partial<OrganizedAudioResult>;
+        const keyHighlights = Array.isArray(parsed.keyHighlights)
+          ? parsed.keyHighlights
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean)
+              .slice(0, 8)
+          : [];
+        const actionItems = Array.isArray(parsed.actionItems)
+          ? parsed.actionItems
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean)
+              .slice(0, 8)
+          : [];
+
+        const organized: OrganizedAudioResult = {
+          suggestedTitle:
+            String(parsed.suggestedTitle ?? '').trim() ||
+            contextHint ||
+            `${scenarioMeta.label}整理紀錄`,
+          suggestedCategory:
+            String(parsed.suggestedCategory ?? '').trim() ||
+            scenarioMeta.defaultCategory,
+          summary:
+            String(parsed.summary ?? '').trim() ||
+            transcript.slice(0, 85),
+          keyHighlights,
+          actionItems,
+          organizedMarkdown:
+            String(parsed.organizedMarkdown ?? '').trim() || transcript,
+        };
+
+        res.status(200).json({transcript, organized});
+      } catch (err: unknown) {
+        const errorObj = err as {status?: number; message?: string};
+        const status =
+          typeof errorObj?.status === 'number' && errorObj.status >= 400
+            ? errorObj.status
+            : 500;
+        const rawMessage = errorObj?.message || '錄音整理時發生未知錯誤';
+
+        let friendlyError = `錄音整理失敗：${rawMessage}`;
+        if (status === 403 || rawMessage.includes('API_KEY')) {
+          friendlyError =
+            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
+        } else if (status === 429) {
+          friendlyError =
+            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
+        }
+
+        console.error('Gemini organize-audio error:', err);
+        res.status(status).json({error: friendlyError});
+      }
+    },
+  );
 
   app.use(express.json({limit: '1mb'}));
 

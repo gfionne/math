@@ -38,6 +38,10 @@ import QRCode from 'qrcode';
 import {AdminSiteRequestsModal} from './components/AdminSiteRequestsModal';
 import {ArticleDeckModal} from './components/ArticleDeckModal';
 import {ArticleReaderModal} from './components/ArticleReaderModal';
+import {
+  AudioOrganizedPayload,
+  AudioOrganizerModal,
+} from './components/AudioOrganizerModal';
 import {ClassBoardModal} from './components/ClassBoardModal';
 import {ConfirmActionModal} from './components/ConfirmActionModal';
 import {
@@ -85,7 +89,7 @@ import {
   saveSiteConfig,
 } from './config/siteConfig';
 import firebaseConfig from '../firebase-applet-config.json';
-import {SEED_POSTS} from './data/seedPosts';
+import {ACADEMIC_YEAR_OPTIONS, SEED_POSTS} from './data/seedPosts';
 import {
   buildStarterClassBoardItems,
   buildStarterTeacherPosts,
@@ -557,6 +561,14 @@ function MainKnowledgeBaseApp() {
     initialPost: null,
     isNew: true,
   });
+  const [isAudioOrganizerOpen, setIsAudioOrganizerOpen] = useState(false);
+  const [externalAudioDraft, setExternalAudioDraft] = useState<{
+    nonce: number;
+    title: string;
+    category: string;
+    summary: string;
+    contentMarkdown: string;
+  } | null>(null);
   const [isSavingPost, setIsSavingPost] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmActionState | null>(
     null,
@@ -5198,6 +5210,48 @@ function MainKnowledgeBaseApp() {
     });
   };
 
+  const openAudioOrganizer = () => {
+    if (!canManageCurrentSite) {
+      setSyncError('僅限管理者或網站擁有者可使用錄音整理功能。');
+      return;
+    }
+    setIsAudioOrganizerOpen(true);
+  };
+
+  const handleApplyAudioOrganized = (payload: AudioOrganizedPayload) => {
+    setIsAudioOrganizerOpen(false);
+    if (postEditorState.isOpen) {
+      setExternalAudioDraft({
+        nonce: Date.now(),
+        title: payload.title,
+        category: payload.category,
+        summary: payload.summary,
+        contentMarkdown: payload.contentMarkdown,
+      });
+      return;
+    }
+    setPostEditorState({
+      isOpen: true,
+      isNew: true,
+      initialPost: {
+        slug: '',
+        title: payload.title,
+        summary: payload.summary,
+        content: payload.contentMarkdown,
+        category: payload.category || '領域會議',
+        academicYear: ACADEMIC_YEAR_OPTIONS[0] || '114 學年度',
+        publishedAt: new Date().toISOString().slice(0, 10),
+        author:
+          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師',
+        isFeatured: false,
+        status: 'Published',
+        coverImageUrl: '',
+        embedUrl: '',
+        embedLabel: '',
+      },
+    });
+  };
+
   const openDrawer = (tab: DrawerTab) => {
     if (isPersonalSite && !isCurrentUserSiteOwner) {
       setSyncError('僅此個人網站的申請教師本人可開啟後台管理。');
@@ -6518,6 +6572,7 @@ function MainKnowledgeBaseApp() {
             canEditJournal={canEditJournalPosts}
             onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
             onOpenRssImport={canEditJournalPosts ? () => openDrawer('rss') : () => {}}
+            onOpenAudioOrganizer={canEditJournalPosts ? openAudioOrganizer : undefined}
             resources={resources}
             resourceGradeFilter={resourceGradeFilter}
             onChangeResourceGradeFilter={setResourceGradeFilter}
@@ -6641,9 +6696,24 @@ function MainKnowledgeBaseApp() {
         onDeletePost={handleDeletePost}
         onUploadAttachmentFile={handleUploadResourceFile}
         onPreviewEbook={handleOpenPostEbook}
+        onOpenAudioOrganizer={canEditJournalPosts ? openAudioOrganizer : undefined}
+        externalAudioDraft={externalAudioDraft}
         disableEscapeClose={
-          Boolean(viewingPostEbook) || Boolean(confirmState?.isOpen)
+          Boolean(viewingPostEbook) ||
+          Boolean(confirmState?.isOpen) ||
+          (canEditJournalPosts && isAudioOrganizerOpen)
         }
+      />
+
+      <AudioOrganizerModal
+        isOpen={canEditJournalPosts && isAudioOrganizerOpen}
+        onClose={() => setIsAudioOrganizerOpen(false)}
+        activeSiteSlug={activeSiteSlug}
+        applyButtonLabel={
+          postEditorState.isOpen ? '匯入目前文章' : '匯入文章編輯器'
+        }
+        onApplyToPost={handleApplyAudioOrganized}
+        disableEscapeClose={Boolean(confirmState?.isOpen)}
       />
 
       <ArticleDeckModal
@@ -6802,6 +6872,7 @@ function MainKnowledgeBaseApp() {
         onOpenMeetingCheckin={() =>
           setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
         }
+        onOpenAudioOrganizer={canEditJournalPosts ? openAudioOrganizer : undefined}
         onOpenSiteQr={() => {
           setCustomQrTarget(null);
           setSiteQrMode('modal');
@@ -6810,6 +6881,7 @@ function MainKnowledgeBaseApp() {
         disableEscapeClose={
           Boolean(viewingPostEbook) ||
           postEditorState.isOpen ||
+          (canEditJournalPosts && isAudioOrganizerOpen) ||
           siteQrMode === 'modal' ||
           Boolean(confirmState?.isOpen)
         }
@@ -7181,9 +7253,13 @@ function MainKnowledgeBaseApp() {
           onOpenRssImport={
             canEditJournalPosts ? () => openDrawer('rss') : () => {}
           }
+          onOpenAudioOrganizer={
+            canEditJournalPosts ? openAudioOrganizer : undefined
+          }
           disableEscapeClose={
             Boolean(viewingPostEbook) ||
             postEditorState.isOpen ||
+            (canEditJournalPosts && isAudioOrganizerOpen) ||
             siteQrMode === 'modal' ||
             Boolean(activePost) ||
             meetingCheckinState.isOpen ||

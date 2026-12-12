@@ -10,6 +10,7 @@ import {
   Globe,
   Image as ImageIcon,
   Loader2,
+  Mic,
   Save,
   Trash2,
   Upload,
@@ -54,6 +55,14 @@ interface PostEditorModalProps {
     categoryFolder?: string,
   ) => Promise<DriveUploadResult>;
   onPreviewEbook?: (post: JournalPost) => void;
+  onOpenAudioOrganizer?: () => void;
+  externalAudioDraft?: {
+    nonce: number;
+    title: string;
+    category: string;
+    summary: string;
+    contentMarkdown: string;
+  } | null;
   disableEscapeClose?: boolean;
 }
 
@@ -90,10 +99,13 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
   onDeletePost,
   onUploadAttachmentFile,
   onPreviewEbook,
+  onOpenAudioOrganizer,
+  externalAudioDraft = null,
   disableEscapeClose = false,
 }) => {
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
+  const lastAudioPatchNonceRef = useRef<number>(0);
 
   const [formState, setFormState] = useState<JournalPost>(() =>
     createEmptyPost(defaultAuthorName),
@@ -135,6 +147,31 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
     setAttachmentError(null);
     setShowAdvancedFields(false);
   }, [isOpen, initialPost, defaultAuthorName]);
+
+  useEffect(() => {
+    if (!isOpen || !externalAudioDraft) return;
+    if (externalAudioDraft.nonce === lastAudioPatchNonceRef.current) return;
+    lastAudioPatchNonceRef.current = externalAudioDraft.nonce;
+
+    setFormState((prev) => {
+      const incomingBody = externalAudioDraft.contentMarkdown.trim();
+      const existingBody = prev.content.trim();
+      const mergedContent =
+        existingBody && incomingBody
+          ? `${existingBody}\n\n---\n\n${incomingBody}`
+          : incomingBody || existingBody;
+      return {
+        ...prev,
+        title: prev.title.trim() || externalAudioDraft.title,
+        summary: prev.summary.trim() || externalAudioDraft.summary,
+        category:
+          prev.category.trim() && prev.category.trim() !== '領域會議'
+            ? prev.category
+            : externalAudioDraft.category || prev.category,
+        content: mergedContent,
+      };
+    });
+  }, [isOpen, externalAudioDraft]);
 
   useEffect(() => {
     if (!isOpen || disableEscapeClose) return;
@@ -326,6 +363,18 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onOpenAudioOrganizer && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={onOpenAudioOrganizer}
+                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+                <span>錄音整理</span>
+              </button>
+            )}
+
             {!isNew && onDeletePost && (
               <button
                 type="button"

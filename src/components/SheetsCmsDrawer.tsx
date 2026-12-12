@@ -18,6 +18,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mic,
   Palette,
   QrCode,
   RefreshCw,
@@ -142,6 +143,7 @@ interface SheetsCmsDrawerProps {
   canEditCurrentSiteSheets?: boolean;
   isMeetingsEnabled?: boolean;
   onOpenMeetingCheckin?: () => void;
+  onOpenAudioOrganizer?: () => void;
   onOpenSiteQr?: () => void;
   onOpenSchoolAccess?: () => void;
   disableEscapeClose?: boolean;
@@ -228,6 +230,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   canEditCurrentSiteSheets = true,
   isMeetingsEnabled = true,
   onOpenMeetingCheckin,
+  onOpenAudioOrganizer,
   onOpenSiteQr,
   onOpenSchoolAccess,
   disableEscapeClose = false,
@@ -705,6 +708,20 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             >
               <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
               <span>{canManageCurrentSite ? '會議／QR 管理' : '會議簽到紀錄'}</span>
+            </button>
+          )}
+
+          {canManageCurrentSite && onOpenAudioOrganizer && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAudioOrganizer();
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span>錄音整理</span>
             </button>
           )}
 
