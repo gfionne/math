@@ -72,6 +72,12 @@ import {
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
 import {
+  QUICK_TOPIC_FILTER_OPTIONS,
+  QuickTopicFilterTag,
+  matchesJournalPostQuickTag,
+  matchesResourceQuickTag,
+} from '../utils/quickFilterTags';
+import {
   CoverImageFrame,
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
@@ -292,6 +298,25 @@ function SafeMarkdownNotes({content}: {content: string}) {
       continue;
     }
 
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      flushList();
+      blocks.push(<hr key={`hr-${keyIdx++}`} className="my-5 border-stone-200" />);
+      continue;
+    }
+
+    if (line.startsWith('>')) {
+      flushList();
+      blocks.push(
+        <blockquote
+          key={`q-${keyIdx++}`}
+          className="my-3.5 px-4 py-3 bg-[#F7F4EE] border-l-4 border-[#1E3A8A] rounded-r-lg text-sm sm:text-[15px] text-stone-800 leading-relaxed"
+        >
+          {renderSafeInline(line.replace(/^>\s?/, ''))}
+        </blockquote>,
+      );
+      continue;
+    }
+
     const unorderedMatch = line.match(/^[-*•]\s+(.*)$/);
     if (unorderedMatch) {
       if (listItems && listItems.ordered) flushList();
@@ -396,6 +421,8 @@ export const TeachingResourcesHubModal: React.FC<
   const lastAudioPatchNonceRef = useRef<number>(0);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('全部類型');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
+  const [quickTagFilter, setQuickTagFilter] =
+    useState<QuickTopicFilterTag | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
 
@@ -691,8 +718,8 @@ export const TeachingResourcesHubModal: React.FC<
     return counts;
   }, [visibleCustomResources, journalTeachingPosts.length]);
 
-  // Build unified filtered entries (all categories remain stacked vertically so vertical scrolling changes sections)
-  const filteredEntries = useMemo(() => {
+  // Build unified entries after search & grade filter
+  const entriesAfterGradeAndSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list: UnifiedResourceEntry[] = [];
 
@@ -799,6 +826,55 @@ export const TeachingResourcesHubModal: React.FC<
     checkPostLocked,
   ]);
 
+  // Live counts for quick filter tags (respecting search, grade, and active category)
+  const quickTagCounts = useMemo(() => {
+    const counts: Record<QuickTopicFilterTag, number> = {
+      'ai-module': 0,
+      steam: 0,
+    };
+    const pool =
+      typeFilter === '全部類型'
+        ? entriesAfterGradeAndSearch
+        : entriesAfterGradeAndSearch.filter((entry) => {
+            const catId: Exclude<TypeFilter, '全部類型'> =
+              entry.kind === 'journal'
+                ? '期刊教學資源'
+                : entry.resource.resourceType;
+            return catId === typeFilter;
+          });
+
+    for (const entry of pool) {
+      for (const opt of QUICK_TOPIC_FILTER_OPTIONS) {
+        const matched =
+          entry.kind === 'resource'
+            ? matchesResourceQuickTag(entry.resource, opt.id)
+            : matchesJournalPostQuickTag(
+                entry.post,
+                opt.id,
+                checkPostLocked(entry.post),
+              );
+        if (matched) {
+          counts[opt.id] += 1;
+        }
+      }
+    }
+    return counts;
+  }, [entriesAfterGradeAndSearch, typeFilter, checkPostLocked]);
+
+  // Apply quick filter tag before computing per-category counts and visible entries
+  const filteredEntries = useMemo(() => {
+    if (!quickTagFilter) return entriesAfterGradeAndSearch;
+    return entriesAfterGradeAndSearch.filter((entry) =>
+      entry.kind === 'resource'
+        ? matchesResourceQuickTag(entry.resource, quickTagFilter)
+        : matchesJournalPostQuickTag(
+            entry.post,
+            quickTagFilter,
+            checkPostLocked(entry.post),
+          ),
+    );
+  }, [entriesAfterGradeAndSearch, quickTagFilter, checkPostLocked]);
+
   // Per-category counts after search & grade filter (for compact category select)
   const filteredTypeCounts = useMemo(() => {
     const counts: Record<Exclude<TypeFilter, '全部類型'>, number> = {
@@ -869,6 +945,7 @@ export const TeachingResourcesHubModal: React.FC<
   const resetAllFilters = useCallback(() => {
     setTypeFilter('全部類型');
     setGradeFilter('全部年段');
+    setQuickTagFilter(null);
     setSearchQuery('');
     scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
   }, []);
@@ -887,6 +964,7 @@ export const TeachingResourcesHubModal: React.FC<
   const hasActiveFilters =
     typeFilter !== '全部類型' ||
     gradeFilter !== '全部年段' ||
+    quickTagFilter !== null ||
     searchQuery.trim() !== '';
 
   const stageSelectedFileIntoDraft = (file: File) => {
@@ -1338,13 +1416,7 @@ export const TeachingResourcesHubModal: React.FC<
                 className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {!hasValidUrl &&
-                  Boolean(res.content?.trim()) &&
-                  res.resourceType !== '電子書'
-                    ? '生成電子書'
-                    : '閱讀電子書'}
-                </span>
+                <span>閱讀電子書</span>
               </button>
             ) : (
               hasValidUrl &&
@@ -1689,13 +1761,7 @@ export const TeachingResourcesHubModal: React.FC<
                   className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <BookOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>
-                    {!hasValidUrl &&
-                    Boolean(res.content?.trim()) &&
-                    res.resourceType !== '電子書'
-                      ? '生成電子書'
-                      : '閱讀電子書'}
-                  </span>
+                  <span>閱讀電子書</span>
                 </button>
               ) : (
                 hasValidUrl &&
@@ -2035,148 +2101,217 @@ export const TeachingResourcesHubModal: React.FC<
         </div>
       </header>
 
-      {/* Single-Row Compact Filter Bar (mobile & desktop) */}
+      {/* Single-Row Compact Filter Bar + Quick Topic Filter Tags */}
       <div className="shrink-0 bg-white border-b border-stone-200 px-3 sm:px-6 py-1.5 sm:py-2 z-20">
-        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="relative flex-1 min-w-[84px]">
-            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 sm:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`搜尋 (${typeCounts['全部類型']})...`}
-              aria-label="搜尋教學資源"
-              className="w-full h-8 sm:h-9 pl-7 sm:pl-8 pr-6 sm:pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-            />
-            {searchQuery && (
+        <div className="max-w-7xl mx-auto space-y-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="relative flex-1 min-w-[84px]">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 sm:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`搜尋 (${typeCounts['全部類型']})...`}
+                aria-label="搜尋教學資源"
+                className="w-full h-8 sm:h-9 pl-7 sm:pl-8 pr-6 sm:pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="清除搜尋"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              aria-label="篩選教學資源分類"
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value as TypeFilter);
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              className={`w-[92px] sm:w-36 md:w-44 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                typeFilter !== '全部類型'
+                  ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                  : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+              }`}
+            >
+              <option value="全部類型">
+                分類 ({filteredEntries.length})
+              </option>
+              {CATEGORY_META.filter(
+                (meta) =>
+                  (typeCounts[meta.id] ?? 0) > 0 ||
+                  (filteredTypeCounts[meta.id] ?? 0) > 0 ||
+                  typeFilter === meta.id,
+              ).map((meta) => (
+                <option key={meta.id} value={meta.id}>
+                  {meta.shortLabel} ({filteredTypeCounts[meta.id] ?? 0})
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="篩選年段"
+              value={gradeFilter}
+              onChange={(e) => {
+                setGradeFilter(e.target.value as GradeFilter);
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+              }}
+              className={`w-[74px] sm:w-28 md:w-36 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                gradeFilter !== '全部年段'
+                  ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                  : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+              }`}
+            >
+              {(
+                [
+                  '全部年段',
+                  ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+                ] as GradeFilter[]
+              ).map((grade) => (
+                <option key={grade} value={grade}>
+                  {grade === '全部年段' ? '年段' : getShortGradeLabel(grade)}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="清除搜尋"
-                className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                onClick={resetAllFilters}
+                className="hidden sm:inline-flex h-8 sm:h-9 px-2 items-center text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
               >
-                <X className="w-3.5 h-3.5" />
+                重設
               </button>
             )}
-          </div>
 
-          <select
-            aria-label="篩選教學資源分類"
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value as TypeFilter);
-              scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-            }}
-            className={`w-[92px] sm:w-36 md:w-44 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
-              typeFilter !== '全部類型'
-                ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
-                : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
-            }`}
-          >
-            <option value="全部類型">
-              分類 ({filteredEntries.length})
-            </option>
-            {CATEGORY_META.filter(
-              (meta) =>
-                (typeCounts[meta.id] ?? 0) > 0 ||
-                (filteredTypeCounts[meta.id] ?? 0) > 0 ||
-                typeFilter === meta.id,
-            ).map((meta) => (
-              <option key={meta.id} value={meta.id}>
-                {meta.shortLabel} ({filteredTypeCounts[meta.id] ?? 0})
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="篩選年段"
-            value={gradeFilter}
-            onChange={(e) => {
-              setGradeFilter(e.target.value as GradeFilter);
-              scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-            }}
-            className={`w-[74px] sm:w-28 md:w-36 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
-              gradeFilter !== '全部年段'
-                ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
-                : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
-            }`}
-          >
-            {(
-              [
-                '全部年段',
-                ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
-              ] as GradeFilter[]
-            ).map((grade) => (
-              <option key={grade} value={grade}>
-                {grade === '全部年段' ? '年段' : getShortGradeLabel(grade)}
-              </option>
-            ))}
-          </select>
-
-          {hasActiveFilters && (
+            {/* Mobile single-tap view switcher */}
             <button
               type="button"
-              onClick={resetAllFilters}
-              className="hidden sm:inline-flex h-8 sm:h-9 px-2 items-center text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+              onClick={() =>
+                handleChangeViewMode(viewMode === 'cards' ? 'directory' : 'cards')
+              }
+              aria-label={
+                viewMode === 'cards' ? '切換為目錄檢視' : '切換為卡片檢視'
+              }
+              title={viewMode === 'cards' ? '切換為目錄列表' : '切換為大卡片'}
+              className="md:hidden h-8 px-2 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              重設
+              {viewMode === 'cards' ? (
+                <>
+                  <List className="w-3.5 h-3.5 shrink-0" />
+                  <span>目錄</span>
+                </>
+              ) : (
+                <>
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>卡片</span>
+                </>
+              )}
             </button>
-          )}
 
-          {/* Mobile single-tap view switcher */}
-          <button
-            type="button"
-            onClick={() =>
-              handleChangeViewMode(viewMode === 'cards' ? 'directory' : 'cards')
-            }
-            aria-label={
-              viewMode === 'cards' ? '切換為目錄檢視' : '切換為卡片檢視'
-            }
-            title={viewMode === 'cards' ? '切換為目錄列表' : '切換為大卡片'}
-            className="md:hidden h-8 px-2 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-          >
-            {viewMode === 'cards' ? (
-              <>
+            <div
+              className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+              role="group"
+              aria-label="切換瀏覽檢視模式"
+            >
+              <button
+                type="button"
+                onClick={() => handleChangeViewMode('directory')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'directory'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
                 <List className="w-3.5 h-3.5 shrink-0" />
                 <span>目錄</span>
-              </>
-            ) : (
-              <>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeViewMode('cards')}
+                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950'
+                }`}
+              >
                 <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                 <span>卡片</span>
-              </>
-            )}
-          </button>
+              </button>
+            </div>
+          </div>
 
           <div
-            className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+            className="flex flex-wrap items-center justify-between gap-2 pt-0.5"
             role="group"
-            aria-label="切換瀏覽檢視模式"
+            aria-label="快速篩選標籤"
           >
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('directory')}
-              className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                viewMode === 'directory'
-                  ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-950'
-              }`}
-            >
-              <List className="w-3.5 h-3.5 shrink-0" />
-              <span>目錄</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('cards')}
-              className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                viewMode === 'cards'
-                  ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-950'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-              <span>卡片</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap mr-0.5">
+                快速篩選
+              </span>
+              {QUICK_TOPIC_FILTER_OPTIONS.map((tag) => {
+                const isActive = quickTagFilter === tag.id;
+                const count = quickTagCounts[tag.id] ?? 0;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setQuickTagFilter((prev) =>
+                        prev === tag.id ? null : tag.id,
+                      );
+                      scrollAreaRef.current?.scrollTo({
+                        top: 0,
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className={`h-7 sm:h-8 px-2.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-2xs'
+                        : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A]'
+                    }`}
+                  >
+                    {tag.id === 'ai-module' ? (
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Layers className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{tag.label}</span>
+                    <span
+                      className={`font-mono-tabular text-[11px] ${
+                        isActive ? 'text-white/85' : 'text-stone-500'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  </button>
+                );
+              })}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="sm:hidden h-7 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap"
+                >
+                  重設
+                </button>
+              )}
+            </div>
+
+            {hasActiveFilters && (
+              <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap">
+                顯示 {visibleEntries.length} / {typeCounts['全部類型']} 筆
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -2644,13 +2779,7 @@ export const TeachingResourcesHubModal: React.FC<
                     className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>
-                      {!isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&
-                      Boolean(readingResource.content?.trim()) &&
-                      readingResource.resourceType !== '電子書'
-                        ? '生成電子書'
-                        : '閱讀電子書'}
-                    </span>
+                    <span>閱讀電子書</span>
                   </button>
                 ) : (
                   isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&

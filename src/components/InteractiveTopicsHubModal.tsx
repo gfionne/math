@@ -43,6 +43,11 @@ import {
   getDriveThumbnailFallbackUrl,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
+import {
+  QUICK_TOPIC_FILTER_OPTIONS,
+  QuickTopicFilterTag,
+  matchesInteractiveTopicQuickTag,
+} from '../utils/quickFilterTags';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
@@ -292,6 +297,8 @@ export const InteractiveTopicsHubModal: React.FC<
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('全部分類');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
+  const [quickTagFilter, setQuickTagFilter] =
+    useState<QuickTopicFilterTag | null>(null);
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
@@ -357,7 +364,7 @@ export const InteractiveTopicsHubModal: React.FC<
       });
   }, [topics, isTeacherAdmin]);
 
-  const topicsBeforeCategory = useMemo(() => {
+  const topicsAfterGradeAndSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleTopics.filter((t) => {
       if (gradeFilter !== '全部年段' && t.gradeBand !== gradeFilter) {
@@ -380,6 +387,34 @@ export const InteractiveTopicsHubModal: React.FC<
       return true;
     });
   }, [visibleTopics, gradeFilter, searchQuery]);
+
+  const quickTagCounts = useMemo(() => {
+    const counts: Record<QuickTopicFilterTag, number> = {
+      'ai-module': 0,
+      steam: 0,
+    };
+    const pool =
+      selectedCategory === '全部分類'
+        ? topicsAfterGradeAndSearch
+        : topicsAfterGradeAndSearch.filter(
+            (t) => (t.category || '其他專題') === selectedCategory,
+          );
+    for (const topic of pool) {
+      for (const opt of QUICK_TOPIC_FILTER_OPTIONS) {
+        if (matchesInteractiveTopicQuickTag(topic, opt.id)) {
+          counts[opt.id] += 1;
+        }
+      }
+    }
+    return counts;
+  }, [topicsAfterGradeAndSearch, selectedCategory]);
+
+  const topicsBeforeCategory = useMemo(() => {
+    if (!quickTagFilter) return topicsAfterGradeAndSearch;
+    return topicsAfterGradeAndSearch.filter((t) =>
+      matchesInteractiveTopicQuickTag(t, quickTagFilter),
+    );
+  }, [topicsAfterGradeAndSearch, quickTagFilter]);
 
   const categoryOptions = useMemo(() => {
     const baseCounts = new Map<string, number>();
@@ -432,11 +467,13 @@ export const InteractiveTopicsHubModal: React.FC<
   const hasActiveFilters =
     selectedCategory !== '全部分類' ||
     gradeFilter !== '全部年段' ||
+    quickTagFilter !== null ||
     searchQuery.trim() !== '';
 
   const resetAllFilters = () => {
     setSelectedCategory('全部分類');
     setGradeFilter('全部年段');
+    setQuickTagFilter(null);
     setSearchQuery('');
     scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
   };
@@ -753,143 +790,210 @@ export const InteractiveTopicsHubModal: React.FC<
 
       {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
       <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`搜尋 ${visibleTopics.length} 個互動專題或作者...`}
-                aria-label="搜尋互動專題"
-                className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-              />
-              {searchQuery && (
+        <div className="max-w-7xl mx-auto space-y-2">
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`搜尋 ${visibleTopics.length} 個互動專題或作者...`}
+                  aria-label="搜尋互動專題"
+                  className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="清除搜尋"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+                role="group"
+                aria-label="切換瀏覽檢視模式"
+              >
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="清除搜尋"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700"
+                  onClick={() => setViewMode('directory')}
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    viewMode === 'directory'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <List className="w-3.5 h-3.5 shrink-0" />
+                  <span>目錄</span>
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    viewMode === 'cards'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>卡片</span>
+                </button>
+              </div>
             </div>
 
-            <div
-              className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-              role="group"
-              aria-label="切換瀏覽檢視模式"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('directory')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'directory'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
+            <div className="flex items-center gap-1.5 min-w-0">
+              <select
+                aria-label="篩選互動專題分類"
+                value={selectedCategory}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+                }}
+                className={`flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                  selectedCategory !== '全部分類'
+                    ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                    : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
                 }`}
               >
-                <List className="w-3.5 h-3.5 shrink-0" />
-                <span>目錄</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
+                <option value="全部分類">
+                  全部分類 ({topicsBeforeCategory.length})
+                </option>
+                {categoryOptions.map(({name, count}) => (
+                  <option key={name} value={name}>
+                    {name} ({count})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="篩選年段"
+                value={gradeFilter}
+                onChange={(e) => {
+                  setGradeFilter(e.target.value as GradeFilter);
+                  scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+                }}
+                className={`flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                  gradeFilter !== '全部年段'
+                    ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                    : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                <span>卡片</span>
-              </button>
+                {(
+                  [
+                    '全部年段',
+                    ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+                  ] as GradeFilter[]
+                ).map((grade) => (
+                  <option key={grade} value={grade}>
+                    {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
+                  </option>
+                ))}
+              </select>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  重設
+                </button>
+              )}
+
+              <div
+                className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+                role="group"
+                aria-label="切換瀏覽檢視模式"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode('directory')}
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    viewMode === 'directory'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5 shrink-0" />
+                  <span>目錄</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                    viewMode === 'cards'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>卡片</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            <select
-              aria-label="篩選互動專題分類"
-              value={selectedCategory}
-              onChange={(e) => {
-                setSelectedCategory(e.target.value);
-                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-              }}
-              className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-            >
-              <option value="全部分類">
-                全部分類 ({topicsBeforeCategory.length})
-              </option>
-              {categoryOptions.map(({name, count}) => (
-                <option key={name} value={name}>
-                  {name} ({count})
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="篩選年段"
-              value={gradeFilter}
-              onChange={(e) => {
-                setGradeFilter(e.target.value as GradeFilter);
-                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-              }}
-              className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-            >
-              {(
-                [
-                  '全部年段',
-                  ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
-                ] as GradeFilter[]
-              ).map((grade) => (
-                <option key={grade} value={grade}>
-                  {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
-                </option>
-              ))}
-            </select>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 pt-0.5"
+            role="group"
+            aria-label="快速篩選標籤"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap mr-0.5">
+                快速篩選
+              </span>
+              {QUICK_TOPIC_FILTER_OPTIONS.map((tag) => {
+                const isActive = quickTagFilter === tag.id;
+                const count = quickTagCounts[tag.id] ?? 0;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setQuickTagFilter((prev) =>
+                        prev === tag.id ? null : tag.id,
+                      );
+                      scrollAreaRef.current?.scrollTo({
+                        top: 0,
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className={`h-7 sm:h-8 px-2.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-2xs'
+                        : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A]'
+                    }`}
+                  >
+                    {tag.id === 'ai-module' ? (
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Layers className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{tag.label}</span>
+                    <span
+                      className={`font-mono-tabular text-[11px] ${
+                        isActive ? 'text-white/85' : 'text-stone-500'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
             {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
-              >
-                重設
-              </button>
+              <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap">
+                顯示 {filteredTopics.length} / {visibleTopics.length} 個
+              </span>
             )}
-
-            <div
-              className="hidden md:inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-              role="group"
-              aria-label="切換瀏覽檢視模式"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('directory')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'directory'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
-                <List className="w-3.5 h-3.5 shrink-0" />
-                <span>目錄</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                    : 'text-stone-600 hover:text-stone-950'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                <span>卡片</span>
-              </button>
-            </div>
           </div>
         </div>
       </div>

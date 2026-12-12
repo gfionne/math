@@ -365,7 +365,10 @@ function parseMarkdownBlocks(
   rawMarkdown: string,
   bookTitle: string,
 ): MarkdownBlock[] {
-  const lines = rawMarkdown.replace(/\r\n/g, '\n').split('\n');
+  const sanitized = rawMarkdown
+    .replace(/<div[^>]*>\s*<iframe[^>]*>[\s\S]*?<\/iframe>\s*<\/div>/gi, '')
+    .replace(/<\/?(?:div|iframe)[^>]*>/gi, '');
+  const lines = sanitized.replace(/\r\n/g, '\n').split('\n');
   const blocks: MarkdownBlock[] = [];
   let paragraphBuf: string[] = [];
   let quoteBuf: string[] = [];
