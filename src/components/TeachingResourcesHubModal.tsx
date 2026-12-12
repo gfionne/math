@@ -11,7 +11,6 @@ import {
   Edit3,
   ExternalLink,
   FileText,
-  FileUp,
   FolderOpen,
   Globe,
   Image as ImageIcon,
@@ -445,7 +444,6 @@ export const TeachingResourcesHubModal: React.FC<
     draft: createEmptyResourceForm(defaultAuthorName),
   });
   const [stagedFile, setStagedFile] = useState<File | null>(null);
-  const [isDraggingQuickDrop, setIsDraggingQuickDrop] = useState(false);
   const [isDraggingModalDrop, setIsDraggingModalDrop] = useState(false);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -482,7 +480,6 @@ export const TeachingResourcesHubModal: React.FC<
   const [isGeneratingDraftPdf, setIsGeneratingDraftPdf] = useState(false);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
-  const quickDropFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
   const isResourceNeedingDriveSync = useCallback(
@@ -1104,15 +1101,6 @@ export const TeachingResourcesHubModal: React.FC<
     } finally {
       setIsUploadingCover(false);
     }
-  };
-
-  const handleQuickDropFileChange = (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    handleOpenCreateModal(file);
   };
 
   const handleResourceFileChange = (
@@ -2059,6 +2047,27 @@ export const TeachingResourcesHubModal: React.FC<
               <>
                 <button
                   type="button"
+                  onClick={() => setIsFolderConfigOpen((prev) => !prev)}
+                  className={`min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    isFolderConfigOpen
+                      ? 'text-[#1E3A8A] bg-[#EFF4FA] border-[#1E3A8A]/45'
+                      : 'text-stone-700 bg-white border-stone-300 hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
+                  }`}
+                  title={
+                    savedCustomDriveFolderId
+                      ? `變更 Google Drive「教學資源」資料夾（目前：${savedCustomDriveFolderId.slice(0, 12)}…）`
+                      : '指定 Google Drive「教學資源」存放資料夾'
+                  }
+                  aria-label="設定 Google Drive 教學資源資料夾"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden lg:inline">
+                    {savedCustomDriveFolderId ? 'Drive 資料夾' : '指定資料夾'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleExportCsv}
                   className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   title="下載目前公開教學資源清單 CSV"
@@ -2513,94 +2522,6 @@ export const TeachingResourcesHubModal: React.FC<
                   </button>
                 </div>
               )}
-
-            {/* Admin Google Drive「教學資源」資料夾設定列（已全數同步時顯示於列表頂部供調整資料夾） */}
-            {isTeacherAdmin &&
-              localOrUnsyncedResources.length === 0 &&
-              !isFolderConfigOpen &&
-              !driveFolderNotice && (
-                <div className="px-4 py-3 bg-white border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs snap-start scroll-mt-3">
-                  <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                    <FolderOpen className="w-4 h-4 text-[#1E3A8A] shrink-0 mt-0.5 sm:mt-0" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-stone-900">
-                        雲端存放位置：Google Drive「教學資源」資料夾
-                      </div>
-                      <div className="text-[11px] text-stone-500">
-                        {savedCustomDriveFolderId
-                          ? `已指定資料夾 ID：${savedCustomDriveFolderId.slice(0, 14)}…（PDF 與封面圖皆集中於此）`
-                          : '自動對應您的「教學資源」資料夾，PDF 電子書與封面圖集中存放不分散。'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsFolderConfigOpen(true)}
-                    className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {savedCustomDriveFolderId
-                        ? '變更 Drive 資料夾'
-                        : '指定 Drive 資料夾'}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-            {/* Admin 1-Step Quick PDF Drop & Categorize Strip */}
-            {isTeacherAdmin && onUploadResourceFile && (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDraggingQuickDrop(true);
-                }}
-                onDragLeave={() => setIsDraggingQuickDrop(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDraggingQuickDrop(false);
-                  const droppedFile = e.dataTransfer.files?.[0];
-                  if (droppedFile) {
-                    handleOpenCreateModal(droppedFile);
-                  }
-                }}
-                className={`rounded-xl border border-dashed px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors snap-start scroll-mt-3 ${
-                  isDraggingQuickDrop
-                    ? 'bg-[#1E3A8A]/8 border-[#1E3A8A]'
-                    : 'bg-white border-stone-300 hover:border-[#1E3A8A]/50'
-                }`}
-              >
-                <input
-                  ref={quickDropFileInputRef}
-                  type="file"
-                  accept=".pdf,.epub,.md,.markdown,.html,.htm"
-                  onChange={handleQuickDropFileChange}
-                  className="hidden"
-                />
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
-                    <FileUp className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-stone-900">
-                      快速放入 PDF／電子書檔案並分類（支援 10MB+ 大檔）
-                    </div>
-                    <div className="text-xs text-stone-500 truncate">
-                      拖曳檔案到這裡，或點右側按鈕選取檔案 → 自動帶入標題 → 點選分類與年段即可發布
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => quickDropFileInputRef.current?.click()}
-                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#F7F4EE] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5 shrink-0" />
-                  <span>選取檔案快速上架</span>
-                </button>
-              </div>
-            )}
 
             {/* Resources Listing: Grouped Directory or Empty State */}
             <div>
