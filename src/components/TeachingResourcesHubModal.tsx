@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronUp,
   CloudUpload,
-  Download,
   Edit3,
   ExternalLink,
   FileText,
@@ -46,7 +45,6 @@ import {
   writeCustomResourcesDriveFolderId,
 } from '../services/driveUpload';
 import {getAccessToken} from '../services/googleAuth';
-import {exportResourcesAsCsv} from '../services/resourcesDb';
 import {
   JournalPost,
   ResourceGradeBand,
@@ -1152,19 +1150,6 @@ export const TeachingResourcesHubModal: React.FC<
     }
   };
 
-  const handleExportCsv = () => {
-    const csv = exportResourcesAsCsv(visibleCustomResources);
-    const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pesmath-teaching-resources-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   const handleTriggerSeedSync = async () => {
     setIsSyncingSeedBatch(true);
     try {
@@ -1988,37 +1973,6 @@ export const TeachingResourcesHubModal: React.FC<
 
             {isTeacherAdmin && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setIsFolderConfigOpen((prev) => !prev)}
-                  className={`min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                    isFolderConfigOpen
-                      ? 'text-[#1E3A8A] bg-[#EFF4FA] border-[#1E3A8A]/45'
-                      : 'text-stone-700 bg-white border-stone-300 hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
-                  }`}
-                  title={
-                    savedCustomDriveFolderId
-                      ? `變更 Google Drive「教學資源」資料夾（目前：${savedCustomDriveFolderId.slice(0, 12)}…）`
-                      : '指定 Google Drive「教學資源」存放資料夾'
-                  }
-                  aria-label="設定 Google Drive 教學資源資料夾"
-                >
-                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden lg:inline">
-                    {savedCustomDriveFolderId ? 'Drive 資料夾' : '指定資料夾'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                  title="下載目前公開教學資源清單 CSV"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">匯出清冊</span>
-                </button>
-
                 {onOpenAudioOrganizer && (
                   <button
                     type="button"
