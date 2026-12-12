@@ -4,6 +4,7 @@ import {
   getDriveThumbnailFallbackUrl,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
+import {isPdfOrDriveFileUrl} from '../utils/ebookToc';
 
 export interface ResourceCoverTheme {
   id: string;
@@ -125,6 +126,19 @@ export function resolveResourceCoverTheme(resource: {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
   return RESOURCE_COLOR_THEMES[hash % RESOURCE_COLOR_THEMES.length];
+}
+
+export function resolveResourceCoverSrc(resource: {
+  coverImageUrl?: string;
+  resourceUrl?: string;
+}): string {
+  const explicit = resource.coverImageUrl?.trim();
+  if (explicit) return explicit;
+  if (isPdfOrDriveFileUrl(resource.resourceUrl)) {
+    const driveId = extractGoogleDriveFileId(resource.resourceUrl);
+    if (driveId) return getDriveThumbnailFallbackUrl(driveId);
+  }
+  return '';
 }
 
 export interface FallbackCoverSpec {
@@ -438,6 +452,9 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
     );
   }
 
+  const isAlreadyThumbnail = Boolean(
+    src && /drive\.google\.com\/thumbnail/i.test(src),
+  );
   const currentImgSrc =
     triedThumbnail && driveId
       ? getDriveThumbnailFallbackUrl(driveId)
@@ -459,7 +476,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
         draggable={false}
         referrerPolicy="no-referrer"
         onError={() => {
-          if (driveId && !triedThumbnail) {
+          if (driveId && !triedThumbnail && !isAlreadyThumbnail) {
             setTriedThumbnail(true);
           } else {
             setImgFailed(true);

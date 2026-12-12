@@ -51,7 +51,11 @@ import {
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
 import {ArticleCard} from './ArticleCard';
-import {CoverImageFrame} from './CoverImageFrame';
+import {
+  CoverImageFrame,
+  resolveResourceCoverSrc,
+  resolveResourceCoverTheme,
+} from './CoverImageFrame';
 import {VerticalCardStream} from './VerticalCardStream';
 
 export {PORTAL_MAJOR_CHANNELS};
@@ -806,10 +810,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }`}
           />
           <CoverImageFrame
-            src={res.coverImageUrl}
+            src={resolveResourceCoverSrc(res)}
             alt={res.title}
             variant="card"
             hoverZoom
+            fallbackCover={{
+              title: res.title,
+              kicker: `${formatResourceGradeBand(res.gradeBand)} · ${res.resourceType}`,
+              subtitle: res.summary,
+              footerLeft: res.author,
+              footerRight: res.publishedAt,
+              theme: resolveResourceCoverTheme(res),
+            }}
           />
           <div className="p-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">
@@ -918,6 +930,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             alt={topic.title}
             variant="card"
             hoverZoom
+            fallbackCover={{
+              title: topic.title,
+              kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${topic.category}`,
+              subtitle: topic.summary,
+              footerLeft: topic.author,
+              footerRight: topic.publishedAt,
+              theme: resolveResourceCoverTheme({
+                id: topic.id,
+                resourceType: topic.category,
+                title: topic.title,
+              }),
+            }}
           />
           <div className="p-5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">

@@ -70,6 +70,7 @@ import {
 } from '../utils/ebookToc';
 import {
   CoverImageFrame,
+  resolveResourceCoverSrc,
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
@@ -1580,7 +1581,7 @@ export const TeachingResourcesHubModal: React.FC<
           <div className="flex-1 flex flex-col">
             <div className={`h-1.5 w-full shrink-0 ${coverTheme.topBarGradient}`} />
             <CoverImageFrame
-              src={res.coverImageUrl}
+              src={resolveResourceCoverSrc(res)}
               alt={res.title}
               variant="card"
               hoverZoom
@@ -2499,7 +2500,7 @@ export const TeachingResourcesHubModal: React.FC<
               </div>
 
               <CoverImageFrame
-                src={readingResource.coverImageUrl}
+                src={resolveResourceCoverSrc(readingResource)}
                 alt={readingResource.title}
                 variant="detail"
                 fallbackCover={{
