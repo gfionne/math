@@ -255,12 +255,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   } | null>(null);
   const spotlightSuppressClickRef = useRef(false);
   const spotlightSuppressTimerRef = useRef<number | null>(null);
-  const [spotlightSlideIndex, setSpotlightSlideIndex] = useState(0);
+  const [spotlightSlide, setSpotlightSlide] = useState<{
+    index: number;
+    instant: boolean;
+  }>({index: 0, instant: false});
+  const spotlightSlideIndex = spotlightSlide.index;
+  const isSpotlightSnapReset = spotlightSlide.instant;
   const [spotlightDragOffsetPx, setSpotlightDragOffsetPx] = useState(0);
   const [isSpotlightDragging, setIsSpotlightDragging] = useState(false);
-  const [isSpotlightSnapReset, setIsSpotlightSnapReset] = useState(false);
   const [isSpotlightPaused, setIsSpotlightPaused] = useState(false);
   const [isSpotlightHovering, setIsSpotlightHovering] = useState(false);
+  const [spotlightTimerNonce, setSpotlightTimerNonce] = useState(0);
   const [showFloatingSectionCta, setShowFloatingSectionCta] = useState(false);
   const lastHandledJumpNonceRef = useRef<number>(0);
 
@@ -548,10 +553,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     ];
   }, [resolvedSpotlightItems, spotlightCount]);
 
-  // Clamp spotlight index if featuredPosts shrinks
+  // Clamp spotlight index if featured items shrink
   useEffect(() => {
     if (spotlightSlideIndex > spotlightCount) {
-      setSpotlightSlideIndex(0);
+      setSpotlightSlide({index: 0, instant: true});
     }
   }, [spotlightCount, spotlightSlideIndex]);
 
@@ -561,7 +566,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     let raf2 = 0;
     const raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => {
-        setIsSpotlightSnapReset(false);
+        setSpotlightSlide((prev) =>
+          prev.instant ? {...prev, instant: false} : prev,
+        );
       });
     });
     return () => {
@@ -571,8 +578,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   }, [isSpotlightSnapReset]);
 
   const snapSpotlightToStart = useCallback(() => {
-    setIsSpotlightSnapReset(true);
-    setSpotlightSlideIndex(0);
+    setSpotlightSlide({index: 0, instant: true});
   }, []);
 
   // Safety timeout for wrap-around reset (handles reduced-motion or background tabs)
@@ -586,22 +592,25 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const advanceSpotlightRight = useCallback(() => {
     if (spotlightCount <= 1) return;
-    setIsSpotlightSnapReset(false);
-    setSpotlightSlideIndex((prev) =>
-      prev >= spotlightCount ? 1 : prev + 1,
+    setSpotlightSlide((prev) =>
+      prev.index >= spotlightCount
+        ? {index: 0, instant: true}
+        : {index: prev.index + 1, instant: false},
     );
   }, [spotlightCount]);
 
   const stepSpotlightLeft = useCallback(() => {
     if (spotlightCount <= 1) return;
-    setIsSpotlightSnapReset(false);
-    setSpotlightSlideIndex((prev) => {
-      const normalized = prev % spotlightCount;
-      return normalized === 0 ? spotlightCount - 1 : normalized - 1;
+    setSpotlightSlide((prev) => {
+      const normalized = prev.index % spotlightCount;
+      return {
+        index: normalized === 0 ? spotlightCount - 1 : normalized - 1,
+        instant: false,
+      };
     });
   }, [spotlightCount]);
 
-  // Auto-advance every 5 seconds to the next item on the right
+  // Auto-advance every 5 seconds continuously in an infinite loop
   useEffect(() => {
     if (
       safeActiveChannel !== 'all' ||
@@ -622,9 +631,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     isSpotlightPaused,
     isSpotlightHovering,
     isSpotlightDragging,
-    spotlightSlideIndex,
+    spotlightTimerNonce,
     advanceSpotlightRight,
   ]);
+
+  useEffect(() => {
+    if (safeActiveChannel !== 'all') {
+      setIsSpotlightHovering(false);
+      setIsSpotlightDragging(false);
+      setSpotlightDragOffsetPx(0);
+      spotlightSwipeRef.current = null;
+    }
+  }, [safeActiveChannel]);
 
   useEffect(() => {
     return () => {
@@ -716,6 +734,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       if (swipe.lockedAxis === 'x') {
         suppressSpotlightClickBriefly();
         if (Math.abs(dx) >= 40 || (Math.abs(dx) >= 18 && velocity >= 0.35)) {
+          setSpotlightTimerNonce((n) => n + 1);
           if (dx < 0) {
             advanceSpotlightRight();
           } else {
@@ -732,6 +751,29 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     setIsSpotlightDragging(false);
     setSpotlightDragOffsetPx(0);
   }, []);
+
+  // Ensure mouse drag never stays stuck if pointer is released outside the carousel
+  useEffect(() => {
+    if (!isSpotlightDragging) return;
+    const handleWindowPointerUp = (e: PointerEvent) => {
+      if (spotlightSwipeRef.current?.source === 'mouse') {
+        endSpotlightSwipe(e.clientX);
+      }
+    };
+    const handleWindowCancel = () => {
+      if (spotlightSwipeRef.current?.source === 'mouse') {
+        cancelSpotlightSwipe();
+      }
+    };
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    window.addEventListener('pointercancel', handleWindowCancel);
+    window.addEventListener('blur', handleWindowCancel);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+      window.removeEventListener('pointercancel', handleWindowCancel);
+      window.removeEventListener('blur', handleWindowCancel);
+    };
+  }, [isSpotlightDragging, endSpotlightSwipe, cancelSpotlightSwipe]);
 
   const renderResourceCard = (res: TeachingResource, spotlightMode = false) => {
     const isEbook = isResourceEbookReadable(res);
@@ -1363,13 +1405,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         snapSpotlightToStart();
                       }
                     }}
-                    style={
-                      {
-                        '--spotlight-step': '100%',
-                        transform: `translate3d(calc(-1 * ${spotlightSlideIndex} * var(--spotlight-step) + ${spotlightDragOffsetPx}px), 0, 0)`,
-                      } as React.CSSProperties
-                    }
-                    className={`flex items-stretch md:[--spotlight-step:50%] motion-reduce:transition-none ${
+                    style={{
+                      transform: `translate3d(calc(-1 * ${spotlightSlideIndex} * var(--spotlight-step) + ${spotlightDragOffsetPx}px), 0, 0)`,
+                    }}
+                    className={`flex items-stretch [--spotlight-step:100%] md:[--spotlight-step:50%] motion-reduce:transition-none ${
                       isSpotlightSnapReset || isSpotlightDragging
                         ? 'transition-none'
                         : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
@@ -1412,8 +1451,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                             aria-selected={isActive}
                             aria-label={`顯示第 ${idx + 1} 則精選：${getSpotlightTitle(entry)}`}
                             onClick={() => {
-                              setIsSpotlightSnapReset(false);
-                              setSpotlightSlideIndex(idx);
+                              setSpotlightSlide({index: idx, instant: false});
+                              setSpotlightTimerNonce((n) => n + 1);
                             }}
                             className="py-2 px-0.5 focus-visible:outline-none group"
                           >
@@ -1457,7 +1496,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
                     <button
                       type="button"
-                      onClick={stepSpotlightLeft}
+                      onClick={() => {
+                        setSpotlightTimerNonce((n) => n + 1);
+                        stepSpotlightLeft();
+                      }}
                       aria-label="上一則精選"
                       className="min-h-[36px] min-w-[36px] p-1.5 text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] inline-flex items-center justify-center transition-colors"
                     >
@@ -1466,7 +1508,10 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
                     <button
                       type="button"
-                      onClick={advanceSpotlightRight}
+                      onClick={() => {
+                        setSpotlightTimerNonce((n) => n + 1);
+                        advanceSpotlightRight();
+                      }}
                       aria-label="往右下一個精選"
                       className="min-h-[36px] min-w-[36px] p-1.5 text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] inline-flex items-center justify-center transition-colors"
                     >
