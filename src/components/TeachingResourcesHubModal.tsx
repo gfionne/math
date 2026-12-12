@@ -1594,7 +1594,7 @@ export const TeachingResourcesHubModal: React.FC<
                 theme: coverTheme,
               }}
             />
-            <div className="px-5 pt-4 pb-0 sm:p-5 sm:pb-0 space-y-2.5">
+            <div className="px-4 pt-3.5 pb-0 sm:p-5 sm:pb-0 space-y-2 sm:space-y-2.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
                 <span className="text-[#1E3A8A] font-semibold">
                   {formatResourceGradeBand(res.gradeBand)}
@@ -1622,7 +1622,7 @@ export const TeachingResourcesHubModal: React.FC<
                 )}
               </div>
 
-              <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 leading-snug line-clamp-2">
+              <h3 className="font-editorial text-[20px] sm:text-lg font-bold text-stone-950 leading-snug line-clamp-2">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1635,7 +1635,7 @@ export const TeachingResourcesHubModal: React.FC<
                 </button>
               </h3>
 
-              <p className="text-[16px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
+              <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
                 {res.summary}
               </p>
 
@@ -1649,23 +1649,23 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div className="px-5 pb-4 pt-3 mt-3 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-2.5 sm:space-y-3">
+          <div className="px-4 pb-3.5 pt-2.5 mt-2.5 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-2 sm:space-y-3">
             <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
               <span className="truncate">{res.author}</span>
               <span className="font-mono-tabular shrink-0">{res.publishedAt}</span>
             </div>
 
             <div
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
               onClick={(e) => e.stopPropagation()}
             >
               {res.content && (
                 <button
                   type="button"
                   onClick={() => setReadingResource(res)}
-                  className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-stone-800 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">說明</span>
                   <span className="hidden sm:inline">心得 / 說明</span>
                 </button>
@@ -1675,9 +1675,9 @@ export const TeachingResourcesHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewingEbook(res)}
-                  className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  <BookOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
                   <span>閱讀電子書</span>
                 </button>
               ) : (
@@ -1686,9 +1686,9 @@ export const TeachingResourcesHubModal: React.FC<
                   <button
                     type="button"
                     onClick={() => onOpenEmbedStage(res.resourceUrl!, res.title)}
-                    className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
-                    <MonitorPlay className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
                     <span>進入互動工具</span>
                   </button>
                 ) : (
@@ -1696,9 +1696,9 @@ export const TeachingResourcesHubModal: React.FC<
                     href={res.resourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
-                    <ExternalLink className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     <span>開啟資源連結</span>
                   </a>
                 ))
@@ -1707,11 +1707,11 @@ export const TeachingResourcesHubModal: React.FC<
               <button
                 type="button"
                 onClick={() => onOpenShareQr(resolvedShareUrl, res.title)}
-                className="min-h-[42px] min-w-[42px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 sm:px-2 py-2 sm:py-1.5 text-[13px] sm:text-xs font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[#1E3A8A] hover:border-[#1E3A8A]/40 inline-flex items-center justify-center transition-colors shrink-0"
+                className="min-h-[38px] min-w-[38px] p-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-200 rounded-lg hover:text-[#1E3A8A] hover:border-[#1E3A8A]/40 inline-flex items-center justify-center transition-colors shrink-0"
                 title="分享此資源 QR Code"
                 aria-label={`分享 ${res.title} QR Code`}
               >
-                <QrCode className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <QrCode className="w-3.5 h-3.5" />
               </button>
 
               {isTeacherAdmin && (
@@ -1721,13 +1721,13 @@ export const TeachingResourcesHubModal: React.FC<
                       type="button"
                       disabled={syncingSingleResourceId === res.id}
                       onClick={() => void handleSingleSyncToMyDrive(res)}
-                      className="min-h-[42px] sm:min-h-[38px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-[#1E3A8A] bg-[#EFF4FA] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white disabled:opacity-60 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#EFF4FA] border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A] hover:text-white disabled:opacity-60 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       title="將此資源 PDF 與封面存進我的 Google Drive「教學資源」資料夾"
                     >
                       {syncingSingleResourceId === res.id ? (
-                        <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin shrink-0" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                       ) : (
-                        <CloudUpload className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                        <CloudUpload className="w-3.5 h-3.5 shrink-0" />
                       )}
                       <span>
                         {syncingSingleResourceId === res.id
@@ -1739,19 +1739,21 @@ export const TeachingResourcesHubModal: React.FC<
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(res)}
-                    className="min-h-[42px] sm:min-h-[38px] px-3 sm:px-2.5 py-2 sm:py-1.5 text-[13px] sm:text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                    className="min-h-[38px] min-w-[38px] sm:min-w-0 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                    title="編輯此資源"
                     aria-label={`編輯 ${res.title}`}
                   >
-                    <Edit3 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                    <span>編輯</span>
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">編輯</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeleteResource(res)}
-                    className="min-h-[42px] min-w-[42px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 sm:px-2 py-2 sm:py-1.5 text-[13px] sm:text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                    className="min-h-[38px] min-w-[38px] p-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                    title="刪除此資源"
                     aria-label={`刪除 ${res.title}`}
                   >
-                    <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
@@ -2308,11 +2310,11 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
+            ? 'snap-y snap-proximity'
             : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-36 space-y-6">
             {/* Compact Admin Notices & Errors */}
             {syncError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
@@ -2394,7 +2396,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <div className="space-y-6">
                   {groupedDirectorySections.map((section) => (
                     <section key={section.id} id={`hub-sec-${section.id}`} className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
                         <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                           {section.fullLabel}
                         </h2>

@@ -1004,11 +1004,11 @@ export const InteractiveTopicsHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
+            ? 'snap-y snap-proximity'
             : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-36 space-y-6">
             {syncError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">
                 {syncError}
@@ -1091,7 +1091,7 @@ export const InteractiveTopicsHubModal: React.FC<
               <div className="space-y-6">
                 {groupedTopicSections.map((sec) => (
                   <section key={sec.category} className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
                       <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                         {sec.category}
                       </h2>
