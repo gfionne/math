@@ -52,6 +52,7 @@ import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
 } from '../utils/pdfWorkerFallback';
+import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
 
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
@@ -86,6 +87,7 @@ interface ResolvedEbookSource {
   downloadExt?: string;
   driveFileId?: string;
   fallbackPreviewUrl?: string;
+  isGeneratedFromNotes?: boolean;
 }
 
 interface PdfOutlineNode {
@@ -141,9 +143,20 @@ function isSafeMediaOrLinkUrl(raw: string, baseUrl?: string): string | null {
 function resolveEbookSource(
   rawUrl?: string,
   resourceTitle?: string,
+  hasNotesContent?: boolean,
 ): ResolvedEbookSource {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) {
+    if (hasNotesContent) {
+      return {
+        mode: 'pdf',
+        embedUrl: '__generated_notes_pdf__',
+        rawUrl: '',
+        formatLabel: '自動排版電子書 (PDF)',
+        downloadExt: 'pdf',
+        isGeneratedFromNotes: true,
+      };
+    }
     return {
       mode: 'notes-only',
       embedUrl: '',
@@ -172,6 +185,16 @@ function resolveEbookSource(
       parsed.protocol !== 'https:' &&
       parsed.protocol !== 'blob:'
     ) {
+      if (hasNotesContent) {
+        return {
+          mode: 'pdf',
+          embedUrl: '__generated_notes_pdf__',
+          rawUrl: '',
+          formatLabel: '自動排版電子書 (PDF)',
+          downloadExt: 'pdf',
+          isGeneratedFromNotes: true,
+        };
+      }
       return {
         mode: 'notes-only',
         embedUrl: '',
@@ -278,6 +301,16 @@ function resolveEbookSource(
       formatLabel: 'HTML5 電子書',
     };
   } catch {
+    if (hasNotesContent) {
+      return {
+        mode: 'pdf',
+        embedUrl: '__generated_notes_pdf__',
+        rawUrl: '',
+        formatLabel: '自動排版電子書 (PDF)',
+        downloadExt: 'pdf',
+        isGeneratedFromNotes: true,
+      };
+    }
     return {
       mode: 'notes-only',
       embedUrl: '',
@@ -1023,10 +1056,37 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const pdfTextCacheRef = useRef<Map<number, string>>(new Map());
   const epubTextCacheRef = useRef<Map<number, string>>(new Map());
 
-  const source = useMemo(
-    () => resolveEbookSource(resource?.resourceUrl, resource?.title),
-    [resource?.resourceUrl, resource?.title],
+  const hasNotesContent = Boolean(
+    (resource?.content || '').trim() || (resource?.summary || '').trim(),
   );
+  const source = useMemo(
+    () =>
+      resolveEbookSource(
+        resource?.resourceUrl,
+        resource?.title,
+        hasNotesContent,
+      ),
+    [resource?.resourceUrl, resource?.title, hasNotesContent],
+  );
+  const [generatedPdfInfo, setGeneratedPdfInfo] = useState<{
+    resourceId: string;
+    downloadUrl: string;
+    tocEntries: EbookTocEntry[];
+  } | null>(null);
+
+  useEffect(() => {
+    const url = generatedPdfInfo?.downloadUrl;
+    if (!url) return;
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [generatedPdfInfo?.downloadUrl]);
+
+  const effectiveDownloadUrl = source.isGeneratedFromNotes
+    ? generatedPdfInfo?.resourceId === resource?.id
+      ? generatedPdfInfo?.downloadUrl
+      : undefined
+    : source.downloadUrl;
 
   // Reading Theme & Layout states
   const [readingTheme, setReadingTheme] = useState<EbookReadingTheme>('paper');
@@ -1123,10 +1183,20 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     [activeMode, mdText],
   );
 
-  const bookTocMeta = useMemo(
-    () => resolveBookTocMeta(resource ?? null, pdfOutline),
-    [resource, pdfOutline],
-  );
+  const bookTocMeta = useMemo(() => {
+    if (
+      source.isGeneratedFromNotes &&
+      generatedPdfInfo &&
+      generatedPdfInfo.resourceId === resource?.id &&
+      generatedPdfInfo.tocEntries.length > 0
+    ) {
+      return {
+        sourceLabel: '自動排版章節目錄',
+        entries: generatedPdfInfo.tocEntries,
+      };
+    }
+    return resolveBookTocMeta(resource ?? null, pdfOutline);
+  }, [resource, pdfOutline, source.isGeneratedFromNotes, generatedPdfInfo]);
 
   const hasRichChapterMetadata = useMemo(
     () => bookTocMeta.entries.some((entry) => Boolean(entry.grade || entry.category)),
@@ -1282,6 +1352,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setIsPermissionLocked(false);
     setPdfError(null);
     setPdfOutline([]);
+    setGeneratedPdfInfo(null);
     thumbsRef.current = {};
     setThumbs({});
     setShowSidebar(shouldAutoOpenToc);
@@ -1597,6 +1668,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
     void (async () => {
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
+      let generatedTocForEffect: EbookTocEntry[] = [];
       let lastErr: unknown = null;
       let lastStage: 'fetch' | 'pdfjs' = 'fetch';
       let proxyError: {
@@ -1607,7 +1679,42 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       } | null = null;
       const attemptLogs: string[] = [];
 
-      for (const candidate of candidates) {
+      if (source.isGeneratedFromNotes) {
+        try {
+          const generated = await generateResourceEbookPdf(resource);
+          if (cancelled) return;
+          const dlUrl = URL.createObjectURL(generated.blob);
+          if (cancelled) {
+            URL.revokeObjectURL(dlUrl);
+            return;
+          }
+          generatedTocForEffect = generated.tocEntries;
+          setGeneratedPdfInfo({
+            resourceId: resource.id,
+            downloadUrl: dlUrl,
+            tocEntries: generated.tocEntries,
+          });
+          const {doc} = await loadPdfDocumentWithFallback({
+            buildSourceParams: () => ({data: generated.bytes.slice()}),
+            isCancelled: () => cancelled,
+            onTaskChange: (task) => {
+              activeLoadingTaskRef.current = task;
+            },
+            onFallbackWorkerChange: (handle) => {
+              activeFallbackWorkerRef.current = handle;
+            },
+          });
+          if (!doc) return;
+          loadedDoc = doc;
+        } catch (err) {
+          lastErr = err;
+          lastStage = 'pdfjs';
+          attemptLogs.push(
+            `generated-notes-pdf: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      } else {
+        for (const candidate of candidates) {
         if (cancelled) return;
         setPdfLoadProgress(null);
 
@@ -1727,6 +1834,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           }
         }
         if (loadedDoc) break;
+        }
       }
 
       if (cancelled) return;
@@ -1737,6 +1845,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           attemptLogs,
           lastErr,
         );
+        if (source.isGeneratedFromNotes) {
+          setPdfLoading(false);
+          setPdfLoadProgress(null);
+          setPdfCorsFallback(false);
+          setPdfError('無法生成電子書 PDF，請稍後再試或改以「心得 / 說明」檢視。');
+          return;
+        }
         const authoritativeErr =
           proxyError ||
           (lastErr as {status?: number; name?: string; message?: string});
@@ -1796,7 +1911,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       const outline = await flattenPdfOutline(loadedDoc);
       if (!cancelled) {
         setPdfOutline(outline);
-        const mergedToc = resolveBookTocMeta(resource, outline);
+        const mergedToc =
+          generatedTocForEffect.length > 0
+            ? {sourceLabel: '自動排版章節目錄', entries: generatedTocForEffect}
+            : resolveBookTocMeta(resource, outline);
         if (mergedToc.entries.length > 0) {
           setSidebarTab('toc');
           if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
@@ -1825,6 +1943,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     source.mode,
     source.embedUrl,
     source.driveFileId,
+    source.isGeneratedFromNotes,
     pdfCorsFallback,
   ]);
 
@@ -2839,10 +2958,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
             <div className="flex items-center gap-1.5 shrink-0">
               {/* Direct Download button (Large screens inline; inside Tools menu on mobile/tablet) */}
-              {source.downloadUrl && (
+              {effectiveDownloadUrl && (
                 <a
-                  href={source.downloadUrl}
-                  target="_blank"
+                  href={effectiveDownloadUrl}
+                  target={
+                    effectiveDownloadUrl.startsWith('blob:') ||
+                    effectiveDownloadUrl.startsWith('data:')
+                      ? undefined
+                      : '_blank'
+                  }
                   rel="noopener noreferrer"
                   download={
                     source.downloadExt
@@ -2853,7 +2977,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   title={`下載原檔 (.${source.downloadExt || 'file'})`}
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>下載</span>
+                  <span>{source.downloadExt === 'pdf' ? '下載 PDF' : '下載'}</span>
                 </a>
               )}
 
@@ -3146,10 +3270,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                         </span>
                       </button>
 
-                      {source.downloadUrl && (
+                      {effectiveDownloadUrl && (
                         <a
-                          href={source.downloadUrl}
-                          target="_blank"
+                          href={effectiveDownloadUrl}
+                          target={
+                            effectiveDownloadUrl.startsWith('blob:') ||
+                            effectiveDownloadUrl.startsWith('data:')
+                              ? undefined
+                              : '_blank'
+                          }
                           rel="noopener noreferrer"
                           download={
                             source.downloadExt
@@ -3164,7 +3293,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           }`}
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">下載原檔</span>
+                          <span className="truncate">
+                            {source.downloadExt === 'pdf'
+                              ? '下載 PDF'
+                              : '下載原檔'}
+                          </span>
                         </a>
                       )}
 
@@ -3905,7 +4038,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                               pdfLoadProgress.loaded /
                               (1024 * 1024)
                             ).toFixed(1)} MB）…`
-                          : '正在連線並解析電子書書頁…'}
+                          : source.isGeneratedFromNotes
+                            ? '正在排版並生成電子書書頁…'
+                            : '正在連線並解析電子書書頁…'}
                     </div>
                     {pdfLoadProgress && pdfLoadProgress.total > 0 && (
                       <>
@@ -4096,6 +4231,23 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                         嘗試雲端預覽框
                       </button>
                     </div>
+                  </div>
+                </div>
+              ) : pdfError ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                  <div className="max-w-md bg-white border border-stone-200 rounded-2xl p-6 space-y-3 shadow-sm">
+                    <div className="text-sm font-semibold text-stone-900">
+                      {pdfError}
+                    </div>
+                    {onClose && (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                      >
+                        返回資源檢視
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : null}

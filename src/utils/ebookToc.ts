@@ -757,10 +757,10 @@ export function isResourceEbookReadable(
     url.includes('ximen-scratch.html') || url.includes('class-403.html');
   if (isInteractive) return false;
   if (isEmbeddedReaderDocumentUrl(url)) return true;
-  return (
-    resource.resourceType === '電子書' &&
-    Boolean(url || (resource.content && resource.content.trim()))
-  );
+  if (Boolean(resource.content && resource.content.trim().length > 0)) {
+    return true;
+  }
+  return resource.resourceType === '電子書' && Boolean(url);
 }
 
 export function journalPostToEbookResource(post: JournalPost): TeachingResource {

@@ -77,6 +77,7 @@ import {
 } from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
 import {VerticalCardStream} from './VerticalCardStream';
+import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
 
 interface TeachingResourcesHubModalProps {
   isOpen: boolean;
@@ -445,6 +446,13 @@ export const TeachingResourcesHubModal: React.FC<
   const [syncingSingleResourceId, setSyncingSingleResourceId] = useState<
     string | null
   >(null);
+  const [publishingEbookId, setPublishingEbookId] = useState<string | null>(
+    null,
+  );
+  const [ebookPublishError, setEbookPublishError] = useState<string | null>(
+    null,
+  );
+  const [isGeneratingDraftPdf, setIsGeneratingDraftPdf] = useState(false);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickDropFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1157,6 +1165,85 @@ export const TeachingResourcesHubModal: React.FC<
     }
   };
 
+  const handlePublishNotesAsCloudEbook = async (target: TeachingResource) => {
+    if (!target.content?.trim() && !target.summary?.trim()) return;
+    setPublishingEbookId(target.id);
+    setEbookPublishError(null);
+    setDriveFolderNotice(null);
+    try {
+      const generated = await generateResourceEbookPdf(target);
+      let nextUrl = target.resourceUrl || '';
+      if (onUploadResourceFile) {
+        const uploaded = await onUploadResourceFile(
+          generated.file,
+          target.gradeBand || '教學資源',
+        );
+        nextUrl = uploaded.webViewLink;
+      }
+      const updated: TeachingResource = {
+        ...target,
+        resourceType: '電子書',
+        resourceUrl: nextUrl,
+        isPublic: true,
+      };
+      await onSaveResource(updated, false);
+      setDriveFolderNotice({
+        text: `已將「${target.title}」生成為 ${generated.pageCount} 頁 PDF 電子書並上架至雲端資源庫！`,
+      });
+      setReadingResource(null);
+      setViewingEbookInitialPage(null);
+      setViewingEbook(updated);
+    } catch (err: any) {
+      const msg =
+        err?.message ||
+        '生成並上傳 PDF 電子書失敗，請確認已完成 Google 教師帳號授權後再試一次。';
+      setEbookPublishError(msg);
+      setDriveFolderNotice({
+        text: msg,
+        isError: true,
+      });
+    } finally {
+      setPublishingEbookId(null);
+    }
+  };
+
+  const handleGeneratePdfFromDraftNotes = async () => {
+    const draft = editorState.draft;
+    if (!draft.content?.trim() && !draft.summary?.trim()) {
+      setFormError('請先填寫詳細教學說明或筆記內容，再生成 PDF 電子書。');
+      return;
+    }
+    setFormError(null);
+    setIsGeneratingDraftPdf(true);
+    try {
+      const preparedDraft: TeachingResource = {
+        ...draft,
+        title: draft.title.trim() || '教學資源電子書',
+        author: draft.author.trim() || defaultAuthorName || 'PesMath 數學領域社群',
+      };
+      const generated = await generateResourceEbookPdf(preparedDraft);
+      setStagedFile(generated.file);
+      setUploadNotice(
+        `已依筆記自動排版生成 PDF 電子書（共 ${generated.pageCount} 頁 · ${(
+          generated.file.size /
+          (1024 * 1024)
+        ).toFixed(2)} MB），按下方「一鍵上傳並發布」即可上架！`,
+      );
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {
+          ...prev.draft,
+          title: preparedDraft.title,
+          resourceType: '電子書',
+        },
+      }));
+    } catch (err: any) {
+      setFormError(err?.message || '生成 PDF 電子書失敗，請稍後再試。');
+    } finally {
+      setIsGeneratingDraftPdf(false);
+    }
+  };
+
   const renderDirectoryRow = (entry: UnifiedResourceEntry) => {
     if (entry.kind === 'resource') {
       const res = entry.resource;
@@ -1251,7 +1338,13 @@ export const TeachingResourcesHubModal: React.FC<
                 className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>閱讀電子書</span>
+                <span>
+                  {!hasValidUrl &&
+                  Boolean(res.content?.trim()) &&
+                  res.resourceType !== '電子書'
+                    ? '生成電子書'
+                    : '閱讀電子書'}
+                </span>
               </button>
             ) : (
               hasValidUrl &&
@@ -1596,7 +1689,13 @@ export const TeachingResourcesHubModal: React.FC<
                   className="min-h-[42px] sm:min-h-[38px] px-4 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <BookOpen className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>閱讀電子書</span>
+                  <span>
+                    {!hasValidUrl &&
+                    Boolean(res.content?.trim()) &&
+                    res.resourceType !== '電子書'
+                      ? '生成電子書'
+                      : '閱讀電子書'}
+                  </span>
                 </button>
               ) : (
                 hasValidUrl &&
@@ -2464,7 +2563,10 @@ export const TeachingResourcesHubModal: React.FC<
               </div>
               <button
                 type="button"
-                onClick={() => setReadingResource(null)}
+                onClick={() => {
+                  setEbookPublishError(null);
+                  setReadingResource(null);
+                }}
                 className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center"
                 aria-label="關閉詳情"
               >
@@ -2522,6 +2624,12 @@ export const TeachingResourcesHubModal: React.FC<
               )}
             </div>
 
+            {ebookPublishError && (
+              <div className="px-5 py-2.5 bg-red-50 border-t border-red-200 text-xs text-red-900 shrink-0">
+                {ebookPublishError}
+              </div>
+            )}
+
             <div className="px-5 py-3.5 bg-[#FBF9F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 {isResourceEbookReadable(readingResource) ? (
@@ -2529,13 +2637,20 @@ export const TeachingResourcesHubModal: React.FC<
                     type="button"
                     onClick={() => {
                       const target = readingResource;
+                      setEbookPublishError(null);
                       setReadingResource(null);
                       setViewingEbook(target);
                     }}
                     className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors"
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>閱讀電子書</span>
+                    <span>
+                      {!isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&
+                      Boolean(readingResource.content?.trim()) &&
+                      readingResource.resourceType !== '電子書'
+                        ? '生成電子書'
+                        : '閱讀電子書'}
+                    </span>
                   </button>
                 ) : (
                   isSafeExternalOrLocalUrl(readingResource.resourceUrl) &&
@@ -2591,6 +2706,30 @@ export const TeachingResourcesHubModal: React.FC<
 
               {isTeacherAdmin && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {Boolean(readingResource.content?.trim()) &&
+                    !isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
+                      <button
+                        type="button"
+                        disabled={publishingEbookId === readingResource.id}
+                        onClick={() =>
+                          void handlePublishNotesAsCloudEbook(readingResource)
+                        }
+                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#0D5F59] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        title="依詳細筆記自動排版生成 PDF，上傳雲端並更新分類為「電子書」"
+                      >
+                        {publishingEbookId === readingResource.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {publishingEbookId === readingResource.id
+                            ? '生成 PDF 並上架中...'
+                            : '轉存為雲端電子書 (PDF)'}
+                        </span>
+                      </button>
+                    )}
+
                   {isResourceNeedingDriveSync(readingResource) && (
                       <button
                         type="button"
@@ -2776,6 +2915,32 @@ export const TeachingResourcesHubModal: React.FC<
                           取消選檔
                         </button>
                       )}
+                      {!stagedFile &&
+                        Boolean(editorState.draft.content?.trim()) && (
+                          <button
+                            type="button"
+                            disabled={
+                              isGeneratingDraftPdf ||
+                              isUploadingFile ||
+                              isSavingDraft
+                            }
+                            onClick={() =>
+                              void handleGeneratePdfFromDraftNotes()
+                            }
+                            className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[#0F766E] bg-white border border-[#0F766E]/35 rounded-lg hover:bg-[#0F766E]/8 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            {isGeneratingDraftPdf ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isGeneratingDraftPdf
+                                ? '排版生成中...'
+                                : '筆記轉為 PDF 電子書'}
+                            </span>
+                          </button>
+                        )}
                       <button
                         type="button"
                         onClick={() => resourceFileInputRef.current?.click()}
