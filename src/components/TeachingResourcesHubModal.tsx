@@ -71,12 +71,6 @@ import {
   mapChapterGradeToGradeBand,
 } from '../utils/ebookToc';
 import {
-  QUICK_TOPIC_FILTER_OPTIONS,
-  QuickTopicFilterTag,
-  matchesJournalPostQuickTag,
-  matchesResourceQuickTag,
-} from '../utils/quickFilterTags';
-import {
   CoverImageFrame,
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
@@ -420,8 +414,6 @@ export const TeachingResourcesHubModal: React.FC<
   const lastAudioPatchNonceRef = useRef<number>(0);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('全部類型');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
-  const [quickTagFilter, setQuickTagFilter] =
-    useState<QuickTopicFilterTag | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
 
@@ -823,54 +815,7 @@ export const TeachingResourcesHubModal: React.FC<
     checkPostLocked,
   ]);
 
-  // Live counts for quick filter tags (respecting search, grade, and active category)
-  const quickTagCounts = useMemo(() => {
-    const counts: Record<QuickTopicFilterTag, number> = {
-      'ai-module': 0,
-      steam: 0,
-    };
-    const pool =
-      typeFilter === '全部類型'
-        ? entriesAfterGradeAndSearch
-        : entriesAfterGradeAndSearch.filter((entry) => {
-            const catId: Exclude<TypeFilter, '全部類型'> =
-              entry.kind === 'journal'
-                ? '期刊教學資源'
-                : entry.resource.resourceType;
-            return catId === typeFilter;
-          });
-
-    for (const entry of pool) {
-      for (const opt of QUICK_TOPIC_FILTER_OPTIONS) {
-        const matched =
-          entry.kind === 'resource'
-            ? matchesResourceQuickTag(entry.resource, opt.id)
-            : matchesJournalPostQuickTag(
-                entry.post,
-                opt.id,
-                checkPostLocked(entry.post),
-              );
-        if (matched) {
-          counts[opt.id] += 1;
-        }
-      }
-    }
-    return counts;
-  }, [entriesAfterGradeAndSearch, typeFilter, checkPostLocked]);
-
-  // Apply quick filter tag before computing per-category counts and visible entries
-  const filteredEntries = useMemo(() => {
-    if (!quickTagFilter) return entriesAfterGradeAndSearch;
-    return entriesAfterGradeAndSearch.filter((entry) =>
-      entry.kind === 'resource'
-        ? matchesResourceQuickTag(entry.resource, quickTagFilter)
-        : matchesJournalPostQuickTag(
-            entry.post,
-            quickTagFilter,
-            checkPostLocked(entry.post),
-          ),
-    );
-  }, [entriesAfterGradeAndSearch, quickTagFilter, checkPostLocked]);
+  const filteredEntries = entriesAfterGradeAndSearch;
 
   // Per-category counts after search & grade filter (for compact category select)
   const filteredTypeCounts = useMemo(() => {
@@ -942,7 +887,6 @@ export const TeachingResourcesHubModal: React.FC<
   const resetAllFilters = useCallback(() => {
     setTypeFilter('全部類型');
     setGradeFilter('全部年段');
-    setQuickTagFilter(null);
     setSearchQuery('');
     scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
   }, []);
@@ -961,7 +905,6 @@ export const TeachingResourcesHubModal: React.FC<
   const hasActiveFilters =
     typeFilter !== '全部類型' ||
     gradeFilter !== '全部年段' ||
-    quickTagFilter !== null ||
     searchQuery.trim() !== '';
 
   const stageSelectedFileIntoDraft = (file: File) => {
@@ -2256,72 +2199,20 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 pt-0.5"
-            role="group"
-            aria-label="快速篩選標籤"
-          >
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-stone-500 whitespace-nowrap mr-0.5">
-                快速篩選
-              </span>
-              {QUICK_TOPIC_FILTER_OPTIONS.map((tag) => {
-                const isActive = quickTagFilter === tag.id;
-                const count = quickTagCounts[tag.id] ?? 0;
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => {
-                      setQuickTagFilter((prev) =>
-                        prev === tag.id ? null : tag.id,
-                      );
-                      scrollAreaRef.current?.scrollTo({
-                        top: 0,
-                        behavior: 'smooth',
-                      });
-                    }}
-                    className={`h-7 sm:h-8 px-2.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-2xs'
-                        : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A]'
-                    }`}
-                  >
-                    {tag.id === 'ai-module' ? (
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <Layers className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{tag.label}</span>
-                    <span
-                      className={`font-mono-tabular text-[11px] ${
-                        isActive ? 'text-white/85' : 'text-stone-500'
-                      }`}
-                    >
-                      ({count})
-                    </span>
-                  </button>
-                );
-              })}
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="sm:hidden h-7 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap"
-                >
-                  重設
-                </button>
-              )}
-            </div>
-
-            {hasActiveFilters && (
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
               <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap">
                 顯示 {visibleEntries.length} / {typeCounts['全部類型']} 筆
               </span>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="sm:hidden h-7 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap"
+              >
+                重設
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
