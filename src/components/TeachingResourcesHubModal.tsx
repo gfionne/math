@@ -60,6 +60,7 @@ import {
   parseCategories,
 } from '../utils/postFormatting';
 import {
+  buildResourceDirectoryOverview,
   CONSTRUCTED_RESPONSE_BOOK_META,
   enrichTeachingResourceMetadata,
   isConstructedResponseBookResource,
@@ -1617,7 +1618,7 @@ export const TeachingResourcesHubModal: React.FC<
               className="flex flex-wrap items-center gap-1.5 sm:gap-2"
               onClick={(e) => e.stopPropagation()}
             >
-              {res.content && (
+              {Boolean(res.content || res.summary) && (
                 <button
                   type="button"
                   onClick={() => setReadingResource(res)}
@@ -1625,7 +1626,7 @@ export const TeachingResourcesHubModal: React.FC<
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">說明</span>
-                  <span className="hidden sm:inline">心得 / 說明</span>
+                  <span className="hidden sm:inline">說明／目錄</span>
                 </button>
               )}
 
@@ -2470,13 +2471,124 @@ export const TeachingResourcesHubModal: React.FC<
                 {readingResource.summary}
               </div>
 
-              {readingResource.content ? (
-                <SafeMarkdownNotes content={readingResource.content} />
-              ) : (
-                <p className="text-sm text-stone-500">
-                  此資源未額外填寫詳細教學心得筆記，您可直接點擊下方連結開啟資源使用。
-                </p>
-              )}
+              {(() => {
+                const directoryMeta =
+                  buildResourceDirectoryOverview(readingResource);
+                const canOpenEbook = isResourceEbookReadable(readingResource);
+                return (
+                  <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                    <div className="px-4 py-3 bg-[#FBF9F5] border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <List className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                        <span className="text-sm font-bold text-stone-900">
+                          資源目錄
+                        </span>
+                        <span className="text-xs font-medium text-stone-500">
+                          · {directoryMeta.sourceLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-[#1E3A8A]">
+                        {canOpenEbook
+                          ? '詳細內文請點選章節或下方「閱讀電子書」'
+                          : '完整內容請見下方主資源連結'}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-stone-100">
+                      {directoryMeta.entries.map((entry) => {
+                        const isSub = entry.level === 2;
+                        const rowBody = (
+                          <>
+                            <div
+                              className={`flex items-start gap-2.5 min-w-0 flex-1 ${
+                                isSub ? 'pl-6 sm:pl-8' : ''
+                              }`}
+                            >
+                              {!isSub && entry.order ? (
+                                <span className="mt-0.5 px-1.5 py-0.5 text-[11px] font-mono-tabular font-bold rounded bg-[#1E3A8A]/10 text-[#1E3A8A] shrink-0">
+                                  {entry.order}
+                                </span>
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-2 w-1.5 h-1.5 rounded-full bg-stone-400 shrink-0"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className={`text-sm leading-snug ${
+                                    isSub
+                                      ? 'font-medium text-stone-700'
+                                      : 'font-semibold text-stone-900'
+                                  }`}
+                                >
+                                  {entry.title}
+                                </div>
+                                {(entry.category ||
+                                  (entry.grade && entry.grade !== '通用') ||
+                                  (entry.designer &&
+                                    entry.designer !== '—')) && (
+                                  <div className="text-[11px] text-stone-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    {entry.category && (
+                                      <span>{entry.category}</span>
+                                    )}
+                                    {entry.grade && entry.grade !== '通用' && (
+                                      <span>{entry.grade}</span>
+                                    )}
+                                    {entry.designer &&
+                                      entry.designer !== '—' && (
+                                        <span>{entry.designer}</span>
+                                      )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {entry.startPage > 0 && (
+                                <span className="text-[11px] font-mono-tabular font-medium text-stone-500 bg-stone-100 px-2 py-0.5 rounded">
+                                  第 {entry.pageNote || entry.startPage} 頁
+                                </span>
+                              )}
+                              {canOpenEbook && (
+                                <BookOpen className="w-3.5 h-3.5 text-[#1E3A8A]/70 group-hover/toc:text-[#1E3A8A] shrink-0" />
+                              )}
+                            </div>
+                          </>
+                        );
+
+                        if (canOpenEbook) {
+                          return (
+                            <button
+                              key={entry.id}
+                              type="button"
+                              onClick={() => {
+                                const target = readingResource;
+                                setViewingEbookInitialPage(
+                                  entry.startPage > 0 ? entry.startPage : null,
+                                );
+                                setReadingResource(null);
+                                setViewingEbook(target);
+                              }}
+                              className="w-full text-left px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F7F4EE] transition-colors group/toc"
+                            >
+                              {rowBody}
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={entry.id}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3"
+                          >
+                            {rowBody}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="px-5 py-3.5 bg-[#FBF9F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">

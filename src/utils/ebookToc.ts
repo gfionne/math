@@ -672,6 +672,138 @@ export function resolveBookTocMeta(
   return {sourceLabel: '目錄', entries: []};
 }
 
+/**
+ * Builds a unified directory / Table of Contents for the resource "說明" modal
+ * so every resource consistently displays structured chapters/sections in "說明",
+ * leaving full detailed content to the "電子書" / primary resource viewer.
+ */
+export function buildResourceDirectoryOverview(
+  resource: TeachingResource | null,
+): EbookTocBookMeta {
+  if (!resource) {
+    return {sourceLabel: '資源目錄', entries: []};
+  }
+
+  const pageMeta = resolveBookTocMeta(resource, []);
+  if (pageMeta.entries.length > 0) {
+    return pageMeta;
+  }
+
+  const rawContent = (resource.content || '').trim();
+  if (!rawContent) {
+    return {
+      sourceLabel: '資源目錄',
+      entries: [
+        {
+          id: `dir-single-${resource.id}`,
+          order: '01',
+          category: resource.resourceType,
+          grade: formatResourceGradeBandShort(resource.gradeBand),
+          title: resource.title || '完整資源內容',
+          startPage: 0,
+          level: 1,
+        },
+      ],
+    };
+  }
+
+  const lines = rawContent.split(/\r?\n/);
+  const headingEntries: EbookTocEntry[] = [];
+  let inCodeFence = false;
+  let sectionOrder = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+
+    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length >= 3 ? 2 : 1;
+      const cleanTitle = headingMatch[2]
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\*\*|__|\*|_|`/g, '')
+        .trim();
+      if (!cleanTitle) continue;
+      if (level === 1) {
+        sectionOrder += 1;
+      }
+      headingEntries.push({
+        id: `dir-h-${i}`,
+        order:
+          level === 1 ? String(sectionOrder).padStart(2, '0') : undefined,
+        title: cleanTitle,
+        startPage: 0,
+        level,
+      });
+    }
+  }
+
+  if (headingEntries.length > 0) {
+    return {
+      sourceLabel: `內容目錄（共 ${headingEntries.length} 節）`,
+      entries: headingEntries,
+    };
+  }
+
+  // Fallback: extract numbered or bolded list items when no Markdown headings exist
+  const bulletEntries: EbookTocEntry[] = [];
+  let bulletOrder = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    const listMatch = trimmed.match(
+      /^(?:\d+[.)、]\s*|[-*•]\s+)(?:\*\*([^*\n]+)\*\*|([^：:\n]{2,36}))/,
+    );
+    if (listMatch) {
+      const label = (listMatch[1] || listMatch[2] || '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[`*_]/g, '')
+        .trim();
+      if (!label) continue;
+      bulletOrder += 1;
+      bulletEntries.push({
+        id: `dir-b-${i}`,
+        order: String(bulletOrder).padStart(2, '0'),
+        title: label,
+        startPage: 0,
+        level: 1,
+      });
+    }
+  }
+
+  if (bulletEntries.length > 0) {
+    return {
+      sourceLabel: `內容目錄（共 ${bulletEntries.length} 項）`,
+      entries: bulletEntries,
+    };
+  }
+
+  return {
+    sourceLabel: '資源目錄',
+    entries: [
+      {
+        id: `dir-overview-${resource.id}`,
+        order: '01',
+        category: resource.resourceType,
+        grade: formatResourceGradeBandShort(resource.gradeBand),
+        title: `${resource.title} — 完整內文與教學說明`,
+        startPage: 0,
+        level: 1,
+      },
+    ],
+  };
+}
+
+function formatResourceGradeBandShort(
+  gradeBand: TeachingResource['gradeBand'],
+): string {
+  if (gradeBand === '跨年級通用') return '全部年段';
+  return gradeBand || '通用';
+}
+
 export function findActiveTocEntry(
   entries: EbookTocEntry[],
   pageNumber: number,
