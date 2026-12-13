@@ -53,7 +53,7 @@ export const PORTAL_MAJOR_CHANNELS: PortalChannelTabMeta[] = [
   {id: 'class403', label: '403 班網'},
 ];
 
-export type XimenTabId = 'map' | 'gallery' | 'blocks' | 'naming';
+export type XimenTabId = 'map' | 'gallery' | 'blocks' | 'naming' | 'supplement';
 export type Class403TabId = 'agenda' | 'news' | 'resources' | 'contact';
 
 export interface InteractiveModuleCardMeta<TId extends string> {
@@ -115,6 +115,16 @@ export const XIMEN_CARDS: InteractiveModuleCardMeta<XimenTabId>[] = [
       '快速對照各班級命名規則與繳交格式，確保全學年專案匯整整齊一致。',
     actionLabel: '開啟命名檢核',
     iconKey: 'clipboard',
+  },
+  {
+    id: 'supplement',
+    indexLabel: '05 · 課程延伸',
+    title: '補充教材',
+    kicker: '數學座標延伸 × Scratch 進階指引',
+    summary:
+      '彙整位置座標與方位距離延伸練習、廣播接力檢查卡與課堂分鏡設計補充教材。',
+    actionLabel: '查看補充教材',
+    iconKey: 'book',
   },
 ];
 

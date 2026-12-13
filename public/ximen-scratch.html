@@ -159,6 +159,9 @@
         <button onclick="switchTab('naming')" id="tab-btn-naming" class="nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-white hover:bg-white/20">
           📋 命名規範與檢核
         </button>
+        <button onclick="switchTab('supplement')" id="tab-btn-supplement" class="nav-tab px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all text-white hover:bg-white/20">
+          📚 補充教材
+        </button>
         <span id="ximen-custom-nav-slots" class="contents"></span>
         <button type="button" id="ximen-admin-add-tab-btn" onclick="requestParentOpenTabEditor(null)" class="hidden px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-amber-400 hover:bg-amber-300 text-indigo-950 shadow-sm">
           ＋ 新增頁籤
@@ -582,6 +585,78 @@
             <p class="font-black text-emerald-900 text-base">太棒了！全部 9 項規格檢查皆已通過！</p>
             <p class="text-xs text-emerald-700">你們組別的 Scratch 專案已經完全符合整合標準，可以安心繳交給老師囉！</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 分頁 5：補充教材（跨領域數學座標與 Scratch 創作延伸閱讀）             -->
+    <!-- ===================================================================== -->
+    <section id="section-supplement" class="tab-section hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <span class="bg-purple-100 text-purple-800 text-xs font-extrabold px-2.5 py-1 rounded-full">中年級跨領域延伸</span>
+          <h2 class="text-xl font-black text-slate-900 mt-1">📚 百年西門舞台秀｜補充教材與探究指南</h2>
+          <p class="text-xs sm:text-sm text-slate-600">
+            彙整「位置與座標」數學概念對照、Scratch 廣播接力常見除錯卡與分鏡台詞構想單，供課堂與自主預習使用。
+          </p>
+        </div>
+        <button type="button" id="ximen-supplement-customize-btn" onclick="requestParentOpenTabEditor(null)" class="hidden shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-indigo-950 shadow-sm transition">
+          ✏️ 新增雲端補充教材頁籤
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- 卡片 1：數學位置與 Scratch 舞台座標 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="text-xs font-extrabold text-indigo-700">01 · 數學 × 空間座標</div>
+          <h3 class="text-lg font-black text-slate-900">座標網格與舞台位置對照</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Scratch 舞台以中央為原點 <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-indigo-700">(0, 0)</code>，水平 <code class="font-mono">x</code> 範圍為 -240 至 240、垂直 <code class="font-mono">y</code> 範圍為 -180 至 180。
+          </p>
+          <ul class="text-xs sm:text-sm text-slate-700 space-y-2 pt-1">
+            <li class="flex items-start gap-2"><span class="text-indigo-600 font-black">•</span><span><strong>方位判斷</strong>：往東（右）<code class="font-mono">x</code> 變大、往北（上）<code class="font-mono">y</code> 變大。</span></li>
+            <li class="flex items-start gap-2"><span class="text-indigo-600 font-black">•</span><span><strong>比例尺思考</strong>：在 480×360 舞台中每移動 120 點，約等於四分之一條街道長度。</span></li>
+            <li class="flex items-start gap-2"><span class="text-indigo-600 font-black">•</span><span><strong>路徑估算</strong>：先讓角色滑行到路口轉折點，再轉向地標座標更自然。</span></li>
+          </ul>
+        </div>
+
+        <!-- 卡片 2：廣播接力除錯檢查卡 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="text-xs font-extrabold text-purple-700">02 · 程式實作除錯卡</div>
+          <h3 class="text-lg font-black text-slate-900">廣播接力 3 大常見問題排解</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            舞台劇接力卡關時，可先依序檢查下列三個積木設定：
+          </p>
+          <div class="space-y-2.5 text-xs sm:text-sm">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="font-extrabold text-slate-900">1. 角色沒出現在起點？</div>
+              <div class="text-slate-600 mt-0.5">在綠旗點擊後加上「隱藏」與「定位到初始 x、y」，待收到街區廣播再「顯示」。</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="font-extrabold text-slate-900">2. 兩組角色同時說話重疊？</div>
+              <div class="text-slate-600 mt-0.5">確認使用的是「廣播訊息並等待」或僅在所有對白結束後才送出下一棒廣播。</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="font-extrabold text-slate-900">3. 背景沒有跟著切換？</div>
+              <div class="text-slate-600 mt-0.5">檢查舞台背景名稱是否與「背景換成…」積木文字完全一致。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 3：故事分鏡與導覽台詞設計單 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <div class="text-xs font-extrabold text-amber-700">03 · 課堂分鏡思考單</div>
+          <h3 class="text-lg font-black text-slate-900">西門地標導覽 4 句台詞架構</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            建議每條特色街區安排 15–25 秒演出，可用以下四步驟撰寫台詞與互動：
+          </p>
+          <ol class="text-xs sm:text-sm text-slate-700 space-y-2 pt-1">
+            <li><span class="font-extrabold text-amber-800">① 定位登場：</span>說明所在街區名稱與相對方位（例如：從紅樓往北走）。</li>
+            <li><span class="font-extrabold text-amber-800">② 百年故事：</span>介紹一個西門町歷史小知識或建築特色。</li>
+            <li><span class="font-extrabold text-amber-800">③ 互動亮點：</span>搭配角色移動、音效或造型切換呈現街區活力。</li>
+            <li><span class="font-extrabold text-amber-800">④ 優雅交棒：</span>說出過場提醒並廣播給下一組同學接續表演。</li>
+          </ol>
         </div>
       </div>
     </section>
@@ -1182,12 +1257,33 @@
         });
       }
 
+      const supplementBtn = document.getElementById('tab-btn-supplement');
+      if (supplementBtn) {
+        const hasCustomSupplement = customTabsState.some(
+          (t) => t.label && t.label.trim().includes('補充教材')
+        );
+        if (hasCustomSupplement) {
+          supplementBtn.classList.add('hidden');
+        } else {
+          supplementBtn.classList.remove('hidden');
+        }
+      }
+
+      const showAdminControls = Boolean(parentIsTeacher && window.parent && window.parent !== window);
       const adminAddBtn = document.getElementById('ximen-admin-add-tab-btn');
       if (adminAddBtn) {
-        if (parentIsTeacher && window.parent && window.parent !== window) {
+        if (showAdminControls) {
           adminAddBtn.classList.remove('hidden');
         } else {
           adminAddBtn.classList.add('hidden');
+        }
+      }
+      const supplementCustomizeBtn = document.getElementById('ximen-supplement-customize-btn');
+      if (supplementCustomizeBtn) {
+        if (showAdminControls) {
+          supplementCustomizeBtn.classList.remove('hidden');
+        } else {
+          supplementCustomizeBtn.classList.add('hidden');
         }
       }
     }
@@ -1448,7 +1544,7 @@
       pendingDeleteTabId = null;
       document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
 
-      const isBuiltIn = ['map', 'gallery', 'blocks', 'naming'].includes(tabId);
+      const isBuiltIn = ['map', 'gallery', 'blocks', 'naming', 'supplement'].includes(tabId);
       if (isBuiltIn) {
         const targetSec = document.getElementById(`section-${tabId}`);
         if (targetSec) targetSec.classList.remove('hidden');
@@ -2176,7 +2272,7 @@
         renderCustomTabNav();
         if (typeof data.activeTab === 'string' && data.activeTab && data.activeTab !== 'gallery') {
           switchTab(data.activeTab, true);
-        } else if (!['map', 'gallery', 'blocks', 'naming'].includes(currentXimenTab)) {
+        } else if (!['map', 'gallery', 'blocks', 'naming', 'supplement'].includes(currentXimenTab)) {
           const match = customTabsState.find((t) => t.id === currentXimenTab);
           if (match) {
             renderCustomTabSection(match);
@@ -2204,7 +2300,7 @@
         window.location.replace('./?ximen=gallery');
         return;
       }
-      if (initialTab && (['map', 'gallery', 'blocks', 'naming'].includes(initialTab) || initialTab.startsWith('ximen_tab_'))) {
+      if (initialTab && (['map', 'gallery', 'blocks', 'naming', 'supplement'].includes(initialTab) || initialTab.startsWith('ximen_tab_'))) {
         switchTab(initialTab, true);
       }
       const mapBg = params.get('mapBg');

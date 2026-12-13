@@ -22,7 +22,12 @@ import {
 import {XimenCustomTabEditorModal} from './XimenCustomTabView';
 import {XimenGalleryPanel} from './XimenGalleryPanel';
 
-export type XimenBuiltInTab = 'map' | 'gallery' | 'blocks' | 'naming';
+export type XimenBuiltInTab =
+  | 'map'
+  | 'gallery'
+  | 'blocks'
+  | 'naming'
+  | 'supplement';
 export type XimenScratchTab = XimenBuiltInTab | (string & {});
 export type Class403Tab =
   | 'agenda'
@@ -37,6 +42,7 @@ const XIMEN_TABS: Array<{id: XimenBuiltInTab; label: string}> = [
   {id: 'gallery', label: '專案圖庫中心'},
   {id: 'blocks', label: 'Scratch 積木教學'},
   {id: 'naming', label: '命名規範與檢核'},
+  {id: 'supplement', label: '補充教材'},
 ];
 
 const CLASS403_TABS: Array<{id: Class403Tab; label: string}> = [
@@ -48,7 +54,11 @@ const CLASS403_TABS: Array<{id: Class403Tab; label: string}> = [
 ];
 
 const isXimenBuiltInTab = (tab: string): tab is XimenBuiltInTab =>
-  tab === 'map' || tab === 'gallery' || tab === 'blocks' || tab === 'naming';
+  tab === 'map' ||
+  tab === 'gallery' ||
+  tab === 'blocks' ||
+  tab === 'naming' ||
+  tab === 'supplement';
 
 const isXimenTab = (tab: string): tab is XimenScratchTab =>
   isXimenBuiltInTab(tab) || tab.startsWith('ximen_tab_');
@@ -382,6 +392,19 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     }
   };
 
+  const hasCustomSupplementTab = useMemo(
+    () =>
+      customTabs.some((t) => t.label.trim().includes('補充教材')),
+    [customTabs],
+  );
+  const visibleBuiltInXimenTabs = useMemo(
+    () =>
+      hasCustomSupplementTab
+        ? XIMEN_TABS.filter((t) => t.id !== 'supplement')
+        : XIMEN_TABS,
+    [hasCustomSupplementTab],
+  );
+
   const activeCustomTabIndex = useMemo(
     () =>
       isXimenSite
@@ -522,7 +545,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   aria-label="互動學習網分頁切換"
                   className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
                 >
-                  {XIMEN_TABS.map((tab) => {
+                  {visibleBuiltInXimenTabs.map((tab) => {
                     const isActive = activeTab === tab.id;
                     return (
                       <button

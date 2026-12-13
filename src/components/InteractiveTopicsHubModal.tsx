@@ -50,6 +50,10 @@ import {
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
+import {
+  subscribeXimenCustomTabs,
+  XimenCustomTab,
+} from '../services/ximenCustomTabsDb';
 
 interface InteractiveTopicsHubModalProps {
   isOpen: boolean;
@@ -303,6 +307,7 @@ export const InteractiveTopicsHubModal: React.FC<
   const [readingTopic, setReadingTopic] = useState<InteractiveTopic | null>(
     null,
   );
+  const [ximenCustomTabs, setXimenCustomTabs] = useState<XimenCustomTab[]>([]);
   const [editorState, setEditorState] = useState<{
     isOpen: boolean;
     isNew: boolean;
@@ -352,6 +357,17 @@ export const InteractiveTopicsHubModal: React.FC<
     setReadingTopic(initialOpenTopic);
     onConsumeInitialTopic?.();
   }, [isOpen, initialOpenTopic, onConsumeInitialTopic]);
+
+  useEffect(() => {
+    if (!isOpen || readingTopic?.builtInKind !== 'ximen-scratch') return;
+    const unsubscribe = subscribeXimenCustomTabs(
+      (tabs) => setXimenCustomTabs(tabs),
+      () => {
+        // Fallback cleanly to built-in modules if Firestore custom tabs are unavailable
+      },
+    );
+    return unsubscribe;
+  }, [isOpen, readingTopic?.builtInKind]);
 
   const visibleTopics = useMemo(() => {
     return topics
@@ -1493,34 +1509,73 @@ export const InteractiveTopicsHubModal: React.FC<
                     快速進入功能模組
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {XIMEN_CARDS.map((card) => (
-                      <button
-                        key={card.id}
-                        type="button"
-                        onClick={() => {
-                          const target = readingTopic;
-                          setReadingTopic(null);
-                          onOpenTopicStage(target, card.id);
-                        }}
-                        className="p-3 text-left bg-[#FBF9F5] border border-stone-200 rounded-xl hover:border-[#1E3A8A]/45 hover:bg-white transition-colors flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-mono-tabular text-[#1E3A8A] font-semibold">
-                            {card.indexLabel}
+                    {(() => {
+                      const hasCustomSupplement = ximenCustomTabs.some((t) =>
+                        t.label.trim().includes('補充教材'),
+                      );
+                      const baseCards = hasCustomSupplement
+                        ? XIMEN_CARDS.filter((c) => c.id !== 'supplement')
+                        : XIMEN_CARDS;
+                      const mergedItems: Array<{
+                        id: string;
+                        indexLabel: string;
+                        title: string;
+                      }> = [
+                        ...baseCards.map((c) => ({
+                          id: c.id,
+                          indexLabel: c.indexLabel,
+                          title: c.title,
+                        })),
+                        ...ximenCustomTabs.map((t, idx) => ({
+                          id: t.id,
+                          indexLabel: `${String(baseCards.length + idx + 1).padStart(2, '0')} · ${
+                            t.label.trim().includes('補充教材')
+                              ? '課程延伸'
+                              : '教師補充頁籤'
+                          }`,
+                          title: t.label,
+                        })),
+                      ];
+                      return mergedItems.map((card) => (
+                        <button
+                          key={card.id}
+                          type="button"
+                          onClick={() => {
+                            const target = readingTopic;
+                            setReadingTopic(null);
+                            onOpenTopicStage(target, card.id);
+                          }}
+                          className="p-3 text-left bg-[#FBF9F5] border border-stone-200 rounded-xl hover:border-[#1E3A8A]/45 hover:bg-white transition-colors flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-mono-tabular text-[#1E3A8A] font-semibold">
+                              {card.indexLabel}
+                            </div>
+                            <div className="text-xs sm:text-sm font-bold text-stone-900 truncate">
+                              {card.title}
+                            </div>
                           </div>
-                          <div className="text-xs sm:text-sm font-bold text-stone-900 truncate">
-                            {card.title}
-                          </div>
-                        </div>
-                        <ArrowUpRight className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                      </button>
-                    ))}
+                          <ArrowUpRight className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                        </button>
+                      ));
+                    })()}
                   </div>
                 </div>
               )}
 
               {readingTopic.content ? (
-                <SafeMarkdownNotes content={readingTopic.content} />
+                <SafeMarkdownNotes
+                  content={
+                    readingTopic.builtInKind === 'ximen-scratch' &&
+                    readingTopic.content.includes('內含四大互動模組') &&
+                    !readingTopic.content.includes('補充教材')
+                      ? `${readingTopic.content.replace(
+                          '內含四大互動模組',
+                          '內含五大互動模組',
+                        )}\n5. **補充教材**：彙整空間座標延伸概念、廣播接力除錯檢查卡與課堂分鏡構想參考。`
+                      : readingTopic.content
+                  }
+                />
               ) : null}
             </div>
 

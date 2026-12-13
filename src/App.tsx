@@ -1682,6 +1682,7 @@ function MainKnowledgeBaseApp() {
           ximenParam === 'gallery' ||
           ximenParam === 'blocks' ||
           ximenParam === 'naming' ||
+          ximenParam === 'supplement' ||
           ximenParam.startsWith('ximen_tab_'))
       ) {
         openXimenStage(ximenParam);
