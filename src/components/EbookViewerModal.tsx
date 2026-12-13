@@ -40,6 +40,7 @@ import {getAccessToken} from '../services/googleAuth';
 import {
   EbookTocEntry,
   findActiveTocEntry,
+  parseTocEntriesFromContent,
   resolveBookTocMeta,
 } from '../utils/ebookToc';
 import {
@@ -1174,11 +1175,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     };
   }, [generatedPdfInfo?.downloadUrl]);
 
-  const effectiveDownloadUrl = source.isGeneratedFromNotes
-    ? generatedPdfInfo?.resourceId === resource?.id
-      ? generatedPdfInfo?.downloadUrl
-      : undefined
-    : source.downloadUrl;
+  const effectiveDownloadUrl =
+    generatedPdfInfo?.resourceId === resource?.id &&
+    generatedPdfInfo?.downloadUrl
+      ? generatedPdfInfo.downloadUrl
+      : source.isGeneratedFromNotes
+        ? undefined
+        : source.downloadUrl;
 
   // Reading Theme & Layout states
   const [readingTheme, setReadingTheme] = useState<EbookReadingTheme>('paper');
@@ -1299,7 +1302,6 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
   const bookTocMeta = useMemo(() => {
     if (
-      source.isGeneratedFromNotes &&
       generatedPdfInfo &&
       generatedPdfInfo.resourceId === resource?.id &&
       generatedPdfInfo.tocEntries.length > 0
@@ -1310,7 +1312,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       };
     }
     return resolveBookTocMeta(resource ?? null, pdfOutline);
-  }, [resource, pdfOutline, source.isGeneratedFromNotes, generatedPdfInfo]);
+  }, [resource, pdfOutline, generatedPdfInfo]);
 
   const hasRichChapterMetadata = useMemo(
     () => bookTocMeta.entries.some((entry) => Boolean(entry.grade || entry.category)),
@@ -1956,16 +1958,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       if (cancelled) return;
 
       if (!loadedDoc) {
-        console.warn(
-          'PDF.js load failed across all candidates, switching to embedded frame fallback:',
-          attemptLogs,
-          lastErr,
-        );
         if (source.isGeneratedFromNotes) {
           setPdfLoading(false);
           setPdfLoadProgress(null);
           setPdfCorsFallback(false);
-          setPdfError('無法生成電子書 PDF，請稍後再試或改以「心得 / 說明」檢視。');
+          setPdfError('無法生成電子書 PDF，請稍後再試或改以「說明／目錄」檢視。');
           return;
         }
         const authoritativeErr =
@@ -1975,17 +1972,66 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         const errStage = proxyError ? proxyError.stage : lastStage;
         const isExplicitAuthError =
           errStage === 'fetch' && (errStatus === 401 || errStatus === 403);
-        setPdfLoading(false);
-        setPdfLoadProgress(null);
         if (source.driveFileId && isExplicitAuthError && !getAccessToken()) {
+          setPdfLoading(false);
+          setPdfLoadProgress(null);
           setIsPermissionLocked(true);
           setPdfCorsFallback(false);
           setPdfError(null);
           return;
         }
-        setPdfCorsFallback(true);
-        setPdfError(null);
-        return;
+
+        // If direct Drive/CORS fetch fails on static hosts (e.g. github.io) but the resource has full body notes
+        // (not just a page-indexed TOC for a separate PDF), render our interactive E-book reader directly from notes.
+        const hasFullNotesBody =
+          Boolean(resource.content?.trim()) &&
+          parseTocEntriesFromContent(resource.content).length === 0;
+        if (hasFullNotesBody) {
+          try {
+            const generated = await generateResourceEbookPdf(resource);
+            if (cancelled) return;
+            const dlUrl = URL.createObjectURL(generated.blob);
+            if (cancelled) {
+              URL.revokeObjectURL(dlUrl);
+              return;
+            }
+            generatedTocForEffect = generated.tocEntries;
+            setGeneratedPdfInfo({
+              resourceId: resource.id,
+              downloadUrl: dlUrl,
+              tocEntries: generated.tocEntries,
+            });
+            const {doc} = await loadPdfDocumentWithFallback({
+              buildSourceParams: () => ({data: generated.bytes.slice()}),
+              isCancelled: () => cancelled,
+              onTaskChange: (task) => {
+                activeLoadingTaskRef.current = task;
+              },
+              onFallbackWorkerChange: (handle) => {
+                activeFallbackWorkerRef.current = handle;
+              },
+            });
+            if (cancelled) return;
+            if (doc) {
+              loadedDoc = doc;
+            }
+          } catch (genErr) {
+            console.warn('Notes e-book fallback generation failed:', genErr);
+          }
+        }
+
+        if (!loadedDoc) {
+          console.warn(
+            'PDF.js load failed across all candidates, switching to embedded frame fallback:',
+            attemptLogs,
+            lastErr,
+          );
+          setPdfLoading(false);
+          setPdfLoadProgress(null);
+          setPdfCorsFallback(true);
+          setPdfError(null);
+          return;
+        }
       }
 
       try {
