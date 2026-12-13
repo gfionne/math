@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   ArrowLeft,
@@ -800,8 +800,24 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseSizeRef = useRef<{width: number; height: number} | null>(null);
+  const hasRenderedOnceRef = useRef(false);
+  const renderedDocPageRef = useRef<{
+    doc: pdfjsLib.PDFDocumentProxy;
+    page: number;
+  } | null>(null);
   const [rendering, setRendering] = useState(true);
   const [shouldRender, setShouldRender] = useState(!lazyVisibleOnly);
+
+  if (
+    renderedDocPageRef.current &&
+    (renderedDocPageRef.current.doc !== pdfDoc ||
+      renderedDocPageRef.current.page !== pageNumber)
+  ) {
+    renderedDocPageRef.current = null;
+    hasRenderedOnceRef.current = false;
+    baseSizeRef.current = null;
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -833,18 +849,44 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
     return () => obs.disconnect();
   }, [lazyVisibleOnly]);
 
+  // Synchronously update CSS display dimensions before paint so pinch-zoom release
+  // and parent scroll anchoring never wait for async PDF.js re-rendering.
+  useLayoutEffect(() => {
+    const base = baseSizeRef.current;
+    const canvas = canvasRef.current;
+    if (!shouldRender || !hasRenderedOnceRef.current || !base || !canvas) {
+      return;
+    }
+    const fitWidthScale = targetWidth / base.width;
+    const fitHeightScale = targetHeight / base.height;
+    const fitScale = Math.max(0.25, Math.min(fitWidthScale, fitHeightScale));
+    const cssScale = fitScale * zoomFactor;
+    const cssWidth = Math.max(1, Math.round(base.width * cssScale));
+    const cssHeight = Math.max(1, Math.round(base.height * cssScale));
+    canvas.style.width = `${cssWidth}px`;
+    canvas.style.height = `${cssHeight}px`;
+  }, [shouldRender, targetWidth, targetHeight, zoomFactor]);
+
   useEffect(() => {
     if (!shouldRender) return;
     let cancelled = false;
     let renderTask: ReturnType<pdfjsLib.PDFPageProxy['render']> | null = null;
-    setRendering(true);
+    const isIncrementalRerender = hasRenderedOnceRef.current;
+    if (!isIncrementalRerender) {
+      setRendering(true);
+    }
 
     void (async () => {
+      let offscreenCanvas: HTMLCanvasElement | null = null;
       try {
         const page = await pdfDoc.getPage(pageNumber);
         if (cancelled) return;
 
         const baseViewport = page.getViewport({scale: 1});
+        baseSizeRef.current = {
+          width: baseViewport.width,
+          height: baseViewport.height,
+        };
         const fitWidthScale = targetWidth / baseViewport.width;
         const fitHeightScale = targetHeight / baseViewport.height;
         const fitScale = Math.max(
@@ -883,33 +925,83 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
 
         const cssWidth = Math.max(1, Math.round(cssViewport.width));
         const cssHeight = Math.max(1, Math.round(cssViewport.height));
-        canvas.width = Math.max(1, Math.round(renderViewport.width));
-        canvas.height = Math.max(1, Math.round(renderViewport.height));
+        const renderWidth = Math.max(1, Math.round(renderViewport.width));
+        const renderHeight = Math.max(1, Math.round(renderViewport.height));
+
         canvas.style.width = `${cssWidth}px`;
         canvas.style.height = `${cssHeight}px`;
 
-        const ctx =
-          canvas.getContext('2d', {alpha: false}) || canvas.getContext('2d');
-        if (!ctx) return;
+        if (isIncrementalRerender && canvas.width > 0 && canvas.height > 0) {
+          offscreenCanvas = document.createElement('canvas');
+          offscreenCanvas.width = renderWidth;
+          offscreenCanvas.height = renderHeight;
+          const offCtx =
+            offscreenCanvas.getContext('2d', {alpha: false}) ||
+            offscreenCanvas.getContext('2d');
+          if (!offCtx) return;
 
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+          offCtx.imageSmoothingEnabled = true;
+          offCtx.imageSmoothingQuality = 'high';
+          offCtx.fillStyle = '#ffffff';
+          offCtx.fillRect(0, 0, renderWidth, renderHeight);
 
-        renderTask = page.render({
-          canvas,
-          canvasContext: ctx,
-          viewport: renderViewport,
-        });
-        await renderTask.promise;
-        if (!cancelled) {
-          setRendering(false);
+          renderTask = page.render({
+            canvas: offscreenCanvas,
+            canvasContext: offCtx,
+            viewport: renderViewport,
+          });
+          await renderTask.promise;
+          if (cancelled || !canvasRef.current) return;
+
+          if (
+            canvasRef.current.width !== renderWidth ||
+            canvasRef.current.height !== renderHeight
+          ) {
+            canvasRef.current.width = renderWidth;
+            canvasRef.current.height = renderHeight;
+          }
+          const visibleCtx =
+            canvasRef.current.getContext('2d', {alpha: false}) ||
+            canvasRef.current.getContext('2d');
+          if (visibleCtx) {
+            visibleCtx.drawImage(offscreenCanvas, 0, 0);
+          }
+          renderedDocPageRef.current = {doc: pdfDoc, page: pageNumber};
+          hasRenderedOnceRef.current = true;
+        } else {
+          canvas.width = renderWidth;
+          canvas.height = renderHeight;
+
+          const ctx =
+            canvas.getContext('2d', {alpha: false}) || canvas.getContext('2d');
+          if (!ctx) return;
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          renderTask = page.render({
+            canvas,
+            canvasContext: ctx,
+            viewport: renderViewport,
+          });
+          await renderTask.promise;
+          if (!cancelled) {
+            renderedDocPageRef.current = {doc: pdfDoc, page: pageNumber};
+            hasRenderedOnceRef.current = true;
+            setRendering(false);
+          }
         }
       } catch (err: unknown) {
         const name = (err as {name?: string})?.name;
         if (name !== 'RenderingCancelledException' && !cancelled) {
           setRendering(false);
+        }
+      } finally {
+        if (offscreenCanvas) {
+          offscreenCanvas.width = 0;
+          offscreenCanvas.height = 0;
         }
       }
     })();
@@ -1114,6 +1206,28 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const [isPermissionLocked, setIsPermissionLocked] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [zoomFactor, setZoomFactor] = useState(1);
+  const zoomFactorRef = useRef(zoomFactor);
+  zoomFactorRef.current = zoomFactor;
+  const pdfZoomViewportRef = useRef<HTMLDivElement | null>(null);
+  const pdfZoomContentRef = useRef<HTMLDivElement | null>(null);
+  const [livePinch, setLivePinch] = useState<{
+    scale: number;
+    originX: number;
+    originY: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
+  const livePinchRef = useRef(livePinch);
+  livePinchRef.current = livePinch;
+  const pendingZoomAnchorRef = useRef<{
+    ratio: number;
+    offsetFromCenterX: number;
+    offsetFromCenterY: number;
+    offsetFromTopY: number;
+    targetViewportX: number;
+    targetViewportY: number;
+    isScrollLayout: boolean;
+  } | null>(null);
   const [showSidebar, setShowSidebar] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('thumbs');
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
@@ -1348,6 +1462,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setQueuedTargetPage(targetStartPage > 1 ? targetStartPage : null);
     setPdfLoadProgress(null);
     setZoomFactor(1);
+    setLivePinch(null);
+    pendingZoomAnchorRef.current = null;
     setPdfCorsFallback(false);
     setIsPermissionLocked(false);
     setPdfError(null);
@@ -2674,8 +2790,210 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     ? 'bg-zinc-800 border-zinc-700 text-stone-200 hover:bg-zinc-700'
     : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50';
 
+  // Keep focal point stationary after a pinch-zoom or Ctrl/Cmd+wheel zoom commit
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    if (!anchor) return;
+    pendingZoomAnchorRef.current = null;
+    const viewport = pdfZoomViewportRef.current;
+    const content = pdfZoomContentRef.current;
+    if (!viewport || !content) return;
+
+    const vRect = viewport.getBoundingClientRect();
+    const cRect = content.getBoundingClientRect();
+
+    const newPointInContentX =
+      cRect.width / 2 + anchor.offsetFromCenterX * anchor.ratio;
+    const currentPointViewportX = cRect.left - vRect.left + newPointInContentX;
+    viewport.scrollLeft = Math.max(
+      0,
+      viewport.scrollLeft + (currentPointViewportX - anchor.targetViewportX),
+    );
+
+    const newPointInContentY = anchor.isScrollLayout
+      ? anchor.offsetFromTopY * anchor.ratio
+      : cRect.height / 2 + anchor.offsetFromCenterY * anchor.ratio;
+    const currentPointViewportY = cRect.top - vRect.top + newPointInContentY;
+    viewport.scrollTop = Math.max(
+      0,
+      viewport.scrollTop + (currentPointViewportY - anchor.targetViewportY),
+    );
+  }, [zoomFactor, effectivePdfLayout]);
+
+  // Two-finger pinch-to-zoom & Ctrl/Cmd+wheel zoom for scroll, single, and spread PDF modes
+  useEffect(() => {
+    if (
+      activeMode !== 'pdf' ||
+      effectivePdfLayout === 'flipbook' ||
+      !pdfDoc
+    ) {
+      setLivePinch(null);
+      return;
+    }
+    const viewport = pdfZoomViewportRef.current;
+    if (!viewport) return;
+
+    let session: {
+      startDist: number;
+      startZoom: number;
+      startMidClientX: number;
+      startMidClientY: number;
+      originX: number;
+      originY: number;
+      offsetFromCenterX: number;
+      offsetFromCenterY: number;
+      latestZoom: number;
+      latestMidClientX: number;
+      latestMidClientY: number;
+    } | null = null;
+
+    const getDist = (t0: Touch, t1: Touch) =>
+      Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const content = pdfZoomContentRef.current;
+      if (!content) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const cRect = content.getBoundingClientRect();
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const originX = midX - cRect.left;
+      const originY = midY - cRect.top;
+
+      session = {
+        startDist: Math.max(10, getDist(e.touches[0], e.touches[1])),
+        startZoom: zoomFactorRef.current,
+        startMidClientX: midX,
+        startMidClientY: midY,
+        originX,
+        originY,
+        offsetFromCenterX: midX - (cRect.left + cRect.width / 2),
+        offsetFromCenterY: midY - (cRect.top + cRect.height / 2),
+        latestZoom: zoomFactorRef.current,
+        latestMidClientX: midX,
+        latestMidClientY: midY,
+      };
+      setLivePinch({
+        scale: 1,
+        originX,
+        originY,
+        panX: 0,
+        panY: 0,
+      });
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!session || e.touches.length !== 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const dist = Math.max(10, getDist(e.touches[0], e.touches[1]));
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const rawNextZoom = session.startZoom * (dist / session.startDist);
+      const nextZoom = Math.max(0.75, Math.min(3, rawNextZoom));
+
+      session.latestZoom = nextZoom;
+      session.latestMidClientX = midX;
+      session.latestMidClientY = midY;
+
+      setLivePinch({
+        scale: nextZoom / session.startZoom,
+        originX: session.originX,
+        originY: session.originY,
+        panX: midX - session.startMidClientX,
+        panY: midY - session.startMidClientY,
+      });
+    };
+
+    const finishPinch = (e: TouchEvent) => {
+      if (!session) return;
+      if (e.touches.length >= 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const ended = session;
+      session = null;
+      setLivePinch(null);
+
+      let finalZoom = +ended.latestZoom.toFixed(2);
+      if (finalZoom > 0.96 && finalZoom < 1.04) {
+        finalZoom = 1;
+      }
+      if (Math.abs(finalZoom - ended.startZoom) < 0.01) {
+        return;
+      }
+
+      const vRect = viewport.getBoundingClientRect();
+      pendingZoomAnchorRef.current = {
+        ratio: finalZoom / ended.startZoom,
+        offsetFromCenterX: ended.offsetFromCenterX,
+        offsetFromCenterY: ended.offsetFromCenterY,
+        offsetFromTopY: ended.originY,
+        targetViewportX: ended.latestMidClientX - vRect.left,
+        targetViewportY: ended.latestMidClientY - vRect.top,
+        isScrollLayout: effectivePdfLayout === 'scroll',
+      };
+      setZoomFactor(finalZoom);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      const content = pdfZoomContentRef.current;
+      if (!content) return;
+      e.preventDefault();
+
+      const prevZoom = zoomFactorRef.current;
+      const factor = Math.exp(-e.deltaY * 0.008);
+      const nextZoom = Math.max(0.75, Math.min(3, +(prevZoom * factor).toFixed(2)));
+      if (Math.abs(nextZoom - prevZoom) < 0.01) return;
+
+      const vRect = viewport.getBoundingClientRect();
+      const cRect = content.getBoundingClientRect();
+      pendingZoomAnchorRef.current = {
+        ratio: nextZoom / prevZoom,
+        offsetFromCenterX: e.clientX - (cRect.left + cRect.width / 2),
+        offsetFromCenterY: e.clientY - (cRect.top + cRect.height / 2),
+        offsetFromTopY: e.clientY - cRect.top,
+        targetViewportX: e.clientX - vRect.left,
+        targetViewportY: e.clientY - vRect.top,
+        isScrollLayout: effectivePdfLayout === 'scroll',
+      };
+      setZoomFactor(nextZoom);
+    };
+
+    viewport.addEventListener('touchstart', onTouchStart, {
+      capture: true,
+      passive: false,
+    });
+    viewport.addEventListener('touchmove', onTouchMove, {
+      capture: true,
+      passive: false,
+    });
+    viewport.addEventListener('touchend', finishPinch, {
+      capture: true,
+      passive: false,
+    });
+    viewport.addEventListener('touchcancel', finishPinch, {
+      capture: true,
+      passive: false,
+    });
+    viewport.addEventListener('wheel', onWheel, {passive: false});
+
+    return () => {
+      viewport.removeEventListener('touchstart', onTouchStart, true);
+      viewport.removeEventListener('touchmove', onTouchMove, true);
+      viewport.removeEventListener('touchend', finishPinch, true);
+      viewport.removeEventListener('touchcancel', finishPinch, true);
+      viewport.removeEventListener('wheel', onWheel);
+    };
+  }, [activeMode, effectivePdfLayout, pdfDoc]);
+
   const handleStageTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) {
+    if (e.touches.length !== 1 || livePinchRef.current) {
       touchStartRef.current = null;
       return;
     }
@@ -2688,7 +3006,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const handleStageTouchEnd = (e: React.TouchEvent) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || e.changedTouches.length !== 1) return;
+    if (!start || e.changedTouches.length !== 1 || livePinchRef.current) return;
     if (
       (effectivePdfLayout === 'scroll' || effectivePdfLayout === 'flipbook') &&
       activeMode === 'pdf'
@@ -2698,7 +3016,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     const viewportZoomed =
       typeof window !== 'undefined' &&
       (window.visualViewport?.scale ?? 1) > 1.05;
-    if ((activeMode === 'pdf' && zoomFactor > 1.05) || viewportZoomed) return;
+    if ((activeMode === 'pdf' && zoomFactor > 1.03) || viewportZoomed) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
@@ -4016,6 +4334,33 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           {/* Mode 1: PDF */}
           {activeMode === 'pdf' && (
             <div className="flex-1 min-h-0 relative flex flex-col overflow-hidden">
+              {pdfDoc &&
+                effectivePdfLayout !== 'flipbook' &&
+                (zoomFactor > 1.02 ||
+                  zoomFactor < 0.98 ||
+                  livePinch !== null) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLivePinch(null);
+                      setZoomFactor(1);
+                    }}
+                    className={`absolute top-2.5 right-3 z-30 px-2.5 py-1 rounded-full border shadow-md text-xs font-mono-tabular font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors ${
+                      isDark
+                        ? 'bg-zinc-900/90 border-zinc-700 text-stone-100 hover:bg-zinc-800'
+                        : 'bg-white/95 border-stone-300 text-stone-800 hover:bg-white'
+                    }`}
+                    title="點擊重設縮放為 100%"
+                  >
+                    <span>
+                      {Math.round(
+                        zoomFactor * (livePinch ? livePinch.scale : 1) * 100,
+                      )}
+                      %
+                    </span>
+                    <span className="opacity-65">· 還原</span>
+                  </button>
+                )}
               {pdfLoading ? (
                 <div
                   className={`flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center ${
@@ -4094,8 +4439,23 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   }}
                 />
               ) : pdfDoc && effectivePdfLayout === 'scroll' ? (
-                <div className="flex-1 overflow-auto touch-pan-y overscroll-contain px-2 sm:px-4 py-3 sm:py-5">
-                  <div className="w-max min-w-full flex flex-col items-center gap-4 sm:gap-5">
+                <div
+                  ref={pdfZoomViewportRef}
+                  className="flex-1 overflow-auto touch-pan-x touch-pan-y overscroll-contain px-2 sm:px-4 py-3 sm:py-5"
+                >
+                  <div
+                    ref={pdfZoomContentRef}
+                    style={
+                      livePinch
+                        ? {
+                            transform: `translate3d(${livePinch.panX}px, ${livePinch.panY}px, 0) scale(${livePinch.scale})`,
+                            transformOrigin: `${livePinch.originX}px ${livePinch.originY}px`,
+                            willChange: 'transform',
+                          }
+                        : undefined
+                    }
+                    className="w-max min-w-full flex flex-col items-center gap-4 sm:gap-5"
+                  >
                     {Array.from({length: numPages}, (_, i) => i + 1).map(
                       (pageNum) => (
                         <div
@@ -4126,7 +4486,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </div>
                 </div>
               ) : pdfDoc ? (
-                <div className="flex-1 min-h-0 relative flex overflow-auto p-2 sm:p-6">
+                <div
+                  ref={pdfZoomViewportRef}
+                  className="flex-1 min-h-0 relative flex overflow-auto touch-pan-x touch-pan-y overscroll-contain p-2 sm:p-6"
+                >
                   {/* Left Floating Page-Turn Edge Button */}
                   <button
                     type="button"
@@ -4146,6 +4509,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   {/* Book Spread / Single Page Leaf with 3D Flip Animation */}
                   <div
                     key={flipState.key}
+                    ref={pdfZoomContentRef}
+                    style={
+                      livePinch
+                        ? {
+                            transform: `translate3d(${livePinch.panX}px, ${livePinch.panY}px, 0) scale(${livePinch.scale})`,
+                            transformOrigin: `${livePinch.originX}px ${livePinch.originY}px`,
+                            willChange: 'transform',
+                          }
+                        : undefined
+                    }
                     className={`flex items-center justify-center m-auto min-h-min ${
                       isSpreadActive && secondPage !== null ? 'gap-0' : 'gap-4'
                     } ${flipAnimationClass}`}

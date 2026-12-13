@@ -146,14 +146,14 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
           const baseViewport = page.getViewport({scale: 1});
           const nativeDpr =
             typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-          const targetLongEdge = Math.min(1800, 1100 * Math.min(nativeDpr, 2));
+          const targetLongEdge = Math.min(2400, 1400 * Math.min(nativeDpr, 2));
           const longEdge = Math.max(baseViewport.width, baseViewport.height);
           let renderScale = Math.max(
-            1.5,
+            1.6,
             targetLongEdge / Math.max(1, longEdge),
           );
 
-          const maxPixels = 3_600_000;
+          const maxPixels = 4_500_000;
           const totalPixels =
             baseViewport.width *
             renderScale *
@@ -440,6 +440,16 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
+  // Two-finger pinch-to-zoom & pan state for FlipBook stage
+  const stageViewportRef = useRef<HTMLDivElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{x: number; y: number}>({x: 0, y: 0});
+  const [isGestureActive, setIsGestureActive] = useState(false);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
+
   const activePdfPage =
     currentFlipIdx <= 0
       ? 1
@@ -581,18 +591,30 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     [ensureLeftFlipPatched],
   );
 
+  const resetZoomAndPan = useCallback(() => {
+    setZoom(1);
+    setPan({x: 0, y: 0});
+  }, []);
+
+  useEffect(() => {
+    resetZoomAndPan();
+  }, [resource.id, resetZoomAndPan]);
+
   const flipPrev = useCallback(() => {
+    resetZoomAndPan();
     ensureLeftFlipPatched();
     flipBookRef.current?.pageFlip()?.flipPrev('bottom');
-  }, [ensureLeftFlipPatched]);
+  }, [ensureLeftFlipPatched, resetZoomAndPan]);
 
   const flipNext = useCallback(() => {
+    resetZoomAndPan();
     ensureLeftFlipPatched();
     flipBookRef.current?.pageFlip()?.flipNext('bottom');
-  }, [ensureLeftFlipPatched]);
+  }, [ensureLeftFlipPatched, resetZoomAndPan]);
 
   const flipToIndex = useCallback(
     (targetIdx: number) => {
+      resetZoomAndPan();
       ensureLeftFlipPatched();
       const clamped = Math.max(0, Math.min(totalBookPages - 1, targetIdx));
       const pf = flipBookRef.current?.pageFlip();
@@ -605,7 +627,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         pf.flip(clamped, 'bottom');
       }
     },
-    [ensureLeftFlipPatched, totalBookPages, syncPageState],
+    [ensureLeftFlipPatched, totalBookPages, syncPageState, resetZoomAndPan],
   );
 
   useEffect(() => {
@@ -683,6 +705,206 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [totalBookW, totalBookH, isWideStage]);
+
+  const clampFlipPan = useCallback(
+    (x: number, y: number, z: number): {x: number; y: number} => {
+      if (z <= 1.02) return {x: 0, y: 0};
+      const maxX = Math.max(0, (totalBookW * z - stageSize.width) / 2 + 28);
+      const maxY = Math.max(0, (totalBookH * z - stageSize.height) / 2 + 28);
+      return {
+        x: Math.max(-maxX, Math.min(maxX, x)),
+        y: Math.max(-maxY, Math.min(maxY, y)),
+      };
+    },
+    [totalBookW, totalBookH, stageSize.width, stageSize.height],
+  );
+
+  useEffect(() => {
+    const viewportEl = stageViewportRef.current;
+    if (!viewportEl) return;
+
+    let pinchSession: {
+      startDist: number;
+      startZoom: number;
+      startPanX: number;
+      startPanY: number;
+      startMidX: number;
+      startMidY: number;
+    } | null = null;
+    let panSession: {lastX: number; lastY: number} | null = null;
+
+    const getMidpointRelativeToCenter = (t0: Touch, t1: Touch) => {
+      const rect = viewportEl.getBoundingClientRect();
+      const midClientX = (t0.clientX + t1.clientX) / 2;
+      const midClientY = (t0.clientY + t1.clientY) / 2;
+      return {
+        x: midClientX - (rect.left + rect.width / 2),
+        y: midClientY - (rect.top + rect.height / 2),
+      };
+    };
+
+    const getDist = (t0: Touch, t1: Touch) =>
+      Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        panSession = null;
+        const dist = Math.max(10, getDist(e.touches[0], e.touches[1]));
+        const mid = getMidpointRelativeToCenter(e.touches[0], e.touches[1]);
+        pinchSession = {
+          startDist: dist,
+          startZoom: zoomRef.current,
+          startPanX: panRef.current.x,
+          startPanY: panRef.current.y,
+          startMidX: mid.x,
+          startMidY: mid.y,
+        };
+        setIsGestureActive(true);
+      } else if (e.touches.length === 1 && zoomRef.current > 1.03) {
+        const targetEl = e.target as HTMLElement | null;
+        if (targetEl?.closest('button, a, input')) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        pinchSession = null;
+        panSession = {
+          lastX: e.touches[0].clientX,
+          lastY: e.touches[0].clientY,
+        };
+        setIsGestureActive(true);
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (pinchSession && e.touches.length === 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dist = Math.max(10, getDist(e.touches[0], e.touches[1]));
+        const mid = getMidpointRelativeToCenter(e.touches[0], e.touches[1]);
+        const nextZoom = Math.max(
+          1,
+          Math.min(3, pinchSession.startZoom * (dist / pinchSession.startDist)),
+        );
+        const rawPanX =
+          mid.x -
+          ((pinchSession.startMidX - pinchSession.startPanX) /
+            pinchSession.startZoom) *
+            nextZoom;
+        const rawPanY =
+          mid.y -
+          ((pinchSession.startMidY - pinchSession.startPanY) /
+            pinchSession.startZoom) *
+            nextZoom;
+        const nextPan = clampFlipPan(rawPanX, rawPanY, nextZoom);
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+      } else if (panSession && e.touches.length === 1 && zoomRef.current > 1.03) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dx = e.touches[0].clientX - panSession.lastX;
+        const dy = e.touches[0].clientY - panSession.lastY;
+        panSession.lastX = e.touches[0].clientX;
+        panSession.lastY = e.touches[0].clientY;
+        const nextPan = clampFlipPan(
+          panRef.current.x + dx,
+          panRef.current.y + dy,
+          zoomRef.current,
+        );
+        panRef.current = nextPan;
+        setPan(nextPan);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pinchSession) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.touches.length < 2) {
+          pinchSession = null;
+          if (zoomRef.current < 1.05) {
+            zoomRef.current = 1;
+            panRef.current = {x: 0, y: 0};
+            setZoom(1);
+            setPan({x: 0, y: 0});
+            panSession = null;
+            setIsGestureActive(false);
+          } else if (e.touches.length === 1) {
+            panSession = {
+              lastX: e.touches[0].clientX,
+              lastY: e.touches[0].clientY,
+            };
+          } else {
+            setIsGestureActive(false);
+          }
+        }
+      } else if (panSession) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.touches.length === 0) {
+          panSession = null;
+          setIsGestureActive(false);
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const rect = viewportEl.getBoundingClientRect();
+      const ptrX = e.clientX - (rect.left + rect.width / 2);
+      const ptrY = e.clientY - (rect.top + rect.height / 2);
+      const prevZoom = zoomRef.current;
+      const factor = Math.exp(-e.deltaY * 0.008);
+      const nextZoom = Math.max(1, Math.min(3, prevZoom * factor));
+      if (nextZoom < 1.03) {
+        zoomRef.current = 1;
+        panRef.current = {x: 0, y: 0};
+        setZoom(1);
+        setPan({x: 0, y: 0});
+        return;
+      }
+      const rawPanX =
+        ptrX - ((ptrX - panRef.current.x) / prevZoom) * nextZoom;
+      const rawPanY =
+        ptrY - ((ptrY - panRef.current.y) / prevZoom) * nextZoom;
+      const nextPan = clampFlipPan(rawPanX, rawPanY, nextZoom);
+      zoomRef.current = nextZoom;
+      panRef.current = nextPan;
+      setZoom(nextZoom);
+      setPan(nextPan);
+    };
+
+    viewportEl.addEventListener('touchstart', onTouchStart, {
+      capture: true,
+      passive: false,
+    });
+    viewportEl.addEventListener('touchmove', onTouchMove, {
+      capture: true,
+      passive: false,
+    });
+    viewportEl.addEventListener('touchend', onTouchEnd, {
+      capture: true,
+      passive: false,
+    });
+    viewportEl.addEventListener('touchcancel', onTouchEnd, {
+      capture: true,
+      passive: false,
+    });
+    viewportEl.addEventListener('wheel', onWheel, {passive: false});
+
+    return () => {
+      viewportEl.removeEventListener('touchstart', onTouchStart, true);
+      viewportEl.removeEventListener('touchmove', onTouchMove, true);
+      viewportEl.removeEventListener('touchend', onTouchEnd, true);
+      viewportEl.removeEventListener('touchcancel', onTouchEnd, true);
+      viewportEl.removeEventListener('wheel', onWheel);
+    };
+  }, [clampFlipPan]);
 
   const isDark = theme === 'dark';
 
@@ -851,8 +1073,28 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   return (
     <PdfFlipContext.Provider value={contextValue}>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* FlipBook Interactive Stage (arrows stay centered in visible viewport; inner stage scrolls vertically on short landscape phones) */}
-        <div className="flex-1 min-h-0 relative overflow-hidden">
+        {/* FlipBook Interactive Stage (arrows stay centered in visible viewport; supports two-finger pinch zoom & pan) */}
+        <div
+          ref={stageViewportRef}
+          className="flex-1 min-h-0 relative overflow-hidden"
+        >
+          {zoom > 1.03 && (
+            <button
+              type="button"
+              onClick={resetZoomAndPan}
+              onTouchStart={(e) => e.stopPropagation()}
+              className={`absolute top-2.5 right-3 z-30 px-2.5 py-1 rounded-full border shadow-md text-xs font-mono-tabular font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors ${
+                isDark
+                  ? 'bg-zinc-900/90 border-zinc-700 text-stone-100 hover:bg-zinc-800'
+                  : 'bg-white/95 border-stone-300 text-stone-800 hover:bg-white'
+              }`}
+              title="重設為 100% 並恢復翻頁手勢"
+            >
+              <span>{Math.round(zoom * 100)}%</span>
+              <span className="opacity-65">· 還原</span>
+            </button>
+          )}
+
           {/* Left Floating Page-Turn Button */}
           <button
             type="button"
@@ -871,16 +1113,25 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
 
           <div
             className={`w-full h-full ${
-              isShortViewport
+              isShortViewport && zoom <= 1.03
                 ? 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y py-2 px-1 sm:px-2'
                 : 'overflow-hidden flex items-center justify-center p-1 sm:p-1.5'
             }`}
           >
             <div
-              className={isShortViewport ? 'mx-auto shrink-0' : 'flex-none'}
+              className={isShortViewport && zoom <= 1.03 ? 'mx-auto shrink-0' : 'flex-none'}
               style={{
                 width: `${totalBookW}px`,
                 height: `${totalBookH}px`,
+                transform:
+                  zoom > 1.005 || pan.x !== 0 || pan.y !== 0
+                    ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
+                    : undefined,
+                transformOrigin: 'center center',
+                transition: isGestureActive
+                  ? 'none'
+                  : 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+                willChange: zoom > 1.005 ? 'transform' : undefined,
               }}
             >
               <HTMLFlipBook
