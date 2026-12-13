@@ -2711,7 +2711,7 @@ export const TeachingResourcesHubModal: React.FC<
 
             <form
               onSubmit={handleSubmitResource}
-              className="flex-1 overflow-y-auto p-5 space-y-4"
+              className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4"
             >
               {formError && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900">
@@ -2748,8 +2748,8 @@ export const TeachingResourcesHubModal: React.FC<
                     onChange={handleResourceFileChange}
                     className="hidden"
                   />
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="w-full sm:w-auto sm:min-w-[220px] sm:flex-1 break-words">
                       <div className="text-xs font-bold text-stone-900">
                         {stagedFile
                           ? `已選檔案：${stagedFile.name}`
@@ -2765,11 +2765,11 @@ export const TeachingResourcesHubModal: React.FC<
                           : isEmbeddedReaderDocumentUrl(
                                 editorState.draft.resourceUrl,
                               )
-                            ? '可直接點右側「閱讀電子書」預覽，或選擇新檔案覆蓋更新'
+                            ? '點按「閱讀電子書」預覽，或選擇新檔案覆蓋更新'
                             : '選好檔案即自動帶入標題，發布後不論分類皆統一顯示「閱讀電子書」'}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto max-w-full">
                       {!stagedFile &&
                         isEmbeddedReaderDocumentUrl(
                           editorState.draft.resourceUrl,
@@ -2985,7 +2985,7 @@ export const TeachingResourcesHubModal: React.FC<
                       : normalizedCover;
                   return (
                     <div className="p-3 rounded-xl bg-[#FBF9F5] border border-stone-200 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-medium text-stone-700">
                           資源封面圖（選填，可上傳圖片或貼上 Drive 連結）
                         </label>
