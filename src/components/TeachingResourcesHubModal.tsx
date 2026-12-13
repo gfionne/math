@@ -22,7 +22,6 @@ import {
   MonitorPlay,
   Plus,
   QrCode,
-  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -90,7 +89,7 @@ interface TeachingResourcesHubModalProps {
   isTeacherAdmin: boolean;
   hasAccessToken: boolean;
   defaultAuthorName?: string;
-  onRefreshSync: () => void;
+  onRefreshSync?: () => void;
   onRequestSheetsAuth: () => void;
   onSyncSeedToSheet: () => Promise<void>;
   onSaveResource: (
@@ -394,7 +393,6 @@ export const TeachingResourcesHubModal: React.FC<
   isTeacherAdmin,
   hasAccessToken,
   defaultAuthorName,
-  onRefreshSync,
   onRequestSheetsAuth,
   onSyncSeedToSheet,
   onSaveResource,
@@ -1958,20 +1956,6 @@ export const TeachingResourcesHubModal: React.FC<
             >
               <QrCode className="w-4 h-4 shrink-0" />
               <span className="hidden md:inline">平台 QR</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onRefreshSync}
-              disabled={isSyncing}
-              className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isSyncing ? 'animate-spin' : ''
-                }`}
-              />
-              <span className="hidden md:inline">重新同步</span>
             </button>
 
             {isTeacherAdmin && (
