@@ -1527,15 +1527,21 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setPageInput(String(currentPage));
   }, [currentPage]);
 
-  // Safety timeout for iframe loading spinner
+  // Safety timeout for iframe loading indicator
   useEffect(() => {
     if (!resource || activeMode !== 'iframe') return;
     setIframeLoading(true);
     const timer = window.setTimeout(() => {
       setIframeLoading(false);
-    }, 3500);
+    }, 1200);
     return () => window.clearTimeout(timer);
-  }, [resource, activeMode, iframeKey]);
+  }, [
+    resource?.id,
+    source.embedUrl,
+    source.fallbackPreviewUrl,
+    activeMode,
+    iframeKey,
+  ]);
 
   // Track stage viewport dimensions for fit-to-screen PDF scaling
   useEffect(() => {
@@ -1667,14 +1673,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         });
       }
 
-      // 4. Last-resort direct download URL only on static hosts without /api/drive-pdf
-      if (isStaticGithubPages) {
-        candidates.push({
-          kind: 'pdfjs-url',
-          url: remoteDownloadUrl,
-          label: 'drive-direct',
-        });
-      }
+      // Note: drive.usercontent.google.com blocks anonymous browser CORS, so on static hosts without /api/drive-pdf
+      // we fall back directly to the Google Drive /preview iframe if neither local-mirror nor drive-oauth succeeds.
     } else {
       candidates.push({
         kind: 'pdfjs-url',
@@ -4791,13 +4791,11 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </span>
                 </div>
               )}
-              <div className="flex-1 min-h-0 relative">
+              <div className="flex-1 min-h-0 relative overflow-auto">
                 {iframeLoading && (
-                  <div className="absolute inset-0 z-10 bg-[#FBF9F5]/90 flex flex-col items-center justify-center gap-3 text-stone-600 pointer-events-none">
-                    <Loader2 className="w-7 h-7 animate-spin text-[#1E3A8A]" />
-                    <span className="text-sm font-medium">
-                      正在開啟內嵌電子書檢視器…
-                    </span>
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-md flex items-center gap-2 text-xs font-medium text-stone-700 pointer-events-none">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                    <span>正在載入電子書預覽…</span>
                   </div>
                 )}
                 <iframe
@@ -4805,6 +4803,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   src={resolvedIframeSrc}
                   title={resource.title}
                   onLoad={() => setIframeLoading(false)}
+                  allow="autoplay; fullscreen"
                   allowFullScreen
                   style={
                     readingTheme === 'dark'
@@ -4813,7 +4812,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                         ? {filter: 'sepia(0.12)'}
                         : undefined
                   }
-                  className="w-full h-full border-0 bg-white"
+                  className="w-full h-full border-0 bg-white block"
                 />
               </div>
             </div>
