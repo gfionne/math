@@ -203,6 +203,18 @@ export function estimateReadMinutes(content: string): number {
   return Math.max(1, Math.round(chars / 320));
 }
 
+export function cleanMarkdownPlainText(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .trim();
+}
+
 const TEACHING_TOPIC_FLOW_ORDER = [
   '社群計畫',
   '夥伴教師',

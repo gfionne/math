@@ -1981,11 +1981,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           return;
         }
 
-        // If direct Drive/CORS fetch fails on static hosts (e.g. github.io) but the resource has full body notes
-        // (not just a page-indexed TOC for a separate PDF), render our interactive E-book reader directly from notes.
+        // If direct Drive/CORS fetch fails on static hosts (e.g. github.io) but the resource has full multi-section body notes
+        // (not just a page-indexed TOC or brief summary note for a separate uploaded PDF), render our interactive E-book reader directly from notes.
+        const trimmedContent = (resource.content || '').trim();
+        const headingCount = (trimmedContent.match(/^#{1,3}\s+/gm) || []).length;
         const hasFullNotesBody =
-          Boolean(resource.content?.trim()) &&
-          parseTocEntriesFromContent(resource.content).length === 0;
+          trimmedContent.length >= 450 &&
+          headingCount >= 2 &&
+          parseTocEntriesFromContent(trimmedContent).length === 0;
         if (hasFullNotesBody) {
           try {
             const generated = await generateResourceEbookPdf(resource);

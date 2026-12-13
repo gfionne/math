@@ -52,6 +52,7 @@ import {
   TeachingResource,
 } from '../types/journal';
 import {
+  cleanMarkdownPlainText,
   estimateReadMinutes,
   extractGoogleDriveFileId,
   formatCategoryDisplay,
@@ -1265,7 +1266,9 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
-              <span className="line-clamp-1 text-stone-600">{res.summary}</span>
+              <span className="line-clamp-1 text-stone-600">
+                {cleanMarkdownPlainText(res.summary)}
+              </span>
               <span className="hidden md:inline text-stone-300">|</span>
               <span className="hidden md:inline shrink-0">{res.author}</span>
               <span className="hidden md:inline font-mono-tabular shrink-0">
@@ -1595,7 +1598,7 @@ export const TeachingResourcesHubModal: React.FC<
               </h3>
 
               <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-                {res.summary}
+                {cleanMarkdownPlainText(res.summary)}
               </p>
 
               {tags.length > 0 && (
@@ -2468,13 +2471,32 @@ export const TeachingResourcesHubModal: React.FC<
               />
 
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
-                {readingResource.summary}
+                {cleanMarkdownPlainText(readingResource.summary)}
               </div>
 
               {(() => {
                 const directoryMeta =
                   buildResourceDirectoryOverview(readingResource);
                 const canOpenEbook = isResourceEbookReadable(readingResource);
+                if (directoryMeta.entries.length === 0) {
+                  return (
+                    <div className="space-y-3">
+                      {readingResource.content?.trim() ? (
+                        <div className="p-4 rounded-xl border border-stone-200 bg-white">
+                          <SafeMarkdownNotes content={readingResource.content} />
+                        </div>
+                      ) : null}
+                      <div className="px-4 py-3 rounded-xl border border-stone-200 bg-[#FBF9F5] text-xs text-stone-600 flex items-center gap-2">
+                        <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                        <span>
+                          {canOpenEbook
+                            ? '完整全書章節與詳細內容請點擊下方「閱讀電子書」瀏覽。'
+                            : '完整內容請點擊下方主要連結開啟瀏覽。'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
                     <div className="px-4 py-3 bg-[#FBF9F5] border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">

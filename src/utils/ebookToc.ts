@@ -692,25 +692,17 @@ export function buildResourceDirectoryOverview(
   const rawContent = (resource.content || '').trim();
   if (!rawContent) {
     return {
-      sourceLabel: '資源目錄',
-      entries: [
-        {
-          id: `dir-single-${resource.id}`,
-          order: '01',
-          category: resource.resourceType,
-          grade: formatResourceGradeBandShort(resource.gradeBand),
-          title: resource.title || '完整資源內容',
-          startPage: 0,
-          level: 1,
-        },
-      ],
+      sourceLabel: '資源導覽',
+      entries: [],
     };
   }
 
   const lines = rawContent.split(/\r?\n/);
   const headingEntries: EbookTocEntry[] = [];
+  const bulletEntries: EbookTocEntry[] = [];
   let inCodeFence = false;
   let sectionOrder = 0;
+  let bulletOrder = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
@@ -739,21 +731,9 @@ export function buildResourceDirectoryOverview(
         startPage: 0,
         level,
       });
+      continue;
     }
-  }
 
-  if (headingEntries.length > 0) {
-    return {
-      sourceLabel: `內容目錄（共 ${headingEntries.length} 節）`,
-      entries: headingEntries,
-    };
-  }
-
-  // Fallback: extract numbered or bolded list items when no Markdown headings exist
-  const bulletEntries: EbookTocEntry[] = [];
-  let bulletOrder = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
     const listMatch = trimmed.match(
       /^(?:\d+[.)、]\s*|[-*•]\s+)(?:\*\*([^*\n]+)\*\*|([^：:\n]{2,36}))/,
     );
@@ -761,6 +741,8 @@ export function buildResourceDirectoryOverview(
       const label = (listMatch[1] || listMatch[2] || '')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
         .replace(/[`*_]/g, '')
+        .replace(/^\d+[.)、]\s*/, '')
+        .replace(/[：:]\s*$/, '')
         .trim();
       if (!label) continue;
       bulletOrder += 1;
@@ -774,26 +756,23 @@ export function buildResourceDirectoryOverview(
     }
   }
 
-  if (bulletEntries.length > 0) {
+  if (headingEntries.length >= 2) {
     return {
-      sourceLabel: `內容目錄（共 ${bulletEntries.length} 項）`,
+      sourceLabel: `內容目錄（共 ${headingEntries.length} 節）`,
+      entries: headingEntries,
+    };
+  }
+
+  if (bulletEntries.length >= 2) {
+    return {
+      sourceLabel: `重點目錄（共 ${bulletEntries.length} 項）`,
       entries: bulletEntries,
     };
   }
 
   return {
-    sourceLabel: '資源目錄',
-    entries: [
-      {
-        id: `dir-overview-${resource.id}`,
-        order: '01',
-        category: resource.resourceType,
-        grade: formatResourceGradeBandShort(resource.gradeBand),
-        title: `${resource.title} — 完整內文與教學說明`,
-        startPage: 0,
-        level: 1,
-      },
-    ],
+    sourceLabel: '資源導覽',
+    entries: [],
   };
 }
 
