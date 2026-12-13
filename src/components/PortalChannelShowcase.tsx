@@ -38,7 +38,7 @@ import {
   SpotlightEntry,
   TeachingResource,
 } from '../types/journal';
-import {TopicGroup} from '../utils/postFormatting';
+import {estimateReadMinutes, TopicGroup} from '../utils/postFormatting';
 import {
   enrichTeachingResourceMetadata,
   isResourceEbookReadable,
@@ -791,6 +791,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const renderResourceCard = (rawRes: TeachingResource, spotlightMode = false) => {
     const res = enrichTeachingResourceMetadata(rawRes);
     const isEbook = isResourceEbookReadable(res);
+    const readMins = estimateReadMinutes(res.content || res.summary || res.title);
     return (
       <article
         key={res.id}
@@ -829,20 +830,25 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             }}
           />
           <div className="p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">
-              <span className="font-bold text-[var(--site-primary-text)] truncate">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs min-w-0">
+              <span className="font-bold text-[var(--site-primary-text)] truncate min-w-0">
                 {spotlightMode
                   ? `教學資源 · ${res.resourceType}`
                   : res.resourceType}
               </span>
-              <span className="font-mono-tabular text-[var(--site-ink-muted)] whitespace-nowrap shrink-0">
-                {formatResourceGradeBand(res.gradeBand)}
-                {spotlightMode
-                  ? ' · 精選公開'
-                  : res.isPinned
-                    ? ' · 置頂精選'
-                    : ''}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[var(--site-ink-muted)] font-mono-tabular whitespace-nowrap shrink-0">
+                {(spotlightMode || res.isPinned) && (
+                  <>
+                    <span className="font-sans font-semibold text-[var(--site-primary-text)]">
+                      {spotlightMode ? '精選公開' : '置頂精選'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span>{formatResourceGradeBand(res.gradeBand)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-sans">{readMins} 分鐘閱讀</span>
+              </div>
             </div>
 
             <h3

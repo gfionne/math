@@ -345,13 +345,16 @@ function mapResourceToDeckCard(
   onOpenResourcesHub: (resource?: TeachingResource) => void,
 ): SwipeDeckCard {
   const isEbook = isResourceEbookReadable(res);
+  const readMins = estimateReadMinutes(res.content || res.summary || res.title);
   return {
     id: `res-${res.id}`,
     accentBarClass: isEbook ? 'bg-[#1E3A8A]' : 'bg-amber-700',
     accentTextClass: isEbook ? 'text-[#1E3A8A]' : 'text-amber-800',
     categoryLabel: res.resourceType,
     metaPrimary: formatResourceGradeBand(res.gradeBand),
-    metaSecondary: res.isPinned ? '置頂精選' : res.sourceOrigin || '教學資源',
+    metaSecondary: res.isPinned
+      ? `置頂精選 · ${readMins} 分鐘閱讀`
+      : `${readMins} 分鐘閱讀`,
     title: res.title,
     summary:
       res.summary ||

@@ -52,6 +52,7 @@ import {
   TeachingResource,
 } from '../types/journal';
 import {
+  estimateReadMinutes,
   extractGoogleDriveFileId,
   formatCategoryDisplay,
   getDriveThumbnailFallbackUrl,
@@ -1269,6 +1270,10 @@ export const TeachingResourcesHubModal: React.FC<
               <span className="hidden md:inline font-mono-tabular shrink-0">
                 {res.publishedAt}
               </span>
+              <span className="hidden md:inline text-stone-300">·</span>
+              <span className="hidden md:inline shrink-0">
+                {estimateReadMinutes(res.content || res.summary || res.title)} 分鐘閱讀
+              </span>
             </div>
           </div>
 
@@ -1517,6 +1522,7 @@ export const TeachingResourcesHubModal: React.FC<
       const isInteractive = isInternalInteractiveHtmlUrl(res.resourceUrl);
       const openInEbookReader = isResourceEbookReadable(res);
       const coverTheme = resolveResourceCoverTheme(res);
+      const readMins = estimateReadMinutes(res.content || res.summary || res.title);
       const resolvedShareUrl =
         hasValidUrl && !isInteractive && typeof window !== 'undefined'
           ? new URL(res.resourceUrl!, window.location.href).toString()
@@ -1553,6 +1559,8 @@ export const TeachingResourcesHubModal: React.FC<
                 <span>{res.resourceType}</span>
                 <span aria-hidden="true">·</span>
                 <span>{res.sourceOrigin}</span>
+                <span aria-hidden="true">·</span>
+                <span>{readMins} 分鐘閱讀</span>
                 {res.isPinned && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -2425,6 +2433,14 @@ export const TeachingResourcesHubModal: React.FC<
                 <span>提供者：{readingResource.author}</span>
                 <span className="font-mono-tabular">
                   更新日期：{readingResource.publishedAt}
+                </span>
+                <span>
+                  {estimateReadMinutes(
+                    readingResource.content ||
+                      readingResource.summary ||
+                      readingResource.title,
+                  )}{' '}
+                  分鐘閱讀
                 </span>
                 {parseTopicTags(readingResource.topicTags).length > 0 && (
                   <span>
