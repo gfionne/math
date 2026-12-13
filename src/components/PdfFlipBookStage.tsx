@@ -457,7 +457,10 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         ? numPages
         : currentFlipIdx;
 
+  const syncedInitialPageRef = useRef<number | null | undefined>(initialPage);
+
   useEffect(() => {
+    syncedInitialPageRef.current = initialPage;
     currentFlipIdxRef.current = initialFlipIdx;
     setCurrentFlipIdx(initialFlipIdx);
     onPageChangeRef.current(
@@ -570,7 +573,11 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         activePageFlipRef.current = pf;
       }
       ensureLeftFlipPatched();
-      if (typeof e?.data?.page === 'number') {
+      const intendedIdx = currentFlipIdxRef.current;
+      if (intendedIdx > 0 && pf && e?.data?.page !== intendedIdx) {
+        pf.turnToPage(intendedIdx);
+        syncPageState(intendedIdx);
+      } else if (typeof e?.data?.page === 'number') {
         syncPageState(e.data.page);
       }
       if (e?.data?.mode === 'portrait' || e?.data?.mode === 'landscape') {
@@ -613,14 +620,14 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   }, [ensureLeftFlipPatched, resetZoomAndPan]);
 
   const flipToIndex = useCallback(
-    (targetIdx: number) => {
+    (targetIdx: number, instant = false) => {
       resetZoomAndPan();
       ensureLeftFlipPatched();
       const clamped = Math.max(0, Math.min(totalBookPages - 1, targetIdx));
       const pf = flipBookRef.current?.pageFlip();
       if (!pf) return;
       const current = pf.getCurrentPageIndex();
-      if (Math.abs(clamped - current) > 12) {
+      if (instant || Math.abs(clamped - current) > 12) {
         pf.turnToPage(clamped);
         syncPageState(clamped);
       } else {
@@ -629,6 +636,18 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     },
     [ensureLeftFlipPatched, totalBookPages, syncPageState, resetZoomAndPan],
   );
+
+  useEffect(() => {
+    if (
+      initialPage &&
+      initialPage >= 1 &&
+      initialPage <= numPages &&
+      syncedInitialPageRef.current !== initialPage
+    ) {
+      syncedInitialPageRef.current = initialPage;
+      flipToIndex(initialPage, true);
+    }
+  }, [initialPage, numPages, flipToIndex]);
 
   useEffect(() => {
     if (!handleRef) return;

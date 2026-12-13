@@ -426,6 +426,8 @@ export const TeachingResourcesHubModal: React.FC<
   const [viewingEbookInitialPage, setViewingEbookInitialPage] = useState<
     number | null
   >(null);
+  const [viewingEbookInitialTocTitle, setViewingEbookInitialTocTitle] =
+    useState<string | null>(null);
   const [editorState, setEditorState] = useState<{
     isOpen: boolean;
     isNew: boolean;
@@ -607,6 +609,7 @@ export const TeachingResourcesHubModal: React.FC<
     if (isPdfOrEbook) {
       setReadingResource(null);
       setViewingEbookInitialPage(null);
+      setViewingEbookInitialTocTitle(null);
       setViewingEbook(enriched);
     } else {
       setViewingEbook(null);
@@ -2588,6 +2591,7 @@ export const TeachingResourcesHubModal: React.FC<
                                 setViewingEbookInitialPage(
                                   entry.startPage > 0 ? entry.startPage : null,
                                 );
+                                setViewingEbookInitialTocTitle(entry.title);
                                 setReadingResource(null);
                                 setViewingEbook(target);
                               }}
@@ -2620,6 +2624,8 @@ export const TeachingResourcesHubModal: React.FC<
                     type="button"
                     onClick={() => {
                       const target = readingResource;
+                      setViewingEbookInitialPage(null);
+                      setViewingEbookInitialTocTitle(null);
                       setReadingResource(null);
                       setViewingEbook(target);
                     }}
@@ -3426,9 +3432,11 @@ export const TeachingResourcesHubModal: React.FC<
         <EbookViewerModal
           resource={viewingEbook}
           initialPage={viewingEbookInitialPage}
+          initialTocTitle={viewingEbookInitialTocTitle}
           onClose={() => {
             setViewingEbook(null);
             setViewingEbookInitialPage(null);
+            setViewingEbookInitialTocTitle(null);
           }}
           onOpenShareQr={onOpenShareQr}
           hubShareUrl={hubShareUrl}

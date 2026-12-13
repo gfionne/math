@@ -67,6 +67,7 @@ const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
 interface EbookViewerModalProps {
   resource: TeachingResource | null;
   initialPage?: number | null;
+  initialTocTitle?: string | null;
   onClose: () => void;
   onOpenShareQr?: (url: string, title: string) => void;
   hubShareUrl?: string;
@@ -1133,6 +1134,7 @@ async function flattenPdfOutline(
 export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   resource,
   initialPage = null,
+  initialTocTitle = null,
   onClose,
   onOpenShareQr,
   hubShareUrl = '',
@@ -1145,6 +1147,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const touchStartRef = useRef<{x: number; y: number} | null>(null);
   const pendingPageRef = useRef<number | null>(null);
+  const pendingTocTitleRef = useRef<string | null>(null);
   const pdfFlipHandleRef = useRef<PdfFlipBookHandle | null>(null);
   const pdfTextCacheRef = useRef<Map<number, string>>(new Map());
   const epubTextCacheRef = useRef<Map<number, string>>(new Map());
@@ -1461,6 +1464,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setCurrentPage(targetStartPage);
     setPageInput(String(targetStartPage));
     pendingPageRef.current = targetStartPage > 1 ? targetStartPage : null;
+    pendingTocTitleRef.current = initialTocTitle ? initialTocTitle.trim() : null;
     setQueuedTargetPage(targetStartPage > 1 ? targetStartPage : null);
     setPdfLoadProgress(null);
     setZoomFactor(1);
@@ -1500,7 +1504,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setCopiedLink(false);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
-  }, [resource?.id, resource?.resourceUrl, initialPage]);
+  }, [resource?.id, resource?.resourceUrl, initialPage, initialTocTitle]);
 
   // Close tools overflow menu on outside pointerdown or Escape
   useEffect(() => {
@@ -2062,6 +2066,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           Math.min(loadedDoc.numPages, requestedPage),
         );
         pendingPageRef.current = null;
+        pendingTocTitleRef.current = null;
         setQueuedTargetPage(null);
         setCurrentPage(clampedTarget);
         setPageInput(String(clampedTarget));
@@ -2070,7 +2075,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             `pdf-scroll-page-${clampedTarget}`,
           );
           targetEl?.scrollIntoView({behavior: 'smooth', block: 'start'});
-        }, 80);
+        }, 160);
       }
 
       const outline = await flattenPdfOutline(loadedDoc);
@@ -2084,6 +2089,49 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
           setSidebarTab('toc');
           if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
             setShowSidebar(true);
+          }
+
+          if (pendingTocTitleRef.current) {
+            const normalizeTocKey = (t: string) =>
+              t
+                .replace(/^(?:\d+[.)、]\s*|（[一二三四五六七八九十]+）|[一二三四五六七八九十]+、)\s*/g, '')
+                .replace(/[\s·｜|：:（）()「」『』]/g, '')
+                .toLowerCase();
+            const wantedRaw = pendingTocTitleRef.current;
+            const wantedNorm = normalizeTocKey(wantedRaw);
+            pendingTocTitleRef.current = null;
+
+            const matchedEntry =
+              mergedToc.entries.find((e) => e.title.trim() === wantedRaw) ||
+              mergedToc.entries.find(
+                (e) =>
+                  wantedNorm.length >= 2 &&
+                  normalizeTocKey(e.title) === wantedNorm,
+              ) ||
+              mergedToc.entries.find((e) => {
+                const norm = normalizeTocKey(e.title);
+                return (
+                  wantedNorm.length >= 2 &&
+                  (norm.includes(wantedNorm) || wantedNorm.includes(norm))
+                );
+              });
+
+            if (matchedEntry && matchedEntry.startPage > 0) {
+              const clamped = Math.max(
+                1,
+                Math.min(loadedDoc.numPages, matchedEntry.startPage),
+              );
+              setSelectedTocId(matchedEntry.id);
+              setCurrentPage(clamped);
+              setPageInput(String(clamped));
+              pdfFlipHandleRef.current?.flipToPdfPage(clamped);
+              window.setTimeout(() => {
+                const targetEl = document.getElementById(
+                  `pdf-scroll-page-${clamped}`,
+                );
+                targetEl?.scrollIntoView({behavior: 'smooth', block: 'start'});
+              }, 160);
+            }
           }
         } else {
           setSidebarTab('thumbs');
