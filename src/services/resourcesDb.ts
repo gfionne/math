@@ -5,6 +5,7 @@ import {
   SpreadsheetTabInfo,
   TeachingResource,
 } from '../types/journal';
+import {enrichTeachingResourceMetadata} from '../utils/ebookToc';
 
 export const RESOURCES_TAB_NAME = 'Resources';
 
@@ -263,7 +264,7 @@ function rowToResource(
 
   const isPinned = parseBool(getCell(['ispinned', '置頂', '精選']), false);
 
-  return {
+  return enrichTeachingResourceMetadata({
     id,
     title,
     gradeBand,
@@ -289,7 +290,7 @@ function rowToResource(
     isPublic: parseBool(getCell(['ispublic', '公開', '對外公開']), true) || isPinned,
     isPinned,
     rowIndex,
-  };
+  });
 }
 
 function deduplicateResourceIds(items: TeachingResource[]): TeachingResource[] {
@@ -850,7 +851,7 @@ export function readLocalResourcesCache(
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
-    return parsed as TeachingResource[];
+    return (parsed as TeachingResource[]).map(enrichTeachingResourceMetadata);
   } catch {
     return null;
   }

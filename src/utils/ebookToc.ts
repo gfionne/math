@@ -414,25 +414,40 @@ export const CONSTRUCTED_RESPONSE_CANONICAL_CONTENT = `## 全書篇章分類架�
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
-  if (!isConstructedResponseBookResource(resource)) {
-    return resource;
+  const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
+  const isWorkshopNoteMisclassifiedAsEbook =
+    resource.resourceType === '電子書' &&
+    (resource.sourceOrigin === '研習筆記' ||
+      normalizedTitle.includes('打破學科界線') ||
+      (resource.topicTags || '').includes('教師研習'));
+
+  const baseResource: TeachingResource = isWorkshopNoteMisclassifiedAsEbook
+    ? {
+        ...resource,
+        resourceType: '研習心得筆記',
+        sourceOrigin: resource.sourceOrigin || '研習筆記',
+      }
+    : resource;
+
+  if (!isConstructedResponseBookResource(baseResource)) {
+    return baseResource;
   }
 
-  const rawSummary = (resource.summary || '').trim();
+  const rawSummary = (baseResource.summary || '').trim();
   const isOutdatedPlaceholderSummary =
     !rawSummary ||
     rawSummary.startsWith('跨年級通用｜電子書：') ||
     rawSummary.includes('20 區間') ||
     rawSummary.includes('形成性評量／素養教案');
 
-  const rawContent = (resource.content || '').trim();
+  const rawContent = (baseResource.content || '').trim();
   const isOutdatedContent =
     !rawContent ||
     rawContent.includes('本文件為一套數學科建構反應題的教學活動設計指南') ||
     rawContent.includes('形成性評量篇與五年級素養教案') ||
     rawContent.includes('暫歸');
 
-  const existingTags = (resource.topicTags || '')
+  const existingTags = (baseResource.topicTags || '')
     .split(/[,，、;；|/]+/)
     .map((t) => t.trim())
     .filter(Boolean);
@@ -444,7 +459,7 @@ export function enrichTeachingResourceMetadata(
   );
 
   return {
-    ...resource,
+    ...baseResource,
     summary: isOutdatedPlaceholderSummary
       ? CONSTRUCTED_RESPONSE_CANONICAL_SUMMARY
       : rawSummary,

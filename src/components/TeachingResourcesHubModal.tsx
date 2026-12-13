@@ -1177,7 +1177,7 @@ export const TeachingResourcesHubModal: React.FC<
       }
       const updated: TeachingResource = {
         ...target,
-        resourceType: '電子書',
+        resourceType: target.resourceType || '電子書',
         resourceUrl: nextUrl,
         isPublic: true,
       };
@@ -1229,7 +1229,7 @@ export const TeachingResourcesHubModal: React.FC<
         draft: {
           ...prev.draft,
           title: preparedDraft.title,
-          resourceType: '電子書',
+          resourceType: prev.draft.resourceType || '電子書',
         },
       }));
     } catch (err: any) {
@@ -2613,7 +2613,7 @@ export const TeachingResourcesHubModal: React.FC<
                           void handlePublishNotesAsCloudEbook(readingResource)
                         }
                         className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#0D5F59] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        title="依詳細筆記自動排版生成 PDF，上傳雲端並更新分類為「電子書」"
+                        title="依詳細筆記自動排版生成 PDF 並上傳雲端，保留原本分類並支援電子書翻頁閱讀"
                       >
                         {publishingEbookId === readingResource.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2623,7 +2623,7 @@ export const TeachingResourcesHubModal: React.FC<
                         <span>
                           {publishingEbookId === readingResource.id
                             ? '生成 PDF 並上架中...'
-                            : '轉存為雲端電子書 (PDF)'}
+                            : '轉存為雲端 PDF 閱讀檔'}
                         </span>
                       </button>
                     )}
@@ -2835,7 +2835,7 @@ export const TeachingResourcesHubModal: React.FC<
                             <span>
                               {isGeneratingDraftPdf
                                 ? '排版生成中...'
-                                : '筆記轉為 PDF 電子書'}
+                                : '筆記轉為 PDF 閱讀檔'}
                             </span>
                           </button>
                         )}

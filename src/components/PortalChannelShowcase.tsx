@@ -39,7 +39,10 @@ import {
   TeachingResource,
 } from '../types/journal';
 import {TopicGroup} from '../utils/postFormatting';
-import {isResourceEbookReadable} from '../utils/ebookToc';
+import {
+  enrichTeachingResourceMetadata,
+  isResourceEbookReadable,
+} from '../utils/ebookToc';
 import {
   CLASS403_CARDS,
   Class403TabId,
@@ -360,6 +363,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const visibleResources = useMemo(() => {
     return resources
+      .map(enrichTeachingResourceMetadata)
       .filter((r) => isTeacherAdmin || r.isPublic || r.isPinned)
       .sort((a, b) => {
         if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
@@ -784,7 +788,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     };
   }, [isSpotlightDragging, endSpotlightSwipe, cancelSpotlightSwipe]);
 
-  const renderResourceCard = (res: TeachingResource, spotlightMode = false) => {
+  const renderResourceCard = (rawRes: TeachingResource, spotlightMode = false) => {
+    const res = enrichTeachingResourceMetadata(rawRes);
     const isEbook = isResourceEbookReadable(res);
     return (
       <article

@@ -4,7 +4,6 @@ import {
   getDriveThumbnailFallbackUrl,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
-import {isPdfOrDriveFileUrl} from '../utils/ebookToc';
 
 export interface ResourceCoverTheme {
   id: string;
@@ -132,13 +131,7 @@ export function resolveResourceCoverSrc(resource: {
   coverImageUrl?: string;
   resourceUrl?: string;
 }): string {
-  const explicit = resource.coverImageUrl?.trim();
-  if (explicit) return explicit;
-  if (isPdfOrDriveFileUrl(resource.resourceUrl)) {
-    const driveId = extractGoogleDriveFileId(resource.resourceUrl);
-    if (driveId) return getDriveThumbnailFallbackUrl(driveId);
-  }
-  return '';
+  return resource.coverImageUrl?.trim() || '';
 }
 
 export interface FallbackCoverSpec {
@@ -357,6 +350,278 @@ export const GeometricMotifSvg: React.FC<{
   );
 };
 
+const AbstractCoverArtwork: React.FC<{
+  motif: ResourceCoverTheme['motif'];
+  strokeColor: string;
+  isLight?: boolean;
+}> = ({motif, strokeColor, isLight = false}) => {
+  const accentAlpha = isLight ? 0.14 : 0.18;
+  const lineAlpha = isLight ? 0.42 : 0.48;
+  const softLineAlpha = isLight ? 0.18 : 0.22;
+
+  return (
+    <svg
+      viewBox="0 0 640 360"
+      fill="none"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      className="w-full h-full"
+    >
+      {/* Subtle architectural framing ticks */}
+      <path
+        d="M28 42 V28 H42 M598 28 H612 V42 M28 318 V332 H42 M598 332 H612 V318"
+        stroke={strokeColor}
+        strokeOpacity={softLineAlpha * 1.4}
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="500"
+        cy="120"
+        r="190"
+        fill={strokeColor}
+        fillOpacity={accentAlpha * 0.45}
+      />
+      <circle
+        cx="130"
+        cy="290"
+        r="140"
+        fill={strokeColor}
+        fillOpacity={accentAlpha * 0.35}
+      />
+
+      {motif === 'grid' && (
+        <>
+          <path
+            d="M40 90 H600 M40 180 H600 M40 270 H600 M120 30 V330 M240 30 V330 M360 30 V330 M480 30 V330"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha}
+            strokeWidth="1.1"
+          />
+          <path
+            d="M70 285 C155 270 205 140 305 165 C405 190 455 75 565 88"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 1.35}
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M70 285 L180 185 L315 225 L445 105 L565 88"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha * 1.3}
+            strokeWidth="1.5"
+            strokeDasharray="6 6"
+          />
+          <circle cx="180" cy="185" r="7" fill={strokeColor} fillOpacity="0.65" />
+          <circle cx="305" cy="165" r="9" fill={strokeColor} fillOpacity="0.85" />
+          <circle cx="445" cy="105" r="7" fill={strokeColor} fillOpacity="0.7" />
+          <circle cx="565" cy="88" r="10" fill={strokeColor} fillOpacity="0.9" />
+        </>
+      )}
+
+      {motif === 'cube' && (
+        <>
+          <line
+            x1="40"
+            y1="305"
+            x2="600"
+            y2="55"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha}
+            strokeWidth="1.4"
+            strokeDasharray="6 6"
+          />
+          <polygon
+            points="320,46 432,110 432,238 320,302 208,238 208,110"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="2.4"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 0.7}
+          />
+          <polyline
+            points="208,110 320,174 432,110"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 1.2}
+            strokeWidth="2"
+          />
+          <line
+            x1="320"
+            y1="174"
+            x2="320"
+            y2="302"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 1.2}
+            strokeWidth="2"
+          />
+          <polygon
+            points="146,162 208,126 208,198 146,234"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha * 1.6}
+            strokeWidth="1.5"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 0.6}
+          />
+          <polygon
+            points="432,130 502,170 502,250 432,210"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha * 1.6}
+            strokeWidth="1.5"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 0.8}
+          />
+          <circle cx="320" cy="174" r="7" fill={strokeColor} fillOpacity="0.9" />
+          <circle cx="320" cy="46" r="5" fill={strokeColor} fillOpacity="0.7" />
+        </>
+      )}
+
+      {motif === 'bars' && (
+        <>
+          <rect
+            x="92"
+            y="74"
+            width="456"
+            height="46"
+            rx="10"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="1.8"
+          />
+          <rect
+            x="92"
+            y="74"
+            width="290"
+            height="46"
+            rx="10"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 1.25}
+          />
+          <rect
+            x="92"
+            y="148"
+            width="456"
+            height="46"
+            rx="10"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="1.8"
+          />
+          <rect
+            x="92"
+            y="148"
+            width="184"
+            height="46"
+            rx="10"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 1.7}
+          />
+          <rect
+            x="306"
+            y="148"
+            width="124"
+            height="46"
+            rx="10"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 0.9}
+          />
+          <rect
+            x="92"
+            y="222"
+            width="456"
+            height="46"
+            rx="10"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha * 1.5}
+            strokeWidth="1.8"
+            strokeDasharray="7 5"
+          />
+          <circle cx="510" cy="97" r="7" fill={strokeColor} fillOpacity="0.75" />
+          <circle cx="480" cy="171" r="7" fill={strokeColor} fillOpacity="0.75" />
+          <circle cx="240" cy="245" r="7" fill={strokeColor} fillOpacity="0.65" />
+        </>
+      )}
+
+      {motif === 'prism' && (
+        <>
+          <line
+            x1="70"
+            y1="210"
+            x2="260"
+            y2="165"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="2.2"
+          />
+          <path
+            d="M365 145 L560 92 M378 175 L572 175 M368 205 L560 258"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <polygon
+            points="320,48 452,282 188,282"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 1.15}
+            strokeWidth="2.4"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 0.75}
+          />
+          <polygon
+            points="320,104 402,250 238,250"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="1.6"
+            strokeDasharray="6 5"
+          />
+          <circle cx="320" cy="48" r="7" fill={strokeColor} fillOpacity="0.88" />
+          <circle cx="320" cy="186" r="6" fill={strokeColor} fillOpacity="0.72" />
+        </>
+      )}
+
+      {motif === 'compass' && (
+        <>
+          <circle
+            cx="330"
+            cy="180"
+            r="134"
+            stroke={strokeColor}
+            strokeOpacity={softLineAlpha * 1.4}
+            strokeWidth="1.8"
+            strokeDasharray="7 6"
+          />
+          <circle
+            cx="330"
+            cy="180"
+            r="92"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha}
+            strokeWidth="2.2"
+          />
+          <circle
+            cx="330"
+            cy="180"
+            r="46"
+            fill={strokeColor}
+            fillOpacity={accentAlpha * 1.1}
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 1.2}
+            strokeWidth="1.8"
+          />
+          <path
+            d="M170 288 L330 74 L486 264 Z"
+            stroke={strokeColor}
+            strokeOpacity={lineAlpha * 0.9}
+            strokeWidth="1.8"
+          />
+          <circle cx="330" cy="74" r="6" fill={strokeColor} fillOpacity="0.85" />
+          <circle cx="170" cy="288" r="6" fill={strokeColor} fillOpacity="0.75" />
+          <circle cx="486" cy="264" r="6" fill={strokeColor} fillOpacity="0.75" />
+        </>
+      )}
+    </svg>
+  );
+};
+
 export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
   src,
   alt,
@@ -383,70 +648,29 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;
-    const {theme, kicker, title, subtitle, footerLeft, footerRight} =
-      fallbackCover;
+    const {theme} = fallbackCover;
     const isLight = Boolean(theme.isLight);
     return (
       <div
-        className={`${containerClass} ${theme.gradientClass} ${
-          isLight ? 'text-[#1C1917]' : 'text-white'
-        } select-none`}
+        role="img"
+        aria-label={alt}
+        className={`${containerClass} ${theme.gradientClass} select-none`}
       >
         <div
           className={`absolute top-0 inset-x-0 h-1.5 z-20 ${theme.topBarGradient}`}
         />
         <div
-          className={`absolute right-[-6%] top-[-4%] w-[46%] h-[108%] pointer-events-none ${
-            isLight ? 'opacity-75' : 'opacity-85'
-          } ${
+          className={`absolute inset-0 pointer-events-none ${
             hoverZoom
-              ? 'transition-transform duration-300 group-hover:scale-[1.04]'
+              ? 'transition-transform duration-500 ease-out group-hover:scale-[1.04]'
               : ''
           }`}
         >
-          <GeometricMotifSvg
+          <AbstractCoverArtwork
             motif={theme.motif}
             strokeColor={theme.strokeColor}
+            isLight={isLight}
           />
-        </div>
-        <div className="relative z-10 h-full w-full px-5 py-4 sm:px-6 sm:py-5 flex flex-col justify-between">
-          <div className="max-w-[86%] space-y-1.5">
-            {kicker && (
-              <div
-                className={`text-xs font-bold tracking-[0.1em] uppercase truncate ${theme.kickerColor}`}
-              >
-                {kicker}
-              </div>
-            )}
-            <div
-              className={`font-editorial text-[20px] sm:text-[22px] font-bold leading-snug line-clamp-2 ${
-                isLight ? 'text-[#1C1917]' : 'text-white drop-shadow-2xs'
-              }`}
-            >
-              {title}
-            </div>
-            {subtitle && (
-              <div
-                className={`text-[13.5px] sm:text-[13px] leading-relaxed line-clamp-2 ${theme.subtitleColor}`}
-              >
-                {subtitle}
-              </div>
-            )}
-          </div>
-          {(footerLeft || footerRight) && (
-            <div
-              className={`pt-2 border-t flex items-center justify-between gap-2 text-xs ${
-                isLight
-                  ? 'border-stone-900/15 text-stone-700'
-                  : 'border-white/15 text-white/85'
-              }`}
-            >
-              <span className="truncate">{footerLeft || ''}</span>
-              <span className="shrink-0 font-mono-tabular">
-                {footerRight || ''}
-              </span>
-            </div>
-          )}
         </div>
       </div>
     );
