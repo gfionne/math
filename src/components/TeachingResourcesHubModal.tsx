@@ -460,12 +460,6 @@ export const TeachingResourcesHubModal: React.FC<
   const [syncingSingleResourceId, setSyncingSingleResourceId] = useState<
     string | null
   >(null);
-  const [publishingEbookId, setPublishingEbookId] = useState<string | null>(
-    null,
-  );
-  const [ebookPublishError, setEbookPublishError] = useState<string | null>(
-    null,
-  );
   const [isGeneratingDraftPdf, setIsGeneratingDraftPdf] = useState(false);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1155,48 +1149,6 @@ export const TeachingResourcesHubModal: React.FC<
       await onSyncSeedToSheet();
     } finally {
       setIsSyncingSeedBatch(false);
-    }
-  };
-
-  const handlePublishNotesAsCloudEbook = async (target: TeachingResource) => {
-    if (!target.content?.trim() && !target.summary?.trim()) return;
-    setPublishingEbookId(target.id);
-    setEbookPublishError(null);
-    setDriveFolderNotice(null);
-    try {
-      const generated = await generateResourceEbookPdf(target);
-      let nextUrl = target.resourceUrl || '';
-      if (onUploadResourceFile) {
-        const uploaded = await onUploadResourceFile(
-          generated.file,
-          target.gradeBand || '教學資源',
-        );
-        nextUrl = uploaded.webViewLink;
-      }
-      const updated: TeachingResource = {
-        ...target,
-        resourceType: target.resourceType || '電子書',
-        resourceUrl: nextUrl,
-        isPublic: true,
-      };
-      await onSaveResource(updated, false);
-      setDriveFolderNotice({
-        text: `已將「${target.title}」生成為 ${generated.pageCount} 頁 PDF 電子書並上架至雲端資源庫！`,
-      });
-      setReadingResource(null);
-      setViewingEbookInitialPage(null);
-      setViewingEbook(updated);
-    } catch (err: any) {
-      const msg =
-        err?.message ||
-        '生成並上傳 PDF 電子書失敗，請確認已完成 Google 教師帳號授權後再試一次。';
-      setEbookPublishError(msg);
-      setDriveFolderNotice({
-        text: msg,
-        isError: true,
-      });
-    } finally {
-      setPublishingEbookId(null);
     }
   };
 
@@ -2452,7 +2404,6 @@ export const TeachingResourcesHubModal: React.FC<
               <button
                 type="button"
                 onClick={() => {
-                  setEbookPublishError(null);
                   setReadingResource(null);
                 }}
                 className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center"
@@ -2512,12 +2463,6 @@ export const TeachingResourcesHubModal: React.FC<
               )}
             </div>
 
-            {ebookPublishError && (
-              <div className="px-5 py-2.5 bg-red-50 border-t border-red-200 text-xs text-red-900 shrink-0">
-                {ebookPublishError}
-              </div>
-            )}
-
             <div className="px-5 py-3.5 bg-[#FBF9F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 {isResourceEbookReadable(readingResource) ? (
@@ -2525,7 +2470,6 @@ export const TeachingResourcesHubModal: React.FC<
                     type="button"
                     onClick={() => {
                       const target = readingResource;
-                      setEbookPublishError(null);
                       setReadingResource(null);
                       setViewingEbook(target);
                     }}
@@ -2588,30 +2532,6 @@ export const TeachingResourcesHubModal: React.FC<
 
               {isTeacherAdmin && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {Boolean(readingResource.content?.trim()) &&
-                    !isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
-                      <button
-                        type="button"
-                        disabled={publishingEbookId === readingResource.id}
-                        onClick={() =>
-                          void handlePublishNotesAsCloudEbook(readingResource)
-                        }
-                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#0D5F59] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        title="依詳細筆記自動排版生成 PDF 並上傳雲端，保留原本分類並支援電子書翻頁閱讀"
-                      >
-                        {publishingEbookId === readingResource.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Sparkles className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {publishingEbookId === readingResource.id
-                            ? '生成 PDF 並上架中...'
-                            : '轉存為雲端 PDF 閱讀檔'}
-                        </span>
-                      </button>
-                    )}
-
                   {isResourceNeedingDriveSync(readingResource) && (
                       <button
                         type="button"
