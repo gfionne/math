@@ -644,7 +644,7 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
   const containerClass =
     variant === 'detail'
       ? `relative aspect-[16/9] w-full bg-stone-100 overflow-hidden rounded-xl border border-stone-200 shrink-0 ${className}`
-      : `relative aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
+      : `relative max-md:aspect-[2/1] md:aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;

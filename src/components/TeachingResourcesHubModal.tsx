@@ -2310,7 +2310,7 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'snap-y snap-proximity'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
             : ''
         }`}
       >
@@ -2396,7 +2396,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <div className="space-y-6">
                   {groupedDirectorySections.map((section) => (
                     <section key={section.id} id={`hub-sec-${section.id}`} className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start scroll-mt-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-300 snap-start snap-always scroll-mt-3">
                         <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
                           {section.fullLabel}
                         </h2>
