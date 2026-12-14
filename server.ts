@@ -254,29 +254,82 @@ async function transcribeAudioFileWithGemini(params: {
   }
 }
 
-function normalizeAudioMimeType(rawMime: string): string | null {
+function parseGeminiJsonPayload<T>(rawText: string): T | null {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return null;
+  const withoutFence = trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const candidates = [trimmed, withoutFence];
+  const firstBrace = withoutFence.indexOf('{');
+  const lastBrace = withoutFence.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(withoutFence.slice(firstBrace, lastBrace + 1));
+  }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate) as T;
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
+function normalizeAudioMimeType(
+  rawMime: string,
+  fileName?: string,
+): string | null {
   const base = String(rawMime || '')
     .split(';')[0]
     .trim()
     .toLowerCase();
-  if (!base) return null;
   const aliasMap: Record<string, string> = {
     'audio/webm': 'audio/webm',
     'video/webm': 'audio/webm',
     'audio/mp4': 'audio/mp4',
+    'video/mp4': 'audio/mp4',
     'audio/m4a': 'audio/mp4',
     'audio/x-m4a': 'audio/mp4',
     'audio/mpeg': 'audio/mp3',
+    'audio/x-mpeg': 'audio/mp3',
     'audio/mp3': 'audio/mp3',
     'audio/wav': 'audio/wav',
     'audio/x-wav': 'audio/wav',
     'audio/wave': 'audio/wav',
+    'audio/vnd.wave': 'audio/wav',
     'audio/ogg': 'audio/ogg',
+    'audio/opus': 'audio/ogg',
     'audio/aac': 'audio/aac',
+    'audio/x-aac': 'audio/aac',
     'audio/flac': 'audio/flac',
     'audio/x-flac': 'audio/flac',
   };
-  return aliasMap[base] ?? null;
+  if (base && aliasMap[base]) {
+    return aliasMap[base];
+  }
+  const ext = String(fileName || '')
+    .split('.')
+    .pop()
+    ?.trim()
+    .toLowerCase();
+  const extMap: Record<string, string> = {
+    mp3: 'audio/mp3',
+    mpeg: 'audio/mp3',
+    mpga: 'audio/mp3',
+    m4a: 'audio/mp4',
+    mp4: 'audio/mp4',
+    wav: 'audio/wav',
+    webm: 'audio/webm',
+    ogg: 'audio/ogg',
+    oga: 'audio/ogg',
+    opus: 'audio/ogg',
+    aac: 'audio/aac',
+    flac: 'audio/flac',
+  };
+  return ext ? extMap[ext] ?? null : null;
 }
 
 function getAudioScenarioDirective(scenario: AudioOrganizeScenario): {
@@ -533,7 +586,10 @@ async function startServer() {
         return;
       }
 
-      const cleanMimeType = normalizeAudioMimeType(String(body.mimeType ?? ''));
+      const cleanMimeType = normalizeAudioMimeType(
+        String(body.mimeType ?? ''),
+        body.fileName,
+      );
       if (!cleanMimeType) {
         res.status(400).json({
           error:
@@ -937,7 +993,15 @@ async function startServer() {
           return;
         }
 
-        const parsed = JSON.parse(rawJson) as Partial<OrganizedAudioResult>;
+        const parsed =
+          parseGeminiJsonPayload<Partial<OrganizedAudioResult>>(rawJson);
+        if (!parsed) {
+          res.status(502).json({
+            error: 'AI 回傳的結構化格式異常，請點擊「重新整理」再試一次。',
+          });
+          return;
+        }
+
         const keyHighlights = Array.isArray(parsed.keyHighlights)
           ? parsed.keyHighlights
               .map((s) => String(s ?? '').trim())
@@ -951,6 +1015,20 @@ async function startServer() {
               .slice(0, 8)
           : [];
 
+        const summaryText =
+          String(parsed.summary ?? '').trim() || transcript.slice(0, 85);
+        const fallbackMarkdown = [
+          summaryText ? `## 核心摘要\n\n${summaryText}` : '',
+          keyHighlights.length > 0
+            ? `## 關鍵亮點與共識\n\n${keyHighlights.map((item) => `- ${item}`).join('\n')}`
+            : '',
+          actionItems.length > 0
+            ? `## 後續待辦與調整方向\n\n${actionItems.map((item) => `- ${item}`).join('\n')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
         const organized: OrganizedAudioResult = {
           suggestedTitle:
             String(parsed.suggestedTitle ?? '').trim() ||
@@ -959,13 +1037,13 @@ async function startServer() {
           suggestedCategory:
             String(parsed.suggestedCategory ?? '').trim() ||
             scenarioMeta.defaultCategory,
-          summary:
-            String(parsed.summary ?? '').trim() ||
-            transcript.slice(0, 85),
+          summary: summaryText,
           keyHighlights,
           actionItems,
           organizedMarkdown:
-            String(parsed.organizedMarkdown ?? '').trim() || transcript,
+            String(parsed.organizedMarkdown ?? '').trim() ||
+            fallbackMarkdown ||
+            transcript,
         };
 
         res.status(200).json({transcript, organized});

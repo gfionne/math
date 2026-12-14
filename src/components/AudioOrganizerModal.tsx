@@ -127,23 +127,48 @@ function resolveFileAudioMime(file: File): string | null {
   const rawType = (file.type || '').split(';')[0].trim().toLowerCase();
   if (
     rawType &&
-    (rawType.startsWith('audio/') || rawType === 'video/webm')
+    (rawType.startsWith('audio/') ||
+      rawType === 'video/webm' ||
+      rawType === 'video/mp4')
   ) {
-    return rawType;
+    return rawType === 'video/mp4' ? 'audio/mp4' : rawType;
   }
   const ext = (file.name.split('.').pop() || '').trim().toLowerCase();
   const extMap: Record<string, string> = {
     mp3: 'audio/mp3',
+    mpeg: 'audio/mp3',
+    mpga: 'audio/mp3',
     m4a: 'audio/mp4',
     mp4: 'audio/mp4',
     wav: 'audio/wav',
     webm: 'audio/webm',
     ogg: 'audio/ogg',
     oga: 'audio/ogg',
+    opus: 'audio/ogg',
     aac: 'audio/aac',
     flac: 'audio/flac',
   };
   return extMap[ext] ?? null;
+}
+
+async function parseJsonApiResponse<T extends {error?: string}>(
+  res: Response,
+  fallbackError: string,
+): Promise<T> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      '目前網頁環境未連接後端 AI 整理服務（靜態網頁僅提供瀏覽；請於 AI Studio 預覽或全端伺服器環境中使用「錄音整理工作室」）。',
+    );
+  }
+  const data = (await res.json().catch(() => null)) as T | null;
+  if (!data || typeof data !== 'object') {
+    throw new Error(fallbackError);
+  }
+  if (!res.ok) {
+    throw new Error(data.error || fallbackError);
+  }
+  return data;
 }
 
 function pickSupportedRecorderMime(): string | undefined {
@@ -354,10 +379,14 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
     null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
 
   // Hardware & timer refs
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const transcriptTextAreaRef = useRef<HTMLTextAreaElement>(null);
+  const outputSectionRef = useRef<HTMLElement>(null);
+  const inlineErrorRef = useRef<HTMLDivElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -406,6 +435,7 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
       setContextHint(initialContextHint);
     }
     setErrorMessage(null);
+    setSuccessMessage(null);
   }, [
     isOpen,
     initialScenario,
@@ -750,12 +780,12 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
         fileName,
       }),
     });
-    const initData = (await initRes.json().catch(() => ({}))) as {
+    const initData = await parseJsonApiResponse<{
       uploadId?: string;
       error?: string;
-    };
-    if (!initRes.ok || !initData.uploadId) {
-      throw new Error(initData.error || '無法建立音訊上傳作業，請稍後再試。');
+    }>(initRes, '無法建立音訊上傳作業，請稍後再試。');
+    if (!initData.uploadId) {
+      throw new Error('無法建立音訊上傳作業，請稍後再試。');
     }
 
     const uploadId = initData.uploadId;
@@ -784,12 +814,10 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
             body: chunk,
           },
         );
-        const chunkData = (await chunkRes.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        if (!chunkRes.ok) {
-          throw new Error(chunkData.error || `上傳 ${batchTag} 失敗，請重試。`);
-        }
+        await parseJsonApiResponse<{error?: string}>(
+          chunkRes,
+          `上傳 ${batchTag} 失敗，請重試。`,
+        );
         offset = end;
       }
 
@@ -815,14 +843,12 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
           }),
         },
       );
-      const transcribeData = (await transcribeRes.json().catch(() => ({}))) as {
+      const transcribeData = await parseJsonApiResponse<{
         transcript?: string;
         error?: string;
-      };
-      if (!transcribeRes.ok || typeof transcribeData.transcript !== 'string') {
-        throw new Error(
-          transcribeData.error || `轉錄 ${batchTag} 時發生錯誤，請稍後再試。`,
-        );
+      }>(transcribeRes, `轉錄 ${batchTag} 時發生錯誤，請稍後再試。`);
+      if (typeof transcribeData.transcript !== 'string') {
+        throw new Error(`轉錄 ${batchTag} 時發生錯誤，請稍後再試。`);
       }
       return transcribeData.transcript;
     } catch (err) {
@@ -841,27 +867,49 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
     }
   };
 
+  const showValidationError = (message: string) => {
+    setErrorMessage(message);
+    setSuccessMessage(null);
+    window.requestAnimationFrame(() => {
+      inlineErrorRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
   const runOrganizerApi = async (
     mode: 'transcribe-and-organize' | 'transcribe-only' | 'organize-text',
   ) => {
     setErrorMessage(null);
+    setSuccessMessage(null);
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      setErrorMessage('請先登入管理者或網站擁有者帳號，再使用錄音整理功能。');
+      showValidationError(
+        '請先登入管理者或網站擁有者帳號，再使用錄音整理功能。',
+      );
+      return;
+    }
+
+    if (mode !== 'organize-text' && isCurrentlyRecording) {
+      showValidationError(
+        '錄音仍在進行中，請先點擊上方的「結束錄音」，再進行轉錄與 AI 重點整理。',
+      );
       return;
     }
 
     if (mode !== 'organize-text' && activeAudioSources.length === 0) {
-      setErrorMessage(
+      showValidationError(
         inputTab === 'record'
-          ? '請先完成一段麥克風錄音並按「結束錄音」。'
+          ? '請先完成一段麥克風錄音並按「結束錄音」（若已有逐字稿，也可切換至「貼上文字」分頁整理）。'
           : '請先選擇或拖曳至少一個要整理的音訊檔案。',
       );
       return;
     }
 
     if (mode === 'organize-text' && !transcript.trim()) {
-      setErrorMessage('請先輸入或貼上逐字稿內容，再進行重點整理。');
+      showValidationError('請先輸入或貼上逐字稿內容，再進行 AI 重點整理。');
+      transcriptTextAreaRef.current?.focus();
       return;
     }
 
@@ -903,6 +951,19 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
 
         if (mode === 'transcribe-only') {
           setOutputTab('transcript');
+          setSuccessMessage(
+            audioCount > 1
+              ? `已完成 ${audioCount} 個音檔合併轉錄，請查看「完整逐字稿」分頁。`
+              : '已完成語音轉錄，請查看「完整逐字稿」分頁。',
+          );
+          if (window.innerWidth < 1024) {
+            window.requestAnimationFrame(() => {
+              outputSectionRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              });
+            });
+          }
           return;
         }
       }
@@ -929,23 +990,30 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
         }),
       });
 
-      const data = (await response.json().catch(() => ({}))) as {
+      const data = await parseJsonApiResponse<{
         error?: string;
         transcript?: string;
         organized?: ServerOrganizedResult;
-      };
+      }>(response, '錄音整理服務暫時無法回應，請稍後再試。');
 
-      if (!response.ok) {
-        throw new Error(data.error || '錄音整理服務暫時無法回應，請稍後再試。');
+      if (!data.organized || !data.organized.organizedMarkdown?.trim()) {
+        throw new Error('AI 未回傳結構化整理內容，請點擊按鈕再試一次。');
       }
 
-      if (data.organized) {
-        setOrganized(data.organized);
-        setOutputTab('organized');
-        setIsEditingMarkdown(false);
+      setOrganized(data.organized);
+      setOutputTab('organized');
+      setIsEditingMarkdown(false);
+      setSuccessMessage('已完成 AI 結構化重點整理！請檢視右側／下方整理結果。');
+      if (window.innerWidth < 1024) {
+        window.requestAnimationFrame(() => {
+          outputSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        });
       }
     } catch (err: unknown) {
-      setErrorMessage(
+      showValidationError(
         err instanceof Error ? err.message : '錄音整理過程發生錯誤。',
       );
     } finally {
@@ -1433,6 +1501,7 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       貼上既有逐字稿、會議速記或課堂觀察紀錄
                     </label>
                     <textarea
+                      ref={transcriptTextAreaRef}
                       id="audio-organizer-raw-text"
                       rows={7}
                       value={transcript}
@@ -1496,9 +1565,11 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                   {inputTab === 'text' ? (
                     <button
                       type="button"
-                      disabled={isProcessing || !transcript.trim()}
+                      disabled={isProcessing}
                       onClick={() => runOrganizerApi('organize-text')}
-                      className="w-full min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors"
+                      className={`w-full min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors ${
+                        !transcript.trim() && !isProcessing ? 'opacity-75' : ''
+                      }`}
                     >
                       {isProcessing ? (
                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1513,13 +1584,15 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                     <div className="flex flex-col sm:flex-row gap-2">
                       <button
                         type="button"
-                        disabled={
-                          isProcessing ||
-                          isCurrentlyRecording ||
-                          activeAudioSources.length === 0
-                        }
+                        disabled={isProcessing}
                         onClick={() => runOrganizerApi('transcribe-and-organize')}
-                        className="flex-1 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors"
+                        className={`flex-1 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors ${
+                          (isCurrentlyRecording ||
+                            activeAudioSources.length === 0) &&
+                          !isProcessing
+                            ? 'opacity-75'
+                            : ''
+                        }`}
                       >
                         {isProcessing ? (
                           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1536,13 +1609,15 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={
-                          isProcessing ||
-                          isCurrentlyRecording ||
-                          activeAudioSources.length === 0
-                        }
+                        disabled={isProcessing}
                         onClick={() => runOrganizerApi('transcribe-only')}
-                        className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                        className={`min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+                          (isCurrentlyRecording ||
+                            activeAudioSources.length === 0) &&
+                          !isProcessing
+                            ? 'opacity-75'
+                            : ''
+                        }`}
                       >
                         <FileText className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -1560,12 +1635,46 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       <span>{processingMessage}</span>
                     </div>
                   )}
+
+                  {errorMessage && (
+                    <div
+                      ref={inlineErrorRef}
+                      className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 flex items-start gap-2"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{errorMessage}</span>
+                    </div>
+                  )}
+
+                  {successMessage && !errorMessage && !isProcessing && (
+                    <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <span>{successMessage}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          outputSectionRef.current?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                          })
+                        }
+                        className="lg:hidden text-[11px] font-semibold text-emerald-800 underline whitespace-nowrap"
+                      >
+                        查看結果
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
 
             {/* Right Column: Structured Summary + Transcript Workspace (7 cols) */}
-            <section className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+            <section
+              ref={outputSectionRef}
+              className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-4 sm:p-6 space-y-4 min-w-0"
+            >
               {/* Output Mode Tabs + Export Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200">
                 <div className="inline-flex items-center gap-1 p-1 bg-[#F7F4EE] border border-stone-200 rounded-xl">
@@ -1840,14 +1949,36 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                     </span>
                     <button
                       type="button"
-                      disabled={isProcessing || !transcript.trim()}
+                      disabled={isProcessing}
                       onClick={() => runOrganizerApi('organize-text')}
-                      className="min-h-[34px] px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)] disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                      className={`min-h-[34px] px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)] disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap ${
+                        !transcript.trim() && !isProcessing ? 'opacity-70' : ''
+                      }`}
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>依目前逐字稿重新整理</span>
+                      {isProcessing ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isProcessing ? '整理中...' : '依目前逐字稿重新整理'}
+                      </span>
                     </button>
                   </div>
+
+                  {processingMessage && (
+                    <div className="p-2.5 rounded-lg bg-[#EDF2FA] border border-[var(--site-primary-border)] text-xs text-stone-800 flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--site-primary)] shrink-0" />
+                      <span>{processingMessage}</span>
+                    </div>
+                  )}
+
+                  {errorMessage && (
+                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 flex items-start gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{errorMessage}</span>
+                    </div>
+                  )}
 
                   <textarea
                     rows={15}
