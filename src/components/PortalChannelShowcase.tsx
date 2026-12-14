@@ -1150,6 +1150,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           alt={`${q.grade}${q.unitTitle ? ` ${q.unitTitle}` : ''} 檢測題庫封面`}
           variant="card"
           hoverZoom
+          fallbackCover={{
+            title: q.unitTitle || `${q.grade}數學素養評量`,
+            kicker: `${q.grade} · ${isLiteracyQuestion(q) ? '素養題' : q.domainTopic}`,
+            theme: resolveResourceCoverTheme({
+              id: q.id,
+              resourceType: q.domainTopic,
+              title: q.unitTitle || q.stem,
+            }),
+          }}
         />
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-xs">
@@ -1207,6 +1216,23 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         <div
           style={{height: 'var(--site-card-accent-h, 4px)'}}
           className="w-full bg-gradient-to-r from-[var(--site-primary)] via-[#7E9FD9] to-[#D4A373]"
+        />
+        <CoverImageFrame
+          src=""
+          alt={cb.title}
+          variant="card"
+          hoverZoom
+          fallbackCover={{
+            title: cb.title,
+            kicker: `${channelLabelOverrides?.classboard || '班網'} · ${cb.category}`,
+            subtitle: cb.summary,
+            footerLeft: cb.date,
+            theme: resolveResourceCoverTheme({
+              id: cb.id,
+              resourceType: cb.category,
+              title: cb.title,
+            }),
+          }}
         />
         <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-xs">

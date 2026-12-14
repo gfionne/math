@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {
   extractGoogleDriveFileId,
+  formatCategoryDisplay,
   getDriveThumbnailFallbackUrl,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
@@ -125,6 +126,64 @@ export function resolveResourceCoverTheme(resource: {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
   return RESOURCE_COLOR_THEMES[hash % RESOURCE_COLOR_THEMES.length];
+}
+
+export function resolvePostCoverTheme(post: {
+  slug: string;
+  category?: string;
+  title?: string;
+}): ResourceCoverTheme {
+  const category = post.category || '';
+  if (category.includes('STEAM') || category.includes('資訊')) {
+    return RESOURCE_COLOR_THEMES[1]; // emerald · compass
+  }
+  if (
+    category.includes('領域會議') ||
+    category.includes('社群計畫') ||
+    category.includes('社群計劃')
+  ) {
+    return RESOURCE_COLOR_THEMES[2]; // sand · grid
+  }
+  if (category.includes('桌遊') || category.includes('趣味數學')) {
+    return RESOURCE_COLOR_THEMES[4]; // ochre · bars
+  }
+  if (category.includes('學力檢測') || category.includes('診斷')) {
+    return RESOURCE_COLOR_THEMES[5]; // sagePaper · compass
+  }
+  if (category.includes('成果報告')) {
+    return RESOURCE_COLOR_THEMES[3]; // plum · prism
+  }
+
+  let hash = 0;
+  const seed = `${post.slug}:${category}:${post.title || ''}`;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return RESOURCE_COLOR_THEMES[hash % RESOURCE_COLOR_THEMES.length];
+}
+
+export function buildPostFallbackCover(
+  post: {
+    slug: string;
+    title: string;
+    category?: string;
+    academicYear?: string;
+    summary?: string;
+    author?: string;
+    publishedAt?: string;
+  },
+  topicLabel?: string,
+): FallbackCoverSpec {
+  const categoryLabel = formatCategoryDisplay(post.category || '', topicLabel);
+  const kicker = [post.academicYear, categoryLabel].filter(Boolean).join(' · ');
+  return {
+    title: post.title,
+    kicker: kicker || '數學領域專欄',
+    subtitle: post.summary,
+    footerLeft: post.author,
+    footerRight: post.publishedAt,
+    theme: resolvePostCoverTheme(post),
+  };
 }
 
 export function resolveResourceCoverSrc(resource: {
@@ -648,8 +707,9 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;
-    const {theme} = fallbackCover;
+    const {theme, title, kicker, footerLeft, footerRight} = fallbackCover;
     const isLight = Boolean(theme.isLight);
+    const isDetail = variant === 'detail';
     return (
       <div
         role="img"
@@ -671,6 +731,71 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
             strokeColor={theme.strokeColor}
             isLight={isLight}
           />
+        </div>
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 pointer-events-none ${
+            isLight
+              ? 'bg-gradient-to-tr from-[#FFFDF9]/85 via-[#FFFDF9]/50 to-transparent'
+              : 'bg-gradient-to-tr from-black/55 via-black/22 to-transparent'
+          }`}
+        />
+        <div
+          className={`relative z-10 h-full w-full flex flex-col justify-between ${
+            isDetail ? 'p-5 sm:p-7' : 'p-4 sm:p-5'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
+            {kicker ? (
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{backgroundColor: theme.strokeColor}}
+                />
+                <span
+                  className={`text-[11px] sm:text-xs font-bold tracking-wider truncate ${theme.kickerColor}`}
+                >
+                  {kicker}
+                </span>
+              </div>
+            ) : (
+              <span />
+            )}
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <div
+              aria-hidden="true"
+              className={`w-8 h-[2px] rounded-full ${theme.topBarGradient}`}
+            />
+            <div
+              className={`font-editorial font-bold leading-[1.3] text-balance ${
+                isLight
+                  ? 'text-stone-950'
+                  : 'text-[#FBF9F5] drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]'
+              } ${
+                isDetail
+                  ? 'text-xl sm:text-2xl line-clamp-3'
+                  : 'text-[17px] sm:text-[19px] line-clamp-2'
+              }`}
+            >
+              {title || alt}
+            </div>
+            {isDetail && (footerLeft || footerRight) && (
+              <div
+                className={`pt-0.5 flex items-center gap-2 text-xs truncate ${theme.subtitleColor} opacity-85`}
+              >
+                {footerLeft && <span className="truncate">{footerLeft}</span>}
+                {footerLeft && footerRight && <span aria-hidden="true">·</span>}
+                {footerRight && (
+                  <span className="font-mono-tabular shrink-0">
+                    {footerRight}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );

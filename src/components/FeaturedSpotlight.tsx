@@ -230,7 +230,13 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
               <circle cx="284" cy="130" r="3" fill="#93C5FD" />
               <circle cx="212" cy="113" r="3.5" fill="#FDE68A" />
             </svg>
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0C1D47] via-[#0C1D47]/25 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-tr from-[#081433]/85 via-[#0C1D47]/40 to-transparent" />
+            <div className="absolute inset-x-0 inset-y-10 px-4 flex flex-col justify-center">
+              <div className="w-7 h-[2px] rounded-full bg-gradient-to-r from-[#FDE68A] to-[#93C5FD] mb-1.5" />
+              <div className="font-editorial text-base sm:text-lg font-bold text-[#FBF9F5] leading-snug line-clamp-2 drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)] max-w-[88%]">
+                {currentPost.title}
+              </div>
+            </div>
           </div>
         )}
 

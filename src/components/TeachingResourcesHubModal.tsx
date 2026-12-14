@@ -73,6 +73,7 @@ import {
   PDF_READ_METRICS_UPDATED_EVENT,
 } from '../utils/ebookToc';
 import {
+  buildPostFallbackCover,
   CoverImageFrame,
   resolveResourceCoverSrc,
   resolveResourceCoverTheme,
@@ -1779,6 +1780,7 @@ export const TeachingResourcesHubModal: React.FC<
               alt={post.title}
               variant="card"
               hoverZoom
+              fallbackCover={buildPostFallbackCover(post)}
             />
           )}
           <div className="p-5 pb-0 space-y-2.5">

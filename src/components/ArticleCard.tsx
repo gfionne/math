@@ -1,29 +1,17 @@
 import React, {useEffect, useState} from 'react';
-import {
-  ArrowUpRight,
-  BookOpen,
-  ExternalLink,
-  FileText,
-  Lock,
-  MonitorPlay,
-  Table2,
-  Video,
-} from 'lucide-react';
+import {ArrowUpRight, BookOpen, Lock} from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
-import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   formatPostReadTimeLabel,
   isEmbeddedReaderDocumentUrl,
   PDF_READ_METRICS_UPDATED_EVENT,
 } from '../utils/ebookToc';
 import {
-  extractGoogleDriveFileId,
   formatCategoryDisplay,
   getCategoryAccent,
-  getDriveThumbnailFallbackUrl,
-  normalizeDriveImageUrl,
 } from '../utils/postFormatting';
+import {buildPostFallbackCover, CoverImageFrame} from './CoverImageFrame';
 
 interface ArticleCardProps {
   post: JournalPost;
@@ -44,8 +32,6 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   spotlightMode = false,
   isDarkTemplate = false,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const [triedThumbnail, setTriedThumbnail] = useState(false);
   const [, setPdfMetricsVersion] = useState(0);
 
   useEffect(() => {
@@ -60,14 +46,6 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   }, []);
 
   const resolvedCover = resolvePostCoverImageUrl(post);
-  const driveId = extractGoogleDriveFileId(resolvedCover);
-  const normalizedCover = normalizeDriveImageUrl(resolvedCover);
-  const currentImgSrc =
-    triedThumbnail && driveId
-      ? getDriveThumbnailFallbackUrl(driveId)
-      : normalizedCover;
-
-  const embedMeta = post.embedUrl ? inferEmbedProvider(post.embedUrl) : null;
   const isEbookAttachment = Boolean(
     !isLocked &&
       post.embedUrl &&
@@ -75,22 +53,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       isEmbeddedReaderDocumentUrl(post.embedUrl),
   );
   const readLabel = formatPostReadTimeLabel(post);
-  const hasCover = Boolean(!isLocked && normalizedCover && !imgFailed);
   const accent = getCategoryAccent(post.category);
-
-  const renderEmbedIcon = () => {
-    if (!embedMeta) return <FileText className="w-4 h-4 text-[var(--site-primary-text)]" />;
-    if (embedMeta.provider === '站內互動網頁') {
-      return <MonitorPlay className="w-4 h-4 text-[var(--site-primary-text)]" />;
-    }
-    if (embedMeta.provider === 'Google Meet') {
-      return <Video className="w-4 h-4 text-[var(--site-primary-text)]" />;
-    }
-    if (embedMeta.provider === 'Google Sheets') {
-      return <Table2 className="w-4 h-4 text-[var(--site-primary-text)]" />;
-    }
-    return <FileText className="w-4 h-4 text-[var(--site-primary-text)]" />;
-  };
 
   return (
     <article
@@ -117,7 +80,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         }`}
       />
 
-      {/* Clear Image OR Attachment Slot */}
+      {/* Clear Image OR Abstract Cover with Title */}
       {isLocked ? (
         <div className="w-full shrink-0 bg-[var(--site-surface-alt)] border-b border-[var(--site-border)] px-5 py-4 flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-[var(--site-surface)] border border-amber-400/50 flex items-center justify-center shrink-0">
@@ -134,63 +97,15 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             </div>
           </div>
         </div>
-      ) : hasCover ? (
-        <div className="relative aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0">
-          <img
-            src={currentImgSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
-          />
-          <img
-            src={currentImgSrc}
-            alt={post.title}
-            draggable={false}
-            referrerPolicy="no-referrer"
-            onError={() => {
-              if (driveId && !triedThumbnail) {
-                setTriedThumbnail(true);
-              } else {
-                setImgFailed(true);
-              }
-            }}
-            className="relative z-10 w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        </div>
-      ) : post.embedUrl && embedMeta ? (
-        <div
-          onClick={(e) => {
-            if (isEbookAttachment && onOpenEbook) {
-              e.stopPropagation();
-              onOpenEbook(post);
-            }
-          }}
-          className="w-full shrink-0 bg-[var(--site-surface-alt)] border-b border-[var(--site-border)] px-5 py-4 flex items-center gap-3 group-hover:bg-[var(--site-surface-hover)] transition-colors"
-        >
-          <div className="w-10 h-10 rounded-lg bg-[var(--site-surface)] border border-[var(--site-border)] group-hover:border-[var(--site-primary-border)] flex items-center justify-center shrink-0 transition-colors">
-            {isEbookAttachment ? (
-              <BookOpen className="w-4 h-4 text-[var(--site-primary-text)]" />
-            ) : (
-              renderEmbedIcon()
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[var(--site-ink-muted)]">
-              {isEbookAttachment ? `${embedMeta.provider} · 電子書` : embedMeta.provider}
-            </div>
-            <div className="text-sm font-semibold text-[var(--site-ink)] group-hover:text-[var(--site-primary-text)] truncate mt-0.5 transition-colors">
-              {post.embedLabel || (isEbookAttachment ? '點擊開啟電子書閱讀' : '檢視雲端教案與附件')}
-            </div>
-          </div>
-          {isEbookAttachment ? (
-            <BookOpen className="w-4 h-4 text-[var(--site-primary-text)] shrink-0" />
-          ) : (
-            <ExternalLink className="w-4 h-4 text-[var(--site-ink-muted)] group-hover:text-[var(--site-primary-text)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0 transition-all" />
-          )}
-        </div>
-      ) : null}
+      ) : (
+        <CoverImageFrame
+          src={resolvedCover}
+          alt={post.title}
+          variant="card"
+          hoverZoom
+          fallbackCover={buildPostFallbackCover(post)}
+        />
+      )}
 
       {/* Card Body: Sharp Category Kicker + Crisp Headline + High-Legibility Excerpt */}
       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
@@ -255,7 +170,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 
           <p
             className={`text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] ${
-              hasCover ? 'line-clamp-3' : 'line-clamp-5'
+              !isLocked ? 'line-clamp-3' : 'line-clamp-4'
             }`}
           >
             {isLocked

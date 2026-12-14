@@ -14,7 +14,6 @@ import {
   CalendarCheck,
   Check,
   ExternalLink,
-  FileText,
   Globe,
   LayoutGrid,
   List,
@@ -26,9 +25,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Table2,
   Upload,
-  Video,
   X,
 } from 'lucide-react';
 import {JournalPost, PostStatus} from '../types/journal';
@@ -36,7 +33,6 @@ import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {ACADEMIC_YEAR_OPTIONS, CATEGORY_OPTIONS} from '../data/seedPosts';
 import {isHmesStudentEmail} from '../services/googleAuth';
 import {DriveUploadResult} from '../services/driveUpload';
-import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   formatPostReadTimeLabel,
   isEmbeddedReaderDocumentUrl,
@@ -48,10 +44,10 @@ import {
   getCategoryAccent,
   groupPostsByTopic,
   normalizeAcademicYear,
-  normalizeDriveImageUrl,
   parseCategories,
   TopicGroup,
 } from '../utils/postFormatting';
+import {buildPostFallbackCover, CoverImageFrame} from './CoverImageFrame';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
 import {VerticalCardStream} from './VerticalCardStream';
 
@@ -163,7 +159,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   disableEscapeClose = false,
 }) => {
   const [viewMode, setViewMode] = useState<CommunityViewMode>('cards');
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [, setPdfMetricsVersion] = useState(0);
 
   useEffect(() => {
@@ -432,16 +427,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     searchQuery.trim() !== '' ||
     selectedYear !== '全部年度' ||
     selectedCategory !== '全部分類';
-
-  const renderEmbedIcon = (provider: string) => {
-    if (provider === 'Google Meet') {
-      return <Video className="w-4 h-4 text-[var(--site-primary)]" />;
-    }
-    if (provider === 'Google Sheets') {
-      return <Table2 className="w-4 h-4 text-[var(--site-primary)]" />;
-    }
-    return <FileText className="w-4 h-4 text-[var(--site-primary)]" />;
-  };
 
   const hasSubModalOpen = Boolean(isQuickPdfModalOpen && canEdit);
 
@@ -929,18 +914,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           renderCard={(post) => {
                             const locked = checkPostLocked(post);
                             const readLabel = formatPostReadTimeLabel(post);
-                            const normalizedCover = normalizeDriveImageUrl(
-                              resolvePostCoverImageUrl(post),
-                            );
-                            const hasCover = Boolean(
-                              !locked &&
-                                normalizedCover &&
-                                !failedImages[post.slug],
-                            );
-                            const embedMeta = post.embedUrl
-                              ? inferEmbedProvider(post.embedUrl)
-                              : null;
-                            const providerLabel = embedMeta?.provider;
                             const canOpenPostEbook = Boolean(
                               !locked &&
                                 post.embedUrl &&
@@ -960,60 +933,32 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                   <div
                                     className={`h-1.5 w-full shrink-0 ${postAccent.barClass}`}
                                   />
-                                  {hasCover ? (
-                                    <div className="aspect-[16/10] sm:aspect-[16/9] w-full bg-stone-100 border-b border-stone-200 overflow-hidden">
-                                      <img
-                                        src={normalizedCover}
-                                        alt={post.title}
-                                        draggable={false}
-                                        referrerPolicy="no-referrer"
-                                        onError={() =>
-                                          setFailedImages((prev) => ({
-                                            ...prev,
-                                            [post.slug]: true,
-                                          }))
-                                        }
-                                        className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-                                      />
-                                    </div>
-                                  ) : post.embedUrl && providerLabel ? (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (
-                                          canOpenPostEbook &&
-                                          onOpenPostEbook
-                                        ) {
-                                          onOpenPostEbook(post);
-                                        } else {
-                                          onSelectPost(post);
-                                        }
-                                      }}
-                                      className="w-full bg-[#F7F4EE] border-b border-stone-200 px-4 py-3 flex items-center gap-3 text-left hover:bg-[#EFEAE0] transition-colors"
-                                    >
-                                      <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center shrink-0">
-                                        {canOpenPostEbook ? (
-                                          <BookOpen className="w-4 h-4 text-[var(--site-primary)]" />
-                                        ) : (
-                                          renderEmbedIcon(providerLabel)
-                                        )}
+                                  {locked ? (
+                                    <div className="w-full bg-[#F7F4EE] border-b border-stone-200 px-4 py-3 flex items-center gap-3">
+                                      <div className="w-8 h-8 rounded-lg bg-white border border-amber-300 flex items-center justify-center shrink-0">
+                                        <Lock className="w-4 h-4 text-amber-700" />
                                       </div>
                                       <div className="min-w-0 flex-1">
-                                        <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-stone-500">
-                                          {canOpenPostEbook
-                                            ? `${providerLabel} · 電子書`
-                                            : providerLabel}
+                                        <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-800 font-semibold">
+                                          已鎖定 · 限西門教師觀看
                                         </div>
                                         <div className="text-xs font-semibold text-stone-900 truncate">
-                                          {post.embedLabel ||
-                                            (canOpenPostEbook
-                                              ? '點擊開啟電子書閱讀'
-                                              : '檢視雲端教案與附件')}
+                                          請登入 @hmes.tp.edu.tw 西門教師帳號觀看
                                         </div>
                                       </div>
-                                    </button>
-                                  ) : null}
+                                    </div>
+                                  ) : (
+                                    <CoverImageFrame
+                                      src={resolvePostCoverImageUrl(post)}
+                                      alt={post.title}
+                                      variant="card"
+                                      hoverZoom
+                                      fallbackCover={buildPostFallbackCover(
+                                        post,
+                                        grp.topic,
+                                      )}
+                                    />
+                                  )}
 
                                   <div className="p-5 pb-3 space-y-2.5">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">

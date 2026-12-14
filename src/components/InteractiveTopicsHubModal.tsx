@@ -48,6 +48,7 @@ import {
   matchesInteractiveTopicQuickTag,
 } from '../utils/quickFilterTags';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
+import {CoverImageFrame, resolveResourceCoverTheme} from './CoverImageFrame';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
 import {
@@ -302,7 +303,6 @@ export const InteractiveTopicsHubModal: React.FC<
   const [quickTagFilter, setQuickTagFilter] =
     useState<QuickTopicFilterTag | null>(null);
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
-  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const [readingTopic, setReadingTopic] = useState<InteractiveTopic | null>(
     null,
@@ -1106,12 +1106,6 @@ export const InteractiveTopicsHubModal: React.FC<
                       ariaLabel={`${sec.category}滑動卡片列表`}
                       renderCard={(topic) => {
                         const locked = checkTopicLocked(topic);
-                        const normalizedCover = normalizeDriveImageUrl(
-                          topic.coverImageUrl,
-                        );
-                        const hasCover = Boolean(
-                          normalizedCover && !failedCovers[topic.id],
-                        );
                         return (
                           <article
                             onClick={() => setReadingTopic(topic)}
@@ -1119,29 +1113,24 @@ export const InteractiveTopicsHubModal: React.FC<
                           >
                             <div>
                               <div className="h-1.5 w-full bg-[var(--site-primary)] shrink-0" />
-                              {hasCover && (
-                                <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-stone-200 bg-stone-100">
-                                  <img
-                                    src={normalizedCover}
-                                    alt=""
-                                    aria-hidden="true"
-                                    referrerPolicy="no-referrer"
-                                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
-                                  />
-                                  <img
-                                    src={normalizedCover}
-                                    alt={topic.title}
-                                    referrerPolicy="no-referrer"
-                                    onError={() =>
-                                      setFailedCovers((prev) => ({
-                                        ...prev,
-                                        [topic.id]: true,
-                                      }))
-                                    }
-                                    className="relative z-10 w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.02]"
-                                  />
-                                </div>
-                              )}
+                              <CoverImageFrame
+                                src={topic.coverImageUrl}
+                                alt={topic.title}
+                                variant="card"
+                                hoverZoom
+                                fallbackCover={{
+                                  title: topic.title,
+                                  kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${topic.category}`,
+                                  subtitle: topic.summary,
+                                  footerLeft: topic.author,
+                                  footerRight: topic.publishedAt,
+                                  theme: resolveResourceCoverTheme({
+                                    id: topic.id,
+                                    resourceType: topic.category,
+                                    title: topic.title,
+                                  }),
+                                }}
+                              />
                               <div className="p-5 pb-3 space-y-2.5">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
                                   <span className="font-semibold text-[var(--site-primary)]">
@@ -1461,24 +1450,23 @@ export const InteractiveTopicsHubModal: React.FC<
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4">
-              {readingTopic.coverImageUrl &&
-                !failedCovers[readingTopic.id] && (
-                  <div className="relative aspect-[16/9] w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
-                    <img
-                      src={normalizeDriveImageUrl(readingTopic.coverImageUrl)}
-                      alt=""
-                      aria-hidden="true"
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
-                    />
-                    <img
-                      src={normalizeDriveImageUrl(readingTopic.coverImageUrl)}
-                      alt={readingTopic.title}
-                      referrerPolicy="no-referrer"
-                      className="relative z-10 w-full h-full object-contain object-center"
-                    />
-                  </div>
-                )}
+              <CoverImageFrame
+                src={readingTopic.coverImageUrl}
+                alt={readingTopic.title}
+                variant="detail"
+                fallbackCover={{
+                  title: readingTopic.title,
+                  kicker: `${formatResourceGradeBand(readingTopic.gradeBand)} · ${readingTopic.category}`,
+                  subtitle: readingTopic.summary,
+                  footerLeft: readingTopic.author,
+                  footerRight: readingTopic.publishedAt,
+                  theme: resolveResourceCoverTheme({
+                    id: readingTopic.id,
+                    resourceType: readingTopic.category,
+                    title: readingTopic.title,
+                  }),
+                }}
+              />
 
               <div className="space-y-1">
                 <div className="text-xs font-medium text-stone-500">
