@@ -22,7 +22,6 @@ import {
   Mic,
   Plus,
   QrCode,
-  RefreshCw,
   Search,
   ShieldCheck,
   Upload,
@@ -85,8 +84,6 @@ interface DomainCommunityModalProps {
   onOpenPostEbook?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenShareQr: (url: string, title: string) => void;
-  onRefreshSync: () => void;
-  isSyncing: boolean;
   canEdit: boolean;
   hasAccessToken?: boolean;
   defaultAuthorName?: string;
@@ -146,8 +143,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   onOpenPostEbook,
   checkPostLocked,
   onOpenShareQr,
-  onRefreshSync,
-  isSyncing,
   canEdit,
   hasAccessToken = false,
   defaultAuthorName = '西門數學領域教師',
@@ -503,22 +498,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                 >
                   <QrCode className="w-4 h-4 shrink-0" />
                   <span className="hidden md:inline">專區 QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onRefreshSync}
-                  disabled={isSyncing}
-                  title="從 Google Sheet 重新同步領域社群資料"
-                  aria-label="重新同步領域社群"
-                  className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 shrink-0"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      isSyncing ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span className="hidden md:inline">重新同步</span>
                 </button>
 
                 {canEdit && onQuickPublishPost && (

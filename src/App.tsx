@@ -7300,8 +7300,6 @@ function MainKnowledgeBaseApp() {
             setSiteQrTargetMode('current');
             setSiteQrMode('modal');
           }}
-          onRefreshSync={handleRefreshSync}
-          isSyncing={isSyncing}
           canEdit={canEditJournalPosts}
           hasAccessToken={hasAccessToken}
           defaultAuthorName={
