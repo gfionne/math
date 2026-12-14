@@ -53,7 +53,6 @@ import {
 } from '../types/journal';
 import {
   cleanMarkdownPlainText,
-  estimateReadMinutes,
   extractGoogleDriveFileId,
   formatCategoryDisplay,
   getDriveThumbnailFallbackUrl,
@@ -64,11 +63,14 @@ import {
   buildResourceDirectoryOverview,
   CONSTRUCTED_RESPONSE_BOOK_META,
   enrichTeachingResourceMetadata,
+  formatPostReadTimeLabel,
+  formatResourceReadTimeLabel,
   isConstructedResponseBookResource,
   isEmbeddedReaderDocumentUrl,
   isPdfOrDriveFileUrl,
   isResourceEbookReadable,
   mapChapterGradeToGradeBand,
+  PDF_READ_METRICS_UPDATED_EVENT,
 } from '../utils/ebookToc';
 import {
   CoverImageFrame,
@@ -416,6 +418,18 @@ export const TeachingResourcesHubModal: React.FC<
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<HubViewMode>('cards');
+  const [, setPdfMetricsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleMetricsUpdate = () => setPdfMetricsVersion((v) => v + 1);
+    window.addEventListener(PDF_READ_METRICS_UPDATED_EVENT, handleMetricsUpdate);
+    return () => {
+      window.removeEventListener(
+        PDF_READ_METRICS_UPDATED_EVENT,
+        handleMetricsUpdate,
+      );
+    };
+  }, []);
 
   // Reader & Editor Sub-modals
   const [readingResource, setReadingResource] =
@@ -1277,10 +1291,16 @@ export const TeachingResourcesHubModal: React.FC<
               <span className="hidden md:inline font-mono-tabular shrink-0">
                 {res.publishedAt}
               </span>
-              <span className="hidden md:inline text-stone-300">·</span>
-              <span className="hidden md:inline shrink-0">
-                {estimateReadMinutes(res.content || res.summary || res.title)} 分鐘閱讀
-              </span>
+              {(() => {
+                const dirReadLabel = formatResourceReadTimeLabel(res);
+                if (!dirReadLabel) return null;
+                return (
+                  <>
+                    <span className="hidden md:inline text-stone-300">·</span>
+                    <span className="hidden md:inline shrink-0">{dirReadLabel}</span>
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -1443,6 +1463,14 @@ export const TeachingResourcesHubModal: React.FC<
             <span className="hidden md:inline font-mono-tabular shrink-0">
               {post.publishedAt}
             </span>
+            {!locked && (
+              <>
+                <span className="hidden md:inline text-stone-300">·</span>
+                <span className="hidden md:inline shrink-0">
+                  {formatPostReadTimeLabel(post)}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -1529,7 +1557,7 @@ export const TeachingResourcesHubModal: React.FC<
       const isInteractive = isInternalInteractiveHtmlUrl(res.resourceUrl);
       const openInEbookReader = isResourceEbookReadable(res);
       const coverTheme = resolveResourceCoverTheme(res);
-      const readMins = estimateReadMinutes(res.content || res.summary || res.title);
+      const readLabel = formatResourceReadTimeLabel(res);
       const resolvedShareUrl =
         hasValidUrl && !isInteractive && typeof window !== 'undefined'
           ? new URL(res.resourceUrl!, window.location.href).toString()
@@ -1566,8 +1594,12 @@ export const TeachingResourcesHubModal: React.FC<
                 <span>{res.resourceType}</span>
                 <span aria-hidden="true">·</span>
                 <span>{res.sourceOrigin}</span>
-                <span aria-hidden="true">·</span>
-                <span>{readMins} 分鐘閱讀</span>
+                {readLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{readLabel}</span>
+                  </>
+                )}
                 {res.isPinned && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -1758,6 +1790,12 @@ export const TeachingResourcesHubModal: React.FC<
               <span>{post.academicYear}</span>
               <span aria-hidden="true">·</span>
               <span>{formatCategoryDisplay(post.category)}</span>
+              {!locked && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatPostReadTimeLabel(post)}</span>
+                </>
+              )}
               {post.isFeatured && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -2441,14 +2479,12 @@ export const TeachingResourcesHubModal: React.FC<
                 <span className="font-mono-tabular">
                   更新日期：{readingResource.publishedAt}
                 </span>
-                <span>
-                  {estimateReadMinutes(
-                    readingResource.content ||
-                      readingResource.summary ||
-                      readingResource.title,
-                  )}{' '}
-                  分鐘閱讀
-                </span>
+                {(() => {
+                  const detailReadLabel =
+                    formatResourceReadTimeLabel(readingResource);
+                  if (!detailReadLabel) return null;
+                  return <span>{detailReadLabel}</span>;
+                })()}
                 {parseTopicTags(readingResource.topicTags).length > 0 && (
                   <span>
                     單元標籤：

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -12,9 +12,12 @@ import {
 import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {inferEmbedProvider} from '../services/sheetsDb';
-import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
-  estimateReadMinutes,
+  formatPostReadTimeLabel,
+  isEmbeddedReaderDocumentUrl,
+  PDF_READ_METRICS_UPDATED_EVENT,
+} from '../utils/ebookToc';
+import {
   extractGoogleDriveFileId,
   formatCategoryDisplay,
   getCategoryAccent,
@@ -43,6 +46,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const [triedThumbnail, setTriedThumbnail] = useState(false);
+  const [, setPdfMetricsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleMetricsUpdate = () => setPdfMetricsVersion((v) => v + 1);
+    window.addEventListener(PDF_READ_METRICS_UPDATED_EVENT, handleMetricsUpdate);
+    return () => {
+      window.removeEventListener(
+        PDF_READ_METRICS_UPDATED_EVENT,
+        handleMetricsUpdate,
+      );
+    };
+  }, []);
 
   const resolvedCover = resolvePostCoverImageUrl(post);
   const driveId = extractGoogleDriveFileId(resolvedCover);
@@ -59,7 +74,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onOpenEbook &&
       isEmbeddedReaderDocumentUrl(post.embedUrl),
   );
-  const readMins = estimateReadMinutes(post.content || post.summary);
+  const readLabel = formatPostReadTimeLabel(post);
   const hasCover = Boolean(!isLocked && normalizedCover && !imgFailed);
   const accent = getCategoryAccent(post.category);
 
@@ -215,7 +230,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               {!isLocked && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-sans">{readMins} 分鐘閱讀</span>
+                  <span className="font-sans">{readLabel}</span>
                 </>
               )}
             </div>

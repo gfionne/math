@@ -15,7 +15,10 @@ import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
-  estimateReadMinutes,
+  formatPostReadTimeLabel,
+  PDF_READ_METRICS_UPDATED_EVENT,
+} from '../utils/ebookToc';
+import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
@@ -37,6 +40,18 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [manualTick, setManualTick] = useState(0);
   const [failedImageSlugs, setFailedImageSlugs] = useState<Record<string, boolean>>({});
+  const [, setPdfMetricsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleMetricsUpdate = () => setPdfMetricsVersion((v) => v + 1);
+    window.addEventListener(PDF_READ_METRICS_UPDATED_EVENT, handleMetricsUpdate);
+    return () => {
+      window.removeEventListener(
+        PDF_READ_METRICS_UPDATED_EVENT,
+        handleMetricsUpdate,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     if (activeIndex >= posts.length) {
@@ -72,9 +87,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
   const embedMeta = currentPost.embedUrl
     ? inferEmbedProvider(currentPost.embedUrl)
     : null;
-  const readMins = estimateReadMinutes(
-    currentPost.content || currentPost.summary,
-  );
+  const readLabel = formatPostReadTimeLabel(currentPost);
   const categoryText = formatCategoryDisplay(currentPost.category);
 
   const handlePrev = (e: React.MouseEvent) => {
@@ -305,7 +318,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
             <span aria-hidden="true" className="mx-1.5 text-white/40">
               ·
             </span>
-            {isLocked ? '限登入教師觀看' : `${readMins} 分鐘閱讀`}
+            {isLocked ? '限登入教師觀看' : readLabel}
           </span>
           {!isLocked && embedMeta && (
             <span className="font-medium text-[#FDE68A] inline-flex items-center gap-1 truncate">

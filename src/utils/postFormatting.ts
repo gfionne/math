@@ -199,8 +199,25 @@ export function getNestedTopicTheme(category?: string): NestedTopicTheme {
 }
 
 export function estimateReadMinutes(content: string): number {
-  const chars = content.replace(/\s+/g, '').length;
-  return Math.max(1, Math.round(chars / 320));
+  const raw = (content || '').trim();
+  if (!raw) return 1;
+
+  const tableRows = (
+    raw.match(/^\|(?!\s*:?-+:?\s*\|).*\|$/gm) || []
+  ).length;
+  const headingCount = (raw.match(/^#{1,6}\s+/gm) || []).length;
+
+  const plainChars = raw
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?|```/g, ''))
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_>|~-]+/g, '')
+    .replace(/\s+/g, '').length;
+
+  const effectiveChars = plainChars + tableRows * 40 + headingCount * 25;
+  return Math.max(1, Math.round(effectiveChars / 220));
 }
 
 export function cleanMarkdownPlainText(raw?: string): string {

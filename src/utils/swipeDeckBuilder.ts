@@ -19,12 +19,13 @@ import {
   TeachingResource,
 } from '../types/journal';
 import {
-  estimateReadMinutes,
   formatCategoryDisplay,
   getCategoryAccent,
   TopicGroup,
 } from './postFormatting';
 import {
+  formatPostReadTimeLabel,
+  formatResourceReadTimeLabel,
   isEmbeddedReaderDocumentUrl,
   isResourceEbookReadable,
 } from './ebookToc';
@@ -297,7 +298,7 @@ function mapJournalPostToDeckCard(
 ): SwipeDeckCard {
   const isLocked = checkPostLocked(post);
   const accent = getCategoryAccent(post.category || groupTopic);
-  const readMins = estimateReadMinutes(post.content || post.summary);
+  const readLabel = formatPostReadTimeLabel(post);
   const embedMeta = post.embedUrl ? inferEmbedProvider(post.embedUrl) : null;
   const canOpenEbook = Boolean(
     !isLocked &&
@@ -311,7 +312,7 @@ function mapJournalPostToDeckCard(
     accentTextClass: accent.textClass,
     categoryLabel: formatCategoryDisplay(post.category, groupTopic),
     metaPrimary: post.academicYear,
-    metaSecondary: isLocked ? '已鎖定' : `${readMins} 分鐘閱讀`,
+    metaSecondary: isLocked ? '已鎖定' : readLabel,
     title: post.title,
     summary: isLocked
       ? requireXimenLock
@@ -345,7 +346,7 @@ function mapResourceToDeckCard(
   onOpenResourcesHub: (resource?: TeachingResource) => void,
 ): SwipeDeckCard {
   const isEbook = isResourceEbookReadable(res);
-  const readMins = estimateReadMinutes(res.content || res.summary || res.title);
+  const readLabel = formatResourceReadTimeLabel(res);
   return {
     id: `res-${res.id}`,
     accentBarClass: isEbook ? 'bg-[#1E3A8A]' : 'bg-amber-700',
@@ -353,8 +354,10 @@ function mapResourceToDeckCard(
     categoryLabel: res.resourceType,
     metaPrimary: formatResourceGradeBand(res.gradeBand),
     metaSecondary: res.isPinned
-      ? `置頂精選 · ${readMins} 分鐘閱讀`
-      : `${readMins} 分鐘閱讀`,
+      ? readLabel
+        ? `置頂精選 · ${readLabel}`
+        : '置頂精選'
+      : readLabel || res.sourceOrigin,
     title: res.title,
     summary:
       res.summary ||

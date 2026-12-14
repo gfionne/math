@@ -41,6 +41,7 @@ import {
   EbookTocEntry,
   findActiveTocEntry,
   parseTocEntriesFromContent,
+  recordObservedPdfMetrics,
   resolveBookTocMeta,
 } from '../utils/ebookToc';
 import {
@@ -2058,6 +2059,41 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       setNumPages(loadedDoc.numPages);
       setPdfLoading(false);
       setPdfLoadProgress(null);
+
+      // Background sample up to 5 pages to cache accurate PDF reading time for cards & summaries
+      void (async () => {
+        try {
+          const total = loadedDoc.numPages;
+          const sampleCount = Math.min(total, 5);
+          const samplePages = new Set<number>();
+          for (let i = 0; i < sampleCount; i += 1) {
+            const p =
+              sampleCount === 1
+                ? 1
+                : Math.min(total, Math.max(1, Math.round(1 + (i * (total - 1)) / (sampleCount - 1))));
+            samplePages.add(p);
+          }
+          let sampledChars = 0;
+          for (const pageNum of samplePages) {
+            if (cancelled) return;
+            const pg = await loadedDoc.getPage(pageNum);
+            const tc = await pg.getTextContent();
+            const pageText = (tc.items as Array<{str?: string}>)
+              .map((it) => it.str || '')
+              .join('')
+              .replace(/\s+/g, '');
+            sampledChars += pageText.length;
+          }
+          if (!cancelled && samplePages.size > 0) {
+            const estimatedTotalChars = Math.round(
+              (sampledChars / samplePages.size) * total,
+            );
+            recordObservedPdfMetrics(resource, total, estimatedTotalChars);
+          }
+        } catch {
+          // ignore non-critical background measurement failure
+        }
+      })();
 
       const requestedPage = pendingPageRef.current;
       if (requestedPage !== null) {

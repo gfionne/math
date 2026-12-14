@@ -40,12 +40,13 @@ import {
 } from '../types/journal';
 import {
   cleanMarkdownPlainText,
-  estimateReadMinutes,
   TopicGroup,
 } from '../utils/postFormatting';
 import {
   enrichTeachingResourceMetadata,
+  formatResourceReadTimeLabel,
   isResourceEbookReadable,
+  PDF_READ_METRICS_UPDATED_EVENT,
 } from '../utils/ebookToc';
 import {
   CLASS403_CARDS,
@@ -261,6 +262,18 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const sectionHeaderRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
+  const [, setPdfMetricsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleMetricsUpdate = () => setPdfMetricsVersion((v) => v + 1);
+    window.addEventListener(PDF_READ_METRICS_UPDATED_EVENT, handleMetricsUpdate);
+    return () => {
+      window.removeEventListener(
+        PDF_READ_METRICS_UPDATED_EVENT,
+        handleMetricsUpdate,
+      );
+    };
+  }, []);
   const spotlightSwipeRef = useRef<{
     startX: number;
     startY: number;
@@ -795,7 +808,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const renderResourceCard = (rawRes: TeachingResource, spotlightMode = false) => {
     const res = enrichTeachingResourceMetadata(rawRes);
     const isEbook = isResourceEbookReadable(res);
-    const readMins = estimateReadMinutes(res.content || res.summary || res.title);
+    const readLabel = formatResourceReadTimeLabel(res);
     return (
       <article
         key={res.id}
@@ -850,8 +863,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                   </>
                 )}
                 <span>{formatResourceGradeBand(res.gradeBand)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-sans">{readMins} 分鐘閱讀</span>
+                {readLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-sans">{readLabel}</span>
+                  </>
+                )}
               </div>
             </div>
 

@@ -31,7 +31,10 @@ import {
 } from '../types/journal';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
-  estimateReadMinutes,
+  formatPostReadTimeLabel,
+  formatResourceReadTimeLabel,
+} from '../utils/ebookToc';
+import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
@@ -275,7 +278,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         tagText: p.academicYear,
         author: p.author,
         date: p.publishedAt,
-        readLabel: `${estimateReadMinutes(p.content || p.summary)} 分鐘閱讀`,
+        readLabel: formatPostReadTimeLabel(p),
         coverImageUrl: resolvePostCoverImageUrl(p),
         embedUrl: p.embedUrl || '',
         embedLabel: p.embedLabel || '附帶隨課互動網頁與雲端教材',
@@ -293,7 +296,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         tagText: formatResourceGradeBand(r.gradeBand),
         author: r.author,
         date: r.publishedAt,
-        readLabel: '公開免登入瀏覽',
+        readLabel: formatResourceReadTimeLabel(r) || '公開免登入瀏覽',
         coverImageUrl: r.coverImageUrl || '',
         embedUrl: r.resourceUrl || '',
         embedLabel: r.title,

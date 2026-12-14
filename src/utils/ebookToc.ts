@@ -1,4 +1,5 @@
 import {JournalPost, ResourceGradeBand, TeachingResource} from '../types/journal';
+import {estimateReadMinutes} from './postFormatting';
 
 export interface EbookTocEntry {
   id: string;
@@ -938,4 +939,297 @@ export function classBoardItemToEbookResource(
   };
 }
 
+export interface PdfReadMetricEntry {
+  pages: number;
+  chars: number;
+  minutes: number;
+  updatedAt?: number;
+}
 
+export const PDF_READ_METRICS_UPDATED_EVENT = 'pesmath-pdf-metrics-updated';
+const PDF_READ_METRICS_STORAGE_KEY = 'pesmath_pdf_read_metrics_v1';
+const PDF_READ_CHARS_PER_MINUTE = 260;
+
+const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
+  'file:constructed-response-math.pdf': {pages: 219, chars: 150600, minutes: 579},
+  'drive:1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv': {
+    pages: 219,
+    chars: 150600,
+    minutes: 579,
+  },
+  'id:res-constructed-response-math-ebook': {
+    pages: 219,
+    chars: 150600,
+    minutes: 579,
+  },
+  'file:steam-education-guide.pdf': {pages: 9, chars: 4226, minutes: 16},
+  'drive:1ulefjKBs05u5mIfkzBw0q2HLO4uXyl3M': {
+    pages: 9,
+    chars: 4226,
+    minutes: 16,
+  },
+  'drive:1SPlRj74Jz5Riji7RHuc8HD9vGCLQoeMy': {
+    pages: 9,
+    chars: 4226,
+    minutes: 16,
+  },
+  'file:steam-teaching-methods-2026.pdf': {pages: 8, chars: 5281, minutes: 20},
+  'id:res-steam-teaching-methods-2026': {pages: 8, chars: 5281, minutes: 20},
+  'file:aigc-to-xr-steam-2026.pdf': {pages: 5, chars: 2675, minutes: 10},
+  'id:res-aigc-to-xr-steam-2026': {pages: 5, chars: 2675, minutes: 10},
+  'file:steam-science-programming-2026.pdf': {
+    pages: 7,
+    chars: 4573,
+    minutes: 18,
+  },
+  'id:res-steam-science-programming-2026': {pages: 7, chars: 4573, minutes: 18},
+  'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
+  'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
+};
+
+function extractDriveIdForMetrics(rawUrl?: string): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  const pathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (pathMatch?.[1]) return pathMatch[1];
+  try {
+    const base =
+      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const parsed = new URL(trimmed, base);
+    const idParam = parsed.searchParams.get('id');
+    if (idParam && /^[a-zA-Z0-9_-]+$/.test(idParam)) return idParam;
+  } catch {
+    // ignore malformed url
+  }
+  return null;
+}
+
+function extractResourcePdfMetricKeys(
+  resource?: Pick<TeachingResource, 'id' | 'resourceUrl'> | null,
+): string[] {
+  if (!resource) return [];
+  const keys: string[] = [];
+  if (resource.id) {
+    keys.push(`id:${resource.id.trim()}`);
+  }
+  const rawUrl = (resource.resourceUrl || '').trim();
+  if (rawUrl) {
+    const driveId = extractDriveIdForMetrics(rawUrl);
+    if (driveId) {
+      keys.push(`drive:${driveId}`);
+    }
+    const cleanPath = rawUrl.split('#')[0].split('?')[0];
+    const lastSeg = cleanPath.split('/').pop();
+    if (lastSeg && /\.pdf$/i.test(lastSeg)) {
+      keys.push(`file:${decodeURIComponent(lastSeg).toLowerCase()}`);
+    }
+    keys.push(`url:${cleanPath}`);
+  }
+  return keys;
+}
+
+function normalizeTitleForMetricLookup(title?: string): string {
+  return (title || '').replace(/[\s：:｜|（）()「」『』、，,。·\-—]/g, '');
+}
+
+function matchKnownPdfMetrics(
+  resource?: Pick<TeachingResource, 'id' | 'title' | 'resourceUrl'> | null,
+): PdfReadMetricEntry | null {
+  if (!resource) return null;
+  const keys = extractResourcePdfMetricKeys(resource);
+  for (const key of keys) {
+    if (KNOWN_PDF_METRICS_BY_KEY[key]) {
+      return KNOWN_PDF_METRICS_BY_KEY[key];
+    }
+  }
+  const normTitle = normalizeTitleForMetricLookup(resource.title);
+  if (normTitle.includes('建構反應題融入數學領域素養教學活動設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-constructed-response-math-ebook'];
+  }
+  if (normTitle.includes('STEAM教學方法從真實問題到跨域課程設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-teaching-methods-2026'];
+  }
+  if (normTitle.includes('從AIGC到XR的STEAM教案')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-aigc-to-xr-steam-2026'];
+  }
+  if (normTitle.includes('STEAM科學實驗與程式設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-science-programming-2026'];
+  }
+  if (normTitle.includes('跨域玩數學')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-math-ebook'];
+  }
+  if (normTitle.includes('打破學科界線')) {
+    return KNOWN_PDF_METRICS_BY_KEY['file:steam-education-guide.pdf'];
+  }
+  return null;
+}
+
+function readObservedPdfMetricsMap(): Record<string, PdfReadMetricEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PDF_READ_METRICS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PdfReadMetricEntry>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function recordObservedPdfMetrics(
+  resource: Pick<TeachingResource, 'id' | 'title' | 'resourceUrl'> | null | undefined,
+  numPages: number,
+  estimatedTotalChars: number,
+): void {
+  if (typeof window === 'undefined' || !resource || numPages <= 0) return;
+  const keys = extractResourcePdfMetricKeys(resource);
+  if (keys.length === 0) return;
+
+  const cleanChars = Math.max(0, Math.round(estimatedTotalChars));
+  const textMins =
+    cleanChars >= 120
+      ? Math.max(1, Math.round(cleanChars / PDF_READ_CHARS_PER_MINUTE))
+      : 0;
+  const isSlideOrScannedPdf = cleanChars < numPages * 120;
+  const minutes = isSlideOrScannedPdf
+    ? Math.max(textMins, numPages * 2)
+    : Math.max(1, textMins);
+
+  try {
+    const existing = readObservedPdfMetricsMap();
+    const entry: PdfReadMetricEntry = {
+      pages: numPages,
+      chars: cleanChars,
+      minutes,
+      updatedAt: Date.now(),
+    };
+    let changed = false;
+    for (const key of keys) {
+      const prev = existing[key];
+      if (!prev || prev.pages !== entry.pages || prev.minutes !== entry.minutes) {
+        existing[key] = entry;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    window.localStorage.setItem(
+      PDF_READ_METRICS_STORAGE_KEY,
+      JSON.stringify(existing),
+    );
+    window.dispatchEvent(new CustomEvent(PDF_READ_METRICS_UPDATED_EVENT));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function formatReadMinutesText(mins: number): string {
+  if (mins >= 90) {
+    return `約 ${Math.round(mins / 60)} 小時閱讀`;
+  }
+  if (mins >= 60) {
+    const hours = Math.floor(mins / 60);
+    const remainder = mins % 60;
+    return remainder === 0
+      ? `約 ${hours} 小時閱讀`
+      : `${hours} 小時 ${remainder} 分閱讀`;
+  }
+  return `${mins} 分鐘閱讀`;
+}
+
+export function estimateResourceReadMinutes(
+  resource?: Partial<
+    Pick<
+      TeachingResource,
+      'id' | 'title' | 'summary' | 'content' | 'resourceUrl' | 'resourceType'
+    >
+  > | null,
+): number | null {
+  if (!resource) return null;
+
+  const known = matchKnownPdfMetrics(resource as TeachingResource);
+  if (known) return known.minutes;
+
+  const observedMap = readObservedPdfMetricsMap();
+  for (const key of extractResourcePdfMetricKeys(resource as TeachingResource)) {
+    const observed = observedMap[key];
+    if (observed && observed.minutes > 0) {
+      return observed.minutes;
+    }
+  }
+
+  const contentText = (resource.content || '').trim();
+  const contentChars = contentText.replace(/\s+/g, '').length;
+  const url = (resource.resourceUrl || '').trim();
+  const isPdfDoc = isPdfOrDriveFileUrl(url);
+
+  if (isPdfDoc) {
+    const tocMeta = resolveBookTocMeta(resource as TeachingResource, []);
+    const maxTocPage = tocMeta.entries.reduce(
+      (max, entry) => Math.max(max, entry.endPage ?? entry.startPage ?? 0),
+      0,
+    );
+    const textMins =
+      contentChars > 0 ? estimateReadMinutes(contentText) : 0;
+    if (maxTocPage >= 2) {
+      return Math.max(textMins, Math.round(maxTocPage * 2));
+    }
+    if (contentChars >= 450) {
+      return textMins;
+    }
+    return null;
+  }
+
+  const isToolOrSiteLink =
+    resource.resourceType === '數位互動工具' ||
+    resource.resourceType === '公開好站精選' ||
+    url.includes('ximen-scratch.html') ||
+    url.includes('class-403.html');
+
+  if (isToolOrSiteLink && contentChars < 450) {
+    return null;
+  }
+
+  const combinedText = (
+    resource.content ||
+    resource.summary ||
+    resource.title ||
+    ''
+  ).trim();
+  if (!combinedText) return null;
+  return estimateReadMinutes(combinedText);
+}
+
+export function formatResourceReadTimeLabel(
+  resource?: Partial<
+    Pick<
+      TeachingResource,
+      'id' | 'title' | 'summary' | 'content' | 'resourceUrl' | 'resourceType'
+    >
+  > | null,
+): string | null {
+  const mins = estimateResourceReadMinutes(resource);
+  if (mins === null) return null;
+  return formatReadMinutesText(mins);
+}
+
+export function formatPostReadTimeLabel(
+  post?: JournalPost | null,
+): string {
+  if (!post) return '1 分鐘閱讀';
+  if (post.embedUrl && isPdfOrDriveFileUrl(post.embedUrl)) {
+    const asResource = journalPostToEbookResource(post);
+    const known = matchKnownPdfMetrics(asResource);
+    if (known) {
+      return formatReadMinutesText(known.minutes);
+    }
+    const observedMap = readObservedPdfMetricsMap();
+    for (const key of extractResourcePdfMetricKeys(asResource)) {
+      const observed = observedMap[key];
+      if (observed && observed.minutes > 0) {
+        return formatReadMinutesText(observed.minutes);
+      }
+    }
+  }
+  const text = (post.content || post.summary || post.title || '').trim();
+  return formatReadMinutesText(estimateReadMinutes(text));
+}

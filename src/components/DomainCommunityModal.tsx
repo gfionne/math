@@ -37,9 +37,12 @@ import {ACADEMIC_YEAR_OPTIONS, CATEGORY_OPTIONS} from '../data/seedPosts';
 import {isHmesStudentEmail} from '../services/googleAuth';
 import {DriveUploadResult} from '../services/driveUpload';
 import {inferEmbedProvider} from '../services/sheetsDb';
-import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
 import {
-  estimateReadMinutes,
+  formatPostReadTimeLabel,
+  isEmbeddedReaderDocumentUrl,
+  PDF_READ_METRICS_UPDATED_EVENT,
+} from '../utils/ebookToc';
+import {
   formatCategories,
   formatCategoryDisplay,
   getCategoryAccent,
@@ -161,6 +164,18 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<CommunityViewMode>('cards');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [, setPdfMetricsVersion] = useState(0);
+
+  useEffect(() => {
+    const handleMetricsUpdate = () => setPdfMetricsVersion((v) => v + 1);
+    window.addEventListener(PDF_READ_METRICS_UPDATED_EVENT, handleMetricsUpdate);
+    return () => {
+      window.removeEventListener(
+        PDF_READ_METRICS_UPDATED_EVENT,
+        handleMetricsUpdate,
+      );
+    };
+  }, []);
 
   // Streamlined Quick PDF / Ebook Upload Modal State
   const [isQuickPdfModalOpen, setIsQuickPdfModalOpen] = useState(false);
@@ -913,9 +928,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           ariaLabel={`${grp.topic}滑動卡片列表`}
                           renderCard={(post) => {
                             const locked = checkPostLocked(post);
-                            const readMins = estimateReadMinutes(
-                              post.content || post.summary,
-                            );
+                            const readLabel = formatPostReadTimeLabel(post);
                             const normalizedCover = normalizeDriveImageUrl(
                               resolvePostCoverImageUrl(post),
                             );
@@ -1019,7 +1032,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                         ) || post.academicYear}
                                       </span>
                                       <span aria-hidden="true">·</span>
-                                      <span>{readMins} 分鐘閱讀</span>
+                                      <span>{readLabel}</span>
                                       {locked && (
                                         <>
                                           <span aria-hidden="true">·</span>
