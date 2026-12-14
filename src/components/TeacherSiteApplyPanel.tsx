@@ -39,6 +39,7 @@ interface TeacherSiteApplyPanelProps {
   onSchoolSignIn?: () => void;
   isSigningIn?: boolean;
   defaultOpenForm?: boolean;
+  onOpenForm?: () => void;
   onAfterNavigate?: () => void;
 }
 
@@ -63,6 +64,7 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
   onSchoolSignIn,
   isSigningIn = false,
   defaultOpenForm = false,
+  onOpenForm,
   onAfterNavigate,
 }) => {
   const [showForm, setShowForm] = useState<boolean>(
@@ -202,7 +204,10 @@ export const TeacherSiteApplyPanel: React.FC<TeacherSiteApplyPanelProps> = ({
         {!mySite && mySiteRequest?.status !== 'pending' && !showForm && (
           <button
             type="button"
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              setShowForm(true);
+              onOpenForm?.();
+            }}
             className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 shadow-xs transition-colors shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5" />

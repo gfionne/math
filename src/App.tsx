@@ -5558,7 +5558,9 @@ function MainKnowledgeBaseApp() {
                     title={
                       canManageCurrentSite || canEditCurrentSiteSheets
                         ? '開啟管理後台（網站設定、會議／QR 管理、RSS 匯入、網站審核與試算表授權）'
-                        : '開啟功能後台（個人網站申請、會議簽到、網頁 QR 與試算表授權）'
+                        : mySite || mySiteRequest
+                          ? '開啟功能後台（個人網站申請、會議簽到、網頁 QR 與試算表授權）'
+                          : '開啟功能後台（個人網站申請、會議簽到與網頁 QR）'
                     }
                     className="px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] hover:shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                   >

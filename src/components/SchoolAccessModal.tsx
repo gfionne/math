@@ -392,7 +392,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
 
           {isSchoolAuthorized && (
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-              {!isTeacherAdmin && (
+              {!isTeacherAdmin && showExpandedSitePanel && (
                 <button
                   type="button"
                   onClick={onAdminSignIn}

@@ -238,6 +238,11 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const canUseAdminCmsTabs = Boolean(
     canManageCurrentSite || canEditCurrentSiteSheets,
   );
+  const [hasChosenSiteApply, setHasChosenSiteApply] = useState(false);
+  const canShowTeacherSheetsTab = Boolean(
+    mySite || mySiteRequest || hasChosenSiteApply,
+  );
+  const canShowSheetsTab = canUseAdminCmsTabs || canShowTeacherSheetsTab;
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [sheetInput, setSheetInput] = useState('');
   const [publicTabInput, setPublicTabInput] = useState('');
@@ -418,25 +423,38 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   );
 
   useEffect(() => {
-    if (isOpen) {
-      if (
-        !canUseAdminCmsTabs &&
-        initialTab !== 'sheets' &&
-        initialTab !== 'teacher-site'
-      ) {
-        setActiveTab(!isPersonalSite ? 'teacher-site' : 'sheets');
-      } else {
-        setActiveTab(initialTab);
-      }
+    if (!isOpen) {
+      setHasChosenSiteApply(false);
+      return;
     }
-  }, [isOpen, initialTab, canUseAdminCmsTabs, isPersonalSite]);
+    const showSheets =
+      canUseAdminCmsTabs || Boolean(mySite || mySiteRequest || hasChosenSiteApply);
+    if (!canUseAdminCmsTabs && (!showSheets || initialTab !== 'sheets')) {
+      setActiveTab(!isPersonalSite ? 'teacher-site' : 'sheets');
+    } else if (!showSheets && initialTab === 'sheets') {
+      setActiveTab(!isPersonalSite ? 'teacher-site' : 'sheets');
+    } else {
+      setActiveTab(initialTab);
+    }
+  }, [
+    isOpen,
+    initialTab,
+    canUseAdminCmsTabs,
+    isPersonalSite,
+    mySite,
+    mySiteRequest,
+  ]);
 
   useEffect(() => {
+    if (!canUseAdminCmsTabs && !isPersonalSite) {
+      setSheetInput('');
+      return;
+    }
     const activeId = sheetMeta?.spreadsheetId || publicSheetId;
     if (activeId && !sheetInput) {
       setSheetInput(activeId);
     }
-  }, [sheetMeta, publicSheetId]);
+  }, [sheetMeta, publicSheetId, canUseAdminCmsTabs, isPersonalSite]);
 
   useEffect(() => {
     if (!isOpen || disableEscapeClose) return;
@@ -859,7 +877,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </button>
           )}
 
-          {!canUseAdminCmsTabs && (
+          {!canUseAdminCmsTabs && canShowTeacherSheetsTab && (
             <button
               type="button"
               onClick={() => setActiveTab('sheets')}
@@ -900,7 +918,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </div>
           )}
 
-          {activeTab === 'sheets' && (
+          {activeTab === 'sheets' && canShowSheetsTab && (
             <div className="space-y-6">
               {/* Google Account Authentication Section */}
               <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
@@ -1048,7 +1066,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Active Connection Status & Dynamic Tab Switcher */}
+                {/* Active Connection Status & Dynamic Tab Switcher (admin / site owner only) */}
+                {canUseAdminCmsTabs && (
                 <div className="pt-4 border-t border-stone-100 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="text-stone-600">
@@ -1186,6 +1205,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </div>
                   )}
                 </div>
+                )}
               </section>
 
               {/* Section 03: Save as Site Default Config (Root admin only; hidden on personal sites) */}
@@ -2571,7 +2591,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   onOpenMySite={onOpenMySite}
                   onSchoolSignIn={onSchoolSignIn}
                   isSigningIn={isSigningIn}
-                  defaultOpenForm={!mySite && mySiteRequest?.status !== 'pending'}
+                  defaultOpenForm={false}
+                  onOpenForm={() => setHasChosenSiteApply(true)}
                   onAfterNavigate={onClose}
                 />
               ) : (
