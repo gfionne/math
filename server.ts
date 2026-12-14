@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import express, {type Request, type Response} from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
@@ -87,6 +89,7 @@ interface OrganizeAudioRequestBody {
   mimeType?: string;
   audioBase64?: string;
   transcript?: string;
+  audioCount?: number;
 }
 
 interface OrganizedAudioResult {
@@ -98,7 +101,158 @@ interface OrganizedAudioResult {
   organizedMarkdown: string;
 }
 
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+const INLINE_AUDIO_THRESHOLD_BYTES = 14 * 1024 * 1024;
+const AUDIO_UPLOAD_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+
+interface AudioUploadSession {
+  id: string;
+  tmpPath: string;
+  mimeType: string;
+  fileName: string;
+  ownerUid: string;
+  totalBytes: number;
+  createdAt: number;
+}
+
+function getFileExtensionForMime(mimeType: string): string {
+  const map: Record<string, string> = {
+    'audio/mp3': '.mp3',
+    'audio/mp4': '.m4a',
+    'audio/wav': '.wav',
+    'audio/webm': '.webm',
+    'audio/ogg': '.ogg',
+    'audio/aac': '.aac',
+    'audio/flac': '.flac',
+  };
+  return map[mimeType] || '.audio';
+}
+
+function buildAudioTranscribePrompt(options: {
+  scenario: AudioOrganizeScenario;
+  contextHint?: string;
+  fileIndex?: number;
+  totalFiles?: number;
+  fileName?: string;
+}): string {
+  const scenarioMeta = getAudioScenarioDirective(options.scenario);
+  const hasBatch =
+    typeof options.totalFiles === 'number' && options.totalFiles > 1;
+  return [
+    '請將這段錄音完整、忠實地轉錄為繁體中文（台灣教育與數學教學常用語彙）逐字稿。',
+    hasBatch
+      ? `此檔案為多段錄音中的第 ${(options.fileIndex ?? 0) + 1} / ${options.totalFiles} 段${options.fileName ? `（檔名：${options.fileName}）` : ''}，請完整轉錄本段所有語音內容。`
+      : '',
+    `情境參考：${scenarioMeta.label}。`,
+    options.contextHint ? `補充主題／背景資訊：${options.contextHint}` : '',
+    '要求：',
+    '1. 請保留完整說話脈絡並適當加上繁體中文標點符號與段落換行。',
+    '2. 若有多位老師或師生對話且能明顯分辨輪替，請換行分段標示；無法分辨時維持自然分段即可，切勿自行杜撰人名或未曾說過的內容。',
+    '3. 只輸出逐字稿正文，不要附加多餘前言或說明。',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function transcribeAudioFileWithGemini(params: {
+  ai: GoogleGenAI;
+  filePath: string;
+  fileSize: number;
+  mimeType: string;
+  fileName: string;
+  scenario: AudioOrganizeScenario;
+  contextHint?: string;
+  fileIndex?: number;
+  totalFiles?: number;
+}): Promise<string> {
+  const {
+    ai,
+    filePath,
+    fileSize,
+    mimeType,
+    fileName,
+    scenario,
+    contextHint,
+    fileIndex,
+    totalFiles,
+  } = params;
+  const transcribePrompt = buildAudioTranscribePrompt({
+    scenario,
+    contextHint,
+    fileIndex,
+    totalFiles,
+    fileName,
+  });
+
+  if (fileSize <= INLINE_AUDIO_THRESHOLD_BYTES) {
+    const audioBuffer = await fs.promises.readFile(filePath);
+    const transcribeRes = await ai.models.generateContent({
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: audioBuffer.toString('base64'),
+            },
+          },
+          {text: transcribePrompt},
+        ],
+      },
+    });
+    return (transcribeRes.text ?? '').trim();
+  }
+
+  let uploadedName: string | undefined;
+  try {
+    const uploaded = await ai.files.upload({
+      file: filePath,
+      config: {
+        mimeType,
+        displayName: (fileName || 'audio-upload').slice(0, 120),
+      },
+    });
+    uploadedName = uploaded.name;
+
+    let activeFile = uploaded;
+    let pollCount = 0;
+    while (
+      String(activeFile.state || '').toUpperCase() === 'PROCESSING' &&
+      pollCount < 90
+    ) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (!activeFile.name) break;
+      activeFile = await ai.files.get({name: activeFile.name});
+      pollCount += 1;
+    }
+
+    if (String(activeFile.state || '').toUpperCase() === 'FAILED') {
+      throw new Error('音訊檔案雲端處理失敗，請確認音訊檔未損毀後再試。');
+    }
+    if (!activeFile.uri) {
+      throw new Error('音訊檔案上傳逾時或未取得檔案位址，請稍後再試。');
+    }
+
+    const transcribeRes = await ai.models.generateContent({
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          {
+            fileData: {
+              fileUri: activeFile.uri,
+              mimeType: activeFile.mimeType || mimeType,
+            },
+          },
+          {text: transcribePrompt},
+        ],
+      },
+    });
+    return (transcribeRes.text ?? '').trim();
+  } finally {
+    if (uploadedName) {
+      await ai.files.delete({name: uploadedName}).catch(() => {});
+    }
+  }
+}
 
 function normalizeAudioMimeType(rawMime: string): string | null {
   const base = String(rawMime || '')
@@ -351,9 +505,239 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
 
+  const audioUploadSessions = new Map<string, AudioUploadSession>();
+
+  const cleanupExpiredAudioSessions = () => {
+    const now = Date.now();
+    for (const [id, session] of audioUploadSessions.entries()) {
+      if (now - session.createdAt > AUDIO_UPLOAD_SESSION_TTL_MS) {
+        audioUploadSessions.delete(id);
+        void fs.promises.unlink(session.tmpPath).catch(() => {});
+      }
+    }
+  };
+
+  app.post(
+    '/api/ai/organize-audio/upload-init',
+    express.json({limit: '64kb'}),
+    async (req: Request, res: Response) => {
+      cleanupExpiredAudioSessions();
+      const body = (req.body || {}) as {
+        siteSlug?: string;
+        mimeType?: string;
+        fileName?: string;
+      };
+      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const cleanMimeType = normalizeAudioMimeType(String(body.mimeType ?? ''));
+      if (!cleanMimeType) {
+        res.status(400).json({
+          error:
+            '不支援的音訊格式，請使用 MP3、M4A、WAV、WEBM、OGG、AAC 或 FLAC 音訊檔。',
+        });
+        return;
+      }
+
+      const uploadId = crypto.randomUUID();
+      const fileName = String(body.fileName ?? 'audio').trim().slice(0, 180);
+      const ext = getFileExtensionForMime(cleanMimeType);
+      const tmpPath = path.join(os.tmpdir(), `pesmath-audio-${uploadId}${ext}`);
+
+      try {
+        await fs.promises.writeFile(tmpPath, Buffer.alloc(0));
+        audioUploadSessions.set(uploadId, {
+          id: uploadId,
+          tmpPath,
+          mimeType: cleanMimeType,
+          fileName,
+          ownerUid: authCheck.uid,
+          totalBytes: 0,
+          createdAt: Date.now(),
+        });
+        res.status(200).json({uploadId});
+      } catch {
+        res.status(500).json({error: '建立音訊暫存空間失敗，請稍後再試。'});
+      }
+    },
+  );
+
+  app.post(
+    '/api/ai/organize-audio/upload-chunk',
+    express.raw({limit: '16mb', type: 'application/octet-stream'}),
+    async (req: Request, res: Response) => {
+      const uploadId = String(
+        req.query.uploadId || req.headers['x-upload-id'] || '',
+      ).trim();
+      const siteSlug = String(
+        req.query.siteSlug || req.headers['x-site-slug'] || '',
+      ).trim();
+      const authCheck = await verifyAdminOrSiteOwnerRequest(
+        req,
+        siteSlug || undefined,
+      );
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const session = audioUploadSessions.get(uploadId);
+      if (!session || session.ownerUid !== authCheck.uid) {
+        res.status(404).json({
+          error: '音訊上傳階段已失效或不存在，請重新選擇檔案再試。',
+        });
+        return;
+      }
+
+      const chunk = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (chunk.byteLength === 0) {
+        res.status(400).json({error: '接收到空的音訊資料分段。'});
+        return;
+      }
+
+      try {
+        await fs.promises.appendFile(session.tmpPath, chunk);
+        session.totalBytes += chunk.byteLength;
+        res.status(200).json({receivedBytes: session.totalBytes});
+      } catch {
+        res.status(500).json({error: '寫入音訊分段失敗，請重新上傳。'});
+      }
+    },
+  );
+
+  app.post(
+    '/api/ai/organize-audio/upload-abort',
+    express.json({limit: '64kb'}),
+    async (req: Request, res: Response) => {
+      const body = (req.body || {}) as {uploadId?: string; siteSlug?: string};
+      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+      const uploadId = String(body.uploadId ?? '').trim();
+      const session = audioUploadSessions.get(uploadId);
+      if (session && session.ownerUid === authCheck.uid) {
+        audioUploadSessions.delete(uploadId);
+        await fs.promises.unlink(session.tmpPath).catch(() => {});
+      }
+      res.status(200).json({ok: true});
+    },
+  );
+
+  app.post(
+    '/api/ai/organize-audio/transcribe-upload',
+    express.json({limit: '128kb'}),
+    async (req: Request, res: Response) => {
+      const body = (req.body || {}) as {
+        uploadId?: string;
+        siteSlug?: string;
+        scenario?: AudioOrganizeScenario;
+        contextHint?: string;
+        fileIndex?: number;
+        totalFiles?: number;
+        fileName?: string;
+      };
+      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(500).json({
+          error:
+            '尚未偵測到伺服器端 GEMINI_API_KEY，請於 AI Studio 的 Settings > Secrets 面板確認金鑰設定。',
+        });
+        return;
+      }
+
+      const uploadId = String(body.uploadId ?? '').trim();
+      const session = audioUploadSessions.get(uploadId);
+      if (!session || session.ownerUid !== authCheck.uid) {
+        res.status(404).json({
+          error: '找不到對應的音訊檔案暫存紀錄，請重新上傳。',
+        });
+        return;
+      }
+      audioUploadSessions.delete(uploadId);
+
+      const scenario: AudioOrganizeScenario =
+        body.scenario === 'observation' ||
+        body.scenario === 'workshop' ||
+        body.scenario === 'classroom'
+          ? body.scenario
+          : 'meeting';
+      const contextHint = String(body.contextHint ?? '').trim().slice(0, 600);
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      try {
+        const stat = await fs.promises.stat(session.tmpPath);
+        if (stat.size === 0) {
+          res.status(400).json({error: '音訊檔案內容為空，無法進行轉錄。'});
+          return;
+        }
+
+        const transcript = await transcribeAudioFileWithGemini({
+          ai,
+          filePath: session.tmpPath,
+          fileSize: stat.size,
+          mimeType: session.mimeType,
+          fileName: String(body.fileName || session.fileName || 'audio'),
+          scenario,
+          contextHint,
+          fileIndex:
+            typeof body.fileIndex === 'number' ? body.fileIndex : undefined,
+          totalFiles:
+            typeof body.totalFiles === 'number' ? body.totalFiles : undefined,
+        });
+
+        if (!transcript) {
+          res.status(502).json({
+            error:
+              '語音轉錄未產生文字內容（可能音訊過於安靜或無人聲），請確認錄音內容後再試。',
+          });
+          return;
+        }
+
+        res.status(200).json({transcript});
+      } catch (err: unknown) {
+        const errorObj = err as {status?: number; message?: string};
+        const status =
+          typeof errorObj?.status === 'number' && errorObj.status >= 400
+            ? errorObj.status
+            : 500;
+        const rawMessage = errorObj?.message || '語音轉錄時發生未知錯誤';
+        let friendlyError = `語音轉錄失敗：${rawMessage}`;
+        if (status === 403 || rawMessage.includes('API_KEY')) {
+          friendlyError =
+            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
+        } else if (status === 429) {
+          friendlyError =
+            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
+        }
+        console.error('Gemini transcribe-upload error:', err);
+        res.status(status).json({error: friendlyError});
+      } finally {
+        await fs.promises.unlink(session.tmpPath).catch(() => {});
+      }
+    },
+  );
+
   app.post(
     '/api/ai/organize-audio',
-    express.json({limit: '30mb'}),
+    express.json({limit: '16mb'}),
     async (req: Request, res: Response) => {
       const body = (req.body || {}) as OrganizeAudioRequestBody;
       const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
@@ -382,7 +766,11 @@ async function startServer() {
           ? body.scenario
           : 'meeting';
       const contextHint = String(body.contextHint ?? '').trim().slice(0, 600);
-      let transcript = String(body.transcript ?? '').trim().slice(0, 60000);
+      let transcript = String(body.transcript ?? '').trim().slice(0, 200000);
+      const audioCount =
+        typeof body.audioCount === 'number' && body.audioCount > 1
+          ? Math.floor(body.audioCount)
+          : 1;
 
       const ai = new GoogleGenAI({
         apiKey,
@@ -421,26 +809,11 @@ async function startServer() {
             res.status(400).json({error: '音訊內容為空，無法進行轉錄。'});
             return;
           }
-          if (audioBuffer.byteLength > MAX_AUDIO_BYTES) {
-            res.status(413).json({
-              error:
-                '音訊檔案超過 20 MB 上限，建議先剪輯分段或改以較低位元率匯出後再上傳。',
-            });
-            return;
-          }
 
-          const scenarioMeta = getAudioScenarioDirective(scenario);
-          const transcribePrompt = [
-            '請將這段錄音完整、忠實地轉錄為繁體中文（台灣教育與數學教學常用語彙）逐字稿。',
-            `情境參考：${scenarioMeta.label}。`,
-            contextHint ? `補充主題／背景資訊：${contextHint}` : '',
-            '要求：',
-            '1. 請保留完整說話脈絡並適當加上繁體中文標點符號與段落換行。',
-            '2. 若有多位老師或師生對話且能明顯分辨輪替，請換行分段標示；無法分辨時維持自然分段即可，切勿自行杜撰人名或未曾說過的內容。',
-            '3. 只輸出逐字稿正文，不要附加多餘前言或說明。',
-          ]
-            .filter(Boolean)
-            .join('\n');
+          const transcribePrompt = buildAudioTranscribePrompt({
+            scenario,
+            contextHint,
+          });
 
           const transcribeRes = await ai.models.generateContent({
             model: 'gemini-3.5-transcribe',
@@ -482,10 +855,13 @@ async function startServer() {
         const scenarioMeta = getAudioScenarioDirective(scenario);
         const organizePrompt = [
           `整理情境：${scenarioMeta.label}`,
+          audioCount > 1
+            ? `音訊數量：共 ${audioCount} 段錄音檔合併轉錄，請完整整合各段重點與討論脈絡。`
+            : '',
           contextHint ? `主題／備註線索：${contextHint}` : '',
           '',
           '【完整逐字稿與原始筆記內容】',
-          transcript.slice(0, 48000),
+          transcript.slice(0, 180000),
         ]
           .filter(Boolean)
           .join('\n');

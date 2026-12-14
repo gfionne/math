@@ -1,7 +1,9 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Check,
   Copy,
   Download,
@@ -12,10 +14,12 @@ import {
   Mic,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Sparkles,
   Square,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -64,7 +68,14 @@ type InputTab = 'record' | 'upload' | 'text';
 type OutputTab = 'organized' | 'transcript';
 type RecordingState = 'idle' | 'recording' | 'paused' | 'recorded';
 
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+interface UploadedAudioItem {
+  id: string;
+  file: File;
+  mimeType: string;
+  objectUrl: string;
+}
+
+const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 const WAVEFORM_BAR_COUNT = 28;
 
 const SCENARIO_OPTIONS: Array<{
@@ -108,7 +119,8 @@ function formatDuration(totalSeconds: number): string {
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function resolveFileAudioMime(file: File): string | null {
@@ -152,25 +164,6 @@ function pickSupportedRecorderMime(): string | undefined {
     }
   }
   return undefined;
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      if (commaIdx === -1) {
-        reject(new Error('音訊檔案編碼失敗，請重新選擇檔案。'));
-        return;
-      }
-      resolve(result.slice(commaIdx + 1));
-    };
-    reader.onerror = () => {
-      reject(new Error('讀取音訊檔案失敗，請確認檔案未損毀。'));
-    };
-    reader.readAsDataURL(blob);
-  });
 }
 
 function renderInlineEmphasis(line: string): React.ReactNode {
@@ -343,10 +336,9 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
   const [recordedMime, setRecordedMime] = useState<string>('audio/webm');
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
 
-  // Uploaded audio file state
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [uploadedMime, setUploadedMime] = useState<string | null>(null);
-  const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  // Uploaded audio files queue (supports 2+ files with no file size limit)
+  const [uploadedItems, setUploadedItems] = useState<UploadedAudioItem[]>([]);
+  const uploadedItemsRef = useRef<UploadedAudioItem[]>([]);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   // Direct text input & AI outputs
@@ -434,10 +426,16 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
   }, [recordedUrl]);
 
   useEffect(() => {
+    uploadedItemsRef.current = uploadedItems;
+  }, [uploadedItems]);
+
+  useEffect(() => {
     return () => {
-      if (uploadedUrl) URL.revokeObjectURL(uploadedUrl);
+      for (const item of uploadedItemsRef.current) {
+        URL.revokeObjectURL(item.objectUrl);
+      }
     };
-  }, [uploadedUrl]);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || disableEscapeClose) return;
@@ -637,57 +635,211 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
     setWaveformBars(Array.from({length: WAVEFORM_BAR_COUNT}, () => 8));
   };
 
-  const handleSelectAudioFile = (file: File) => {
+  const handleAddAudioFiles = (fileList: FileList | File[]) => {
     setErrorMessage(null);
-    const resolvedMime = resolveFileAudioMime(file);
-    if (!resolvedMime) {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+
+    const accepted: UploadedAudioItem[] = [];
+    const rejectedNames: string[] = [];
+
+    for (const file of incoming) {
+      const resolvedMime = resolveFileAudioMime(file);
+      if (!resolvedMime || file.size === 0) {
+        rejectedNames.push(file.name || '未命名檔案');
+        continue;
+      }
+      accepted.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        file,
+        mimeType: resolvedMime,
+        objectUrl: URL.createObjectURL(file),
+      });
+    }
+
+    if (accepted.length > 0) {
+      setUploadedItems((prev) => [...prev, ...accepted]);
+    }
+
+    if (rejectedNames.length > 0) {
       setErrorMessage(
-        '檔案格式不支援，請選擇 MP3、M4A、WAV、WEBM、OGG、AAC 或 FLAC 音訊檔案。',
+        `以下檔案格式不支援或內容為空，已略過：${rejectedNames.join('、')}（請使用 MP3、M4A、WAV、WEBM、OGG、AAC 或 FLAC）。`,
       );
-      return;
     }
-    if (file.size === 0) {
-      setErrorMessage('選擇的音訊檔案為空，請確認檔案內容。');
-      return;
-    }
-    if (file.size > MAX_AUDIO_BYTES) {
-      setErrorMessage(
-        `檔案大小（${formatByteSize(file.size)}）超過 20 MB 上限，請先裁切分段後再上傳。`,
-      );
-      return;
-    }
-    if (uploadedUrl) URL.revokeObjectURL(uploadedUrl);
-    setUploadedFile(file);
-    setUploadedMime(resolvedMime);
-    setUploadedUrl(URL.createObjectURL(file));
   };
 
-  const activeAudioSource = useMemo(() => {
+  const handleRemoveUploadedItem = (id: string) => {
+    setUploadedItems((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.objectUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  };
+
+  const handleMoveUploadedItem = (index: number, direction: -1 | 1) => {
+    setUploadedItems((prev) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIndex, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleClearUploadedItems = () => {
+    setUploadedItems((prev) => {
+      for (const item of prev) {
+        URL.revokeObjectURL(item.objectUrl);
+      }
+      return [];
+    });
+  };
+
+  const totalUploadedBytes = useMemo(
+    () => uploadedItems.reduce((sum, item) => sum + item.file.size, 0),
+    [uploadedItems],
+  );
+
+  const activeAudioSources = useMemo(() => {
     if (inputTab === 'record' && recordedBlob) {
-      return {
-        blob: recordedBlob,
-        mimeType: recordedMime,
-        label: `現場錄音（${formatDuration(elapsedSeconds)} · ${formatByteSize(recordedBlob.size)}）`,
-        size: recordedBlob.size,
-      };
+      return [
+        {
+          blob: recordedBlob as Blob,
+          mimeType: recordedMime,
+          fileName: `現場錄音-${formatDuration(elapsedSeconds).replace(/:/g, '-')}.webm`,
+          size: recordedBlob.size,
+        },
+      ];
     }
-    if (inputTab === 'upload' && uploadedFile && uploadedMime) {
-      return {
-        blob: uploadedFile,
-        mimeType: uploadedMime,
-        label: `${uploadedFile.name}（${formatByteSize(uploadedFile.size)}）`,
-        size: uploadedFile.size,
-      };
+    if (inputTab === 'upload' && uploadedItems.length > 0) {
+      return uploadedItems.map((item) => ({
+        blob: item.file as Blob,
+        mimeType: item.mimeType,
+        fileName: item.file.name,
+        size: item.file.size,
+      }));
     }
-    return null;
-  }, [
-    inputTab,
-    recordedBlob,
-    recordedMime,
-    elapsedSeconds,
-    uploadedFile,
-    uploadedMime,
-  ]);
+    return [];
+  }, [inputTab, recordedBlob, recordedMime, elapsedSeconds, uploadedItems]);
+
+  const uploadAndTranscribeBlob = async (params: {
+    blob: Blob;
+    mimeType: string;
+    fileName: string;
+    fileIndex: number;
+    totalFiles: number;
+    idToken: string;
+  }): Promise<string> => {
+    const {blob, mimeType, fileName, fileIndex, totalFiles, idToken} = params;
+    const batchTag =
+      totalFiles > 1
+        ? `第 ${fileIndex + 1} / ${totalFiles} 檔「${fileName}」`
+        : `「${fileName}」`;
+
+    setProcessingMessage(`正在準備上傳 ${batchTag}...`);
+    const initRes = await fetch('/api/ai/organize-audio/upload-init', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        siteSlug: activeSiteSlug || undefined,
+        mimeType,
+        fileName,
+      }),
+    });
+    const initData = (await initRes.json().catch(() => ({}))) as {
+      uploadId?: string;
+      error?: string;
+    };
+    if (!initRes.ok || !initData.uploadId) {
+      throw new Error(initData.error || '無法建立音訊上傳作業，請稍後再試。');
+    }
+
+    const uploadId = initData.uploadId;
+    try {
+      const totalSize = Math.max(1, blob.size);
+      let offset = 0;
+      while (offset < blob.size) {
+        const end = Math.min(blob.size, offset + UPLOAD_CHUNK_BYTES);
+        const chunk = blob.slice(offset, end);
+        const pct = Math.min(99, Math.round((offset / totalSize) * 100));
+        setProcessingMessage(
+          `正在上傳 ${batchTag}（${pct}% · ${formatByteSize(end)} / ${formatByteSize(blob.size)}）...`,
+        );
+
+        const chunkParams = new URLSearchParams({uploadId});
+        if (activeSiteSlug) chunkParams.set('siteSlug', activeSiteSlug);
+
+        const chunkRes = await fetch(
+          `/api/ai/organize-audio/upload-chunk?${chunkParams.toString()}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: chunk,
+          },
+        );
+        const chunkData = (await chunkRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!chunkRes.ok) {
+          throw new Error(chunkData.error || `上傳 ${batchTag} 失敗，請重試。`);
+        }
+        offset = end;
+      }
+
+      setProcessingMessage(
+        `正在進行語音轉錄 ${batchTag}（較長音檔可能需要 20 至 90 秒）...`,
+      );
+      const transcribeRes = await fetch(
+        '/api/ai/organize-audio/transcribe-upload',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            uploadId,
+            siteSlug: activeSiteSlug || undefined,
+            scenario,
+            contextHint: contextHint.trim(),
+            fileIndex,
+            totalFiles,
+            fileName,
+          }),
+        },
+      );
+      const transcribeData = (await transcribeRes.json().catch(() => ({}))) as {
+        transcript?: string;
+        error?: string;
+      };
+      if (!transcribeRes.ok || typeof transcribeData.transcript !== 'string') {
+        throw new Error(
+          transcribeData.error || `轉錄 ${batchTag} 時發生錯誤，請稍後再試。`,
+        );
+      }
+      return transcribeData.transcript;
+    } catch (err) {
+      void fetch('/api/ai/organize-audio/upload-abort', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          uploadId,
+          siteSlug: activeSiteSlug || undefined,
+        }),
+      }).catch(() => {});
+      throw err;
+    }
+  };
 
   const runOrganizerApi = async (
     mode: 'transcribe-and-organize' | 'transcribe-only' | 'organize-text',
@@ -699,11 +851,11 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
       return;
     }
 
-    if (mode !== 'organize-text' && !activeAudioSource) {
+    if (mode !== 'organize-text' && activeAudioSources.length === 0) {
       setErrorMessage(
         inputTab === 'record'
           ? '請先完成一段麥克風錄音並按「結束錄音」。'
-          : '請先選擇或拖曳要整理的音訊檔案。',
+          : '請先選擇或拖曳至少一個要整理的音訊檔案。',
       );
       return;
     }
@@ -715,27 +867,51 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
 
     setIsProcessing(true);
     setProcessingMessage(
-      mode === 'transcribe-only'
-        ? '正在進行語音轉錄，請稍候...'
-        : mode === 'organize-text'
-          ? '正在整理逐字稿與歸納重點架構...'
-          : '正在進行語音轉錄與重點整理，長段錄音可能需要 15 至 40 秒...',
+      mode === 'organize-text'
+        ? '正在整理逐字稿與歸納重點架構...'
+        : '正在準備進行語音轉錄...',
     );
 
     try {
       const idToken = await currentUser.getIdToken();
-      let audioBase64: string | undefined;
-      let mimeType: string | undefined;
+      let workingTranscript = transcript.trim();
+      let audioCount = 1;
 
-      if (mode !== 'organize-text' && activeAudioSource) {
-        if (activeAudioSource.size > MAX_AUDIO_BYTES) {
-          throw new Error(
-            '音訊超過 20 MB 限制，請先壓縮或分段後再試。',
+      if (mode !== 'organize-text') {
+        audioCount = activeAudioSources.length;
+        const perFileTranscripts: string[] = [];
+
+        for (let i = 0; i < activeAudioSources.length; i++) {
+          const source = activeAudioSources[i];
+          const text = await uploadAndTranscribeBlob({
+            blob: source.blob,
+            mimeType: source.mimeType,
+            fileName: source.fileName,
+            fileIndex: i,
+            totalFiles: activeAudioSources.length,
+            idToken,
+          });
+          perFileTranscripts.push(
+            activeAudioSources.length > 1
+              ? `【音訊 ${i + 1}：${source.fileName}】\n${text}`
+              : text,
           );
         }
-        audioBase64 = await blobToBase64(activeAudioSource.blob);
-        mimeType = activeAudioSource.mimeType;
+
+        workingTranscript = perFileTranscripts.join('\n\n');
+        setTranscript(workingTranscript);
+
+        if (mode === 'transcribe-only') {
+          setOutputTab('transcript');
+          return;
+        }
       }
+
+      setProcessingMessage(
+        audioCount > 1
+          ? `已完成 ${audioCount} 個音檔轉錄，正在整合生成結構化重點與文章...`
+          : '正在整理逐字稿與歸納重點架構...',
+      );
 
       const response = await fetch('/api/ai/organize-audio', {
         method: 'POST',
@@ -744,13 +920,12 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          mode,
+          mode: 'organize-text',
           scenario,
           contextHint: contextHint.trim(),
           siteSlug: activeSiteSlug || undefined,
-          mimeType,
-          audioBase64,
-          transcript: mode === 'organize-text' ? transcript.trim() : undefined,
+          transcript: workingTranscript,
+          audioCount,
         }),
       });
 
@@ -764,16 +939,10 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
         throw new Error(data.error || '錄音整理服務暫時無法回應，請稍後再試。');
       }
 
-      if (typeof data.transcript === 'string') {
-        setTranscript(data.transcript);
-      }
-
       if (data.organized) {
         setOrganized(data.organized);
         setOutputTab('organized');
         setIsEditingMarkdown(false);
-      } else if (mode === 'transcribe-only') {
-        setOutputTab('transcript');
       }
     } catch (err: unknown) {
       setErrorMessage(
@@ -1097,7 +1266,7 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                   </div>
                 )}
 
-                {/* Input Tab 2: Audio File Upload */}
+                {/* Input Tab 2: Multi-File Audio Upload (No Size Limit) */}
                 {inputTab === 'upload' && (
                   <div className="space-y-3">
                     <div
@@ -1109,13 +1278,14 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       onDrop={(e) => {
                         e.preventDefault();
                         setIsDraggingFile(false);
-                        const file = e.dataTransfer.files?.[0];
-                        if (file) handleSelectAudioFile(file);
+                        if (e.dataTransfer.files?.length) {
+                          handleAddAudioFiles(e.dataTransfer.files);
+                        }
                       }}
                       className={`p-5 rounded-xl border-2 border-dashed text-center space-y-2.5 transition-colors ${
                         isDraggingFile
                           ? 'bg-[#EDF2FA] border-[var(--site-primary)]'
-                          : uploadedFile
+                          : uploadedItems.length > 0
                             ? 'bg-emerald-50/40 border-emerald-300'
                             : 'bg-[#FBF9F5] border-stone-300'
                       }`}
@@ -1123,47 +1293,131 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       <input
                         ref={fileInputRef}
                         type="file"
+                        multiple
                         accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg,.aac,.flac"
                         onChange={(e) => {
-                          const file = e.target.files?.[0];
+                          if (e.target.files?.length) {
+                            handleAddAudioFiles(e.target.files);
+                          }
                           e.target.value = '';
-                          if (file) handleSelectAudioFile(file);
                         }}
                         className="hidden"
                       />
                       <FileAudio className="w-7 h-7 text-[var(--site-primary)] mx-auto" />
                       <div className="space-y-1">
                         <p className="text-xs font-semibold text-stone-800">
-                          {uploadedFile
-                            ? uploadedFile.name
-                            : '拖曳錄音檔至此處，或點擊選擇音訊'}
+                          {uploadedItems.length > 0
+                            ? `已加入 ${uploadedItems.length} 個音訊檔（總計 ${formatByteSize(totalUploadedBytes)}）`
+                            : '拖曳一或多個錄音檔至此處，或點擊選擇音訊'}
                         </p>
                         <p className="text-[11px] text-stone-500">
-                          支援 MP3 · M4A · WAV · WEBM · OGG · AAC（上限 20 MB）
+                          支援 MP3 · M4A · WAV · WEBM · OGG · AAC · FLAC（不限檔案大小，可上傳 2 個以上音檔合併整理）
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={isProcessing}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{uploadedFile ? '更換音訊檔案' : '選擇音訊檔'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] hover:bg-[var(--site-primary-soft)] rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                        >
+                          {uploadedItems.length > 0 ? (
+                            <Plus className="w-3.5 h-3.5" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {uploadedItems.length > 0
+                              ? '繼續新增音訊檔'
+                              : '選擇音訊檔（可複選）'}
+                          </span>
+                        </button>
+                        {uploadedItems.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={handleClearUploadedItems}
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 hover:bg-stone-50 rounded-lg inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>清空全部</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {uploadedUrl && uploadedFile && (
-                      <div className="p-3 rounded-xl bg-[#F7F4EE] border border-stone-200 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs text-stone-700">
-                          <span className="truncate font-medium">
-                            {uploadedFile.name}
-                          </span>
-                          <span className="font-mono-tabular shrink-0 text-stone-500">
-                            {formatByteSize(uploadedFile.size)}
-                          </span>
-                        </div>
-                        <audio controls src={uploadedUrl} className="w-full h-9" />
+                    {uploadedItems.length > 0 && (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                        {uploadedItems.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            className="p-3 rounded-xl bg-[#F7F4EE] border border-stone-200 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs text-stone-700">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="px-1.5 py-0.5 rounded bg-white border border-stone-300 font-mono-tabular text-[11px] font-bold text-stone-800 shrink-0">
+                                  #{idx + 1}
+                                </span>
+                                <span className="truncate font-medium">
+                                  {item.file.name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span className="font-mono-tabular text-stone-500 mr-1">
+                                  {formatByteSize(item.file.size)}
+                                </span>
+                                {uploadedItems.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={isProcessing || idx === 0}
+                                      onClick={() =>
+                                        handleMoveUploadedItem(idx, -1)
+                                      }
+                                      title="上移順序"
+                                      aria-label={`將 ${item.file.name} 上移`}
+                                      className="p-1 text-stone-500 hover:text-stone-900 hover:bg-white rounded disabled:opacity-35"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        isProcessing ||
+                                        idx === uploadedItems.length - 1
+                                      }
+                                      onClick={() =>
+                                        handleMoveUploadedItem(idx, 1)
+                                      }
+                                      title="下移順序"
+                                      aria-label={`將 ${item.file.name} 下移`}
+                                      className="p-1 text-stone-500 hover:text-stone-900 hover:bg-white rounded disabled:opacity-35"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() =>
+                                    handleRemoveUploadedItem(item.id)
+                                  }
+                                  title="移除此音訊"
+                                  aria-label={`移除 ${item.file.name}`}
+                                  className="p-1 text-stone-500 hover:text-red-700 hover:bg-white rounded disabled:opacity-35"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <audio
+                              controls
+                              src={item.objectUrl}
+                              className="w-full h-9"
+                            />
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -1260,7 +1514,9 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                       <button
                         type="button"
                         disabled={
-                          isProcessing || isCurrentlyRecording || !activeAudioSource
+                          isProcessing ||
+                          isCurrentlyRecording ||
+                          activeAudioSources.length === 0
                         }
                         onClick={() => runOrganizerApi('transcribe-and-organize')}
                         className="flex-1 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs transition-colors"
@@ -1271,19 +1527,29 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
                           <Sparkles className="w-4 h-4 shrink-0" />
                         )}
                         <span>
-                          {isProcessing ? '處理中...' : '轉錄並 AI 整理重點'}
+                          {isProcessing
+                            ? '處理中...'
+                            : activeAudioSources.length > 1
+                              ? `合併轉錄並 AI 整理（${activeAudioSources.length} 檔）`
+                              : '轉錄並 AI 整理重點'}
                         </span>
                       </button>
                       <button
                         type="button"
                         disabled={
-                          isProcessing || isCurrentlyRecording || !activeAudioSource
+                          isProcessing ||
+                          isCurrentlyRecording ||
+                          activeAudioSources.length === 0
                         }
                         onClick={() => runOrganizerApi('transcribe-only')}
                         className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-50 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                       >
                         <FileText className="w-3.5 h-3.5 shrink-0" />
-                        <span>僅轉逐字稿</span>
+                        <span>
+                          {activeAudioSources.length > 1
+                            ? '僅合併轉逐字稿'
+                            : '僅轉逐字稿'}
+                        </span>
                       </button>
                     </div>
                   )}
