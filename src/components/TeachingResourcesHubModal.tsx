@@ -490,11 +490,12 @@ export const TeachingResourcesHubModal: React.FC<
       if (!isTeacherAdmin || !onSyncResourcesToMyDrive) return false;
       const hasLocalDoc = Boolean(
         res.resourceUrl &&
-          /^\.?\/assets\//i.test(res.resourceUrl.trim()) &&
+          /^\.?\/(?:src\/)?assets\//i.test(res.resourceUrl.trim()) &&
           !/\.html(?:[?#].*)?$/i.test(res.resourceUrl.trim()),
       );
       const hasLocalCover = Boolean(
-        res.coverImageUrl && /^\.?\/assets\//i.test(res.coverImageUrl.trim()),
+        res.coverImageUrl &&
+          /^\.?\/(?:src\/)?assets\//i.test(res.coverImageUrl.trim()),
       );
       const unsyncedToSheet = hasRemoteResourcesTab && !res.rowIndex;
       return hasLocalDoc || hasLocalCover || unsyncedToSheet;

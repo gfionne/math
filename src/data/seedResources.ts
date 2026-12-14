@@ -343,6 +343,80 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     isPinned: true,
   },
   {
+    id: 'res-google-ai-tools-luo-2026',
+    title: 'Google AI 教學與行政實務研習：Gemini、NotebookLM 與 Vibe Coding',
+    gradeBand: '跨年級通用',
+    resourceType: '研習心得筆記',
+    sourceOrigin: '研習筆記',
+    topicTags: 'AI 融入教學, 數位工具, 跨領域 STEAM, 素養導向',
+    summary:
+      '整理自內湖高中羅玗貞老師主講研習，涵蓋 Gemini 與 NotebookLM 定位差異、PARTS 提示詞框架、Chrome「問問 Gemini」網頁讀屏與程式除錯、AI 幻覺與深偽資安辨識、Google Workspace `@` 串接日曆與 GAS 自動出題建表單、Skills 與 Storybook、Canvas（Vibe Coding）製作教具，以及 NotebookLM 搭配 BananaNL 與 Canva 魔法圖層簡報製作流程。',
+    content: `## 研習整理說明
+
+本次研習由 **內湖高中 羅玗貞 老師** 主講，針對教師在教學與行政上的需求，介紹多項免費的 **Google AI 工具** 與進階應用技巧，包含 **Gemini**、**NotebookLM**、**Google Apps Script（GAS）**、**Canvas（Vibe Coding）** 及相關擴充工具的實務操作。
+
+---
+
+## 重點討論
+
+### 1. Gemini 與 NotebookLM 的定位差異
+* **Gemini**：偏向發散性與創意思考，適合腦力激盪；建議在電腦版 Chrome 瀏覽器登入使用以獲得完整功能（iPadOS 或 App 版功能較受限）。
+* **NotebookLM**：限制 AI 僅依據使用者上傳的檔案或指定網頁進行整理與回答，適合需要嚴謹資料來源的整理與研究工作。
+
+### 2. 提示詞（Prompt）撰寫與 PARTS 框架
+* 與 AI 對話需具體明確且進行多輪互動。可運用 Google 提出的 **PARTS 框架**：
+  * **P（Persona）角色**
+  * **A（Action）行動**（如 5E 教學法）
+  * **R（Recipient）對象**
+  * **T（Topic）主題**
+  * **S（Structure）架構**
+
+### 3. Chrome「問問 Gemini」（Ask Gemini）應用
+* 登入 Chrome 設定檔後可於右上角啟用（部分學校管理員帳號可能未開放），AI 可直接讀取當前網頁畫面並協助處理：
+  * 整理外文新聞重點（如 CNN）、介紹書籍內容或協助比對購物規格（如 PChome 選購筆電）。
+  * 協助資訊課程進行第一層程式除錯（如檢查 C++ 語法漏掉分號或括號），減輕教師逐一檢查的負擔。
+
+### 4. AI 核心能力、幻覺風險與資安提醒
+* AI 最強大的兩大核心能力為 **「辨識」** 與 **「預測」**。
+* AI 仍存在幻覺問題（如錯誤的學校統一編號、誤判旅遊免簽資訊），產出的內容與考題務必經過教師專業查證；同時應避免上傳個人隱私或敏感資料。
+* 順帶宣導 **深偽技術（Deepfake）** 辨識技巧（如請對方在臉前揮手或轉頭觀察破綻）及物聯網資安重要性。
+
+### 5. Google Workspace 整合與自動化教學工具
+* **\`@\` 連結服務**：在 Gemini 設定開啟 Google Workspace 連結後，可使用 \`@\` 呼叫 Google 日曆、Gmail 與雲端硬碟；實作上傳研習海報或學校單月行事曆圖片，自動辨識並匯入 Google 日曆。
+* **Google Apps Script（GAS）生成表單**：上傳教材（如深偽技術宣導 PDF）請 Gemini 產出測驗題目（教師須先審題），再請 AI 撰寫 GAS 程式碼，貼入 Google Apps Script 專案並授權執行，即可自動建立 Google 表單。
+
+### 6. 自訂「技能（Skills）」與「Storybook」
+* **技能（Skills，原 Gem 功能）**：可將高頻率使用的指令打包成專屬小幫手（如符合行政院格式的「公文小幫手」、英文信件、家長回覆或概念圖卡助手），並透過斜線 \`/\` 呼叫使用。
+* **Storybook**：可依教材內容生成十頁的互動有聲故事書（如柯南風格資安故事），並支援匯出 PDF 或圖文檔。
+
+### 7. Vibe Coding（Gemini Canvas）製作教具與互動程式
+* 開啟 Canvas 模式即可透過對話生成網頁互動程式，不須具備深厚程式背景。
+* 講師展示自製的影像處理核心矩陣教具（磨皮、柔焦、浮雕運算視覺化）及馬年紅包刮刮樂；與會老師亦現場實作「斜向拋射實驗室」物理模擬教具與自動分組器。
+* 分享學生透過 Vibe Coding 製作的各類作品（遊戲、飲食抽籤、職棒球員資料庫查詢、NAS 模擬器、複習工具），並強調這有助於教師了解學生興趣並建立情感連結（SEL）。
+
+### 8. NotebookLM 進階簡報製作流程
+* 建立筆記本並匯入資料來源（若網頁受限可另存為 PDF 上傳；務必移除失敗來源），先生成文字報告或摘要，再搭配「工作室」功能產出語音摘要（雙人對話 Podcast）或簡報。
+* 安裝 Chrome 擴充功能 **BananaNL**，可套用多樣化的日系簡報風格提示詞，產出更具美感的簡報。
+* 若須修改下載後的簡報文字，可將投影片存成圖片上傳至 **Canva**，使用「魔法圖層（Magic Layers）」功能將圖文分離後即可編輯文字或修正錯字。
+
+### 9. 結語與教學省思
+* 強調 **「學習都是在情緒層面上進行」**，在 AI 時代下，教師更應扮演「人師」的角色，重視學生情緒連結、團隊合作引導與 STEAM 跨科教學推動。
+
+---
+
+## 待辦事項
+
+1. **與會老師**：練習使用 Gemini \`@\` 連結 Google 日曆匯入活動資訊、利用 GAS 將教材考題自動轉為 Google 表單，以及建立個人常用的「技能（Skills）」。
+2. **與會老師**：使用 Gemini Canvas（Vibe Coding）製作互動程式或教學輔助工具，並將雲端硬碟分享連結貼至 Google Classroom 進行分享。
+3. **與會老師**：至 Chrome 線上應用程式商店安裝「BananaNL」擴充功能，於 NotebookLM 選擇主題生成簡報，並可搭配 Canva 魔法圖層進行後製練習。`,
+    resourceUrl: '',
+    coverImageUrl: '/src/assets/images/google_ai_workshop_cover_1797253188607.jpg',
+    author: 'pes huang',
+    publishedAt: '2026-12-14',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
     id: 'res-geogebra-elementary-collection',
     title: 'GeoGebra 國小數學幾何與分數動態操作精選集',
     gradeBand: '跨年級通用',

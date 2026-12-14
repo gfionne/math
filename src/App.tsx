@@ -270,6 +270,7 @@ const BUILT_IN_MERGED_RESOURCE_IDS = new Set([
   'res-steam-teaching-methods-2026',
   'res-aigc-to-xr-steam-2026',
   'res-steam-science-programming-2026',
+  'res-google-ai-tools-luo-2026',
 ]);
 const BUILT_IN_MERGED_RESOURCES = SEED_TEACHING_RESOURCES.filter((res) =>
   BUILT_IN_MERGED_RESOURCE_IDS.has(res.id),
@@ -4600,7 +4601,7 @@ function MainKnowledgeBaseApp() {
       if (!raw) return false;
       const trimmed = raw.trim();
       return (
-        /^\.?\/assets\//i.test(trimmed) &&
+        /^\.?\/(?:src\/)?assets\//i.test(trimmed) &&
         !/\.html(?:[?#].*)?$/i.test(trimmed)
       );
     };
