@@ -99,6 +99,26 @@
           "type": "string",
           "description": "Subfolder name inside PesMath_Journal_Assets on Google Drive for archived handwritten signatures.",
           "maxLength": 80
+        },
+        "footerTitle": {
+          "type": "string",
+          "description": "Optional custom footer title line (undefined syncs siteTitle | siteSubtitle; empty string hides it).",
+          "maxLength": 240
+        },
+        "footerCopyright": {
+          "type": "string",
+          "description": "Optional custom footer copyright or notice text (empty string hides it).",
+          "maxLength": 240
+        },
+        "footerContactEmail": {
+          "type": "string",
+          "description": "Optional custom footer contact email or contact line (empty string hides it).",
+          "maxLength": 160
+        },
+        "footerExtraNote": {
+          "type": "string",
+          "description": "Optional extra multi-line footer note text.",
+          "maxLength": 500
         }
       },
       "required": [
@@ -871,6 +891,26 @@
           "type": "string",
           "description": "Subfolder name in the teacher's Google Drive for archived signatures.",
           "maxLength": 80
+        },
+        "footerTitle": {
+          "type": "string",
+          "description": "Optional custom footer title line for the personal teacher site.",
+          "maxLength": 240
+        },
+        "footerCopyright": {
+          "type": "string",
+          "description": "Optional custom footer notice or copyright text for the personal teacher site.",
+          "maxLength": 240
+        },
+        "footerContactEmail": {
+          "type": "string",
+          "description": "Optional contact email or contact line for the personal teacher site footer.",
+          "maxLength": 160
+        },
+        "footerExtraNote": {
+          "type": "string",
+          "description": "Optional extra multi-line footer note text for the personal teacher site.",
+          "maxLength": 500
         },
         "createdAt": {
           "type": "string",

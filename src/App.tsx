@@ -18,6 +18,7 @@ import {
   Clock,
   Copy,
   Download,
+  Edit3,
   ExternalLink,
   FileDown,
   Globe,
@@ -554,6 +555,7 @@ function MainKnowledgeBaseApp() {
   });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<DrawerTab>('sheets');
+  const [drawerFocusSection, setDrawerFocusSection] = useState<'footer' | null>(null);
   const [postEditorState, setPostEditorState] = useState<{
     isOpen: boolean;
     initialPost: JournalPost | null;
@@ -870,6 +872,10 @@ function MainKnowledgeBaseApp() {
       signatureSheetId: activeTeacherSite.signatureSheetId,
       signatureSheetTabName: activeTeacherSite.signatureSheetTabName,
       signatureDriveFolderName: activeTeacherSite.signatureDriveFolderName,
+      footerTitle: activeTeacherSite.footerTitle,
+      footerCopyright: activeTeacherSite.footerCopyright,
+      footerContactEmail: activeTeacherSite.footerContactEmail,
+      footerExtraNote: activeTeacherSite.footerExtraNote,
     });
     setClassBoardTabName(
       activeTeacherSite.classBoardTabName || DEFAULT_CLASS_BOARD_TAB_NAME,
@@ -2003,6 +2009,10 @@ function MainKnowledgeBaseApp() {
           signatureSheetId: cloudCfg.signatureSheetId,
           signatureSheetTabName: cloudCfg.signatureSheetTabName,
           signatureDriveFolderName: cloudCfg.signatureDriveFolderName,
+          footerTitle: cloudCfg.footerTitle,
+          footerCopyright: cloudCfg.footerCopyright,
+          footerContactEmail: cloudCfg.footerContactEmail,
+          footerExtraNote: cloudCfg.footerExtraNote,
         });
 
         if (cloudCfg.hiddenOfficialAssetIds !== undefined) {
@@ -3467,6 +3477,10 @@ function MainKnowledgeBaseApp() {
           signatureSheetId: mergedSettings.signatureSheetId,
           signatureSheetTabName: mergedSettings.signatureSheetTabName,
           signatureDriveFolderName: mergedSettings.signatureDriveFolderName,
+          footerTitle: mergedSettings.footerTitle,
+          footerCopyright: mergedSettings.footerCopyright,
+          footerContactEmail: mergedSettings.footerContactEmail,
+          footerExtraNote: mergedSettings.footerExtraNote,
         });
         return {
           success: true,
@@ -3737,6 +3751,10 @@ function MainKnowledgeBaseApp() {
               autoDynamicTitle: nextSettings.autoDynamicTitle,
               autoTitleFromSheet: nextSettings.autoTitleFromSheet,
               lockedCategories: nextSettings.lockedCategories ?? [],
+              footerTitle: nextSettings.footerTitle,
+              footerCopyright: nextSettings.footerCopyright,
+              footerContactEmail: nextSettings.footerContactEmail,
+              footerExtraNote: nextSettings.footerExtraNote,
             });
           } else if (!isPersonalSite) {
             void saveSiteConfig({
@@ -5370,7 +5388,10 @@ function MainKnowledgeBaseApp() {
     });
   };
 
-  const openDrawer = (tab: DrawerTab) => {
+  const openDrawer = (
+    tab: DrawerTab,
+    focusSection: 'footer' | null = null,
+  ) => {
     if (isPersonalSite && !isCurrentUserSiteOwner) {
       setSyncError('僅此個人網站的申請教師本人可開啟後台管理。');
       return;
@@ -5384,6 +5405,7 @@ function MainKnowledgeBaseApp() {
       return;
     }
     setDrawerInitialTab(tab);
+    setDrawerFocusSection(focusSection);
     setIsDrawerOpen(true);
   };
 
@@ -6516,46 +6538,106 @@ function MainKnowledgeBaseApp() {
               </section>
             </>
           }
-          bottomFooterSlot={
+          bottomFooterSlot={(() => {
+            const autoFooterTitle = [
+              siteSettings.siteTitle,
+              siteSettings.siteSubtitle,
+            ]
+              .filter(Boolean)
+              .join(' | ');
+            const resolvedFooterTitle =
+              siteSettings.footerTitle !== undefined
+                ? siteSettings.footerTitle.trim()
+                : autoFooterTitle;
+            const defaultFooterCopyright =
+              isPersonalSite && activeTeacherSite
+                ? `${activeTeacherSite.ownerName} 老師個人教學空間 · 資料儲存於教師專屬 Google Sheet`
+                : `© ${new Date().getFullYear()} pes 版權所有 · All Rights Reserved.`;
+            const resolvedFooterCopyright =
+              siteSettings.footerCopyright !== undefined
+                ? siteSettings.footerCopyright.trim()
+                : defaultFooterCopyright;
+            const resolvedFooterEmail =
+              siteSettings.footerContactEmail !== undefined
+                ? siteSettings.footerContactEmail.trim()
+                : isPersonalSite
+                  ? ''
+                  : 'pes@hmes.tp.edu.tw';
+            const resolvedFooterExtra = (
+              siteSettings.footerExtraNote ?? ''
+            ).trim();
+
+            return (
             <footer
               style={{borderRadius: 'var(--site-panel-radius)'}}
               className="border border-[var(--site-border)] bg-[var(--site-surface)] px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[var(--site-ink-muted)] transition-colors duration-200"
             >
-              <div className="space-y-1">
-                <div className="font-editorial text-sm font-semibold text-[var(--site-ink)]">
-                  {siteSettings.siteTitle} | {siteSettings.siteSubtitle}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  {isPersonalSite && activeTeacherSite ? (
-                    <>
-                      <span>
-                        {activeTeacherSite.ownerName} 老師個人教學空間 · 資料儲存於教師專屬 Google Sheet
-                      </span>
-                      <span className="text-[var(--site-border)]" aria-hidden="true">|</span>
-                      <button
-                        type="button"
-                        onClick={() => navigateToSite(null)}
-                        className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline underline-offset-2 transition-colors"
-                      >
-                        返回
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span>© {new Date().getFullYear()} pes 版權所有 · All Rights Reserved.</span>
-                      <span className="text-[var(--site-border)]" aria-hidden="true">|</span>
-                      <span>
-                        聯絡信箱：
-                        <a
-                          href="mailto:pes@hmes.tp.edu.tw"
-                          className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline decoration-[var(--site-border)] hover:decoration-[var(--site-primary-text)] underline-offset-2 transition-colors"
+              <div className="space-y-1 min-w-0">
+                {resolvedFooterTitle && (
+                  <div className="font-editorial text-sm font-semibold text-[var(--site-ink)] break-words">
+                    {resolvedFooterTitle}
+                  </div>
+                )}
+                {(resolvedFooterCopyright ||
+                  resolvedFooterEmail ||
+                  (isPersonalSite && activeTeacherSite)) && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {resolvedFooterCopyright && (
+                      <span>{resolvedFooterCopyright}</span>
+                    )}
+                    {resolvedFooterCopyright &&
+                      (resolvedFooterEmail ||
+                        (isPersonalSite && activeTeacherSite)) && (
+                        <span
+                          className="text-[var(--site-border)]"
+                          aria-hidden="true"
                         >
-                          pes@hmes.tp.edu.tw
-                        </a>
+                          |
+                        </span>
+                      )}
+                    {resolvedFooterEmail && (
+                      <span>
+                        {resolvedFooterEmail.includes('@') ? (
+                          <>
+                            聯絡信箱：
+                            <a
+                              href={`mailto:${resolvedFooterEmail}`}
+                              className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline decoration-[var(--site-border)] hover:decoration-[var(--site-primary-text)] underline-offset-2 transition-colors"
+                            >
+                              {resolvedFooterEmail}
+                            </a>
+                          </>
+                        ) : (
+                          resolvedFooterEmail
+                        )}
                       </span>
-                    </>
-                  )}
-                </div>
+                    )}
+                    {isPersonalSite && activeTeacherSite && (
+                      <>
+                        {resolvedFooterEmail && (
+                          <span
+                            className="text-[var(--site-border)]"
+                            aria-hidden="true"
+                          >
+                            |
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => navigateToSite(null)}
+                          className="text-[var(--site-ink-secondary)] hover:text-[var(--site-primary-text)] underline underline-offset-2 transition-colors"
+                        >
+                          返回
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {resolvedFooterExtra && (
+                  <div className="text-xs text-[var(--site-ink-muted)] whitespace-pre-line leading-relaxed pt-0.5">
+                    {resolvedFooterExtra}
+                  </div>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 {!isPersonalSite && isSchoolAuthorized && !mySite && (
@@ -6617,6 +6699,16 @@ function MainKnowledgeBaseApp() {
                   <QrCode className="w-3.5 h-3.5" />
                   <span>網頁 QR</span>
                 </button>
+                {canManageCurrentSite && (
+                  <button
+                    type="button"
+                    onClick={() => openDrawer('settings', 'footer')}
+                    className="inline-flex items-center gap-1.5 text-[var(--site-primary-text)] hover:underline font-medium transition-colors"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>編輯頁尾文字</span>
+                  </button>
+                )}
                 {canEditCurrentSiteSheets || canManageCurrentSite ? (
                   <>
                     <button
@@ -6658,7 +6750,8 @@ function MainKnowledgeBaseApp() {
                 )}
               </div>
             </footer>
-          }
+            );
+          })()}
             isDarkTemplate={activeTemplateDef.isDark}
             posts={posts}
             filteredPosts={filteredPosts}
@@ -6934,9 +7027,11 @@ function MainKnowledgeBaseApp() {
       <SheetsCmsDrawer
         isOpen={isDrawerOpen}
         initialTab={drawerInitialTab}
+        focusSection={drawerFocusSection}
         onClose={() => {
           setPreviewPrimaryColor(null);
           setPreviewSiteTemplate(null);
+          setDrawerFocusSection(null);
           setIsDrawerOpen(false);
         }}
         user={user}

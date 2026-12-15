@@ -337,6 +337,10 @@ const rawConfig = siteConfig as Partial<{
   autoTitleFromSheet: boolean;
   lockedCategories: string[];
   lockedNavOptions: string[];
+  footerTitle?: string;
+  footerCopyright?: string;
+  footerContactEmail?: string;
+  footerExtraNote?: string;
 }>;
 
 /**
@@ -375,6 +379,10 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   lockedNavOptions: Array.isArray(rawConfig.lockedNavOptions)
     ? rawConfig.lockedNavOptions
     : DEFAULT_SITE_SETTINGS.lockedNavOptions,
+  ...(rawConfig.footerTitle !== undefined ? {footerTitle: rawConfig.footerTitle} : {}),
+  ...(rawConfig.footerCopyright !== undefined ? {footerCopyright: rawConfig.footerCopyright} : {}),
+  ...(rawConfig.footerContactEmail !== undefined ? {footerContactEmail: rawConfig.footerContactEmail} : {}),
+  ...(rawConfig.footerExtraNote !== undefined ? {footerExtraNote: rawConfig.footerExtraNote} : {}),
 };
 
 export const BUNDLED_SITE_CONFIG = {
@@ -396,6 +404,10 @@ export interface SaveSiteConfigPayload {
   autoTitleFromSheet?: boolean;
   lockedCategories?: string[];
   lockedNavOptions?: string[];
+  footerTitle?: string;
+  footerCopyright?: string;
+  footerContactEmail?: string;
+  footerExtraNote?: string;
 }
 
 /**
@@ -438,6 +450,18 @@ export async function saveSiteConfig(
       payload.lockedCategories ?? INITIAL_SITE_SETTINGS.lockedCategories ?? [],
     lockedNavOptions:
       payload.lockedNavOptions ?? INITIAL_SITE_SETTINGS.lockedNavOptions ?? [],
+    ...(payload.footerTitle !== undefined
+      ? {footerTitle: payload.footerTitle.trim()}
+      : {}),
+    ...(payload.footerCopyright !== undefined
+      ? {footerCopyright: payload.footerCopyright.trim()}
+      : {}),
+    ...(payload.footerContactEmail !== undefined
+      ? {footerContactEmail: payload.footerContactEmail.trim()}
+      : {}),
+    ...(payload.footerExtraNote !== undefined
+      ? {footerExtraNote: payload.footerExtraNote.trim()}
+      : {}),
   };
 
   try {

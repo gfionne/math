@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   limit,
@@ -279,6 +280,18 @@ function mapDocToTeacherSiteConfig(
             .trim()
             .slice(0, 80),
         }
+      : {}),
+    ...(typeof d.footerTitle === 'string'
+      ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
+      : {}),
+    ...(typeof d.footerCopyright === 'string'
+      ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
+      : {}),
+    ...(typeof d.footerContactEmail === 'string'
+      ? {footerContactEmail: d.footerContactEmail.trim().slice(0, 160)}
+      : {}),
+    ...(typeof d.footerExtraNote === 'string'
+      ? {footerExtraNote: d.footerExtraNote.trim().slice(0, 500)}
       : {}),
     createdAtMs: toTimestampMs(d.createdAt),
     updatedAtMs: toTimestampMs(d.updatedAt),
@@ -965,6 +978,22 @@ export async function saveTeacherSiteConfig(
       80,
     );
   }
+  payload.footerTitle =
+    config.footerTitle !== undefined
+      ? truncateChars(config.footerTitle, 240)
+      : deleteField();
+  payload.footerCopyright =
+    config.footerCopyright !== undefined
+      ? truncateChars(config.footerCopyright, 240)
+      : deleteField();
+  payload.footerContactEmail =
+    config.footerContactEmail !== undefined
+      ? truncateChars(config.footerContactEmail, 160)
+      : deleteField();
+  payload.footerExtraNote =
+    config.footerExtraNote !== undefined
+      ? truncateChars(config.footerExtraNote, 500)
+      : deleteField();
 
   try {
     await updateDoc(doc(db, TEACHER_SITES_COLLECTION, siteSlug), payload);

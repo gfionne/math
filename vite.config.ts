@@ -257,6 +257,18 @@ export default defineConfig(() => {
                     typeof parsed.autoTitleFromSheet === 'boolean'
                       ? parsed.autoTitleFromSheet
                       : existing.autoTitleFromSheet ?? true,
+                  ...(parsed.footerTitle !== undefined
+                    ? {footerTitle: String(parsed.footerTitle).trim().slice(0, 240)}
+                    : {}),
+                  ...(parsed.footerCopyright !== undefined
+                    ? {footerCopyright: String(parsed.footerCopyright).trim().slice(0, 240)}
+                    : {}),
+                  ...(parsed.footerContactEmail !== undefined
+                    ? {footerContactEmail: String(parsed.footerContactEmail).trim().slice(0, 160)}
+                    : {}),
+                  ...(parsed.footerExtraNote !== undefined
+                    ? {footerExtraNote: String(parsed.footerExtraNote).trim().slice(0, 500)}
+                    : {}),
                 };
 
                 const content = JSON.stringify(nextConfig, null, 2) + '\n';

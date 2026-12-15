@@ -256,6 +256,18 @@ export function subscribeSharedSiteConfig(
                 .slice(0, 80),
             }
           : {}),
+        ...(typeof d.footerTitle === 'string'
+          ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
+          : {}),
+        ...(typeof d.footerCopyright === 'string'
+          ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
+          : {}),
+        ...(typeof d.footerContactEmail === 'string'
+          ? {footerContactEmail: d.footerContactEmail.trim().slice(0, 160)}
+          : {}),
+        ...(typeof d.footerExtraNote === 'string'
+          ? {footerExtraNote: d.footerExtraNote.trim().slice(0, 500)}
+          : {}),
       };
       writeCachedSharedSiteConfig(nextConfig);
       onUpdate(nextConfig);
@@ -360,6 +372,20 @@ export async function saveSharedSiteConfig(
     payload.signatureDriveFolderName = String(config.signatureDriveFolderName)
       .trim()
       .slice(0, 80);
+  }
+  if (config.footerTitle !== undefined) {
+    payload.footerTitle = String(config.footerTitle).trim().slice(0, 240);
+  }
+  if (config.footerCopyright !== undefined) {
+    payload.footerCopyright = String(config.footerCopyright).trim().slice(0, 240);
+  }
+  if (config.footerContactEmail !== undefined) {
+    payload.footerContactEmail = String(config.footerContactEmail)
+      .trim()
+      .slice(0, 160);
+  }
+  if (config.footerExtraNote !== undefined) {
+    payload.footerExtraNote = String(config.footerExtraNote).trim().slice(0, 500);
   }
 
   writeCachedSharedSiteConfig(config);

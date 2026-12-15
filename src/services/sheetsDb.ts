@@ -904,6 +904,18 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
     } else if (rawKey === 'autotitlefromsheet') {
       parsed.autoTitleFromSheet = parseBool(rawVal);
       hasAny = true;
+    } else if (rawKey === 'footertitle' || rawKey === '頁尾標題') {
+      parsed.footerTitle = rawVal;
+      hasAny = true;
+    } else if (rawKey === 'footercopyright' || rawKey === '頁尾版權' || rawKey === '頁尾說明') {
+      parsed.footerCopyright = rawVal;
+      hasAny = true;
+    } else if (rawKey === 'footercontactemail' || rawKey === '頁尾信箱' || rawKey === '聯絡信箱') {
+      parsed.footerContactEmail = rawVal;
+      hasAny = true;
+    } else if (rawKey === 'footerextranote' || rawKey === '頁尾補充' || rawKey === '頁尾備註') {
+      parsed.footerExtraNote = rawVal;
+      hasAny = true;
     }
   }
 
@@ -1069,6 +1081,18 @@ export async function saveSiteSettingsToSheet(
     ],
     ['autoDynamicTitle', settings.autoDynamicTitle ? 'TRUE' : 'FALSE'],
     ['autoTitleFromSheet', settings.autoTitleFromSheet ? 'TRUE' : 'FALSE'],
+    ...(settings.footerTitle !== undefined
+      ? [['footerTitle', settings.footerTitle]]
+      : []),
+    ...(settings.footerCopyright !== undefined
+      ? [['footerCopyright', settings.footerCopyright]]
+      : []),
+    ...(settings.footerContactEmail !== undefined
+      ? [['footerContactEmail', settings.footerContactEmail]]
+      : []),
+    ...(settings.footerExtraNote !== undefined
+      ? [['footerExtraNote', settings.footerExtraNote]]
+      : []),
   ];
 
   const range = encodeURIComponent(`${escapeA1SheetName(targetTabName)}!A1:B${rows.length}`);

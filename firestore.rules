@@ -111,7 +111,11 @@ service cloud.firestore {
         'signatureStorageTarget',
         'signatureSheetId',
         'signatureSheetTabName',
-        'signatureDriveFolderName'
+        'signatureDriveFolderName',
+        'footerTitle',
+        'footerCopyright',
+        'footerContactEmail',
+        'footerExtraNote'
       ]) &&
       data.spreadsheetId is string && data.spreadsheetId.size() <= 200 &&
       data.tabName is string && data.tabName.size() >= 1 && data.tabName.size() <= 100 &&
@@ -175,6 +179,22 @@ service cloud.firestore {
       (!('signatureDriveFolderName' in data) || (
         data.signatureDriveFolderName is string &&
         data.signatureDriveFolderName.size() <= 80
+      )) &&
+      (!('footerTitle' in data) || (
+        data.footerTitle is string &&
+        data.footerTitle.size() <= 240
+      )) &&
+      (!('footerCopyright' in data) || (
+        data.footerCopyright is string &&
+        data.footerCopyright.size() <= 240
+      )) &&
+      (!('footerContactEmail' in data) || (
+        data.footerContactEmail is string &&
+        data.footerContactEmail.size() <= 160
+      )) &&
+      (!('footerExtraNote' in data) || (
+        data.footerExtraNote is string &&
+        data.footerExtraNote.size() <= 500
       ));
     }
 
@@ -280,6 +300,10 @@ service cloud.firestore {
         'signatureSheetId',
         'signatureSheetTabName',
         'signatureDriveFolderName',
+        'footerTitle',
+        'footerCopyright',
+        'footerContactEmail',
+        'footerExtraNote',
         'createdAt',
         'updatedAt',
         'updatedByUid'
@@ -339,6 +363,22 @@ service cloud.firestore {
       (!('signatureDriveFolderName' in data) || (
         data.signatureDriveFolderName is string &&
         data.signatureDriveFolderName.size() <= 80
+      )) &&
+      (!('footerTitle' in data) || (
+        data.footerTitle is string &&
+        data.footerTitle.size() <= 240
+      )) &&
+      (!('footerCopyright' in data) || (
+        data.footerCopyright is string &&
+        data.footerCopyright.size() <= 240
+      )) &&
+      (!('footerContactEmail' in data) || (
+        data.footerContactEmail is string &&
+        data.footerContactEmail.size() <= 160
+      )) &&
+      (!('footerExtraNote' in data) || (
+        data.footerExtraNote is string &&
+        data.footerExtraNote.size() <= 500
       )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
@@ -775,7 +815,11 @@ service cloud.firestore {
           'signatureStorageTarget',
           'signatureSheetId',
           'signatureSheetTabName',
-          'signatureDriveFolderName'
+          'signatureDriveFolderName',
+          'footerTitle',
+          'footerCopyright',
+          'footerContactEmail',
+          'footerExtraNote'
         ]);
 
       allow delete: if false;
@@ -1278,6 +1322,10 @@ service cloud.firestore {
               'signatureSheetId',
               'signatureSheetTabName',
               'signatureDriveFolderName',
+              'footerTitle',
+              'footerCopyright',
+              'footerContactEmail',
+              'footerExtraNote',
               'updatedAt',
               'updatedByUid'
             ])
@@ -1305,6 +1353,10 @@ service cloud.firestore {
               'signatureSheetId',
               'signatureSheetTabName',
               'signatureDriveFolderName',
+              'footerTitle',
+              'footerCopyright',
+              'footerContactEmail',
+              'footerExtraNote',
               'updatedAt',
               'updatedByUid'
             ])

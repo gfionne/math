@@ -84,6 +84,10 @@ export interface SiteSettings {
   signatureSheetId?: string;
   signatureSheetTabName?: string;
   signatureDriveFolderName?: string;
+  footerTitle?: string;
+  footerCopyright?: string;
+  footerContactEmail?: string;
+  footerExtraNote?: string;
 }
 
 export type ResourceGradeBand =
