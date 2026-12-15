@@ -388,7 +388,16 @@ async function fetchInteractiveTopicsGvizByTabName(
   const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
     spreadsheetId,
   )}/gviz/tq?tqx=out:json&headers=1&sheet=${encodeURIComponent(sheetName)}`;
-  const res = await fetch(url, {cache: 'no-store'});
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  let res: Response;
+  try {
+    res = await fetch(url, {cache: 'no-store', signal: controller.signal});
+  } catch {
+    return {hasTab: false, topics: []};
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     return {hasTab: false, topics: []};
   }

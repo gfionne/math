@@ -104,8 +104,11 @@ interface SheetsCmsDrawerProps {
   syncError: string | null;
   posts: JournalPost[];
   onCreateNewSheet: (withSeed?: boolean) => void;
-  onConnectSheetApi: (spreadsheetIdOrUrl: string) => void;
-  onConnectPublicSheet: (spreadsheetIdOrUrl: string, tabName?: string) => void;
+  onConnectSheetApi: (spreadsheetIdOrUrl: string) => Promise<void> | void;
+  onConnectPublicSheet: (
+    spreadsheetIdOrUrl: string,
+    tabName?: string,
+  ) => Promise<void> | void;
   onSwitchSheetTab: (tabName: string) => void;
   onRefreshSync: () => void;
   onResetToSeed: () => void;
@@ -248,6 +251,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [publicTabInput, setPublicTabInput] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [connectingMode, setConnectingMode] = useState<'api' | 'public' | null>(
+    null,
+  );
+  const [sheetActionError, setSheetActionError] = useState<string | null>(null);
 
   // RSS / Blogger import state
   const [rssUrl, setRssUrl] = useState('');
@@ -525,10 +532,47 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     reader.readAsText(file);
   };
 
+  const handleConnectApiClick = async () => {
+    const id = extractSpreadsheetId(sheetInput);
+    if (!id) {
+      setSheetActionError('請先輸入 Google Sheet 網址或試算表 ID，再進行連線。');
+      document.getElementById('sheet-id-input')?.focus();
+      return;
+    }
+    setSheetActionError(null);
+    setConnectingMode('api');
+    try {
+      await onConnectSheetApi(id);
+    } finally {
+      setConnectingMode(null);
+    }
+  };
+
+  const handleConnectPublicClick = async () => {
+    const id = extractSpreadsheetId(sheetInput);
+    if (!id) {
+      setSheetActionError('請先輸入 Google Sheet 網址或試算表 ID，再進行連線。');
+      document.getElementById('sheet-id-input')?.focus();
+      return;
+    }
+    setSheetActionError(null);
+    setConnectingMode('public');
+    try {
+      await onConnectPublicSheet(id, publicTabInput.trim() || undefined);
+    } finally {
+      setConnectingMode(null);
+    }
+  };
+
   const handleSaveToSiteConfig = async () => {
     const targetId =
       activeSpreadsheetId || extractSpreadsheetId(sheetInput);
-    if (!targetId) return;
+    if (!targetId) {
+      setSheetActionError('請先輸入或連線一個 Google Sheet，再設為兩端預設試算表。');
+      document.getElementById('sheet-id-input')?.focus();
+      return;
+    }
+    setSheetActionError(null);
     const targetTab =
       sheetMeta?.activeTab || publicTabInput.trim() || currentConfigTab || 'Posts';
 
@@ -637,6 +681,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   };
 
   const handleFetchRss = async () => {
+    if (!rssUrl.trim()) {
+      setRssError('請先輸入 Blogger / RSS Feed 網址。');
+      return;
+    }
     setIsFetchingRss(true);
     setRssError(null);
     try {
@@ -650,6 +698,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   };
 
   const handleParseXmlFallback = () => {
+    if (!rssXmlFallback.trim()) {
+      setRssError('請先貼上 RSS / Atom XML 原始碼內容。');
+      return;
+    }
     setRssError(null);
     try {
       const res = parseRssOrAtomXml(rssXmlFallback);
@@ -987,8 +1039,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => onCreateNewSheet(false)}
-                        disabled={isSyncing}
-                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                       >
                         <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
                         <span>建立空白試算表（從零開始）</span>
@@ -996,8 +1047,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => onCreateNewSheet(true)}
-                        disabled={isSyncing}
-                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                       >
                         <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
                         <span>建立含示範文章試算表</span>
@@ -1018,6 +1068,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   </p>
                 </div>
 
+                {sheetActionError && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
+                    {sheetActionError}
+                  </div>
+                )}
+
                 <div className="space-y-3">
                   <div>
                     <label
@@ -1030,7 +1086,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       id="sheet-id-input"
                       type="text"
                       value={sheetInput}
-                      onChange={(e) => setSheetInput(e.target.value)}
+                      onChange={(e) => {
+                        setSheetInput(e.target.value);
+                        if (sheetActionError) setSheetActionError(null);
+                      }}
                       placeholder="https://docs.google.com/spreadsheets/d/... 或試算表 ID"
                       className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                     />
@@ -1057,27 +1116,30 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       {hasAccessToken && (
                         <button
                           type="button"
-                          onClick={() =>
-                            onConnectSheetApi(extractSpreadsheetId(sheetInput))
-                          }
-                          disabled={!sheetInput.trim() || isSyncing}
-                          className="flex-1 px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-300 transition-colors whitespace-nowrap shrink-0"
+                          onClick={() => void handleConnectApiClick()}
+                          disabled={connectingMode === 'api'}
+                          className="flex-1 px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
                         >
-                          API 讀寫連線
+                          {connectingMode === 'api' && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          )}
+                          <span>
+                            {connectingMode === 'api' ? '連線中...' : 'API 讀寫連線'}
+                          </span>
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() =>
-                          onConnectPublicSheet(
-                            extractSpreadsheetId(sheetInput),
-                            publicTabInput.trim() || undefined,
-                          )
-                        }
-                        disabled={!sheetInput.trim() || isSyncing}
-                        className="flex-1 px-3.5 py-2 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                        onClick={() => void handleConnectPublicClick()}
+                        disabled={connectingMode === 'public'}
+                        className="flex-1 px-3.5 py-2 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70 disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
                       >
-                        公開唯讀連線
+                        {connectingMode === 'public' && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        )}
+                        <span>
+                          {connectingMode === 'public' ? '連線中...' : '公開唯讀連線'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -1265,8 +1327,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={handleSaveToSiteConfig}
-                        disabled={isSavingConfig || (!activeSpreadsheetId && !sheetInput.trim())}
-                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
+                        disabled={isSavingConfig}
+                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-75 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
                       >
                         <Save className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -1320,8 +1382,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={handleFetchRss}
-                    disabled={isFetchingRss || !rssUrl.trim()}
-                    className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug shrink-0"
+                    disabled={isFetchingRss}
+                    className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-75 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug shrink-0"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${
@@ -1357,8 +1419,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       <button
                         type="button"
                         onClick={handleParseXmlFallback}
-                        disabled={!rssXmlFallback.trim()}
-                        className="px-3.5 py-1.5 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70 disabled:opacity-50"
+                        className="px-3.5 py-1.5 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70"
                       >
                         解析 XML 內容
                       </button>
@@ -1481,9 +1542,15 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </span>
                     <button
                       type="button"
-                      disabled={rssPostsToImport.length === 0 || isSyncing}
-                      onClick={() => onBatchImportPosts(rssPostsToImport)}
-                      className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:bg-stone-400 transition-colors text-center leading-snug shrink-0"
+                      onClick={() => {
+                        if (rssPostsToImport.length === 0) {
+                          setRssError('請先勾選至少一篇要匯入的文章。');
+                          return;
+                        }
+                        setRssError(null);
+                        onBatchImportPosts(rssPostsToImport);
+                      }}
+                      className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors text-center leading-snug shrink-0"
                     >
                       {dataSourceMode === 'sheets-api'
                         ? `批次寫入 Google Sheet (${rssPostsToImport.length} 篇)`
@@ -2688,8 +2755,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => onSyncSettingsToSheet(settingsDraft)}
-                      disabled={isSyncing}
-                      className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
+                      className="w-full sm:w-auto max-w-full px-4 py-2.5 sm:py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
                     >
                       <Sheet className="w-3.5 h-3.5 shrink-0" />
                       <span>同時寫入 Google Sheet（Settings 分頁）</span>

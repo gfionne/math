@@ -1685,10 +1685,14 @@ function MainKnowledgeBaseApp() {
         classBoardTab?: string;
         fallbackPosts?: JournalPost[];
         fallbackClassBoard?: ClassBoardItem[];
+        silentBackground?: boolean;
       },
     ) => {
       if (!spreadsheetId) return;
-      setIsSyncing(true);
+      const trackForegroundSync = !options?.silentBackground;
+      if (trackForegroundSync) {
+        setIsSyncing(true);
+      }
       setSyncError(null);
       try {
         const preferredAssessTab =
@@ -1748,7 +1752,9 @@ function MainKnowledgeBaseApp() {
         }
         setSyncError(err?.message || '讀取公開試算表失敗。');
       } finally {
-        setIsSyncing(false);
+        if (trackForegroundSync) {
+          setIsSyncing(false);
+        }
       }
     },
     [
@@ -1822,16 +1828,18 @@ function MainKnowledgeBaseApp() {
 
     const sheetParam = params.get('sheet');
     if (sheetParam) {
-      void loadPublicSheet(sheetParam);
+      void loadPublicSheet(sheetParam, undefined, {silentBackground: true});
     } else if (DEFAULT_PUBLIC_SHEET_ID) {
-      void loadPublicSheet(DEFAULT_PUBLIC_SHEET_ID, DEFAULT_PUBLIC_SHEET_TAB);
+      void loadPublicSheet(DEFAULT_PUBLIC_SHEET_ID, DEFAULT_PUBLIC_SHEET_TAB, {
+        silentBackground: true,
+      });
     } else {
       const savedSheetId = localStorage.getItem(PUBLIC_SHEET_STORAGE_KEY);
       if (
         savedSheetId &&
         savedSheetId !== '1TYrCzrvZgxwd9nxygksgpUOSJVRb1L3aXCxtDIo4_4E'
       ) {
-        void loadPublicSheet(savedSheetId);
+        void loadPublicSheet(savedSheetId, undefined, {silentBackground: true});
       } else if (savedSheetId === '1TYrCzrvZgxwd9nxygksgpUOSJVRb1L3aXCxtDIo4_4E') {
         localStorage.removeItem(PUBLIC_SHEET_STORAGE_KEY);
       }
@@ -1877,7 +1885,6 @@ function MainKnowledgeBaseApp() {
 
     if (token) {
       void (async () => {
-        setIsSyncing(true);
         setSyncError(null);
         try {
           const meta = await fetchSpreadsheetMeta(targetId, token);
@@ -1931,9 +1938,8 @@ function MainKnowledgeBaseApp() {
             classBoardTab: cbTab,
             fallbackPosts: starterPosts,
             fallbackClassBoard: starterCb,
+            silentBackground: true,
           });
-        } finally {
-          setIsSyncing(false);
         }
       })();
     } else {
@@ -1942,6 +1948,7 @@ function MainKnowledgeBaseApp() {
         classBoardTab: cbTab,
         fallbackPosts: starterPosts,
         fallbackClassBoard: starterCb,
+        silentBackground: true,
       });
     }
   }, [
@@ -2796,14 +2803,18 @@ function MainKnowledgeBaseApp() {
     }
   };
 
-  const handleRefreshSync = async () => {
+  const handleRefreshSync = async (silentBackground: boolean = false) => {
     if (dataSourceMode === 'sheets-api' && sheetMeta) {
       const token = getAccessToken();
       if (!token) {
-        setSyncError('授權工作階段已過期，請重新登入 Google。');
+        if (!silentBackground) {
+          setSyncError('授權工作階段已過期，請重新登入 Google。');
+        }
         return;
       }
-      setIsSyncing(true);
+      if (!silentBackground) {
+        setIsSyncing(true);
+      }
       setSyncError(null);
       try {
         const foundCbTab = findClassBoardTab(sheetMeta.tabs, classBoardTabName);
@@ -2870,16 +2881,19 @@ function MainKnowledgeBaseApp() {
           clearAccessToken();
           setHasAccessToken(false);
           setSyncError('Google Sheets 授權工作階段已過期，請重新授權登入後再試。');
-        } else {
+        } else if (!silentBackground) {
           setSyncError(msg || '重新同步 Google Sheet 失敗。');
         }
       } finally {
-        setIsSyncing(false);
+        if (!silentBackground) {
+          setIsSyncing(false);
+        }
       }
     } else if (dataSourceMode === 'sheets-public' && publicSheetId) {
       await loadPublicSheet(publicSheetId, publicTabName, {
         persistRootStorage: !isPersonalSite,
         classBoardTab: isPersonalSite ? classBoardTabName : undefined,
+        silentBackground,
       });
     }
   };
@@ -2895,7 +2909,7 @@ function MainKnowledgeBaseApp() {
         dataSourceMode === 'sheets-api' ||
         dataSourceMode === 'sheets-public'
       ) {
-        void handleRefreshSync();
+        void handleRefreshSync(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -7054,7 +7068,7 @@ function MainKnowledgeBaseApp() {
           })
         }
         onSwitchSheetTab={handleSwitchSheetTab}
-        onRefreshSync={handleRefreshSync}
+        onRefreshSync={() => void handleRefreshSync(false)}
         onResetToSeed={() => {
           if (isPersonalSite && activeTeacherSite) {
             const ownerName =

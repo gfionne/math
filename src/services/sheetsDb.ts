@@ -702,6 +702,25 @@ export async function deletePostFromSheet(
  * Public unauthenticated read via Google Visualization API (works on GitHub Pages
  * when the Google Sheet is shared as "Anyone with the link can view").
  */
+async function fetchPublicGvizWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs: number = 12000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {...init, signal: controller.signal});
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('讀取公開 Google Sheet 逾時，請檢查網路後再試。');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchPostsFromPublicGviz(
   spreadsheetId: string,
   tabName?: string,
@@ -711,7 +730,7 @@ export async function fetchPostsFromPublicGviz(
     spreadsheetId,
   )}/gviz/tq?tqx=out:json&headers=1${sheetParam}`;
 
-  const res = await fetch(url, {cache: 'no-store'});
+  const res = await fetchPublicGvizWithTimeout(url, {cache: 'no-store'});
   if (!res.ok) {
     throw new Error(
       `無法讀取公開試算表 (${res.status})，請確認試算表權限已設為「知道連結的任何人均可檢視」。`,
@@ -964,7 +983,7 @@ export async function fetchSiteSettingsFromPublicGviz(
     const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
       spreadsheetId,
     )}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SETTINGS_TAB_NAME)}`;
-    const res = await fetch(url);
+    const res = await fetchPublicGvizWithTimeout(url, {cache: 'no-store'});
     if (!res.ok) return null;
     const text = await res.text();
     const start = text.indexOf('{');
