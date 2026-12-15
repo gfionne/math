@@ -1382,6 +1382,93 @@ function MainKnowledgeBaseApp() {
   }, [siteQrMode]);
 
   useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) return;
+
+    const baseViewportContent = (
+      meta.getAttribute('content') || 'width=device-width, initial-scale=1.0'
+    )
+      .replace(/,\s*maximum-scale\s*=\s*[^,]+/gi, '')
+      .trim();
+
+    let tapCandidate: {x: number; y: number; time: number} | null = null;
+    let lastTap: {x: number; y: number; time: number} | null = null;
+    let resetTimerId: number | null = null;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        tapCandidate = null;
+        return;
+      }
+      const t = e.touches[0];
+      tapCandidate = {x: t.clientX, y: t.clientY, time: Date.now()};
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length !== 0 || e.changedTouches.length !== 1 || !tapCandidate) {
+        tapCandidate = null;
+        return;
+      }
+      const t = e.changedTouches[0];
+      const now = Date.now();
+      const moved = Math.hypot(t.clientX - tapCandidate.x, t.clientY - tapCandidate.y);
+      const duration = now - tapCandidate.time;
+      tapCandidate = null;
+
+      if (duration > 280 || moved > 14) {
+        lastTap = null;
+        return;
+      }
+
+      if ((window.visualViewport?.scale ?? 1) <= 1.06) {
+        lastTap = null;
+        return;
+      }
+
+      const target = e.target instanceof Element ? e.target : null;
+      if (
+        target?.closest(
+          'button, a, input, select, textarea, label, [role="button"], [contenteditable="true"], [data-custom-zoom-stage]',
+        )
+      ) {
+        lastTap = null;
+        return;
+      }
+
+      if (
+        lastTap &&
+        now - lastTap.time < 340 &&
+        Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 40
+      ) {
+        lastTap = null;
+        meta.setAttribute(
+          'content',
+          `${baseViewportContent}, maximum-scale=1.0`,
+        );
+        if (resetTimerId !== null) window.clearTimeout(resetTimerId);
+        resetTimerId = window.setTimeout(() => {
+          meta.setAttribute('content', baseViewportContent);
+          resetTimerId = null;
+        }, 320);
+        return;
+      }
+
+      lastTap = {x: t.clientX, y: t.clientY, time: now};
+    };
+
+    document.addEventListener('touchstart', onTouchStart, {passive: true});
+    document.addEventListener('touchend', onTouchEnd, {passive: true});
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchend', onTouchEnd);
+      if (resetTimerId !== null) window.clearTimeout(resetTimerId);
+      meta.setAttribute('content', baseViewportContent);
+    };
+  }, []);
+
+  useEffect(() => {
     if (siteQrMode === 'closed' || !activeSiteShareUrl) return;
     let cancelled = false;
     void QRCode.toDataURL(activeSiteShareUrl, {

@@ -75,6 +75,15 @@
   }
 }
 
+/* Prevent iOS Safari forced viewport auto-zoom when focusing inputs/selects under 16px */
+@media (max-width: 767px), (hover: none) and (pointer: coarse), (any-pointer: coarse) and (max-width: 1024px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+}
+
 .font-editorial {
   font-family: var(--site-font-display, var(--font-display));
 }

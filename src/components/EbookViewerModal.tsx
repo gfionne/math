@@ -3452,7 +3452,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
                 {showToolsMenu && (
                   <div
-                    className={`absolute right-0 mt-1.5 w-[min(18.5rem,calc(100vw-1rem))] max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain touch-pan-y rounded-xl border shadow-xl p-2.5 z-50 space-y-2 ${chromeBgClass}`}
+                    className={`absolute right-0 mt-1.5 w-[min(18.5rem,calc(100vw-1rem))] max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain rounded-xl border shadow-xl p-2.5 z-50 space-y-2 ${chromeBgClass}`}
                   >
                     {/* Zoom controls for PDF */}
                     {activeMode === 'pdf' && numPages > 0 && (
@@ -4574,6 +4574,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               ) : pdfDoc && effectivePdfLayout === 'scroll' ? (
                 <div
                   ref={pdfZoomViewportRef}
+                  data-custom-zoom-stage="true"
                   className="flex-1 overflow-auto touch-pan-x touch-pan-y overscroll-contain px-2 sm:px-4 py-3 sm:py-5"
                 >
                   <div
@@ -4621,6 +4622,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               ) : pdfDoc ? (
                 <div
                   ref={pdfZoomViewportRef}
+                  data-custom-zoom-stage="true"
                   className="flex-1 min-h-0 relative flex overflow-auto touch-pan-x touch-pan-y overscroll-contain p-2 sm:p-6"
                 >
                   {/* Left Floating Page-Turn Edge Button */}

@@ -2006,7 +2006,7 @@ export const TeachingResourcesHubModal: React.FC<
       <div className="shrink-0 bg-white border-b border-stone-200 px-3 sm:px-6 py-1.5 sm:py-2 z-20">
         <div className="max-w-7xl mx-auto space-y-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="relative flex-1 min-w-[84px]">
+            <div className="relative flex-1 min-w-[78px]">
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 sm:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -2014,7 +2014,7 @@ export const TeachingResourcesHubModal: React.FC<
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={`搜尋 (${typeCounts['全部類型']})...`}
                 aria-label="搜尋教學資源"
-                className="w-full h-8 sm:h-9 pl-7 sm:pl-8 pr-6 sm:pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                className="w-full h-9 pl-7 sm:pl-8 pr-6 sm:pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
               />
               {searchQuery && (
                 <button
@@ -2035,7 +2035,7 @@ export const TeachingResourcesHubModal: React.FC<
                 setTypeFilter(e.target.value as TypeFilter);
                 scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
               }}
-              className={`w-[92px] sm:w-36 md:w-44 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+              className={`w-[100px] sm:w-36 md:w-44 shrink-0 h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
                 typeFilter !== '全部類型'
                   ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
                   : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
@@ -2063,7 +2063,7 @@ export const TeachingResourcesHubModal: React.FC<
                 setGradeFilter(e.target.value as GradeFilter);
                 scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
               }}
-              className={`w-[74px] sm:w-28 md:w-36 shrink-0 h-8 sm:h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+              className={`w-[76px] sm:w-28 md:w-36 shrink-0 h-9 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
                 gradeFilter !== '全部年段'
                   ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
                   : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
@@ -2085,7 +2085,7 @@ export const TeachingResourcesHubModal: React.FC<
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="hidden sm:inline-flex h-8 sm:h-9 px-2 items-center text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                className="hidden sm:inline-flex h-9 px-2 items-center text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
               >
                 重設
               </button>
@@ -2101,7 +2101,7 @@ export const TeachingResourcesHubModal: React.FC<
                 viewMode === 'cards' ? '切換為目錄檢視' : '切換為卡片檢視'
               }
               title={viewMode === 'cards' ? '切換為目錄列表' : '切換為大卡片'}
-              className="md:hidden h-8 px-2 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="md:hidden h-9 px-2 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:text-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               {viewMode === 'cards' ? (
                 <>
@@ -2300,9 +2300,9 @@ export const TeachingResourcesHubModal: React.FC<
       <div
         key={`hub-scroll-${viewMode}`}
         ref={scrollAreaRef}
-        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y ${
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
+            ? 'max-md:snap-y max-md:snap-proximity md:snap-y md:snap-proximity'
             : ''
         }`}
       >

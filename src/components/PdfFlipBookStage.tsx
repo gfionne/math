@@ -1095,6 +1095,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         {/* FlipBook Interactive Stage (arrows stay centered in visible viewport; supports two-finger pinch zoom & pan) */}
         <div
           ref={stageViewportRef}
+          data-custom-zoom-stage="true"
           className="flex-1 min-h-0 relative overflow-hidden"
         >
           {zoom > 1.03 && (
