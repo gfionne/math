@@ -238,10 +238,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const canUseAdminCmsTabs = Boolean(
     canManageCurrentSite || canEditCurrentSiteSheets,
   );
-  const [hasChosenSiteApply, setHasChosenSiteApply] = useState(false);
-  const canShowTeacherSheetsTab = Boolean(
-    mySite || mySiteRequest || hasChosenSiteApply,
-  );
+  const canShowTeacherSheetsTab = Boolean(mySite);
   const canShowSheetsTab = canUseAdminCmsTabs || canShowTeacherSheetsTab;
   const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
   const [sheetInput, setSheetInput] = useState('');
@@ -423,12 +420,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen) {
-      setHasChosenSiteApply(false);
-      return;
-    }
-    const showSheets =
-      canUseAdminCmsTabs || Boolean(mySite || mySiteRequest || hasChosenSiteApply);
+    if (!isOpen) return;
+    const showSheets = canUseAdminCmsTabs || Boolean(mySite);
     if (!canUseAdminCmsTabs && (!showSheets || initialTab !== 'sheets')) {
       setActiveTab(!isPersonalSite ? 'teacher-site' : 'sheets');
     } else if (!showSheets && initialTab === 'sheets') {
@@ -442,7 +435,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     canUseAdminCmsTabs,
     isPersonalSite,
     mySite,
-    mySiteRequest,
   ]);
 
   useEffect(() => {
@@ -2592,7 +2584,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   onSchoolSignIn={onSchoolSignIn}
                   isSigningIn={isSigningIn}
                   defaultOpenForm={false}
-                  onOpenForm={() => setHasChosenSiteApply(true)}
                   onAfterNavigate={onClose}
                 />
               ) : (
