@@ -1,5 +1,6 @@
 import siteConfig from '../../site-config.json';
 import {SiteSettings, SiteTemplateId} from '../types/journal';
+import {sanitizeRichInlineHtml} from '../utils/richInlineText';
 
 export const DEFAULT_SITE_PRIMARY_COLOR = '#1E3A8A';
 export const DEFAULT_SITE_TEMPLATE: SiteTemplateId = 'editorial';
@@ -380,13 +381,19 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   lockedNavOptions: Array.isArray(rawConfig.lockedNavOptions)
     ? rawConfig.lockedNavOptions
     : DEFAULT_SITE_SETTINGS.lockedNavOptions,
-  ...(rawConfig.footerTitle !== undefined ? {footerTitle: rawConfig.footerTitle} : {}),
+  ...(rawConfig.footerTitle !== undefined
+    ? {footerTitle: sanitizeRichInlineHtml(rawConfig.footerTitle, false)}
+    : {}),
   ...(normalizeHexColor(rawConfig.footerTitleColor, '')
     ? {footerTitleColor: normalizeHexColor(rawConfig.footerTitleColor, '')}
     : {}),
-  ...(rawConfig.footerCopyright !== undefined ? {footerCopyright: rawConfig.footerCopyright} : {}),
+  ...(rawConfig.footerCopyright !== undefined
+    ? {footerCopyright: sanitizeRichInlineHtml(rawConfig.footerCopyright, false)}
+    : {}),
   ...(rawConfig.footerContactEmail !== undefined ? {footerContactEmail: rawConfig.footerContactEmail} : {}),
-  ...(rawConfig.footerExtraNote !== undefined ? {footerExtraNote: rawConfig.footerExtraNote} : {}),
+  ...(rawConfig.footerExtraNote !== undefined
+    ? {footerExtraNote: sanitizeRichInlineHtml(rawConfig.footerExtraNote, true)}
+    : {}),
 };
 
 export const BUNDLED_SITE_CONFIG = {
@@ -456,19 +463,34 @@ export async function saveSiteConfig(
     lockedNavOptions:
       payload.lockedNavOptions ?? INITIAL_SITE_SETTINGS.lockedNavOptions ?? [],
     ...(payload.footerTitle !== undefined
-      ? {footerTitle: payload.footerTitle.trim()}
+      ? {
+          footerTitle: sanitizeRichInlineHtml(
+            payload.footerTitle.trim(),
+            false,
+          ).slice(0, 4000),
+        }
       : {}),
     ...(normalizeHexColor(payload.footerTitleColor, '')
       ? {footerTitleColor: normalizeHexColor(payload.footerTitleColor, '')}
       : {}),
     ...(payload.footerCopyright !== undefined
-      ? {footerCopyright: payload.footerCopyright.trim()}
+      ? {
+          footerCopyright: sanitizeRichInlineHtml(
+            payload.footerCopyright.trim(),
+            false,
+          ).slice(0, 4000),
+        }
       : {}),
     ...(payload.footerContactEmail !== undefined
-      ? {footerContactEmail: payload.footerContactEmail.trim()}
+      ? {footerContactEmail: payload.footerContactEmail.trim().slice(0, 160)}
       : {}),
     ...(payload.footerExtraNote !== undefined
-      ? {footerExtraNote: payload.footerExtraNote.trim()}
+      ? {
+          footerExtraNote: sanitizeRichInlineHtml(
+            payload.footerExtraNote.trim(),
+            true,
+          ).slice(0, 6000),
+        }
       : {}),
   };
 

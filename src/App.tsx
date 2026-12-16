@@ -70,6 +70,7 @@ import {DomainCommunityModal} from './components/DomainCommunityModal';
 import {EbookViewerModal} from './components/EbookViewerModal';
 import {journalPostToEbookResource} from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
+import {RichInlineText, stripRichInlineText} from './utils/richInlineText';
 import {
   groupPostsByTopic,
   isPostLocked,
@@ -419,6 +420,12 @@ function MainKnowledgeBaseApp() {
   const [previewFooterTitleColor, setPreviewFooterTitleColor] = useState<
     string | null
   >(null);
+  const [previewFooterDraft, setPreviewFooterDraft] = useState<{
+    footerTitle?: string;
+    footerCopyright?: string;
+    footerContactEmail?: string;
+    footerExtraNote?: string;
+  } | null>(null);
   const activeSiteTemplateId = normalizeSiteTemplate(
     previewSiteTemplate || siteSettings.siteTemplate,
     DEFAULT_SITE_TEMPLATE,
@@ -3469,6 +3476,7 @@ function MainKnowledgeBaseApp() {
     setPreviewPrimaryColor(null);
     setPreviewSiteTemplate(null);
     setPreviewFooterTitleColor(null);
+    setPreviewFooterDraft(null);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -6567,27 +6575,45 @@ function MainKnowledgeBaseApp() {
             ]
               .filter(Boolean)
               .join(' | ');
+            const footerTitleSrc = previewFooterDraft
+              ? previewFooterDraft.footerTitle
+              : siteSettings.footerTitle;
             const resolvedFooterTitle =
-              siteSettings.footerTitle !== undefined
-                ? siteSettings.footerTitle.trim()
+              footerTitleSrc !== undefined
+                ? stripRichInlineText(footerTitleSrc).trim()
+                  ? footerTitleSrc.trim()
+                  : ''
                 : autoFooterTitle;
             const defaultFooterCopyright =
               isPersonalSite && activeTeacherSite
                 ? `${activeTeacherSite.ownerName} 老師個人教學空間 · 資料儲存於教師專屬 Google Sheet`
                 : `© ${new Date().getFullYear()} pes 版權所有 · All Rights Reserved.`;
+            const footerCopyrightSrc = previewFooterDraft
+              ? previewFooterDraft.footerCopyright
+              : siteSettings.footerCopyright;
             const resolvedFooterCopyright =
-              siteSettings.footerCopyright !== undefined
-                ? siteSettings.footerCopyright.trim()
+              footerCopyrightSrc !== undefined
+                ? stripRichInlineText(footerCopyrightSrc).trim()
+                  ? footerCopyrightSrc.trim()
+                  : ''
                 : defaultFooterCopyright;
+            const footerEmailSrc = previewFooterDraft
+              ? previewFooterDraft.footerContactEmail
+              : siteSettings.footerContactEmail;
             const resolvedFooterEmail =
-              siteSettings.footerContactEmail !== undefined
-                ? siteSettings.footerContactEmail.trim()
+              footerEmailSrc !== undefined
+                ? footerEmailSrc.trim()
                 : isPersonalSite
                   ? ''
                   : 'pes@hmes.tp.edu.tw';
-            const resolvedFooterExtra = (
-              siteSettings.footerExtraNote ?? ''
-            ).trim();
+            const footerExtraSrc = previewFooterDraft
+              ? previewFooterDraft.footerExtraNote
+              : siteSettings.footerExtraNote;
+            const resolvedFooterExtra = stripRichInlineText(
+              footerExtraSrc ?? '',
+            ).trim()
+              ? (footerExtraSrc ?? '').trim()
+              : '';
             const resolvedFooterTitleColor =
               previewFooterTitleColor !== null
                 ? normalizeHexColor(previewFooterTitleColor, '')
@@ -6610,7 +6636,10 @@ function MainKnowledgeBaseApp() {
                       resolvedFooterTitleColor ? '' : 'text-[var(--site-ink)]'
                     }`}
                   >
-                    {resolvedFooterTitle}
+                    <RichInlineText
+                      value={resolvedFooterTitle}
+                      multiline={false}
+                    />
                   </div>
                 )}
                 {(resolvedFooterCopyright ||
@@ -6618,7 +6647,12 @@ function MainKnowledgeBaseApp() {
                   (isPersonalSite && activeTeacherSite)) && (
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {resolvedFooterCopyright && (
-                      <span>{resolvedFooterCopyright}</span>
+                      <span>
+                        <RichInlineText
+                          value={resolvedFooterCopyright}
+                          multiline={false}
+                        />
+                      </span>
                     )}
                     {resolvedFooterCopyright &&
                       (resolvedFooterEmail ||
@@ -6669,8 +6703,11 @@ function MainKnowledgeBaseApp() {
                   </div>
                 )}
                 {resolvedFooterExtra && (
-                  <div className="text-xs text-[var(--site-ink-muted)] whitespace-pre-line leading-relaxed pt-0.5">
-                    {resolvedFooterExtra}
+                  <div className="text-xs text-[var(--site-ink-muted)] leading-relaxed pt-0.5 break-words">
+                    <RichInlineText
+                      value={resolvedFooterExtra}
+                      multiline={true}
+                    />
                   </div>
                 )}
               </div>
@@ -7067,6 +7104,7 @@ function MainKnowledgeBaseApp() {
           setPreviewPrimaryColor(null);
           setPreviewSiteTemplate(null);
           setPreviewFooterTitleColor(null);
+          setPreviewFooterDraft(null);
           setDrawerFocusSection(null);
           setIsDrawerOpen(false);
         }}
@@ -7124,6 +7162,7 @@ function MainKnowledgeBaseApp() {
         onPreviewPrimaryColor={setPreviewPrimaryColor}
         onPreviewSiteTemplate={setPreviewSiteTemplate}
         onPreviewFooterTitleColor={setPreviewFooterTitleColor}
+        onPreviewFooterDraft={setPreviewFooterDraft}
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
         onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}

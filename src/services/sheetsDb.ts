@@ -17,6 +17,7 @@ import {
   normalizeHexColor,
   normalizeSiteTemplate,
 } from '../config/siteConfig';
+import {sanitizeRichInlineHtml} from '../utils/richInlineText';
 
 export const SETTINGS_TAB_NAME = 'Settings';
 
@@ -924,7 +925,7 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
       parsed.autoTitleFromSheet = parseBool(rawVal);
       hasAny = true;
     } else if (rawKey === 'footertitle' || rawKey === '頁尾標題') {
-      parsed.footerTitle = rawVal;
+      parsed.footerTitle = sanitizeRichInlineHtml(rawVal, false).slice(0, 4000);
       hasAny = true;
     } else if (
       rawKey === 'footertitlecolor' ||
@@ -934,13 +935,13 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
       parsed.footerTitleColor = rawVal ? normalizeHexColor(rawVal, '') : '';
       hasAny = true;
     } else if (rawKey === 'footercopyright' || rawKey === '頁尾版權' || rawKey === '頁尾說明') {
-      parsed.footerCopyright = rawVal;
+      parsed.footerCopyright = sanitizeRichInlineHtml(rawVal, false).slice(0, 4000);
       hasAny = true;
     } else if (rawKey === 'footercontactemail' || rawKey === '頁尾信箱' || rawKey === '聯絡信箱') {
-      parsed.footerContactEmail = rawVal;
+      parsed.footerContactEmail = rawVal.slice(0, 160);
       hasAny = true;
     } else if (rawKey === 'footerextranote' || rawKey === '頁尾補充' || rawKey === '頁尾備註') {
-      parsed.footerExtraNote = rawVal;
+      parsed.footerExtraNote = sanitizeRichInlineHtml(rawVal, true).slice(0, 6000);
       hasAny = true;
     }
   }
@@ -1108,17 +1109,17 @@ export async function saveSiteSettingsToSheet(
     ['autoDynamicTitle', settings.autoDynamicTitle ? 'TRUE' : 'FALSE'],
     ['autoTitleFromSheet', settings.autoTitleFromSheet ? 'TRUE' : 'FALSE'],
     ...(settings.footerTitle !== undefined
-      ? [['footerTitle', settings.footerTitle]]
+      ? [['footerTitle', sanitizeRichInlineHtml(settings.footerTitle, false).slice(0, 4000)]]
       : []),
     ['footerTitleColor', normalizeHexColor(settings.footerTitleColor, '')],
     ...(settings.footerCopyright !== undefined
-      ? [['footerCopyright', settings.footerCopyright]]
+      ? [['footerCopyright', sanitizeRichInlineHtml(settings.footerCopyright, false).slice(0, 4000)]]
       : []),
     ...(settings.footerContactEmail !== undefined
-      ? [['footerContactEmail', settings.footerContactEmail]]
+      ? [['footerContactEmail', settings.footerContactEmail.trim().slice(0, 160)]]
       : []),
     ...(settings.footerExtraNote !== undefined
-      ? [['footerExtraNote', settings.footerExtraNote]]
+      ? [['footerExtraNote', sanitizeRichInlineHtml(settings.footerExtraNote, true).slice(0, 6000)]]
       : []),
   ];
 

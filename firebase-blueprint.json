@@ -102,8 +102,8 @@
         },
         "footerTitle": {
           "type": "string",
-          "description": "Optional custom footer title line (undefined syncs siteTitle | siteSubtitle; empty string hides it).",
-          "maxLength": 240
+          "description": "Optional custom footer title line with sanitized inline rich formatting (undefined syncs siteTitle | siteSubtitle; empty string hides it).",
+          "maxLength": 4000
         },
         "footerTitleColor": {
           "type": "string",
@@ -113,8 +113,8 @@
         },
         "footerCopyright": {
           "type": "string",
-          "description": "Optional custom footer copyright or notice text (empty string hides it).",
-          "maxLength": 240
+          "description": "Optional custom footer copyright or notice text with sanitized inline rich formatting (empty string hides it).",
+          "maxLength": 4000
         },
         "footerContactEmail": {
           "type": "string",
@@ -123,8 +123,8 @@
         },
         "footerExtraNote": {
           "type": "string",
-          "description": "Optional extra multi-line footer note text.",
-          "maxLength": 500
+          "description": "Optional extra multi-line footer note text with sanitized inline rich formatting.",
+          "maxLength": 6000
         }
       },
       "required": [
@@ -900,8 +900,8 @@
         },
         "footerTitle": {
           "type": "string",
-          "description": "Optional custom footer title line for the personal teacher site.",
-          "maxLength": 240
+          "description": "Optional custom footer title line with sanitized inline rich formatting for the personal teacher site.",
+          "maxLength": 4000
         },
         "footerTitleColor": {
           "type": "string",
@@ -911,8 +911,8 @@
         },
         "footerCopyright": {
           "type": "string",
-          "description": "Optional custom footer notice or copyright text for the personal teacher site.",
-          "maxLength": 240
+          "description": "Optional custom footer notice or copyright text with sanitized inline rich formatting for the personal teacher site.",
+          "maxLength": 4000
         },
         "footerContactEmail": {
           "type": "string",
@@ -921,8 +921,8 @@
         },
         "footerExtraNote": {
           "type": "string",
-          "description": "Optional extra multi-line footer note text for the personal teacher site.",
-          "maxLength": 500
+          "description": "Optional extra multi-line footer note text with sanitized inline rich formatting for the personal teacher site.",
+          "maxLength": 6000
         },
         "createdAt": {
           "type": "string",

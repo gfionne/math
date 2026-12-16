@@ -258,20 +258,20 @@ export default defineConfig(() => {
                       ? parsed.autoTitleFromSheet
                       : existing.autoTitleFromSheet ?? true,
                   ...(parsed.footerTitle !== undefined
-                    ? {footerTitle: String(parsed.footerTitle).trim().slice(0, 240)}
+                    ? {footerTitle: String(parsed.footerTitle).trim().slice(0, 4000)}
                     : {}),
                   ...(typeof parsed.footerTitleColor === 'string' &&
                   /^#[0-9a-fA-F]{6}$/.test(parsed.footerTitleColor.trim())
                     ? {footerTitleColor: parsed.footerTitleColor.trim().toUpperCase()}
                     : {}),
                   ...(parsed.footerCopyright !== undefined
-                    ? {footerCopyright: String(parsed.footerCopyright).trim().slice(0, 240)}
+                    ? {footerCopyright: String(parsed.footerCopyright).trim().slice(0, 4000)}
                     : {}),
                   ...(parsed.footerContactEmail !== undefined
                     ? {footerContactEmail: String(parsed.footerContactEmail).trim().slice(0, 160)}
                     : {}),
                   ...(parsed.footerExtraNote !== undefined
-                    ? {footerExtraNote: String(parsed.footerExtraNote).trim().slice(0, 500)}
+                    ? {footerExtraNote: String(parsed.footerExtraNote).trim().slice(0, 6000)}
                     : {}),
                 };
 

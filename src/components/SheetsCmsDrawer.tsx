@@ -73,6 +73,8 @@ import {
   TeacherSiteRequest,
 } from '../types/journal';
 import {GoogleSignInButton} from './GoogleSignInButton';
+import {InlineRichTextInput} from './InlineRichTextInput';
+import {RichInlineText, stripRichInlineText} from '../utils/richInlineText';
 import {
   TeacherSiteApplyPanel,
   TeacherSiteRequestSubmitInput,
@@ -120,6 +122,14 @@ interface SheetsCmsDrawerProps {
   onPreviewPrimaryColor?: (hex: string | null) => void;
   onPreviewSiteTemplate?: (templateId: SiteTemplateId | null) => void;
   onPreviewFooterTitleColor?: (hex: string | null) => void;
+  onPreviewFooterDraft?: (
+    draft: {
+      footerTitle?: string;
+      footerCopyright?: string;
+      footerContactEmail?: string;
+      footerExtraNote?: string;
+    } | null,
+  ) => void;
   onSaveSiteSettings: (
     settings: SiteSettings,
   ) => Promise<{success: boolean; message: string}>;
@@ -218,6 +228,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onPreviewPrimaryColor,
   onPreviewSiteTemplate,
   onPreviewFooterTitleColor,
+  onPreviewFooterDraft,
   onSaveSiteSettings,
   onSyncSettingsToSheet,
   onPublishDefaultSpreadsheet,
@@ -371,12 +382,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       onPreviewPrimaryColor?.(null);
       onPreviewSiteTemplate?.(null);
       onPreviewFooterTitleColor?.(null);
+      onPreviewFooterDraft?.(null);
     }
   }, [
     isOpen,
     onPreviewPrimaryColor,
     onPreviewSiteTemplate,
     onPreviewFooterTitleColor,
+    onPreviewFooterDraft,
   ]);
 
   const savedPrimaryColor = normalizeHexColor(
@@ -434,6 +447,23 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       onPreviewFooterTitleColor?.(normalized);
     },
     [onPreviewFooterTitleColor],
+  );
+
+  const updateFooterDraft = React.useCallback(
+    (patch: Partial<SiteSettings>) => {
+      const next = {
+        ...settingsDraft,
+        ...patch,
+      };
+      setSettingsDraft(next);
+      onPreviewFooterDraft?.({
+        footerTitle: next.footerTitle,
+        footerCopyright: next.footerCopyright,
+        footerContactEmail: next.footerContactEmail,
+        footerExtraNote: next.footerExtraNote,
+      });
+    },
+    [settingsDraft, onPreviewFooterDraft],
   );
 
   const applyDraftSiteTemplate = React.useCallback(
@@ -1766,6 +1796,15 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       settingsDraft.footerTitleColor,
                       '',
                     );
+                    const hasVisibleFooterTitle = Boolean(
+                      stripRichInlineText(previewFooterTitle).trim(),
+                    );
+                    const hasVisibleCopyright = Boolean(
+                      stripRichInlineText(copyrightValue).trim(),
+                    );
+                    const hasVisibleExtra = Boolean(
+                      stripRichInlineText(extraValue).trim(),
+                    );
                     const FOOTER_TITLE_COLOR_PRESETS: ReadonlyArray<{
                       name: string;
                       hex: string;
@@ -1792,7 +1831,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               <span>頁尾文字與聯絡資訊設定</span>
                             </div>
                             <p className="text-[11px] text-stone-500 mt-0.5">
-                              可直接修改、加字、變更標題文字顏色或清空隱藏頁面最底部的頁尾文字；支援即時同步至正式網站。
+                              反白選取任意文字後，可單獨設定「字色、底色、粗體、斜體、底線、刪除線」；支援即時預覽並同步至正式網站。
                             </p>
                           </div>
                         </div>
@@ -1809,7 +1848,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           <div className="text-[10px] font-mono-tabular uppercase tracking-wider opacity-75 mb-1">
                             頁尾文字即時預覽
                           </div>
-                          {previewFooterTitle ? (
+                          {hasVisibleFooterTitle ? (
                             <div
                               style={{
                                 color:
@@ -1818,19 +1857,27 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               }}
                               className="font-editorial text-sm font-semibold break-words transition-colors"
                             >
-                              {previewFooterTitle}
+                              <RichInlineText
+                                value={previewFooterTitle}
+                                multiline={false}
+                              />
                             </div>
                           ) : (
                             <div className="text-[11px] italic opacity-65">
                               （頁尾主標題已隱藏）
                             </div>
                           )}
-                          {(copyrightValue.trim() || emailValue.trim()) && (
+                          {(hasVisibleCopyright || emailValue.trim()) && (
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                              {copyrightValue.trim() && (
-                                <span>{copyrightValue.trim()}</span>
+                              {hasVisibleCopyright && (
+                                <span>
+                                  <RichInlineText
+                                    value={copyrightValue}
+                                    multiline={false}
+                                  />
+                                </span>
                               )}
-                              {copyrightValue.trim() && emailValue.trim() && (
+                              {hasVisibleCopyright && emailValue.trim() && (
                                 <span aria-hidden="true" className="opacity-45">
                                   |
                                 </span>
@@ -1844,9 +1891,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               )}
                             </div>
                           )}
-                          {extraValue.trim() && (
-                            <div className="text-xs whitespace-pre-line pt-0.5">
-                              {extraValue.trim()}
+                          {hasVisibleExtra && (
+                            <div className="text-xs leading-relaxed pt-0.5 break-words">
+                              <RichInlineText
+                                value={extraValue}
+                                multiline={true}
+                              />
                             </div>
                           )}
                         </div>
@@ -1866,24 +1916,20 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setSettingsDraft({
-                                        ...settingsDraft,
+                                      updateFooterDraft({
                                         footerTitle: autoFooterTitle,
                                       })
                                     }
                                     className="px-2 py-0.5 text-[11px] font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] rounded hover:opacity-85"
                                   >
-                                    帶入目前標題微調
+                                    帶入目前標題微調／上色
                                   </button>
                                 )}
                               {settingsDraft.footerTitle !== '' && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSettingsDraft({
-                                      ...settingsDraft,
-                                      footerTitle: '',
-                                    })
+                                    updateFooterDraft({footerTitle: ''})
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
@@ -1894,10 +1940,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSettingsDraft({
-                                      ...settingsDraft,
-                                      footerTitle: undefined,
-                                    })
+                                    updateFooterDraft({footerTitle: undefined})
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
@@ -1906,23 +1949,24 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               )}
                             </div>
                           </div>
-                          <input
+                          <InlineRichTextInput
                             id="footer-title-input"
-                            type="text"
-                            maxLength={240}
+                            ariaLabel="頁尾標題列"
+                            multiline={false}
+                            maxLength={4000}
                             value={settingsDraft.footerTitle ?? ''}
-                            onChange={(e) =>
-                              setSettingsDraft({
-                                ...settingsDraft,
-                                footerTitle: e.target.value,
-                              })
+                            onChange={(nextHtml) =>
+                              updateFooterDraft({footerTitle: nextHtml})
                             }
+                            baseTextColor={
+                              previewFooterTitleColor || draftTemplateDef.ink
+                            }
+                            surfaceBgColor={draftTemplateDef.surface}
                             placeholder={
                               settingsDraft.footerTitle === ''
                                 ? '已設為隱藏（輸入文字即可重新顯示，或點上方恢復自動同步）'
                                 : `自動同步：${autoFooterTitle || '網站主標題'}`
                             }
-                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                           />
                         </div>
 
@@ -1931,7 +1975,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-xs font-medium text-stone-800 flex items-center gap-1.5">
                               <Palette className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-                              <span>頁尾標題文字顏色</span>
+                              <span>頁尾標題整行預設顏色（單字樣式會優先覆蓋）</span>
                               <span className="text-[11px] font-mono-tabular text-stone-500">
                                 {previewFooterTitleColor
                                   ? previewFooterTitleColor
@@ -2042,14 +2086,11 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               版權／頁尾說明文字
                             </label>
                             <div className="flex items-center gap-1.5">
-                              {copyrightValue !== '' && (
+                              {(hasVisibleCopyright || copyrightValue !== '') && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSettingsDraft({
-                                      ...settingsDraft,
-                                      footerCopyright: '',
-                                    })
+                                    updateFooterDraft({footerCopyright: ''})
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
@@ -2060,8 +2101,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSettingsDraft({
-                                      ...settingsDraft,
+                                    updateFooterDraft({
                                       footerCopyright: undefined,
                                     })
                                   }
@@ -2072,19 +2112,18 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               )}
                             </div>
                           </div>
-                          <input
+                          <InlineRichTextInput
                             id="footer-copyright-input"
-                            type="text"
-                            maxLength={240}
+                            ariaLabel="版權或頁尾說明文字"
+                            multiline={false}
+                            maxLength={4000}
                             value={copyrightValue}
-                            onChange={(e) =>
-                              setSettingsDraft({
-                                ...settingsDraft,
-                                footerCopyright: e.target.value,
-                              })
+                            onChange={(nextHtml) =>
+                              updateFooterDraft({footerCopyright: nextHtml})
                             }
+                            baseTextColor={draftTemplateDef.inkMuted}
+                            surfaceBgColor={draftTemplateDef.surface}
                             placeholder="留空即不顯示版權或說明列"
-                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                           />
                         </div>
 
@@ -2102,10 +2141,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setSettingsDraft({
-                                      ...settingsDraft,
-                                      footerContactEmail: '',
-                                    })
+                                    updateFooterDraft({footerContactEmail: ''})
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
@@ -2117,8 +2153,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setSettingsDraft({
-                                        ...settingsDraft,
+                                      updateFooterDraft({
                                         footerContactEmail: undefined,
                                       })
                                     }
@@ -2135,13 +2170,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             maxLength={160}
                             value={emailValue}
                             onChange={(e) =>
-                              setSettingsDraft({
-                                ...settingsDraft,
+                              updateFooterDraft({
                                 footerContactEmail: e.target.value,
                               })
                             }
                             placeholder="例如：pes@hmes.tp.edu.tw（留空即隱藏）"
-                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                            className="w-full px-3.5 py-2 text-base sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                           />
                         </div>
 
@@ -2154,14 +2188,11 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             >
                               頁尾補充文字（加字／自訂附註，可換行）
                             </label>
-                            {extraValue.trim() !== '' && (
+                            {hasVisibleExtra && (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setSettingsDraft({
-                                    ...settingsDraft,
-                                    footerExtraNote: '',
-                                  })
+                                  updateFooterDraft({footerExtraNote: ''})
                                 }
                                 className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                               >
@@ -2169,19 +2200,18 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               </button>
                             )}
                           </div>
-                          <textarea
+                          <InlineRichTextInput
                             id="footer-extra-input"
-                            rows={2}
-                            maxLength={500}
+                            ariaLabel="頁尾補充文字"
+                            multiline={true}
+                            maxLength={6000}
                             value={extraValue}
-                            onChange={(e) =>
-                              setSettingsDraft({
-                                ...settingsDraft,
-                                footerExtraNote: e.target.value,
-                              })
+                            onChange={(nextHtml) =>
+                              updateFooterDraft({footerExtraNote: nextHtml})
                             }
+                            baseTextColor={draftTemplateDef.inkMuted}
+                            surfaceBgColor={draftTemplateDef.surface}
                             placeholder="選填：輸入想額外顯示在頁尾的補充文字、分機、研究室或歡迎詞..."
-                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                           />
                         </div>
 

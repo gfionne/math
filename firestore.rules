@@ -183,7 +183,7 @@ service cloud.firestore {
       )) &&
       (!('footerTitle' in data) || (
         data.footerTitle is string &&
-        data.footerTitle.size() <= 240
+        data.footerTitle.size() <= 4000
       )) &&
       (!('footerTitleColor' in data) || (
         data.footerTitleColor is string &&
@@ -194,7 +194,7 @@ service cloud.firestore {
       )) &&
       (!('footerCopyright' in data) || (
         data.footerCopyright is string &&
-        data.footerCopyright.size() <= 240
+        data.footerCopyright.size() <= 4000
       )) &&
       (!('footerContactEmail' in data) || (
         data.footerContactEmail is string &&
@@ -202,7 +202,7 @@ service cloud.firestore {
       )) &&
       (!('footerExtraNote' in data) || (
         data.footerExtraNote is string &&
-        data.footerExtraNote.size() <= 500
+        data.footerExtraNote.size() <= 6000
       ));
     }
 
@@ -375,7 +375,7 @@ service cloud.firestore {
       )) &&
       (!('footerTitle' in data) || (
         data.footerTitle is string &&
-        data.footerTitle.size() <= 240
+        data.footerTitle.size() <= 4000
       )) &&
       (!('footerTitleColor' in data) || (
         data.footerTitleColor is string &&
@@ -386,7 +386,7 @@ service cloud.firestore {
       )) &&
       (!('footerCopyright' in data) || (
         data.footerCopyright is string &&
-        data.footerCopyright.size() <= 240
+        data.footerCopyright.size() <= 4000
       )) &&
       (!('footerContactEmail' in data) || (
         data.footerContactEmail is string &&
@@ -394,7 +394,7 @@ service cloud.firestore {
       )) &&
       (!('footerExtraNote' in data) || (
         data.footerExtraNote is string &&
-        data.footerExtraNote.size() <= 500
+        data.footerExtraNote.size() <= 6000
       )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&

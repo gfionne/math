@@ -14,6 +14,20 @@ import {
   normalizeHexColor,
   normalizeSiteTemplate,
 } from '../config/siteConfig';
+import {
+  sanitizeRichInlineHtml,
+  stripRichInlineText,
+} from '../utils/richInlineText';
+
+function sanitizeFooterRichText(
+  raw: unknown,
+  multiline: boolean,
+  maxLen: number,
+): string {
+  const cleaned = sanitizeRichInlineHtml(String(raw ?? '').trim(), multiline);
+  if (cleaned.length <= maxLen) return cleaned;
+  return stripRichInlineText(cleaned).trim().slice(0, maxLen);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -257,19 +271,31 @@ export function subscribeSharedSiteConfig(
             }
           : {}),
         ...(typeof d.footerTitle === 'string'
-          ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
+          ? {footerTitle: sanitizeFooterRichText(d.footerTitle, false, 4000)}
           : {}),
         ...(normalizeHexColor(d.footerTitleColor, '')
           ? {footerTitleColor: normalizeHexColor(d.footerTitleColor, '')}
           : {}),
         ...(typeof d.footerCopyright === 'string'
-          ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
+          ? {
+              footerCopyright: sanitizeFooterRichText(
+                d.footerCopyright,
+                false,
+                4000,
+              ),
+            }
           : {}),
         ...(typeof d.footerContactEmail === 'string'
           ? {footerContactEmail: d.footerContactEmail.trim().slice(0, 160)}
           : {}),
         ...(typeof d.footerExtraNote === 'string'
-          ? {footerExtraNote: d.footerExtraNote.trim().slice(0, 500)}
+          ? {
+              footerExtraNote: sanitizeFooterRichText(
+                d.footerExtraNote,
+                true,
+                6000,
+              ),
+            }
           : {}),
       };
       writeCachedSharedSiteConfig(nextConfig);
@@ -377,7 +403,11 @@ export async function saveSharedSiteConfig(
       .slice(0, 80);
   }
   if (config.footerTitle !== undefined) {
-    payload.footerTitle = String(config.footerTitle).trim().slice(0, 240);
+    payload.footerTitle = sanitizeFooterRichText(
+      config.footerTitle,
+      false,
+      4000,
+    );
   }
   const normalizedFooterTitleColor = normalizeHexColor(
     config.footerTitleColor,
@@ -387,7 +417,11 @@ export async function saveSharedSiteConfig(
     payload.footerTitleColor = normalizedFooterTitleColor;
   }
   if (config.footerCopyright !== undefined) {
-    payload.footerCopyright = String(config.footerCopyright).trim().slice(0, 240);
+    payload.footerCopyright = sanitizeFooterRichText(
+      config.footerCopyright,
+      false,
+      4000,
+    );
   }
   if (config.footerContactEmail !== undefined) {
     payload.footerContactEmail = String(config.footerContactEmail)
@@ -395,7 +429,11 @@ export async function saveSharedSiteConfig(
       .slice(0, 160);
   }
   if (config.footerExtraNote !== undefined) {
-    payload.footerExtraNote = String(config.footerExtraNote).trim().slice(0, 500);
+    payload.footerExtraNote = sanitizeFooterRichText(
+      config.footerExtraNote,
+      true,
+      6000,
+    );
   }
 
   writeCachedSharedSiteConfig(config);

@@ -35,6 +35,20 @@ import {
   OperationType,
 } from './firestoreSync';
 import {auth, db} from './googleAuth';
+import {
+  sanitizeRichInlineHtml,
+  stripRichInlineText,
+} from '../utils/richInlineText';
+
+function sanitizeTeacherFooterRichText(
+  raw: unknown,
+  multiline: boolean,
+  maxLen: number,
+): string {
+  const cleaned = sanitizeRichInlineHtml(String(raw ?? '').trim(), multiline);
+  if (cleaned.length <= maxLen) return cleaned;
+  return stripRichInlineText(cleaned).trim().slice(0, maxLen);
+}
 
 const TEACHER_SITE_REQUESTS_COLLECTION = 'teacherSiteRequests';
 const TEACHER_SITES_COLLECTION = 'teacherSites';
@@ -282,19 +296,31 @@ function mapDocToTeacherSiteConfig(
         }
       : {}),
     ...(typeof d.footerTitle === 'string'
-      ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
+      ? {footerTitle: sanitizeTeacherFooterRichText(d.footerTitle, false, 4000)}
       : {}),
     ...(normalizeHexColor(d.footerTitleColor, '')
       ? {footerTitleColor: normalizeHexColor(d.footerTitleColor, '')}
       : {}),
     ...(typeof d.footerCopyright === 'string'
-      ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
+      ? {
+          footerCopyright: sanitizeTeacherFooterRichText(
+            d.footerCopyright,
+            false,
+            4000,
+          ),
+        }
       : {}),
     ...(typeof d.footerContactEmail === 'string'
       ? {footerContactEmail: d.footerContactEmail.trim().slice(0, 160)}
       : {}),
     ...(typeof d.footerExtraNote === 'string'
-      ? {footerExtraNote: d.footerExtraNote.trim().slice(0, 500)}
+      ? {
+          footerExtraNote: sanitizeTeacherFooterRichText(
+            d.footerExtraNote,
+            true,
+            6000,
+          ),
+        }
       : {}),
     createdAtMs: toTimestampMs(d.createdAt),
     updatedAtMs: toTimestampMs(d.updatedAt),
@@ -983,7 +1009,7 @@ export async function saveTeacherSiteConfig(
   }
   payload.footerTitle =
     config.footerTitle !== undefined
-      ? truncateChars(config.footerTitle, 240)
+      ? sanitizeTeacherFooterRichText(config.footerTitle, false, 4000)
       : deleteField();
   const normalizedFooterTitleColor = normalizeHexColor(
     config.footerTitleColor,
@@ -994,7 +1020,7 @@ export async function saveTeacherSiteConfig(
     : deleteField();
   payload.footerCopyright =
     config.footerCopyright !== undefined
-      ? truncateChars(config.footerCopyright, 240)
+      ? sanitizeTeacherFooterRichText(config.footerCopyright, false, 4000)
       : deleteField();
   payload.footerContactEmail =
     config.footerContactEmail !== undefined
@@ -1002,7 +1028,7 @@ export async function saveTeacherSiteConfig(
       : deleteField();
   payload.footerExtraNote =
     config.footerExtraNote !== undefined
-      ? truncateChars(config.footerExtraNote, 500)
+      ? sanitizeTeacherFooterRichText(config.footerExtraNote, true, 6000)
       : deleteField();
 
   try {

@@ -262,6 +262,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const sectionHeaderRef = useRef<HTMLDivElement | null>(null);
   const spotlightTrackRef = useRef<HTMLDivElement | null>(null);
+  const spotlightViewportRef = useRef<HTMLDivElement | null>(null);
   const [, setPdfMetricsVersion] = useState(0);
 
   useEffect(() => {
@@ -727,8 +728,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       const dy = clientY - swipe.startY;
 
       if (!swipe.lockedAxis) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.05) {
           swipe.lockedAxis = 'x';
           setIsSpotlightDragging(true);
           spotlightSuppressClickRef.current = true;
@@ -741,7 +742,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       if (swipe.lockedAxis === 'x') {
         const isDampedRightAtStart =
           spotlightSlideIndex % spotlightCount === 0 && dx > 0;
-        const clampedDx = isDampedRightAtStart ? dx * 0.35 : dx;
+        const clampedDx = isDampedRightAtStart ? dx * 0.45 : dx;
         setSpotlightDragOffsetPx(clampedDx);
       }
     },
@@ -763,7 +764,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
       if (swipe.lockedAxis === 'x') {
         suppressSpotlightClickBriefly();
-        if (Math.abs(dx) >= 40 || (Math.abs(dx) >= 18 && velocity >= 0.35)) {
+        if (Math.abs(dx) >= 36 || (Math.abs(dx) >= 16 && velocity >= 0.25)) {
           setSpotlightTimerNonce((n) => n + 1);
           if (dx < 0) {
             advanceSpotlightRight();
@@ -781,6 +782,35 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     setIsSpotlightDragging(false);
     setSpotlightDragOffsetPx(0);
   }, []);
+
+  useEffect(() => {
+    const el = spotlightViewportRef.current;
+    if (!el || safeActiveChannel !== 'all' || spotlightCount <= 1) return;
+
+    const handleNativeTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const swipe = spotlightSwipeRef.current;
+      if (!swipe || swipe.source !== 'touch') return;
+      const t = e.touches[0];
+      const dx = t.clientX - swipe.startX;
+      const dy = t.clientY - swipe.startY;
+      if (
+        swipe.lockedAxis === 'x' ||
+        (!swipe.lockedAxis &&
+          (Math.abs(dx) >= 6 || Math.abs(dy) >= 6) &&
+          Math.abs(dx) > Math.abs(dy) * 1.05)
+      ) {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+      }
+    };
+
+    el.addEventListener('touchmove', handleNativeTouchMove, {passive: false});
+    return () => {
+      el.removeEventListener('touchmove', handleNativeTouchMove);
+    };
+  }, [safeActiveChannel, spotlightCount]);
 
   // Ensure mouse drag never stays stuck if pointer is released outside the carousel
   useEffect(() => {
@@ -1386,7 +1416,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         onScroll={updateFloatingCtaVisibility}
         className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain ${
           safeActiveChannel !== 'all'
-            ? 'max-md:snap-y max-md:snap-proximity md:snap-y md:snap-proximity scroll-smooth'
+            ? 'max-md:snap-y max-md:snap-mandatory md:snap-y md:snap-proximity'
             : ''
         }`}
       >
@@ -1429,6 +1459,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 className="space-y-3.5"
               >
                 <div
+                  ref={spotlightViewportRef}
                   onTouchStart={(e) => {
                     if (e.touches.length !== 1) {
                       cancelSpotlightSwipe();
@@ -1474,13 +1505,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     if (e.pointerType !== 'mouse') return;
                     cancelSpotlightSwipe();
                   }}
+                  onDragStart={(e) => e.preventDefault()}
                   onClickCapture={(e) => {
                     if (spotlightSuppressClickRef.current) {
                       e.preventDefault();
                       e.stopPropagation();
                     }
                   }}
-                  className="w-full overflow-hidden select-none"
+                  className="w-full overflow-hidden select-none touch-pan-y cursor-grab active:cursor-grabbing"
                 >
                   <div
                     ref={spotlightTrackRef}
@@ -2273,7 +2305,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         )}
         </div>
 
-        {bottomFooterSlot && <div className="snap-end">{bottomFooterSlot}</div>}
+        {bottomFooterSlot ? (
+          <div className="snap-end">{bottomFooterSlot}</div>
+        ) : (
+          <div aria-hidden="true" className="h-px snap-end" />
+        )}
         </div>
       </div>
 
