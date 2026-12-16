@@ -105,6 +105,12 @@
           "description": "Optional custom footer title line (undefined syncs siteTitle | siteSubtitle; empty string hides it).",
           "maxLength": 240
         },
+        "footerTitleColor": {
+          "type": "string",
+          "description": "Optional hex color (#RRGGBB) for the footer title line (empty string resets to template ink default).",
+          "maxLength": 7,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
+        },
         "footerCopyright": {
           "type": "string",
           "description": "Optional custom footer copyright or notice text (empty string hides it).",
@@ -896,6 +902,12 @@
           "type": "string",
           "description": "Optional custom footer title line for the personal teacher site.",
           "maxLength": 240
+        },
+        "footerTitleColor": {
+          "type": "string",
+          "description": "Optional hex color (#RRGGBB) for the personal teacher site footer title.",
+          "maxLength": 7,
+          "pattern": "^$|^#[0-9a-fA-F]{6}$"
         },
         "footerCopyright": {
           "type": "string",

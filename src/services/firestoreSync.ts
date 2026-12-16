@@ -259,6 +259,9 @@ export function subscribeSharedSiteConfig(
         ...(typeof d.footerTitle === 'string'
           ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
           : {}),
+        ...(normalizeHexColor(d.footerTitleColor, '')
+          ? {footerTitleColor: normalizeHexColor(d.footerTitleColor, '')}
+          : {}),
         ...(typeof d.footerCopyright === 'string'
           ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
           : {}),
@@ -375,6 +378,13 @@ export async function saveSharedSiteConfig(
   }
   if (config.footerTitle !== undefined) {
     payload.footerTitle = String(config.footerTitle).trim().slice(0, 240);
+  }
+  const normalizedFooterTitleColor = normalizeHexColor(
+    config.footerTitleColor,
+    '',
+  );
+  if (normalizedFooterTitleColor) {
+    payload.footerTitleColor = normalizedFooterTitleColor;
   }
   if (config.footerCopyright !== undefined) {
     payload.footerCopyright = String(config.footerCopyright).trim().slice(0, 240);

@@ -85,6 +85,7 @@ export interface SiteSettings {
   signatureSheetTabName?: string;
   signatureDriveFolderName?: string;
   footerTitle?: string;
+  footerTitleColor?: string;
   footerCopyright?: string;
   footerContactEmail?: string;
   footerExtraNote?: string;

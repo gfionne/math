@@ -338,6 +338,7 @@ const rawConfig = siteConfig as Partial<{
   lockedCategories: string[];
   lockedNavOptions: string[];
   footerTitle?: string;
+  footerTitleColor?: string;
   footerCopyright?: string;
   footerContactEmail?: string;
   footerExtraNote?: string;
@@ -380,6 +381,9 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
     ? rawConfig.lockedNavOptions
     : DEFAULT_SITE_SETTINGS.lockedNavOptions,
   ...(rawConfig.footerTitle !== undefined ? {footerTitle: rawConfig.footerTitle} : {}),
+  ...(normalizeHexColor(rawConfig.footerTitleColor, '')
+    ? {footerTitleColor: normalizeHexColor(rawConfig.footerTitleColor, '')}
+    : {}),
   ...(rawConfig.footerCopyright !== undefined ? {footerCopyright: rawConfig.footerCopyright} : {}),
   ...(rawConfig.footerContactEmail !== undefined ? {footerContactEmail: rawConfig.footerContactEmail} : {}),
   ...(rawConfig.footerExtraNote !== undefined ? {footerExtraNote: rawConfig.footerExtraNote} : {}),
@@ -405,6 +409,7 @@ export interface SaveSiteConfigPayload {
   lockedCategories?: string[];
   lockedNavOptions?: string[];
   footerTitle?: string;
+  footerTitleColor?: string;
   footerCopyright?: string;
   footerContactEmail?: string;
   footerExtraNote?: string;
@@ -452,6 +457,9 @@ export async function saveSiteConfig(
       payload.lockedNavOptions ?? INITIAL_SITE_SETTINGS.lockedNavOptions ?? [],
     ...(payload.footerTitle !== undefined
       ? {footerTitle: payload.footerTitle.trim()}
+      : {}),
+    ...(normalizeHexColor(payload.footerTitleColor, '')
+      ? {footerTitleColor: normalizeHexColor(payload.footerTitleColor, '')}
       : {}),
     ...(payload.footerCopyright !== undefined
       ? {footerCopyright: payload.footerCopyright.trim()}

@@ -113,6 +113,7 @@ service cloud.firestore {
         'signatureSheetTabName',
         'signatureDriveFolderName',
         'footerTitle',
+        'footerTitleColor',
         'footerCopyright',
         'footerContactEmail',
         'footerExtraNote'
@@ -183,6 +184,13 @@ service cloud.firestore {
       (!('footerTitle' in data) || (
         data.footerTitle is string &&
         data.footerTitle.size() <= 240
+      )) &&
+      (!('footerTitleColor' in data) || (
+        data.footerTitleColor is string &&
+        (
+          data.footerTitleColor == '' ||
+          (data.footerTitleColor.size() == 7 && data.footerTitleColor.matches('^#[0-9a-fA-F]{6}$'))
+        )
       )) &&
       (!('footerCopyright' in data) || (
         data.footerCopyright is string &&
@@ -301,6 +309,7 @@ service cloud.firestore {
         'signatureSheetTabName',
         'signatureDriveFolderName',
         'footerTitle',
+        'footerTitleColor',
         'footerCopyright',
         'footerContactEmail',
         'footerExtraNote',
@@ -367,6 +376,13 @@ service cloud.firestore {
       (!('footerTitle' in data) || (
         data.footerTitle is string &&
         data.footerTitle.size() <= 240
+      )) &&
+      (!('footerTitleColor' in data) || (
+        data.footerTitleColor is string &&
+        (
+          data.footerTitleColor == '' ||
+          (data.footerTitleColor.size() == 7 && data.footerTitleColor.matches('^#[0-9a-fA-F]{6}$'))
+        )
       )) &&
       (!('footerCopyright' in data) || (
         data.footerCopyright is string &&
@@ -817,6 +833,7 @@ service cloud.firestore {
           'signatureSheetTabName',
           'signatureDriveFolderName',
           'footerTitle',
+          'footerTitleColor',
           'footerCopyright',
           'footerContactEmail',
           'footerExtraNote'
@@ -1323,6 +1340,7 @@ service cloud.firestore {
               'signatureSheetTabName',
               'signatureDriveFolderName',
               'footerTitle',
+              'footerTitleColor',
               'footerCopyright',
               'footerContactEmail',
               'footerExtraNote',
@@ -1354,6 +1372,7 @@ service cloud.firestore {
               'signatureSheetTabName',
               'signatureDriveFolderName',
               'footerTitle',
+              'footerTitleColor',
               'footerCopyright',
               'footerContactEmail',
               'footerExtraNote',

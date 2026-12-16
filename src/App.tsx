@@ -416,6 +416,9 @@ function MainKnowledgeBaseApp() {
   );
   const [previewSiteTemplate, setPreviewSiteTemplate] =
     useState<SiteTemplateId | null>(null);
+  const [previewFooterTitleColor, setPreviewFooterTitleColor] = useState<
+    string | null
+  >(null);
   const activeSiteTemplateId = normalizeSiteTemplate(
     previewSiteTemplate || siteSettings.siteTemplate,
     DEFAULT_SITE_TEMPLATE,
@@ -873,6 +876,7 @@ function MainKnowledgeBaseApp() {
       signatureSheetTabName: activeTeacherSite.signatureSheetTabName,
       signatureDriveFolderName: activeTeacherSite.signatureDriveFolderName,
       footerTitle: activeTeacherSite.footerTitle,
+      footerTitleColor: activeTeacherSite.footerTitleColor,
       footerCopyright: activeTeacherSite.footerCopyright,
       footerContactEmail: activeTeacherSite.footerContactEmail,
       footerExtraNote: activeTeacherSite.footerExtraNote,
@@ -2017,6 +2021,7 @@ function MainKnowledgeBaseApp() {
           signatureSheetTabName: cloudCfg.signatureSheetTabName,
           signatureDriveFolderName: cloudCfg.signatureDriveFolderName,
           footerTitle: cloudCfg.footerTitle,
+          footerTitleColor: cloudCfg.footerTitleColor,
           footerCopyright: cloudCfg.footerCopyright,
           footerContactEmail: cloudCfg.footerContactEmail,
           footerExtraNote: cloudCfg.footerExtraNote,
@@ -3463,6 +3468,7 @@ function MainKnowledgeBaseApp() {
     setSiteSettings(mergedSettings);
     setPreviewPrimaryColor(null);
     setPreviewSiteTemplate(null);
+    setPreviewFooterTitleColor(null);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
 
@@ -3492,6 +3498,7 @@ function MainKnowledgeBaseApp() {
           signatureSheetTabName: mergedSettings.signatureSheetTabName,
           signatureDriveFolderName: mergedSettings.signatureDriveFolderName,
           footerTitle: mergedSettings.footerTitle,
+          footerTitleColor: mergedSettings.footerTitleColor,
           footerCopyright: mergedSettings.footerCopyright,
           footerContactEmail: mergedSettings.footerContactEmail,
           footerExtraNote: mergedSettings.footerExtraNote,
@@ -3766,6 +3773,7 @@ function MainKnowledgeBaseApp() {
               autoTitleFromSheet: nextSettings.autoTitleFromSheet,
               lockedCategories: nextSettings.lockedCategories ?? [],
               footerTitle: nextSettings.footerTitle,
+              footerTitleColor: nextSettings.footerTitleColor,
               footerCopyright: nextSettings.footerCopyright,
               footerContactEmail: nextSettings.footerContactEmail,
               footerExtraNote: nextSettings.footerExtraNote,
@@ -6580,6 +6588,10 @@ function MainKnowledgeBaseApp() {
             const resolvedFooterExtra = (
               siteSettings.footerExtraNote ?? ''
             ).trim();
+            const resolvedFooterTitleColor =
+              previewFooterTitleColor !== null
+                ? normalizeHexColor(previewFooterTitleColor, '')
+                : normalizeHexColor(siteSettings.footerTitleColor, '');
 
             return (
             <footer
@@ -6588,7 +6600,16 @@ function MainKnowledgeBaseApp() {
             >
               <div className="space-y-1 min-w-0">
                 {resolvedFooterTitle && (
-                  <div className="font-editorial text-sm font-semibold text-[var(--site-ink)] break-words">
+                  <div
+                    style={
+                      resolvedFooterTitleColor
+                        ? {color: resolvedFooterTitleColor}
+                        : undefined
+                    }
+                    className={`font-editorial text-sm font-semibold break-words transition-colors ${
+                      resolvedFooterTitleColor ? '' : 'text-[var(--site-ink)]'
+                    }`}
+                  >
                     {resolvedFooterTitle}
                   </div>
                 )}
@@ -7045,6 +7066,7 @@ function MainKnowledgeBaseApp() {
         onClose={() => {
           setPreviewPrimaryColor(null);
           setPreviewSiteTemplate(null);
+          setPreviewFooterTitleColor(null);
           setDrawerFocusSection(null);
           setIsDrawerOpen(false);
         }}
@@ -7101,6 +7123,7 @@ function MainKnowledgeBaseApp() {
         siteSettings={siteSettings}
         onPreviewPrimaryColor={setPreviewPrimaryColor}
         onPreviewSiteTemplate={setPreviewSiteTemplate}
+        onPreviewFooterTitleColor={setPreviewFooterTitleColor}
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
         onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}

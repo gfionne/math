@@ -926,6 +926,13 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
     } else if (rawKey === 'footertitle' || rawKey === '頁尾標題') {
       parsed.footerTitle = rawVal;
       hasAny = true;
+    } else if (
+      rawKey === 'footertitlecolor' ||
+      rawKey === '頁尾標題顏色' ||
+      rawKey === '頁尾標題色'
+    ) {
+      parsed.footerTitleColor = rawVal ? normalizeHexColor(rawVal, '') : '';
+      hasAny = true;
     } else if (rawKey === 'footercopyright' || rawKey === '頁尾版權' || rawKey === '頁尾說明') {
       parsed.footerCopyright = rawVal;
       hasAny = true;
@@ -1103,6 +1110,7 @@ export async function saveSiteSettingsToSheet(
     ...(settings.footerTitle !== undefined
       ? [['footerTitle', settings.footerTitle]]
       : []),
+    ['footerTitleColor', normalizeHexColor(settings.footerTitleColor, '')],
     ...(settings.footerCopyright !== undefined
       ? [['footerCopyright', settings.footerCopyright]]
       : []),

@@ -260,6 +260,10 @@ export default defineConfig(() => {
                   ...(parsed.footerTitle !== undefined
                     ? {footerTitle: String(parsed.footerTitle).trim().slice(0, 240)}
                     : {}),
+                  ...(typeof parsed.footerTitleColor === 'string' &&
+                  /^#[0-9a-fA-F]{6}$/.test(parsed.footerTitleColor.trim())
+                    ? {footerTitleColor: parsed.footerTitleColor.trim().toUpperCase()}
+                    : {}),
                   ...(parsed.footerCopyright !== undefined
                     ? {footerCopyright: String(parsed.footerCopyright).trim().slice(0, 240)}
                     : {}),

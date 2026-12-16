@@ -119,6 +119,7 @@ interface SheetsCmsDrawerProps {
   siteSettings: SiteSettings;
   onPreviewPrimaryColor?: (hex: string | null) => void;
   onPreviewSiteTemplate?: (templateId: SiteTemplateId | null) => void;
+  onPreviewFooterTitleColor?: (hex: string | null) => void;
   onSaveSiteSettings: (
     settings: SiteSettings,
   ) => Promise<{success: boolean; message: string}>;
@@ -216,6 +217,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   siteSettings,
   onPreviewPrimaryColor,
   onPreviewSiteTemplate,
+  onPreviewFooterTitleColor,
   onSaveSiteSettings,
   onSyncSettingsToSheet,
   onPublishDefaultSpreadsheet,
@@ -294,6 +296,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       DEFAULT_SITE_PRIMARY_COLOR,
     ),
   );
+  const [footerTitleColorHexInput, setFooterTitleColorHexInput] =
+    useState<string>(() =>
+      normalizeHexColor(siteSettings.footerTitleColor, ''),
+    );
   const [pairTemplateColor, setPairTemplateColor] = useState(true);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
@@ -355,14 +361,23 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
     });
     setColorHexInput(normalizedColor);
+    setFooterTitleColorHexInput(
+      normalizeHexColor(siteSettings.footerTitleColor, ''),
+    );
   }, [isOpen, serializedSiteSettings, siteSettings]);
 
   useEffect(() => {
     if (!isOpen) {
       onPreviewPrimaryColor?.(null);
       onPreviewSiteTemplate?.(null);
+      onPreviewFooterTitleColor?.(null);
     }
-  }, [isOpen, onPreviewPrimaryColor, onPreviewSiteTemplate]);
+  }, [
+    isOpen,
+    onPreviewPrimaryColor,
+    onPreviewSiteTemplate,
+    onPreviewFooterTitleColor,
+  ]);
 
   const savedPrimaryColor = normalizeHexColor(
     siteSettings.sitePrimaryColor,
@@ -404,6 +419,21 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       onPreviewPrimaryColor?.(normalized);
     },
     [onPreviewPrimaryColor],
+  );
+
+  const applyDraftFooterTitleColor = React.useCallback(
+    (nextHex: string, updateHexInput: boolean = true) => {
+      const normalized = normalizeHexColor(nextHex, '');
+      setSettingsDraft((prev) => ({
+        ...prev,
+        footerTitleColor: normalized || undefined,
+      }));
+      if (updateHexInput) {
+        setFooterTitleColorHexInput(normalized);
+      }
+      onPreviewFooterTitleColor?.(normalized);
+    },
+    [onPreviewFooterTitleColor],
   );
 
   const applyDraftSiteTemplate = React.useCallback(
@@ -635,6 +665,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           autoTitleFromSheet: settingsDraft.autoTitleFromSheet,
           ...(settingsDraft.footerTitle !== undefined
             ? {footerTitle: settingsDraft.footerTitle}
+            : {}),
+          ...(normalizeHexColor(settingsDraft.footerTitleColor, '')
+            ? {
+                footerTitleColor: normalizeHexColor(
+                  settingsDraft.footerTitleColor,
+                  '',
+                ),
+              }
             : {}),
           ...(settingsDraft.footerCopyright !== undefined
             ? {footerCopyright: settingsDraft.footerCopyright}
@@ -1724,6 +1762,24 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         : defaultContactEmailText;
                     const extraValue = settingsDraft.footerExtraNote ?? '';
 
+                    const previewFooterTitleColor = normalizeHexColor(
+                      settingsDraft.footerTitleColor,
+                      '',
+                    );
+                    const FOOTER_TITLE_COLOR_PRESETS: ReadonlyArray<{
+                      name: string;
+                      hex: string;
+                    }> = [
+                      {name: '學院深藍', hex: '#1E3A8A'},
+                      {name: '森林墨綠', hex: '#14532D'},
+                      {name: '青瓷深青', hex: '#115E59'},
+                      {name: '赭石赤陶', hex: '#9A3412'},
+                      {name: '暖金琥珀', hex: '#B45309'},
+                      {name: '酒紅磚紅', hex: '#9F1239'},
+                      {name: '炭墨深灰', hex: '#1C1917'},
+                      {name: '柔白高亮', hex: '#F8FAFC'},
+                    ];
+
                     return (
                       <div
                         id="site-footer-settings-section"
@@ -1736,32 +1792,46 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               <span>頁尾文字與聯絡資訊設定</span>
                             </div>
                             <p className="text-[11px] text-stone-500 mt-0.5">
-                              可直接修改、加字或清空隱藏頁面最底部的頁尾文字；支援即時同步至正式網站。
+                              可直接修改、加字、變更標題文字顏色或清空隱藏頁面最底部的頁尾文字；支援即時同步至正式網站。
                             </p>
                           </div>
                         </div>
 
                         {/* Live Footer Preview */}
-                        <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-1 text-xs text-stone-600">
-                          <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-stone-500 mb-1">
+                        <div
+                          style={{
+                            backgroundColor: draftTemplateDef.surface,
+                            borderColor: draftTemplateDef.border,
+                            color: draftTemplateDef.inkMuted,
+                          }}
+                          className="p-3 border rounded-lg space-y-1 text-xs transition-colors"
+                        >
+                          <div className="text-[10px] font-mono-tabular uppercase tracking-wider opacity-75 mb-1">
                             頁尾文字即時預覽
                           </div>
                           {previewFooterTitle ? (
-                            <div className="font-editorial text-sm font-semibold text-stone-900 break-words">
+                            <div
+                              style={{
+                                color:
+                                  previewFooterTitleColor ||
+                                  draftTemplateDef.ink,
+                              }}
+                              className="font-editorial text-sm font-semibold break-words transition-colors"
+                            >
                               {previewFooterTitle}
                             </div>
                           ) : (
-                            <div className="text-[11px] italic text-stone-400">
+                            <div className="text-[11px] italic opacity-65">
                               （頁尾主標題已隱藏）
                             </div>
                           )}
                           {(copyrightValue.trim() || emailValue.trim()) && (
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-600">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                               {copyrightValue.trim() && (
                                 <span>{copyrightValue.trim()}</span>
                               )}
                               {copyrightValue.trim() && emailValue.trim() && (
-                                <span aria-hidden="true" className="text-stone-300">
+                                <span aria-hidden="true" className="opacity-45">
                                   |
                                 </span>
                               )}
@@ -1775,7 +1845,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             </div>
                           )}
                           {extraValue.trim() && (
-                            <div className="text-xs text-stone-600 whitespace-pre-line pt-0.5">
+                            <div className="text-xs whitespace-pre-line pt-0.5">
                               {extraValue.trim()}
                             </div>
                           )}
@@ -1854,6 +1924,112 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             }
                             className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                           />
+                        </div>
+
+                        {/* Footer Title Text Color */}
+                        <div className="p-3 bg-[#FBF9F5] border border-stone-200 rounded-lg space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs font-medium text-stone-800 flex items-center gap-1.5">
+                              <Palette className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                              <span>頁尾標題文字顏色</span>
+                              <span className="text-[11px] font-mono-tabular text-stone-500">
+                                {previewFooterTitleColor
+                                  ? previewFooterTitleColor
+                                  : '模板預設'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyDraftFooterTitleColor(draftPrimaryColor)
+                                }
+                                className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors ${
+                                  previewFooterTitleColor === draftPrimaryColor
+                                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                                    : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+                                }`}
+                              >
+                                跟隨品牌主題色
+                              </button>
+                              {previewFooterTitleColor && (
+                                <button
+                                  type="button"
+                                  onClick={() => applyDraftFooterTitleColor('')}
+                                  className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
+                                >
+                                  恢復模板預設
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {FOOTER_TITLE_COLOR_PRESETS.map((preset) => {
+                              const isSelected =
+                                previewFooterTitleColor === preset.hex;
+                              return (
+                                <button
+                                  key={preset.hex}
+                                  type="button"
+                                  title={`${preset.name} (${preset.hex})`}
+                                  onClick={() =>
+                                    applyDraftFooterTitleColor(preset.hex)
+                                  }
+                                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] rounded-md border transition-colors ${
+                                    isSelected
+                                      ? 'border-stone-900 bg-white font-semibold text-stone-950 shadow-2xs'
+                                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                                  }`}
+                                >
+                                  <span
+                                    className="w-3 h-3 rounded-full border border-stone-300 shrink-0"
+                                    style={{backgroundColor: preset.hex}}
+                                  />
+                                  <span>{preset.name}</span>
+                                </button>
+                              );
+                            })}
+
+                            <label className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] bg-white border border-stone-300 rounded-md cursor-pointer hover:border-stone-400">
+                              <input
+                                type="color"
+                                aria-label="自訂頁尾標題顏色"
+                                value={
+                                  previewFooterTitleColor ||
+                                  draftTemplateDef.ink
+                                }
+                                onChange={(e) =>
+                                  applyDraftFooterTitleColor(e.target.value)
+                                }
+                                className="w-5 h-5 p-0 border-0 bg-transparent cursor-pointer"
+                              />
+                              <span className="text-stone-700 font-medium">
+                                自訂色盤
+                              </span>
+                            </label>
+
+                            <input
+                              type="text"
+                              aria-label="頁尾標題顏色色碼"
+                              maxLength={7}
+                              value={footerTitleColorHexInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setFooterTitleColorHexInput(raw);
+                                if (raw.trim() === '') {
+                                  applyDraftFooterTitleColor('', false);
+                                } else {
+                                  const valid = normalizeHexColor(raw, '');
+                                  if (valid) {
+                                    applyDraftFooterTitleColor(valid, false);
+                                  }
+                                }
+                              }}
+                              placeholder="#1E3A8A"
+                              className="w-24 px-2 py-1 text-xs font-mono-tabular bg-white border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                            />
+                          </div>
                         </div>
 
                         {/* Footer Copyright / Notice */}

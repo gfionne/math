@@ -284,6 +284,9 @@ function mapDocToTeacherSiteConfig(
     ...(typeof d.footerTitle === 'string'
       ? {footerTitle: d.footerTitle.trim().slice(0, 240)}
       : {}),
+    ...(normalizeHexColor(d.footerTitleColor, '')
+      ? {footerTitleColor: normalizeHexColor(d.footerTitleColor, '')}
+      : {}),
     ...(typeof d.footerCopyright === 'string'
       ? {footerCopyright: d.footerCopyright.trim().slice(0, 240)}
       : {}),
@@ -982,6 +985,13 @@ export async function saveTeacherSiteConfig(
     config.footerTitle !== undefined
       ? truncateChars(config.footerTitle, 240)
       : deleteField();
+  const normalizedFooterTitleColor = normalizeHexColor(
+    config.footerTitleColor,
+    '',
+  );
+  payload.footerTitleColor = normalizedFooterTitleColor
+    ? normalizedFooterTitleColor
+    : deleteField();
   payload.footerCopyright =
     config.footerCopyright !== undefined
       ? truncateChars(config.footerCopyright, 240)
