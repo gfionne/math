@@ -1420,7 +1420,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             : ''
         }`}
       >
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-24 sm:pb-20 space-y-5 min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-0 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot && (
           <div className="snap-start">{topHeroSlot}</div>
         )}
@@ -2306,9 +2306,14 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         </div>
 
         {bottomFooterSlot ? (
-          <div className="snap-end">{bottomFooterSlot}</div>
+          <div className="pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:pb-24 snap-end">
+            {bottomFooterSlot}
+          </div>
         ) : (
-          <div aria-hidden="true" className="h-px snap-end" />
+          <div
+            aria-hidden="true"
+            className="h-[calc(5.75rem+env(safe-area-inset-bottom))] sm:h-24 snap-end"
+          />
         )}
         </div>
       </div>
