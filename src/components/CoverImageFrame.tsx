@@ -104,6 +104,12 @@ export function resolveResourceCoverTheme(resource: {
   if (id === 'res-constructed-response-math-ebook') {
     return RESOURCE_COLOR_THEMES[3]; // plum
   }
+  if (
+    id === 'res-competency-assessment-examples-ebook' ||
+    title.includes('數學領域素養導向評量示例彙編')
+  ) {
+    return RESOURCE_COLOR_THEMES[1]; // emerald
+  }
   if (id === 'res-fraction-division-worksheet') {
     return RESOURCE_COLOR_THEMES[4]; // ochre
   }

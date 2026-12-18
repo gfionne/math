@@ -61,16 +61,15 @@ import {
 } from '../utils/postFormatting';
 import {
   buildResourceDirectoryOverview,
-  CONSTRUCTED_RESPONSE_BOOK_META,
+  doesChapterGradeMatchBand,
   enrichTeachingResourceMetadata,
   formatPostReadTimeLabel,
   formatResourceReadTimeLabel,
-  isConstructedResponseBookResource,
   isEmbeddedReaderDocumentUrl,
   isPdfOrDriveFileUrl,
   isResourceEbookReadable,
-  mapChapterGradeToGradeBand,
   PDF_READ_METRICS_UPDATED_EVENT,
+  resolveBookTocMeta,
 } from '../utils/ebookToc';
 import {
   buildPostFallbackCover,
@@ -726,32 +725,33 @@ export const TeachingResourcesHubModal: React.FC<
     const list: UnifiedResourceEntry[] = [];
 
     for (const r of visibleCustomResources) {
-      const isCrBook = isConstructedResponseBookResource(r);
+      const tocMeta = resolveBookTocMeta(r, []);
       if (gradeFilter !== '全部年段' && r.gradeBand !== gradeFilter) {
         const matchesChapterGrade =
-          isCrBook &&
-          CONSTRUCTED_RESPONSE_BOOK_META.entries.some(
-            (ch) => mapChapterGradeToGradeBand(ch.grade) === gradeFilter,
+          tocMeta.entries.length > 0 &&
+          tocMeta.entries.some((ch) =>
+            doesChapterGradeMatchBand(ch.grade, gradeFilter),
           );
         if (!matchesChapterGrade) continue;
       }
       if (q) {
-        const chapterHaystack = isCrBook
-          ? CONSTRUCTED_RESPONSE_BOOK_META.entries
-              .map((ch) =>
-                [
-                  ch.order || '',
-                  ch.category || '',
-                  ch.grade || '',
-                  ch.title,
-                  ch.designer || '',
-                  ch.resourceKind || '',
-                  ch.pageNote || '',
-                  ch.bookPageNote || '',
-                ].join(' '),
-              )
-              .join(' ')
-          : '';
+        const chapterHaystack =
+          tocMeta.entries.length > 0
+            ? tocMeta.entries
+                .map((ch) =>
+                  [
+                    ch.order || '',
+                    ch.category || '',
+                    ch.grade || '',
+                    ch.title,
+                    ch.designer || '',
+                    ch.resourceKind || '',
+                    ch.pageNote || '',
+                    ch.bookPageNote || '',
+                  ].join(' '),
+                )
+                .join(' ')
+            : '';
         const haystack = [
           r.title,
           r.summary,

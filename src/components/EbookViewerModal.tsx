@@ -1381,10 +1381,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       const gradeOrder = [
         '通用',
         '一年級',
+        '一～四年級',
         '二年級',
         '三年級',
+        '三、四年級',
+        '三～五年級',
         '四年級',
+        '四、五年級',
+        '四～六年級',
         '五年級',
+        '五、六年級',
         '六年級',
       ];
       const orderedKeys = [
