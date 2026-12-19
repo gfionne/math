@@ -93,7 +93,6 @@ interface DomainCommunityModalProps {
   ) => Promise<DriveUploadResult>;
   onQuickPublishPost?: (post: JournalPost) => Promise<void>;
   onOpenEditor: () => void;
-  onOpenRssImport: () => void;
   onOpenAudioOrganizer?: () => void;
   disableEscapeClose?: boolean;
 }
@@ -149,7 +148,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   onUploadAttachmentFile,
   onQuickPublishPost,
   onOpenEditor,
-  onOpenRssImport,
   onOpenAudioOrganizer,
   disableEscapeClose = false,
 }) => {
@@ -824,8 +822,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           尚未建立領域社群文章
                         </h2>
                         <p className="text-sm text-stone-600">
-                          目前試算表尚未寫入領域社群文章。管理教師可直接新增文章或從
-                          RSS / Blogger 批次匯入。
+                          目前試算表尚未寫入領域社群文章。管理教師可直接新增文章或上傳 PDF / 電子書。
                         </p>
                         {canEdit && (
                           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -845,13 +842,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                               className="px-4 py-2 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] transition-colors"
                             >
                               立即新增文章
-                            </button>
-                            <button
-                              type="button"
-                              onClick={onOpenRssImport}
-                              className="px-4 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
-                            >
-                              從 RSS / Blogger 匯入
                             </button>
                           </div>
                         )}

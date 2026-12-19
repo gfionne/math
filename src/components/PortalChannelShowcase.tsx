@@ -101,7 +101,6 @@ interface PortalChannelShowcaseProps {
   canShowDraftsToggle: boolean;
   canEditJournal?: boolean;
   onOpenEditor: () => void;
-  onOpenRssImport: () => void;
   onOpenAudioOrganizer?: () => void;
   // Teaching Resources state
   resources: TeachingResource[];
@@ -228,7 +227,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   includeDrafts,
   canEditJournal = false,
   onOpenEditor,
-  onOpenRssImport,
   onOpenAudioOrganizer,
   resources,
   isTeacherAdmin,
@@ -1817,7 +1815,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                       此資料庫目前尚未建立文章
                     </h3>
                     <p className="text-sm text-[var(--site-ink-secondary)] max-w-md mx-auto">
-                      試算表結構已就緒，現在可以立即新增文章或匯入既有內容。
+                      試算表結構已就緒，現在可以立即新增文章。
                     </p>
                     {canEditJournal && (
                       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1827,13 +1825,6 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           className="px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] transition-colors"
                         >
                           立即新增文章
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onOpenRssImport}
-                          className="px-4 py-2 text-xs font-medium text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:bg-[var(--site-surface-alt)] transition-colors"
-                        >
-                          從 RSS / Blogger 匯入
                         </button>
                       </div>
                     )}
