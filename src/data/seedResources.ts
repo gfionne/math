@@ -548,7 +548,7 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
 ### 參考影片與互動資源
 * 開場影片：[2018 年 Prince ea 對教育制度的控訴](https://m.youtube.com/watch?v=dqTTojTija8)
 * 108 課綱延伸影片：[YouTube 參考連結](https://youtu.be/V6zDk5hNJWY?feature=shared)`,
-    resourceUrl: './assets/ebooks/ntue-lecture-1131128.pdf',
+    resourceUrl: './assets/ebooks/ntue-lecture-1131128.pdf?v=2',
     coverImageUrl: './assets/ebooks/ntue-lecture-1131128-cover.png?v=2',
     author: '黃佩詩 老師 (PesMath)',
     publishedAt: '2024-11-28',
