@@ -923,7 +923,7 @@ async function startServer() {
           .join('\n');
 
         const organizeRes = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-helium',
           contents: organizePrompt,
           config: {
             thinkingConfig: {
@@ -1140,7 +1140,7 @@ async function startServer() {
 
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-helium',
         contents: userPrompt,
         config: {
           thinkingConfig: {

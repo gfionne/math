@@ -157,6 +157,16 @@ async function parseJsonApiResponse<T extends {error?: string}>(
 ): Promise<T> {
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   if (!contentType.includes('application/json')) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error(
+        `後端 AI 整理回應逾時或暫時無法連線（HTTP ${res.status}），請再點一次「轉錄並 AI 整理重點」重試。`,
+      );
+    }
+    if (res.status >= 500) {
+      throw new Error(
+        `後端 AI 整理服務發生錯誤（HTTP ${res.status}），請稍後再試或重新整理頁面。`,
+      );
+    }
     throw new Error(
       '目前網頁環境未連接後端 AI 整理服務（靜態網頁僅提供瀏覽；請於 AI Studio 預覽或全端伺服器環境中使用「錄音整理工作室」）。',
     );
