@@ -6872,6 +6872,25 @@ function MainKnowledgeBaseApp() {
                 ? () => openAudioOrganizer('resource')
                 : undefined
             }
+            onOpenDeckForResource={
+              canManageCurrentSite
+                ? (res) =>
+                    setDeckModalPost({
+                      slug: `resource-${res.id}`,
+                      title: res.title,
+                      summary: res.summary,
+                      content: res.content || res.summary || res.title,
+                      category: res.resourceType,
+                      academicYear: res.gradeBand,
+                      publishedAt: res.publishedAt,
+                      author: res.author,
+                      isFeatured: Boolean(res.isPinned),
+                      status: res.isPublic ? 'Published' : 'Draft',
+                      coverImageUrl: res.coverImageUrl,
+                      embedUrl: res.resourceUrl,
+                    })
+                : undefined
+            }
             assessmentQuestions={assessmentQuestions}
             assessmentGradeFilter={assessmentGradeFilter}
             onChangeAssessmentGradeFilter={setAssessmentGradeFilter}
@@ -7383,12 +7402,32 @@ function MainKnowledgeBaseApp() {
             ? () => openAudioOrganizer('resource')
             : undefined
         }
+        onOpenDeckForResource={
+          canManageCurrentSite
+            ? (res) =>
+                setDeckModalPost({
+                  slug: `resource-${res.id}`,
+                  title: res.title,
+                  summary: res.summary,
+                  content: res.content || res.summary || res.title,
+                  category: res.resourceType,
+                  academicYear: res.gradeBand,
+                  publishedAt: res.publishedAt,
+                  author: res.author,
+                  isFeatured: Boolean(res.isPinned),
+                  status: res.isPublic ? 'Published' : 'Draft',
+                  coverImageUrl: res.coverImageUrl,
+                  embedUrl: res.resourceUrl,
+                })
+            : undefined
+        }
         externalAudioDraft={externalAudioResourceDraft}
         disableEscapeClose={
           siteQrMode === 'modal' ||
           Boolean(activePost) ||
           interactiveStage.isOpen ||
           Boolean(confirmState?.isOpen) ||
+          Boolean(canManageCurrentSite && deckModalPost) ||
           (canManageCurrentSite && audioOrganizerState.isOpen)
         }
       />

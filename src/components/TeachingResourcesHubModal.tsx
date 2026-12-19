@@ -21,6 +21,7 @@ import {
   Mic,
   MonitorPlay,
   Plus,
+  Presentation,
   QrCode,
   Search,
   Sparkles,
@@ -119,6 +120,7 @@ interface TeachingResourcesHubModalProps {
   initialOpenResource?: TeachingResource | null;
   onConsumeInitialResource?: () => void;
   onOpenAudioOrganizer?: () => void;
+  onOpenDeckForResource?: (resource: TeachingResource) => void;
   externalAudioDraft?: {
     nonce: number;
     title: string;
@@ -372,6 +374,7 @@ const CATEGORY_META: Array<{
   {id: '電子書', shortLabel: '電子書', fullLabel: '數位電子書'},
   {id: '數位互動工具', shortLabel: '互動工具', fullLabel: '數位互動工具'},
   {id: '研習心得筆記', shortLabel: '研習筆記', fullLabel: '研習心得筆記'},
+  {id: '專題講座', shortLabel: '專題講座', fullLabel: '專題講座'},
   {id: '公開好站精選', shortLabel: '公開好站', fullLabel: '公開好站精選'},
   {id: '期刊教學資源', shortLabel: '領域社群', fullLabel: '領域社群教學資源'},
 ];
@@ -410,6 +413,7 @@ export const TeachingResourcesHubModal: React.FC<
   initialOpenResource = null,
   onConsumeInitialResource,
   onOpenAudioOrganizer,
+  onOpenDeckForResource,
   externalAudioDraft = null,
   disableEscapeClose = false,
 }) => {
@@ -710,6 +714,7 @@ export const TeachingResourcesHubModal: React.FC<
       數位互動工具: 0,
       電子書: 0,
       研習心得筆記: 0,
+      專題講座: 0,
       公開好站精選: 0,
       期刊教學資源: journalTeachingPosts.length,
     };
@@ -837,6 +842,7 @@ export const TeachingResourcesHubModal: React.FC<
       數位互動工具: 0,
       電子書: 0,
       研習心得筆記: 0,
+      專題講座: 0,
       公開好站精選: 0,
       期刊教學資源: 0,
     };
@@ -1233,7 +1239,9 @@ export const TeachingResourcesHubModal: React.FC<
               ? '網站'
               : res.resourceType === '研習心得筆記'
                 ? '筆記'
-                : '教案';
+                : res.resourceType === '專題講座'
+                  ? '講座'
+                  : '教案';
 
       const handleOpenDetailOrPrimary = () => {
         setReadingResource(res);
@@ -1253,7 +1261,9 @@ export const TeachingResourcesHubModal: React.FC<
                     ? 'bg-[#1E3A8A]/8 text-[#1E3A8A] border-[#1E3A8A]/25'
                     : isInteractive
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-stone-100 text-stone-700 border-stone-200'
+                      : res.resourceType === '專題講座'
+                        ? 'bg-amber-50 text-amber-900 border-amber-200'
+                        : 'bg-stone-100 text-stone-700 border-stone-200'
                 }`}
               >
                 {formatTag}
@@ -1355,6 +1365,21 @@ export const TeachingResourcesHubModal: React.FC<
                 <span>說明</span>
               </button>
             )}
+
+            {isTeacherAdmin &&
+              res.resourceType === '專題講座' &&
+              res.isPublic &&
+              onOpenDeckForResource && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDeckForResource(res)}
+                  title="利用 AI 整理此場專題講座重點生成投影簡報"
+                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                  <span>AI 簡報</span>
+                </button>
+              )}
 
             <button
               type="button"
@@ -1715,6 +1740,19 @@ export const TeachingResourcesHubModal: React.FC<
 
               {isTeacherAdmin && (
                 <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
+                  {res.resourceType === '專題講座' &&
+                    res.isPublic &&
+                    onOpenDeckForResource && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDeckForResource(res)}
+                        title="利用 AI 整理此場專題講座重點生成投影簡報"
+                        className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs"
+                      >
+                        <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                        <span>AI 簡報</span>
+                      </button>
+                    )}
                   {isResourceNeedingDriveSync(res) && (
                     <button
                       type="button"
@@ -2727,6 +2765,35 @@ export const TeachingResourcesHubModal: React.FC<
 
               {isTeacherAdmin && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {readingResource.resourceType === '專題講座' &&
+                    readingResource.isPublic &&
+                    onOpenDeckForResource && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDeckForResource(readingResource)}
+                        title="利用 AI 整理此場專題講座重點生成投影簡報"
+                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                      >
+                        <Presentation className="w-4 h-4 text-[#FDE68A]" />
+                        <span>AI 簡報</span>
+                      </button>
+                    )}
+                  {readingResource.resourceType === '專題講座' &&
+                    readingResource.isPublic &&
+                    onOpenAudioOrganizer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReadingResource(null);
+                          onOpenAudioOrganizer();
+                        }}
+                        title="開啟錄音整理工作室，以 AI 轉錄與整理講座重點"
+                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#EFF4FA] inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Mic className="w-4 h-4" />
+                        <span>錄音整理</span>
+                      </button>
+                    )}
                   {isResourceNeedingDriveSync(readingResource) && (
                       <button
                         type="button"

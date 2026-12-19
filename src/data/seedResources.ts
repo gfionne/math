@@ -35,6 +35,7 @@ export const RESOURCE_TYPES: ResourceType[] = [
   '數位互動工具',
   '電子書',
   '研習心得筆記',
+  '專題講座',
   '公開好站精選',
 ];
 

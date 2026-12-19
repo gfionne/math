@@ -72,6 +72,9 @@ function parseResourceType(raw: string): ResourceType {
   if (s.includes('工具') || s.includes('互動') || s.includes('軟體') || s.includes('app')) {
     return '數位互動工具';
   }
+  if (s.includes('專題') || s.includes('講座') || s.includes('演講')) {
+    return '專題講座';
+  }
   if (s.includes('研習') || s.includes('心得') || s.includes('筆記')) {
     return '研習心得筆記';
   }

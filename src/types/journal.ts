@@ -102,6 +102,7 @@ export type ResourceType =
   | '數位互動工具'
   | '電子書'
   | '研習心得筆記'
+  | '專題講座'
   | '公開好站精選';
 
 export type ResourceSourceOrigin = '原創自製' | '研習筆記' | '公開精選';

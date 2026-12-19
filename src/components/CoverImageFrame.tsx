@@ -131,6 +131,9 @@ export function resolveResourceCoverTheme(resource: {
   if (id === 'res-junyi-elementary-diagnostics') {
     return RESOURCE_COLOR_THEMES[1]; // emerald
   }
+  if (resource.resourceType === '專題講座') {
+    return RESOURCE_COLOR_THEMES[4]; // ochre
+  }
 
   let hash = 0;
   const seed = `${id}:${resource.resourceType || ''}:${title}`;

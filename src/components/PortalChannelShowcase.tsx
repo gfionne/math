@@ -110,6 +110,7 @@ interface PortalChannelShowcaseProps {
   isTeacherAdmin: boolean;
   onOpenResourcesHub: (initialResource?: TeachingResource) => void;
   onOpenAudioOrganizerForResources?: () => void;
+  onOpenDeckForResource?: (resource: TeachingResource) => void;
   // Assessment Bank state
   assessmentQuestions: AssessmentQuestion[];
   assessmentGradeFilter: string;
@@ -233,6 +234,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   isTeacherAdmin,
   onOpenResourcesHub,
   onOpenAudioOrganizerForResources,
+  onOpenDeckForResource,
   assessmentQuestions,
   assessmentTabName,
   onOpenAssessmentBank,
@@ -931,16 +933,35 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </span>
             <span className="font-mono-tabular">{res.publishedAt}</span>
           </span>
-          <span
-            className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
-              spotlightMode
-                ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
-                : 'text-[var(--site-primary-text)]'
-            }`}
-          >
-            <span>{isEbook ? '閱讀電子書' : '開啟精選資源'}</span>
-            <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {isTeacherAdmin &&
+              res.resourceType === '專題講座' &&
+              res.isPublic &&
+              onOpenDeckForResource && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenDeckForResource(res);
+                  }}
+                  title="利用 AI 整理此場專題講座重點生成投影簡報"
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] hover:bg-[#172554] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                  <span>AI 簡報</span>
+                </button>
+              )}
+            <span
+              className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+                spotlightMode
+                  ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                  : 'text-[var(--site-primary-text)]'
+              }`}
+            >
+              <span>{isEbook ? '閱讀電子書' : '開啟精選資源'}</span>
+              <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </span>
+          </div>
         </div>
       </article>
     );
