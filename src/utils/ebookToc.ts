@@ -136,6 +136,18 @@ export function isTake10MathBookResource(
   return normalizedTitle.includes('身體活動融入數學領域教學活動設計');
 }
 
+export function isNtueLecture1131128Resource(
+  resource?: Pick<TeachingResource, 'id' | 'title'> | null,
+): boolean {
+  if (!resource) return false;
+  if (resource.id === 'res-ntue-lecture-1131128') return true;
+  const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
+  return (
+    normalizedTitle.includes('國小高年級數學探究教學實作設計') &&
+    (normalizedTitle.includes('113.11.28') || normalizedTitle.includes('國北教大'))
+  );
+}
+
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（20 篇）',
   categoryDescriptions: {
@@ -2867,6 +2879,8 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     chars: 109501,
     minutes: 421,
   },
+  'file:ntue-lecture-1131128.pdf': {pages: 18, chars: 2567, minutes: 36},
+  'id:res-ntue-lecture-1131128': {pages: 18, chars: 2567, minutes: 36},
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
 };
@@ -2941,6 +2955,9 @@ function matchKnownPdfMetrics(
   }
   if (normTitle.includes('身體活動融入數學領域教學活動設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-take10-math-2018-ebook'];
+  }
+  if (normTitle.includes('國小高年級數學探究教學實作設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-ntue-lecture-1131128'];
   }
   if (normTitle.includes('STEAM教學方法從真實問題到跨域課程設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-teaching-methods-2026'];

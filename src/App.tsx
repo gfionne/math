@@ -277,6 +277,7 @@ const BUILT_IN_MERGED_RESOURCE_IDS = new Set([
   'res-aigc-to-xr-steam-2026',
   'res-steam-science-programming-2026',
   'res-google-ai-tools-luo-2026',
+  'res-ntue-lecture-1131128',
 ]);
 const BUILT_IN_MERGED_RESOURCES = SEED_TEACHING_RESOURCES.filter((res) =>
   BUILT_IN_MERGED_RESOURCE_IDS.has(res.id),
