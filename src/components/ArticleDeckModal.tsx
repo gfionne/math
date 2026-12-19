@@ -839,7 +839,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         )}
 
         {/* Center Projector Viewport */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col justify-between p-3 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col justify-start lg:justify-between p-3 pb-8 sm:p-6 lg:p-8 overflow-y-auto overscroll-contain">
           {effectiveSource === 'preset' && presetDeck ? (
             pdfError ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4 py-12">
@@ -859,8 +859,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 </a>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 flex flex-col justify-center gap-4 max-w-6xl w-full mx-auto">
-                <div className="relative rounded-2xl border border-white/15 bg-[#0A183D] shadow-2xl overflow-hidden aspect-[16/9] w-full flex items-center justify-center">
+              <div className="w-full max-w-6xl mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3 sm:gap-4">
+                <div className="relative rounded-2xl border border-white/15 bg-[#0A183D] shadow-2xl overflow-hidden aspect-[16/9] w-full shrink-0 flex items-center justify-center">
                   {activePresetImage ? (
                     <img
                       src={activePresetImage}
@@ -983,7 +983,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               </div>
             </div>
           ) : currentSlide && deck ? (
-            <div className="flex-1 min-h-0 flex flex-col justify-center gap-4 max-w-6xl w-full mx-auto">
+            <div className="w-full max-w-6xl mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3 sm:gap-4 pb-2">
               {/* 16:9 Slide Canvas */}
               {isEditingSlide ? (
                 <div className="bg-[#FBF9F5] text-stone-950 rounded-2xl border border-stone-200 shadow-2xl p-5 sm:p-8 space-y-4">
@@ -1079,7 +1079,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 </div>
               ) : activeIndex === 0 || currentSlide.slideType === 'cover' ? (
                 /* Cover Slide Layout */
-                <section className="relative rounded-2xl border border-white/15 bg-[#0A183D] shadow-2xl overflow-hidden min-h-[420px] sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between p-6 sm:p-10 lg:p-12">
+                <section className="relative shrink-0 rounded-2xl border border-white/15 bg-[#0A183D] shadow-2xl overflow-hidden sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-5 sm:p-10 lg:p-12">
                   {hasCover && (
                     <div aria-hidden="true" className="absolute inset-0">
                       <img
@@ -1151,11 +1151,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
                     {showCornerQr && qrDataUrl && (
                       <div className="lg:col-span-4 flex justify-start lg:justify-end">
-                        <div className="bg-white rounded-2xl p-3.5 text-center shadow-xl w-44 sm:w-48 space-y-2">
+                        <div className="bg-white rounded-2xl p-3 sm:p-3.5 text-center shadow-xl w-36 sm:w-48 space-y-1.5 sm:space-y-2">
                           <img
                             src={qrDataUrl}
                             alt={`掃碼開啟「${post.title}」`}
-                            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto object-contain"
+                            className="w-28 h-28 sm:w-40 sm:h-40 mx-auto object-contain"
                           />
                           <div className="text-[11px] font-bold text-[#1E3A8A]">
                             掃碼閱讀期刊原文
@@ -1176,7 +1176,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 </section>
               ) : (
                 /* Content Slide Layout */
-                <section className="relative rounded-2xl border border-stone-200 bg-[#FBF9F5] text-stone-950 shadow-2xl overflow-hidden min-h-[420px] sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between p-6 sm:p-10 lg:p-12">
+                <section className="relative shrink-0 rounded-2xl border border-stone-200 bg-[#FBF9F5] text-stone-950 shadow-2xl overflow-hidden sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-5 sm:p-10 lg:p-12">
                   <div className="space-y-3 pb-4 border-b border-stone-200">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs sm:text-sm font-bold tracking-wide text-[#1E3A8A]">
@@ -1263,7 +1263,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               )}
 
               {/* Bottom Navigation & Speaker Notes Bar */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {showNotes && currentSlide.speakerNotes ? (
                   <div className="flex-1 bg-[#0F2354] border border-[#2B4B9E] rounded-xl px-4 py-2.5 text-xs sm:text-sm text-blue-100 leading-relaxed">
                     <span className="font-bold text-[#FDE68A] mr-2">
