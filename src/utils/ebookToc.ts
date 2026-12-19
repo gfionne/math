@@ -2879,8 +2879,8 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     chars: 109501,
     minutes: 421,
   },
-  'file:ntue-lecture-1131128.pdf': {pages: 18, chars: 2567, minutes: 36},
-  'id:res-ntue-lecture-1131128': {pages: 18, chars: 2567, minutes: 36},
+  'file:ntue-lecture-1131128.pdf': {pages: 18, chars: 2595, minutes: 36},
+  'id:res-ntue-lecture-1131128': {pages: 18, chars: 2595, minutes: 36},
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
 };
