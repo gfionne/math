@@ -1024,7 +1024,7 @@ export const InteractiveTopicsHubModal: React.FC<
                   </code>{' '}
                   分頁，目前顯示預設與本機專題資料（可直接點右上角「新增互動專題」自動建立並儲存）。
                 </span>
-                {hasAccessToken && spreadsheetId ? (
+                {Boolean(spreadsheetId) && (
                   <button
                     type="button"
                     onClick={handleTriggerSeedSync}
@@ -1036,37 +1036,9 @@ export const InteractiveTopicsHubModal: React.FC<
                       {isSyncingSeedBatch ? '建立同步中...' : '一鍵建立並同步'}
                     </span>
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onRequestSheetsAuth}
-                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>授權 Google 試算表</span>
-                  </button>
                 )}
               </div>
             )}
-
-            {isTeacherAdmin &&
-              hasRemoteTopicsTab &&
-              !hasAccessToken &&
-              Boolean(spreadsheetId) && (
-                <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700 snap-start scroll-mt-3">
-                  <span>
-                    重新整理後需重新授權 Google 寫入權限，才可新增或編輯雲端互動專題。
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRequestSheetsAuth}
-                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>立即授權寫入</span>
-                  </button>
-                </div>
-              )}
 
             {filteredTopics.length === 0 ? (
               <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto my-8">

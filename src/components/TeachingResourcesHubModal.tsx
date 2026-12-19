@@ -2357,7 +2357,7 @@ export const TeachingResourcesHubModal: React.FC<
                 <span>
                   尚未建立試算表 <code className="font-mono-tabular bg-white px-1 py-0.5 rounded border border-stone-200">Resources</code> 分頁，目前使用精選與本機資料。
                 </span>
-                {hasAccessToken && spreadsheetId ? (
+                {Boolean(spreadsheetId) && (
                   <button
                     type="button"
                     onClick={handleTriggerSeedSync}
@@ -2369,37 +2369,9 @@ export const TeachingResourcesHubModal: React.FC<
                       {isSyncingSeedBatch ? '建立同步中...' : '一鍵建立並同步'}
                     </span>
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onRequestSheetsAuth}
-                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>授權 Google 試算表</span>
-                  </button>
                 )}
               </div>
             )}
-
-            {isTeacherAdmin &&
-              hasRemoteResourcesTab &&
-              !hasAccessToken &&
-              Boolean(spreadsheetId) && (
-                <div className="px-4 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-stone-700 snap-start scroll-mt-3">
-                  <span>
-                    重新整理後需重新授權 Google 寫入權限，才可上傳或發布新資源。
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRequestSheetsAuth}
-                    className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>立即授權寫入</span>
-                  </button>
-                </div>
-              )}
 
             {/* Resources Listing: Grouped Directory or Empty State */}
             <div>

@@ -2128,18 +2128,7 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {!hasAccessToken ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void onRequestSheetsAuth();
-                        }}
-                        className="h-9 px-3.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 whitespace-nowrap"
-                      >
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>授權 Google Sheets 寫入權限</span>
-                      </button>
-                    ) : (() => {
+                    {(() => {
                       const existingIds = new Set(
                         questions
                           .filter(

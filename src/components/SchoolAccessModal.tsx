@@ -31,6 +31,7 @@ interface SchoolAccessModalProps {
   isXimenAuthorized?: boolean;
   requireXimenDomain?: boolean;
   isTeacherAdmin: boolean;
+  hasAccessToken?: boolean;
   isSigningIn: boolean;
   authError: string | null;
   onClearAuthError: () => void;
@@ -58,6 +59,7 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
   isXimenAuthorized = false,
   requireXimenDomain = false,
   isTeacherAdmin,
+  hasAccessToken = false,
   isSigningIn,
   authError,
   onClearAuthError,
@@ -392,7 +394,8 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
 
           {isSchoolAuthorized && (
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-              {!isTeacherAdmin && showExpandedSitePanel && (
+              {((isTeacherAdmin && !hasAccessToken) ||
+                (!isTeacherAdmin && showExpandedSitePanel)) && (
                 <button
                   type="button"
                   onClick={onAdminSignIn}
@@ -400,7 +403,11 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
                   className="min-h-[40px] px-4 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-60 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
                 >
                   <Sheet className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                  <span>切換為 Google 完整授權（讀寫個人試算表）</span>
+                  <span>
+                    {isTeacherAdmin
+                      ? '啟用雲端試算表／硬碟寫入授權'
+                      : '切換為 Google 完整授權（讀寫個人試算表）'}
+                  </span>
                 </button>
               )}
               {user && (

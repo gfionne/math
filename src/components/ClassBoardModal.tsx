@@ -615,7 +615,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
           )}
 
           {/* Owner Setup / Google Sheet Tab Status Banner */}
-          {canManage && (!spreadsheetId || !hasClassBoardTab || !hasAccessToken) && (
+          {canManage && (!spreadsheetId || !hasClassBoardTab) && (
             <div className="p-4 rounded-xl bg-white border border-[var(--site-primary-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs snap-start scroll-mt-3">
               <div className="space-y-1 min-w-0">
                 <div className="font-semibold text-stone-950 flex items-center gap-1.5">
@@ -623,28 +623,16 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                   <span>
                     {!spreadsheetId
                       ? '尚未建立您的個人 Google Sheet 資料庫'
-                      : !hasAccessToken
-                        ? '目前為唯讀狀態，重新連結 Google 帳號即可直接編輯並儲存'
-                        : `試算表尚未建立「${classBoardTabName}」班網分頁`}
+                      : `試算表尚未建立「${classBoardTabName}」班網分頁`}
                   </span>
                 </div>
                 <p className="text-stone-600 leading-relaxed">
                   {!spreadsheetId
                     ? '所有班網資料與上傳檔案皆存放於您自己的 Google 試算表與雲端硬碟，不占用系統管理者任何空間。'
-                    : !hasAccessToken
-                      ? '授權 Google Sheets 與 Drive 權限後，可即時新增聯絡簿、最新消息、行事曆與上傳班級檔案。'
-                      : '點擊右側按鈕即可於您的試算表自動建立標準「ClassBoard」分頁並寫入初始項目。'}
+                    : '點擊右側按鈕即可於您的試算表自動建立標準「ClassBoard」分頁並寫入初始項目。'}
                 </p>
               </div>
-              {!hasAccessToken && onConnectGoogleDrive ? (
-                <button
-                  type="button"
-                  onClick={onConnectGoogleDrive}
-                  className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-xl hover:bg-[var(--site-primary-hover)] whitespace-nowrap shrink-0"
-                >
-                  登入授權 Google Sheets
-                </button>
-              ) : spreadsheetId && hasAccessToken && !hasClassBoardTab ? (
+              {spreadsheetId && !hasClassBoardTab ? (
                 <button
                   type="button"
                   onClick={() => void onInitializeClassBoardTab()}

@@ -98,7 +98,78 @@ ximenTeacherProvider.setCustomParameters({
   prompt: 'select_account',
 });
 
-// In-memory cache ONLY (never stored in localStorage/sessionStorage)
+// Short-lived Workspace OAuth token cache (sessionStorage only, 50-minute TTL, strictly bound to Firebase user UID)
+const WORKSPACE_TOKEN_STORAGE_KEY = 'pesmath_workspace_oauth_token_v1';
+const WORKSPACE_TOKEN_TTL_MS = 50 * 60 * 1000;
+
+interface StoredWorkspaceTokenPayload {
+  token: string;
+  uid: string;
+  expiresAtMs: number;
+}
+
+function writeStoredWorkspaceToken(uid: string, token: string): void {
+  if (typeof window === 'undefined' || !uid || !token) return;
+  const payload: StoredWorkspaceTokenPayload = {
+    token,
+    uid,
+    expiresAtMs: Date.now() + WORKSPACE_TOKEN_TTL_MS,
+  };
+  try {
+    window.sessionStorage.setItem(
+      WORKSPACE_TOKEN_STORAGE_KEY,
+      JSON.stringify(payload),
+    );
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.removeItem(WORKSPACE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readStoredWorkspaceToken(uid: string): string | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  try {
+    window.localStorage.removeItem(WORKSPACE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    const raw = window.sessionStorage.getItem(WORKSPACE_TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredWorkspaceTokenPayload>;
+    if (
+      typeof parsed.token === 'string' &&
+      parsed.token &&
+      parsed.uid === uid &&
+      typeof parsed.expiresAtMs === 'number' &&
+      parsed.expiresAtMs > Date.now()
+    ) {
+      return parsed.token;
+    }
+  } catch {
+    // ignore malformed storage
+  }
+  return null;
+}
+
+function clearStoredWorkspaceToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(WORKSPACE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.removeItem(WORKSPACE_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
 let lastSignInAttemptAtMs = 0;
@@ -183,14 +254,22 @@ export const initAuth = (
 ) => {
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
+      if (!cachedAccessToken && !isSigningIn) {
+        const restored = readStoredWorkspaceToken(user.uid);
+        if (restored) {
+          cachedAccessToken = restored;
+        }
+      }
       if (cachedAccessToken) {
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
         cachedAccessToken = null;
+        clearStoredWorkspaceToken();
         onAuthFailure?.(user);
       }
     } else {
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       onAuthFailure?.(null);
     }
   });
@@ -203,9 +282,22 @@ export const googleSignIn = async (): Promise<{
   try {
     isSigningIn = true;
     lastSignInAttemptAtMs = Date.now();
+    const activeEmail = auth.currentUser?.email?.trim();
+    const popupProvider = activeEmail
+      ? (() => {
+          const hintProvider = new GoogleAuthProvider();
+          hintProvider.setCustomParameters({
+            login_hint: activeEmail,
+          });
+          for (const scope of WORKSPACE_SCOPES) {
+            hintProvider.addScope(scope);
+          }
+          return hintProvider;
+        })()
+      : provider;
     const result = await signInWithPopup(
       auth,
-      provider,
+      popupProvider,
       browserPopupRedirectResolver,
     );
     if (
@@ -216,6 +308,7 @@ export const googleSignIn = async (): Promise<{
       const attemptedEmail = result.user.email;
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
     }
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -223,6 +316,7 @@ export const googleSignIn = async (): Promise<{
       throw new Error('未能取得 Google Workspace 授權存取權杖，請再試一次。');
     }
     cachedAccessToken = credential.accessToken;
+    writeStoredWorkspaceToken(result.user.uid, cachedAccessToken);
     return {user: result.user, accessToken: cachedAccessToken};
   } finally {
     isSigningIn = false;
@@ -244,6 +338,7 @@ export const schoolGoogleSignIn = async (): Promise<User> => {
     if (!signedUser.emailVerified || !signedUser.email) {
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(
         '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的 Google 帳號重新登入。',
       );
@@ -254,10 +349,17 @@ export const schoolGoogleSignIn = async (): Promise<User> => {
       const attemptedEmail = signedUser.email;
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
     }
 
-    cachedAccessToken = null;
+    const existingToken = readStoredWorkspaceToken(signedUser.uid);
+    if (existingToken) {
+      cachedAccessToken = existingToken;
+    } else {
+      cachedAccessToken = null;
+      clearStoredWorkspaceToken();
+    }
     return signedUser;
   } finally {
     isSigningIn = false;
@@ -279,6 +381,7 @@ export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
     if (!signedUser.emailVerified || !signedUser.email) {
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(
         '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的西門教師帳號（@hmes.tp.edu.tw）重試。',
       );
@@ -289,6 +392,7 @@ export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
       const attemptedEmail = signedUser.email;
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(formatStudentAccountBlockedMessage(attemptedEmail));
     }
 
@@ -296,12 +400,19 @@ export const ximenTeacherGoogleSignIn = async (): Promise<User> => {
       const attemptedEmail = signedUser.email;
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(
         `「領域社群」僅限西門國小教師（@hmes.tp.edu.tw）登入開啟；您選擇的帳號為 ${attemptedEmail}，請切換為西門教師 Google 帳號重試。`,
       );
     }
 
-    cachedAccessToken = null;
+    const existingToken = readStoredWorkspaceToken(signedUser.uid);
+    if (existingToken) {
+      cachedAccessToken = existingToken;
+    } else {
+      cachedAccessToken = null;
+      clearStoredWorkspaceToken();
+    }
     return signedUser;
   } finally {
     isSigningIn = false;
@@ -324,12 +435,14 @@ export const studentGoogleSignIn = async (): Promise<User> => {
     if (!signedUser.emailVerified || !signedUser.email) {
       await auth.signOut();
       cachedAccessToken = null;
+      clearStoredWorkspaceToken();
       throw new Error(
         '此帳號尚未完成 Google 電子郵件驗證，請使用已驗證的 Google 帳號重新登入。',
       );
     }
 
     cachedAccessToken = null;
+    clearStoredWorkspaceToken();
     return signedUser;
   } finally {
     isSigningIn = false;
@@ -341,9 +454,11 @@ export const getAccessToken = (): string | null => cachedAccessToken;
 
 export const clearAccessToken = (): void => {
   cachedAccessToken = null;
+  clearStoredWorkspaceToken();
 };
 
 export const logout = async (): Promise<void> => {
   await auth.signOut();
   cachedAccessToken = null;
+  clearStoredWorkspaceToken();
 };

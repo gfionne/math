@@ -1963,7 +1963,11 @@ function MainKnowledgeBaseApp() {
               cachedCb && cachedCb.length > 0 ? cachedCb : starterCb,
             );
           }
-        } catch {
+        } catch (err: any) {
+          if (isSheetsAuthExpired(err)) {
+            clearAccessToken();
+            setHasAccessToken(false);
+          }
           await loadPublicSheet(targetId, targetTab, {
             persistRootStorage: false,
             classBoardTab: cbTab,
@@ -2612,7 +2616,7 @@ function MainKnowledgeBaseApp() {
     try {
       const authedMember = await schoolGoogleSignIn();
       setUser(authedMember);
-      setHasAccessToken(false);
+      setHasAccessToken(Boolean(getAccessToken()));
       const teacherVerified = await checkIsTeacherAdmin(authedMember);
       setIsTeacherAdmin(teacherVerified);
       setSchoolAccessPrompt((prev) =>
@@ -2653,7 +2657,7 @@ function MainKnowledgeBaseApp() {
     try {
       const authedXimen = await ximenTeacherGoogleSignIn();
       setUser(authedXimen);
-      setHasAccessToken(false);
+      setHasAccessToken(Boolean(getAccessToken()));
       const teacherVerified = await checkIsTeacherAdmin(authedXimen);
       setIsTeacherAdmin(teacherVerified);
       setSchoolAccessPrompt((prev) =>
@@ -7277,6 +7281,7 @@ function MainKnowledgeBaseApp() {
         isXimenAuthorized={isXimenAuthorized}
         requireXimenDomain={Boolean(schoolAccessPrompt.requireXimenDomain)}
         isTeacherAdmin={isTeacherAdmin}
+        hasAccessToken={hasAccessToken}
         isSigningIn={isSigningIn}
         authError={galleryAuthError}
         onClearAuthError={() => setGalleryAuthError(null)}
