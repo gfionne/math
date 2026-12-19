@@ -68,7 +68,10 @@ import {InteractiveTopicsHubModal} from './components/InteractiveTopicsHubModal'
 import {AssessmentBankModal} from './components/AssessmentBankModal';
 import {DomainCommunityModal} from './components/DomainCommunityModal';
 import {EbookViewerModal} from './components/EbookViewerModal';
-import {journalPostToEbookResource} from './utils/ebookToc';
+import {
+  enrichTeachingResourceMetadata,
+  journalPostToEbookResource,
+} from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
 import {RichInlineText, stripRichInlineText} from './utils/richInlineText';
 import {
@@ -288,9 +291,10 @@ function mergeBuiltInTeachingResources(
   dismissedIds?: Set<string>,
 ): TeachingResource[] {
   if (items.length === 0) return items;
-  const existingIds = new Set(items.map((item) => item.id));
+  const enrichedItems = items.map(enrichTeachingResourceMetadata);
+  const existingIds = new Set(enrichedItems.map((item) => item.id));
   const existingNormalizedTitles = new Set(
-    items.map((item) => item.title.replace(/\s+/g, '').toLowerCase()),
+    enrichedItems.map((item) => item.title.replace(/\s+/g, '').toLowerCase()),
   );
   const extraBuiltIn = BUILT_IN_MERGED_RESOURCES.filter((seedItem) => {
     if (dismissedIds?.has(seedItem.id)) return false;
@@ -299,7 +303,9 @@ function mergeBuiltInTeachingResources(
     if (existingNormalizedTitles.has(normalizedTitle)) return false;
     return true;
   });
-  return extraBuiltIn.length > 0 ? [...items, ...extraBuiltIn] : items;
+  return extraBuiltIn.length > 0
+    ? [...enrichedItems, ...extraBuiltIn]
+    : enrichedItems;
 }
 
 const SchoolEmblemIcon: React.FC<{className?: string}> = ({

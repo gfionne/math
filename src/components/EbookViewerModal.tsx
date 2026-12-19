@@ -67,6 +67,8 @@ const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
     './assets/ebooks/steam-education-guide.pdf',
   '1SPlRj74Jz5Riji7RHuc8HD9vGCLQoeMy':
     './assets/ebooks/steam-education-guide.pdf',
+  '12so5bcWti0VuhWyN44c9x2jW6CtvJAlu':
+    './assets/ebooks/ntue-lecture-1131128.pdf?v=4',
 };
 
 interface EbookViewerModalProps {

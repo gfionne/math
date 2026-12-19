@@ -2145,6 +2145,64 @@ export const TAKE10_MATH_CANONICAL_CONTENT = `## 全書篇章分類架構與教�
 ### 版權頁與封底（PDF 189～190 頁）
 * **09 通用｜版權頁與封底（輔導小組名單）**（中華民國 107 年 12 月發行 · PDF 189～190／原書 184 與封底）`;
 
+export const NTUE_LECTURE_1131128_PDF_URL =
+  './assets/ebooks/ntue-lecture-1131128.pdf?v=4';
+
+export const NTUE_LECTURE_1131128_COVER_URL =
+  './assets/ebooks/ntue-lecture-1131128-cover.png?v=3';
+
+export const NTUE_LECTURE_1131128_CANONICAL_TAGS =
+  '探究教學篇, 素養導向, 教學活動設計, 高年級, 108 課綱';
+
+export const NTUE_LECTURE_1131128_CANONICAL_SUMMARY =
+  '113 年 11 月 28 日於國立臺北教育大學教育系大四分享之專題講座簡報（全 18 頁）。由黃佩詩老師（西門國小教師、因材網數位學習講師 A1/A2/A3、台北酷課 AI 講師）主講，從 108 課綱與十二年國教演進切入，解析數學領域四大主題、NAEP 能力三向度與 9 項數學核心素養，進一步說明「引入－探索－分享－討論」實作探究架構，並分享西門國小公開授課（五下綜合單元、六上分數除法、六上扇形弧長與面積）與輔導團素養評量實例及高年級學習地圖。';
+
+export const NTUE_LECTURE_1131128_CANONICAL_CONTENT = `## 專題講座資訊
+
+* **講題**：國小高年級數學探究教學實作設計
+* **日期**：113 年 11 月 28 日（星期四）
+* **對象**：國立臺北教育大學 教育學系 大四
+* **講者**：黃佩詩 老師（臺北市西門國小六年級導師暨校內數學領域領召）
+* **講師經歷**：因材網數位學習講師（A1、A2、A3）、台北酷課 AI 講師
+* **學經歷**：臺北市立師範學院數理教育學系 88 級畢、國立臺灣師範大學資訊教育所碩士（25 年教職）
+* **領域社群網站**：[西門國小數學領域社群](https://ximen-math.blogspot.com/)
+
+---
+
+## 簡報章節目錄導覽（全 18 頁）
+
+1. **第 1 頁**：封面：國小高年級數學探究教學實作設計（113.11.28）
+2. **第 2 頁**：講座大綱（01 自我介紹、02 教材說明、03 實作探究教學設計、04 交流時間）與開場影片
+3. **第 3 頁**：01 自我介紹：學經歷、任教歷程與講師經歷（因材網數位學習講師 A1、A2、A3／台北酷課 AI 講師）
+4. **第 4 頁**：02 教材說明：108 課綱十二年國教引言與 Slido 互動（#2363 813）
+5. **第 5 頁**：108 課綱主軸（核心素養、三面九項）、構想（自主／互動／共好）與資訊素養／生成式 AI 演進
+6. **第 6 頁**：12 年國教課綱 vs 九年一貫課綱比較表（八大領域、彈性學習課程、19 項議題）
+7. **第 7 頁**：西門國小 113 學年度各領域節數分配與彈性課程架構（走讀世界、西門樂章、科學專題、探索學習）
+8. **第 8 頁**：【互動】國小該學什麼數學知識（Slido #2363 813）
+9. **第 9 頁**：數學領域四大主題與 NAEP 數學能力三向度（概念性了解／程序性知識／應用解題）
+10. **第 10 頁**：四大主題內容細目：數與量、空間與形狀、關係、資料與不確定性
+11. **第 11 頁**：素養導向教學四大原則與臺北市國小數學素養導向教學評量架構
+12. **第 12 頁**：全球趨勢核心素養輪狀圖與 9 項數學核心素養（數-A1～C3）
+13. **第 13 頁**：03 實作探究教學設計：【互動】什麼是實作？探究的歷程？（Slido #233 74630）
+14. **第 14 頁**：實作探究教學流程（引入－探索－分享－討論）與具體／半抽象／抽象原則（Chapman, 2007）
+15. **第 15 頁**：四則實例探討（五下綜合單元、六上分數除法、輔導團三角形面積與比和比值、六上扇形弧長與面積）
+16. **第 16 頁**：國小高年級數學學習地圖（4 上～6 下）
+17. **第 17 頁**：國小高年級數學課程架構（4 上～6 下各單元重點）
+18. **第 18 頁**：04 交流時間：實作探索教學設計練習（含練習 QR Code）
+
+---
+
+## 核心教學重點摘要
+
+* **課綱與教材脈絡**：對照九年一貫與 108 課綱差異，強調「素養導向」、「彈性學習課程」與資訊素養／生成式 AI 等當代議題融入。
+* **數學四大主題與能力向度**：涵蓋數與量、空間與形狀、關係、資料與不確定性，並對應概念性了解、程序性知識與應用解題三向度。
+* **實作探究三層表徵**：引述 Chapman (2007)（摘自李源順教授），從具體物動手操作出發，過渡至畫圖半抽象表徵，最後邁向書寫與口說的抽象解題。
+* **課堂四步驟與公開授課實例**：以「引入 → 探索 → 分享 → 討論（結論）」串聯故事情境任務，展示五下期末綜合、六上分數除法（柯南情境）與六上扇形等實務教案。
+
+### 參考影片與互動資源
+* 開場影片：[2018 年 Prince ea 對教育制度的控訴](https://m.youtube.com/watch?v=dqTTojTija8)
+* 108 課綱延伸影片：[YouTube 參考連結](https://youtu.be/V6zDk5hNJWY?feature=shared)`;
+
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
@@ -2271,6 +2329,90 @@ export function enrichTeachingResourceMetadata(
       coverImageUrl:
         (baseResource.coverImageUrl || '').trim() ||
         './assets/ebooks/take10-math-2018-cover.png',
+      topicTags: mergedTags,
+    };
+  }
+
+  if (isNtueLecture1131128Resource(baseResource)) {
+    const rawResourceUrl = (baseResource.resourceUrl || '').trim();
+    const isKnownStalePdfUrl =
+      !rawResourceUrl ||
+      rawResourceUrl.includes('12so5bcWti0VuhWyN44c9x2jW6CtvJAlu') ||
+      (rawResourceUrl.includes('ntue-lecture-1131128.pdf') &&
+        !rawResourceUrl.includes('v=4'));
+
+    const rawCoverUrl = (baseResource.coverImageUrl || '').trim();
+    const isKnownStaleCoverUrl =
+      !rawCoverUrl ||
+      rawCoverUrl.includes('18Kj4Kc1lDP-O2Lftb35EjaM7d8Y_qDYz') ||
+      (rawCoverUrl.includes('ntue-lecture-1131128-cover.png') &&
+        !rawCoverUrl.includes('v=3'));
+
+    const rawSummary = (baseResource.summary || '').trim();
+    let enrichedSummary = rawSummary || NTUE_LECTURE_1131128_CANONICAL_SUMMARY;
+    if (
+      rawSummary &&
+      !rawSummary.includes('因材網') &&
+      !rawSummary.includes('台北酷課')
+    ) {
+      enrichedSummary = rawSummary
+        .replace(/（全\s*18\s*頁[，,]\s*由/g, '（全 18 頁）。由')
+        .replace(
+          /由黃佩詩老師主講/g,
+          '由黃佩詩老師（因材網數位學習講師 A1/A2/A3、台北酷課 AI 講師）主講',
+        );
+      if (enrichedSummary === rawSummary) {
+        enrichedSummary = `${rawSummary}（講者兼任因材網數位學習講師 A1/A2/A3、台北酷課 AI 講師）`;
+      }
+    }
+
+    const rawContent = (baseResource.content || '').trim();
+    let enrichedContent = rawContent || NTUE_LECTURE_1131128_CANONICAL_CONTENT;
+    if (
+      rawContent &&
+      !rawContent.includes('因材網') &&
+      !rawContent.includes('台北酷課')
+    ) {
+      const lecturerLine =
+        '* **講師經歷**：因材網數位學習講師（A1、A2、A3）、台北酷課 AI 講師';
+      if (/\*\s*\*\*講者\*\*[：:]/.test(enrichedContent)) {
+        enrichedContent = enrichedContent.replace(
+          /(\*\s*\*\*講者\*\*[：:][^\n]*)/,
+          `$1\n${lecturerLine}`,
+        );
+      } else if (/\*\s*\*\*學經歷\*\*[：:]/.test(enrichedContent)) {
+        enrichedContent = enrichedContent.replace(
+          /(\*\s*\*\*學經歷\*\*[：:])/,
+          `${lecturerLine}\n$1`,
+        );
+      }
+      enrichedContent = enrichedContent.replace(
+        /3\.\s*\*\*第\s*3\s*頁\*\*[：:][^\n]*/,
+        '3. **第 3 頁**：01 自我介紹：學經歷、任教歷程與講師經歷（因材網數位學習講師 A1、A2、A3／台北酷課 AI 講師）',
+      );
+    }
+
+    const existingTags = (baseResource.topicTags || '')
+      .split(/[,，、;；|/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const canonicalTags = NTUE_LECTURE_1131128_CANONICAL_TAGS.split(',').map(
+      (t) => t.trim(),
+    );
+    const mergedTags = Array.from(
+      new Set([...canonicalTags, ...existingTags]),
+    ).join(', ');
+
+    return {
+      ...baseResource,
+      summary: enrichedSummary,
+      content: enrichedContent,
+      resourceUrl: isKnownStalePdfUrl
+        ? NTUE_LECTURE_1131128_PDF_URL
+        : rawResourceUrl,
+      coverImageUrl: isKnownStaleCoverUrl
+        ? NTUE_LECTURE_1131128_COVER_URL
+        : rawCoverUrl,
       topicTags: mergedTags,
     };
   }
@@ -2880,6 +3022,11 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     minutes: 421,
   },
   'file:ntue-lecture-1131128.pdf': {pages: 18, chars: 2595, minutes: 36},
+  'drive:12so5bcWti0VuhWyN44c9x2jW6CtvJAlu': {
+    pages: 18,
+    chars: 2595,
+    minutes: 36,
+  },
   'id:res-ntue-lecture-1131128': {pages: 18, chars: 2595, minutes: 36},
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
