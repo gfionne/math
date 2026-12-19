@@ -271,6 +271,7 @@ const BUILT_IN_MERGED_RESOURCE_IDS = new Set([
   'res-competency-assessment-examples-ebook',
   'res-math-picture-book-2020-ebook',
   'res-foundational-math-2019-ebook',
+  'res-take10-math-2018-ebook',
   'res-1151019-pes-open-class',
   'res-steam-teaching-methods-2026',
   'res-aigc-to-xr-steam-2026',

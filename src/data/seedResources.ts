@@ -17,6 +17,9 @@ import {
   MATH_PICTURE_BOOK_CANONICAL_CONTENT,
   MATH_PICTURE_BOOK_CANONICAL_SUMMARY,
   MATH_PICTURE_BOOK_CANONICAL_TAGS,
+  TAKE10_MATH_CANONICAL_CONTENT,
+  TAKE10_MATH_CANONICAL_SUMMARY,
+  TAKE10_MATH_CANONICAL_TAGS,
 } from '../utils/ebookToc';
 
 export const RESOURCE_GRADE_BANDS: ResourceGradeBand[] = [
@@ -169,6 +172,22 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     content: FOUNDATIONAL_MATH_CANONICAL_CONTENT,
     resourceUrl: './assets/aistudio/02___________________e2336a77.pdf',
     coverImageUrl: './assets/ebooks/foundational-math-2019-cover.png',
+    author: '臺北市國民教育輔導團國小數學領域輔導小組',
+    publishedAt: '2026-12-18',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
+    id: 'res-take10-math-2018-ebook',
+    title: '身體活動融入數學領域教學活動設計（電子書）',
+    gradeBand: '中年級 (3-4)',
+    resourceType: '電子書',
+    sourceOrigin: '公開精選',
+    topicTags: TAKE10_MATH_CANONICAL_TAGS,
+    summary: TAKE10_MATH_CANONICAL_SUMMARY,
+    content: TAKE10_MATH_CANONICAL_CONTENT,
+    resourceUrl: './assets/aistudio/01___________________af36b5ba.pdf',
+    coverImageUrl: './assets/ebooks/take10-math-2018-cover.png',
     author: '臺北市國民教育輔導團國小數學領域輔導小組',
     publishedAt: '2026-12-18',
     isPublic: true,

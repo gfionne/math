@@ -29,6 +29,7 @@ import {
   isCompetencyAssessmentBookResource,
   isFoundationalMathBookResource,
   isMathPictureBookResource,
+  isTake10MathBookResource,
 } from '../utils/ebookToc';
 
 interface FlipBookBoundsRect {
@@ -950,7 +951,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       hasCoverImg &&
       (isCompetencyAssessmentBookResource(resource) ||
         isMathPictureBookResource(resource) ||
-        isFoundationalMathBookResource(resource));
+        isFoundationalMathBookResource(resource) ||
+        isTake10MathBookResource(resource));
 
     // 0: Hardcover Front Cover (inner div avoids react-pageflip's inline display:block override)
     if (useFullBleedPdfCover && normalizedCoverSrc) {

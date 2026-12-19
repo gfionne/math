@@ -127,6 +127,15 @@ export function isFoundationalMathBookResource(
   return normalizedTitle.includes('奠基活動融入數學領域素養教學活動設計');
 }
 
+export function isTake10MathBookResource(
+  resource?: Pick<TeachingResource, 'id' | 'title'> | null,
+): boolean {
+  if (!resource) return false;
+  if (resource.id === 'res-take10-math-2018-ebook') return true;
+  const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
+  return normalizedTitle.includes('身體活動融入數學領域教學活動設計');
+}
+
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（20 篇）',
   categoryDescriptions: {
@@ -1927,6 +1936,203 @@ export const FOUNDATIONAL_MATH_CANONICAL_CONTENT = `## 全書篇章分類架構�
 ### 版權頁與封底（PDF 167～170 頁）
 * **15 通用｜版權頁、筆記頁與封底（輔導小組名單）**（中華民國 108 年 3 月發行 · PDF 167～170）`;
 
+export const TAKE10_MATH_BOOK_META: EbookTocBookMeta = {
+  sourceLabel: '篇章結構目錄（8 單元共 48 節課）',
+  categoryDescriptions: {
+    導覽與序言:
+      '封面、陳滄智召集人序（2018 年 11 月）、四年級上學期目次與空白分隔頁（PDF 1～5）。',
+    '數與計算（四年級）':
+      '整數除法、分數、小數、整數四則共 4 個單元（每單元含設計理念與 6 節課，共 24 節課；PDF 6～107／原書 001～102）。',
+    '量與實測／幾何（四年級）':
+      '角度、容量與重量、體積、三角形共 4 個單元（每單元含設計理念與 6 節課，共 24 節課；PDF 108～188／原書 103～183）。',
+    版權頁與封底:
+      '中華民國 107 年 12 月版權頁（濱江國小出版）與封底（臺北市國民教育輔導團國小數學領域輔導小組名單；PDF 189～190）。',
+  },
+  crossTopicStrands: [
+    {
+      id: 't10-number-calc',
+      label: '數與計算',
+      description:
+        '串聯四年級整數除法、分數、小數與整數四則計算，將身體活動融入運算概念與解題策略（24 節課）',
+      chapterOrders: ['01', '02', '03', '04'],
+    },
+    {
+      id: 't10-measure',
+      label: '量與實測',
+      description:
+        '透過動態操作與生活情境建立角度、容量與重量及體積之量感與單位換算（18 節課）',
+      chapterOrders: ['05', '06', '07'],
+    },
+    {
+      id: 't10-geometry',
+      label: '幾何與空間',
+      description:
+        '結合角度觀察與三角形分類、性質探究，深化空間表徵與幾何思維（12 節課）',
+      chapterOrders: ['05', '08'],
+    },
+  ],
+  entries: [
+    {
+      id: 't10-00',
+      order: '00',
+      category: '導覽與序言',
+      grade: '通用',
+      title: '封面、序（陳滄智召集人）、目次與空白分隔頁',
+      designer: '陳滄智',
+      startPage: 1,
+      endPage: 5,
+      pageNote: '1～5',
+      bookPageNote: '前導頁',
+      resourceKind: '導讀與目錄索引（TAKE10 教學實驗計畫）',
+    },
+    {
+      id: 't10-01',
+      order: '01',
+      category: '數與計算（四年級）',
+      grade: '四年級',
+      title: '整數除法',
+      designer: '房昔梅（國北教大實小）、林旭霓（龍安國小）、駱美如（大安國小）',
+      startPage: 6,
+      endPage: 29,
+      pageNote: '6～29',
+      bookPageNote: '原書 001～024',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-02',
+      order: '02',
+      category: '數與計算（四年級）',
+      grade: '四年級',
+      title: '分數',
+      designer: '張雅文（民族國小）',
+      startPage: 30,
+      endPage: 55,
+      pageNote: '30～55',
+      bookPageNote: '原書 025～050',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-03',
+      order: '03',
+      category: '數與計算（四年級）',
+      grade: '四年級',
+      title: '小數',
+      designer: '吳欣悅（文昌國小）、陳欣儀（國語實小）',
+      startPage: 56,
+      endPage: 85,
+      pageNote: '56～85',
+      bookPageNote: '原書 051～080（p.85 分隔頁）',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-04',
+      order: '04',
+      category: '數與計算（四年級）',
+      grade: '四年級',
+      title: '整數四則（內頁題名：整數四則計算）',
+      designer: '石玫芳（福德國小）',
+      startPage: 86,
+      endPage: 107,
+      pageNote: '86～107',
+      bookPageNote: '原書 081～102',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-05',
+      order: '05',
+      category: '量與實測／幾何（四年級）',
+      grade: '四年級',
+      title: '角度',
+      designer: '曾婉菁（南湖國小）',
+      startPage: 108,
+      endPage: 129,
+      pageNote: '108～129',
+      bookPageNote: '原書 103～124',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-06',
+      order: '06',
+      category: '量與實測／幾何（四年級）',
+      grade: '四年級',
+      title: '容量與重量',
+      designer: '鄧玉芬（大橋國小）、吳政達（濱江國小）',
+      startPage: 130,
+      endPage: 151,
+      pageNote: '130～151',
+      bookPageNote: '原書 125～146',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-07',
+      order: '07',
+      category: '量與實測／幾何（四年級）',
+      grade: '四年級',
+      title: '體積',
+      designer: '李孟柔（劍潭國小）、孫德蘭（社子國小）',
+      startPage: 152,
+      endPage: 173,
+      pageNote: '152～173',
+      bookPageNote: '原書 147～168',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-08',
+      order: '08',
+      category: '量與實測／幾何（四年級）',
+      grade: '四年級',
+      title: '三角形',
+      designer: '胡詩菁（國語實小）',
+      startPage: 174,
+      endPage: 188,
+      pageNote: '174～188',
+      bookPageNote: '原書 169～183',
+      resourceKind: '設計理念＋6 節課（共 240 分鐘）',
+    },
+    {
+      id: 't10-09',
+      order: '09',
+      category: '版權頁與封底',
+      grade: '通用',
+      title: '版權頁與封底（輔導小組名單）',
+      designer: '臺北市中山區濱江國小／臺北市國小數學輔導小組',
+      startPage: 189,
+      endPage: 190,
+      pageNote: '189～190',
+      bookPageNote: '原書 184 與封底',
+      resourceKind: '出版資訊（107 年 12 月發行）',
+    },
+  ],
+};
+
+export const TAKE10_MATH_CANONICAL_TAGS =
+  'TAKE10, 身體活動融入數學, 素養導向, 四年級, 數與計算, 量與實測, 幾何與空間, 教學活動設計';
+
+export const TAKE10_MATH_CANONICAL_SUMMARY =
+  '《臺北市國小數學領域素養系列專書（一）》全書 190 頁，為「TAKE10 教學實驗計畫」參考專書（以四年級為例），收錄整數除法、分數、小數、整數四則、角度、容量與重量、體積、三角形共 8 大單元（每單元 6 節課、合計 48 節課），完整支援依單元與 PDF／原書頁碼直達閱讀。';
+
+export const TAKE10_MATH_CANONICAL_CONTENT = `## 全書篇章分類架構與教學單元索引（全書 190 頁）
+
+本書為 **臺北市國小數學領域數學素養系列專書（一）《身體活動融入數學領域教學活動設計》**（副標：～「TAKE10 教學實驗計畫」參考專書｜以四年級為例｜中華民國 107 年 12 月發行｜指導委員：臺北市立大學運動教育研究所 王文宜教授；發行人／總編輯：陳滄智；執行編輯：李依娟、石玫芳、楊淨雯；出版單位：臺北市中山區濱江國民小學），收錄四年級上學期 8 個單元主題（每單元設計理念＋6 節課，共 48 節課），並已完成 PDF／原書頁碼精準對應（\`PDF 頁碼 = 原書頁碼 + 5\`）：
+
+### 導覽與序言（PDF 1～5 頁）
+* **00 通用｜封面、序（陳滄智召集人）、目次與空白分隔頁**（PDF 1～5）
+
+### 數與計算 — 四年級（01～04 單元｜PDF 6～107 頁／原書 001～102 頁）
+* **01 四年級｜整數除法**（房昔梅、林旭霓、駱美如 · 6 節課 240 分鐘 · PDF 6～29／原書 001～024）
+* **02 四年級｜分數**（張雅文 · 6 節課 240 分鐘 · PDF 30～55／原書 025～050）
+* **03 四年級｜小數**（吳欣悅、陳欣儀 · 6 節課 240 分鐘 · PDF 56～85／原書 051～080，p.85 分隔插畫頁）
+* **04 四年級｜整數四則（內頁題名：整數四則計算）**（石玫芳 · 6 節課 240 分鐘 · PDF 86～107／原書 081～102）
+
+### 量與實測／幾何 — 四年級（05～08 單元｜PDF 108～188 頁／原書 103～183 頁）
+* **05 四年級｜角度**（曾婉菁 · 6 節課 240 分鐘 · PDF 108～129／原書 103～124）
+* **06 四年級｜容量與重量**（鄧玉芬、吳政達 · 6 節課 240 分鐘 · PDF 130～151／原書 125～146）
+* **07 四年級｜體積**（李孟柔、孫德蘭 · 6 節課 240 分鐘 · PDF 152～173／原書 147～168）
+* **08 四年級｜三角形**（胡詩菁 · 6 節課 240 分鐘 · PDF 174～188／原書 169～183）
+
+### 版權頁與封底（PDF 189～190 頁）
+* **09 通用｜版權頁與封底（輔導小組名單）**（中華民國 107 年 12 月發行 · PDF 189～190／原書 184 與封底）`;
+
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
@@ -2025,6 +2231,34 @@ export function enrichTeachingResourceMetadata(
       coverImageUrl:
         (baseResource.coverImageUrl || '').trim() ||
         './assets/ebooks/foundational-math-2019-cover.png',
+      topicTags: mergedTags,
+    };
+  }
+
+  if (isTake10MathBookResource(baseResource)) {
+    const rawSummary = (baseResource.summary || '').trim();
+    const rawContent = (baseResource.content || '').trim();
+    const existingTags = (baseResource.topicTags || '')
+      .split(/[,，、;；|/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const canonicalTags = TAKE10_MATH_CANONICAL_TAGS.split(',').map((t) =>
+      t.trim(),
+    );
+    const mergedTags = Array.from(
+      new Set([...canonicalTags, ...existingTags]),
+    ).join(', ');
+
+    return {
+      ...baseResource,
+      summary: rawSummary || TAKE10_MATH_CANONICAL_SUMMARY,
+      content: rawContent || TAKE10_MATH_CANONICAL_CONTENT,
+      resourceUrl:
+        (baseResource.resourceUrl || '').trim() ||
+        './assets/aistudio/01___________________af36b5ba.pdf',
+      coverImageUrl:
+        (baseResource.coverImageUrl || '').trim() ||
+        './assets/ebooks/take10-math-2018-cover.png',
       topicTags: mergedTags,
     };
   }
@@ -2248,6 +2482,10 @@ export function resolveBookTocMeta(
 
   if (isFoundationalMathBookResource(resource)) {
     return FOUNDATIONAL_MATH_BOOK_META;
+  }
+
+  if (isTake10MathBookResource(resource)) {
+    return TAKE10_MATH_BOOK_META;
   }
 
   const parsedFromContent = parseTocEntriesFromContent(resource.content);
@@ -2619,6 +2857,16 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     chars: 101654,
     minutes: 391,
   },
+  'file:01___________________af36b5ba.pdf': {
+    pages: 190,
+    chars: 109501,
+    minutes: 421,
+  },
+  'id:res-take10-math-2018-ebook': {
+    pages: 190,
+    chars: 109501,
+    minutes: 421,
+  },
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
 };
@@ -2690,6 +2938,9 @@ function matchKnownPdfMetrics(
   }
   if (normTitle.includes('奠基活動融入數學領域素養教學活動設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-foundational-math-2019-ebook'];
+  }
+  if (normTitle.includes('身體活動融入數學領域教學活動設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-take10-math-2018-ebook'];
   }
   if (normTitle.includes('STEAM教學方法從真實問題到跨域課程設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-teaching-methods-2026'];

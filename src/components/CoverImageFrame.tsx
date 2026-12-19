@@ -122,6 +122,12 @@ export function resolveResourceCoverTheme(resource: {
   ) {
     return RESOURCE_COLOR_THEMES[1]; // emerald (green cover fallback)
   }
+  if (
+    id === 'res-take10-math-2018-ebook' ||
+    title.includes('身體活動融入數學領域教學活動設計')
+  ) {
+    return RESOURCE_COLOR_THEMES[5]; // sagePaper (cool cyan/blue cover fallback)
+  }
   if (id === 'res-fraction-division-worksheet') {
     return RESOURCE_COLOR_THEMES[4]; // ochre
   }
