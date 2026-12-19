@@ -118,6 +118,15 @@ export function isMathPictureBookResource(
   return normalizedTitle.includes('數學繪本素養導向教學活動設計');
 }
 
+export function isFoundationalMathBookResource(
+  resource?: Pick<TeachingResource, 'id' | 'title'> | null,
+): boolean {
+  if (!resource) return false;
+  if (resource.id === 'res-foundational-math-2019-ebook') return true;
+  const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
+  return normalizedTitle.includes('奠基活動融入數學領域素養教學活動設計');
+}
+
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（20 篇）',
   categoryDescriptions: {
@@ -1637,6 +1646,287 @@ export const MATH_PICTURE_BOOK_CANONICAL_CONTENT = `## 全書篇章分類架構�
 * **27 通用｜附錄二：數學繪本與出版社**（PDF 259／原書 256）
 * **28 通用｜版權頁與封底**（中華民國 109 年 11 月發行 · PDF 260～261／原書 257）`;
 
+export const FOUNDATIONAL_MATH_BOOK_META: EbookTocBookMeta = {
+  sourceLabel: '篇章結構目錄（14 篇奠基教案）',
+  categoryDescriptions: {
+    導覽與序言:
+      '封面、陳滄智召集人序、黃敏晃教授〈寫在前面〉、目次與模組編號說明表（PDF 1～7）。',
+    高年級奠基教案:
+      '六年級 6 篇、五年級 1 篇共 7 篇奠基活動融入素養教學活動設計，涵蓋可能性、質數合數、質因數分解、比與比值、數字賓果、相似圖形與線對稱（01～07 篇）。',
+    中年級奠基教案:
+      '四年級 4 篇、三年級 3 篇共 7 篇奠基活動融入素養教學活動設計，涵蓋小數加減、三角形、四邊形、周長與面積、佔地圍王與撲克牌整數倍除法（08～14 篇）。',
+    版權頁與封底:
+      '中華民國 108 年 3 月版權頁、筆記頁與臺北市國民教育輔導團國小數學領域輔導小組名單（PDF 167～170）。',
+  },
+  crossTopicStrands: [
+    {
+      id: 'fm-number-calc',
+      label: '數與計算',
+      description:
+        '涵蓋質數與合數、質因數分解、比與比值、小數加減與撲克牌整數倍除法等奠基教學活動',
+      chapterOrders: ['02', '03', '04', '08', '14'],
+    },
+    {
+      id: 'fm-geometry-measure',
+      label: '幾何與空間／量與實測',
+      description:
+        '串聯縮圖與相似、線對稱摺痕、三角形與四邊形探究、連方塊周長面積關係與佔地圍王',
+      chapterOrders: ['06', '07', '09', '10', '11', '12', '13'],
+    },
+    {
+      id: 'fm-pattern-prob',
+      label: '察覺規律／統計與機率',
+      description:
+        '透過不確定情境探究可能性與數字賓果解題，培養學生規律推理與機率直覺',
+      chapterOrders: ['01', '05'],
+    },
+  ],
+  entries: [
+    {
+      id: 'fm-00',
+      order: '00',
+      category: '導覽與序言',
+      grade: '通用',
+      title: '封面、序、寫在前面、目次與模組編號說明表',
+      designer: '陳滄智、黃敏晃',
+      startPage: 1,
+      endPage: 7,
+      pageNote: '1～7',
+      bookPageNote: '前導頁',
+      resourceKind: '導讀、目錄與 JUST DO MATH 模組說明',
+    },
+    {
+      id: 'fm-01',
+      order: '01',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '猜猜看！誰比較多？（在不確定性的情境中探究可能性）',
+      designer: '陳滄智（濱江國小）',
+      startPage: 8,
+      endPage: 21,
+      pageNote: '8～21',
+      bookPageNote: '原書 001～014',
+      resourceKind: '模組 II_D_01 · 1 節（A/B 兩版）',
+    },
+    {
+      id: 'fm-02',
+      order: '02',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '質數和合數（參考奠基：長方形數）',
+      designer: '吳政達（濱江國小）',
+      startPage: 22,
+      endPage: 31,
+      pageNote: '22～31',
+      bookPageNote: '原書 015～024',
+      resourceKind: '模組 II_N_02 · 1 節（共 7 節）',
+    },
+    {
+      id: 'fm-03',
+      order: '03',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '質因數分解（參考奠基：終極密碼）',
+      designer: '林旭霓（龍安國小）',
+      startPage: 32,
+      endPage: 41,
+      pageNote: '32～41',
+      bookPageNote: '原書 025～034',
+      resourceKind: '模組 II_A_01 · 1 節（共 8 節）',
+    },
+    {
+      id: 'fm-04',
+      order: '04',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '比一比（參考奠基：綠色市集）',
+      designer: '吳欣悅（文昌國小）',
+      startPage: 42,
+      endPage: 49,
+      pageNote: '42～49',
+      bookPageNote: '原書 035～042',
+      resourceKind: '模組 II_N_03 · 1 節（共 5 節）',
+    },
+    {
+      id: 'fm-05',
+      order: '05',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '賓果「隻」多少？（參考奠基：數字賓果）',
+      designer: '陳欣儀（國語實小）',
+      startPage: 50,
+      endPage: 59,
+      pageNote: '50～59',
+      bookPageNote: '原書 043～052',
+      resourceKind: '模組 II_R_02 · 1 節（共 7 節）',
+    },
+    {
+      id: 'fm-06',
+      order: '06',
+      category: '高年級奠基教案',
+      grade: '六年級',
+      title: '揭開「相似」之祕（參考奠基：三角族趴趴熊傳奇）',
+      designer: '蘇映亘（金華國小）',
+      startPage: 60,
+      endPage: 71,
+      pageNote: '60～71',
+      bookPageNote: '原書 053～064',
+      resourceKind: '模組 II_S_07 · 2 節（共 6 節）',
+    },
+    {
+      id: 'fm-07',
+      order: '07',
+      category: '高年級奠基教案',
+      grade: '五年級',
+      title: '摺痕知多少（參考奠基：線對稱之多胞胎會戰）',
+      designer: '陳蕙菁（濱江國小）',
+      startPage: 72,
+      endPage: 85,
+      pageNote: '72～85',
+      bookPageNote: '原書 065～078',
+      resourceKind: '模組 II_S_05 · 2 節（共 5 節）',
+    },
+    {
+      id: 'fm-08',
+      order: '08',
+      category: '中年級奠基教案',
+      grade: '四年級',
+      title: '小數的加法（參考奠基：小數拆合遊戲）',
+      designer: '曾婉菁（南湖國小）',
+      startPage: 86,
+      endPage: 97,
+      pageNote: '86～97',
+      bookPageNote: '原書 079～090',
+      resourceKind: '模組 I_N_22 · 含第 3、4 節',
+    },
+    {
+      id: 'fm-09',
+      order: '09',
+      category: '中年級奠基教案',
+      grade: '四年級',
+      title: '三角形大車拼（參考奠基：三角形 72 變）',
+      designer: '石玫芳（福德國小）',
+      startPage: 98,
+      endPage: 109,
+      pageNote: '98～109',
+      bookPageNote: '原書 091～102',
+      resourceKind: '模組 I_S_01 · 2 節（共 5 節）',
+    },
+    {
+      id: 'fm-10',
+      order: '10',
+      category: '中年級奠基教案',
+      grade: '四年級',
+      title: '四邊形家族找基因（參考奠基：四邊形 36 變）',
+      designer: '張雅文（民族國小）',
+      startPage: 110,
+      endPage: 125,
+      pageNote: '110～125',
+      bookPageNote: '原書 103～118',
+      resourceKind: '模組 I_S_02 · 2 節（共 4 節）',
+    },
+    {
+      id: 'fm-11',
+      order: '11',
+      category: '中年級奠基教案',
+      grade: '四年級',
+      title: '解題：面積與周長（參考奠基：面積與周長）',
+      designer: '駱美如（芝山國小）',
+      startPage: 126,
+      endPage: 135,
+      pageNote: '126～135',
+      bookPageNote: '原書 119～128',
+      resourceKind: '模組 I_S_05 · 1 節（共 5 節）',
+    },
+    {
+      id: 'fm-12',
+      order: '12',
+      category: '中年級奠基教案',
+      grade: '三年級',
+      title: '連方塊遊戲（參考奠基：面積與周長的關係）',
+      designer: '李孟柔（劍潭國小）',
+      startPage: 136,
+      endPage: 147,
+      pageNote: '136～147',
+      bookPageNote: '原書 129～140',
+      resourceKind: '模組 I_S_06 · 1 節（共 6 節）',
+    },
+    {
+      id: 'fm-13',
+      order: '13',
+      category: '中年級奠基教案',
+      grade: '三年級',
+      title: '三隻小豬的數學故事（參考奠基：佔地圍王）',
+      designer: '胡詩菁（國語實小）',
+      startPage: 148,
+      endPage: 157,
+      pageNote: '148～157',
+      bookPageNote: '原書 141～150',
+      resourceKind: '模組 I_S_12 · 1 節（共 6 節）',
+    },
+    {
+      id: 'fm-14',
+      order: '14',
+      category: '中年級奠基教案',
+      grade: '三年級',
+      title: '除法（參考奠基：撲克牌整數倍）',
+      designer: '孫德蘭（社子國小）',
+      startPage: 158,
+      endPage: 166,
+      pageNote: '158～166',
+      bookPageNote: '原書 151～159',
+      resourceKind: '模組 I_N_02 · 2 節（共 6 節）',
+    },
+    {
+      id: 'fm-15',
+      order: '15',
+      category: '版權頁與封底',
+      grade: '通用',
+      title: '版權頁、筆記頁與封底（輔導小組名單）',
+      designer: '臺北市政府教育局／濱江國小',
+      startPage: 167,
+      endPage: 170,
+      pageNote: '167～170',
+      bookPageNote: '書末附錄與封底',
+      resourceKind: '出版資訊（108 年 3 月發行）',
+    },
+  ],
+};
+
+export const FOUNDATIONAL_MATH_CANONICAL_TAGS =
+  '數學奠基活動, JUST DO MATH, 素養導向, 中年級, 高年級, 數與計算, 幾何與空間, 教學活動設計';
+
+export const FOUNDATIONAL_MATH_CANONICAL_SUMMARY =
+  '《臺北市國小數學領域素養系列專書（二）》全書 170 頁，參考國立臺灣師範大學數學教育中心「就是要學好數學 (JUST DO MATH)」計畫，收錄 3～6 年級共 14 篇奠基活動融入素養教學活動設計（高年級 7 篇、中年級 7 篇），完整支援依年級、模組編號與 PDF／原書頁碼直達閱讀。';
+
+export const FOUNDATIONAL_MATH_CANONICAL_CONTENT = `## 全書篇章分類架構與奠基教案索引（全書 170 頁）
+
+本書為 **臺北市國小數學領域素養系列專書（二）《奠基活動融入數學領域素養教學活動設計》**（副標：～參考自國立臺灣師範大學數學教育中心「就是要學好數學 (JUST DO MATH)」計畫～｜民國 108 年 3 月發行｜指導委員：黃敏晃教授；發行人／總編輯：陳滄智；執行編輯：李依娟、石玫芳、楊淨雯），收錄 14 篇跨三至六年級奠基教學活動設計，並已完成 PDF／原書頁碼精準對應（\`PDF 頁碼 = 原書頁碼 + 7\`）：
+
+### 導覽與序言（PDF 1～7 頁）
+* **00 通用｜封面、序、寫在前面、目次與模組編號說明表**（陳滄智、黃敏晃 · PDF 1～7）
+
+### 高年級奠基教案（01～07 篇｜PDF 8～85 頁／原書 001～078 頁）
+* **01 六年級｜猜猜看！誰比較多？**（在不確定性的情境中探究可能性 · 陳滄智 · \`II_D_01\` · PDF 8～21／原書 001～014）
+* **02 六年級｜質數和合數**（參考奠基：長方形數 · 吳政達 · \`II_N_02\` · PDF 22～31／原書 015～024）
+* **03 六年級｜質因數分解**（參考奠基：終極密碼 · 林旭霓 · \`II_A_01\` · PDF 32～41／原書 025～034）
+* **04 六年級｜比一比**（參考奠基：綠色市集 · 吳欣悅 · \`II_N_03\` · PDF 42～49／原書 035～042）
+* **05 六年級｜賓果「隻」多少？**（參考奠基：數字賓果 · 陳欣儀 · \`II_R_02\` · PDF 50～59／原書 043～052）
+* **06 六年級｜揭開「相似」之祕**（參考奠基：三角族趴趴熊傳奇 · 蘇映亘 · \`II_S_07\` · PDF 60～71／原書 053～064）
+* **07 五年級｜摺痕知多少**（參考奠基：線對稱之多胞胎會戰 · 陳蕙菁 · \`II_S_05\` · PDF 72～85／原書 065～078）
+
+### 中年級奠基教案（08～14 篇｜PDF 86～166 頁／原書 079～159 頁）
+* **08 四年級｜小數的加法**（參考奠基：小數拆合遊戲 · 曾婉菁 · \`I_N_22\` · PDF 86～97／原書 079～090）
+* **09 四年級｜三角形大車拼**（參考奠基：三角形 72 變 · 石玫芳 · \`I_S_01\` · PDF 98～109／原書 091～102）
+* **10 四年級｜四邊形家族找基因**（參考奠基：四邊形 36 變 · 張雅文 · \`I_S_02\` · PDF 110～125／原書 103～118）
+* **11 四年級｜解題：面積與周長**（參考奠基：面積與周長 · 駱美如 · \`I_S_05\` · PDF 126～135／原書 119～128）
+* **12 三年級｜連方塊遊戲**（參考奠基：面積與周長的關係 · 李孟柔 · \`I_S_06\` · PDF 136～147／原書 129～140）
+* **13 三年級｜三隻小豬的數學故事**（參考奠基：佔地圍王 · 胡詩菁 · \`I_S_12\` · PDF 148～157／原書 141～150）
+* **14 三年級｜除法**（參考奠基：撲克牌整數倍 · 孫德蘭 · \`I_N_02\` · PDF 158～166／原書 151～159）
+
+### 版權頁與封底（PDF 167～170 頁）
+* **15 通用｜版權頁、筆記頁與封底（輔導小組名單）**（中華民國 108 年 3 月發行 · PDF 167～170）`;
+
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
@@ -1707,6 +1997,34 @@ export function enrichTeachingResourceMetadata(
       coverImageUrl:
         (baseResource.coverImageUrl || '').trim() ||
         './assets/ebooks/math-picture-book-2020-cover.png',
+      topicTags: mergedTags,
+    };
+  }
+
+  if (isFoundationalMathBookResource(baseResource)) {
+    const rawSummary = (baseResource.summary || '').trim();
+    const rawContent = (baseResource.content || '').trim();
+    const existingTags = (baseResource.topicTags || '')
+      .split(/[,，、;；|/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const canonicalTags = FOUNDATIONAL_MATH_CANONICAL_TAGS.split(',').map((t) =>
+      t.trim(),
+    );
+    const mergedTags = Array.from(
+      new Set([...canonicalTags, ...existingTags]),
+    ).join(', ');
+
+    return {
+      ...baseResource,
+      summary: rawSummary || FOUNDATIONAL_MATH_CANONICAL_SUMMARY,
+      content: rawContent || FOUNDATIONAL_MATH_CANONICAL_CONTENT,
+      resourceUrl:
+        (baseResource.resourceUrl || '').trim() ||
+        './assets/aistudio/02___________________e2336a77.pdf',
+      coverImageUrl:
+        (baseResource.coverImageUrl || '').trim() ||
+        './assets/ebooks/foundational-math-2019-cover.png',
       topicTags: mergedTags,
     };
   }
@@ -1926,6 +2244,10 @@ export function resolveBookTocMeta(
 
   if (isMathPictureBookResource(resource)) {
     return MATH_PICTURE_BOOK_META;
+  }
+
+  if (isFoundationalMathBookResource(resource)) {
+    return FOUNDATIONAL_MATH_BOOK_META;
   }
 
   const parsedFromContent = parseTocEntriesFromContent(resource.content);
@@ -2287,6 +2609,16 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     chars: 185000,
     minutes: 620,
   },
+  'file:02___________________e2336a77.pdf': {
+    pages: 170,
+    chars: 101654,
+    minutes: 391,
+  },
+  'id:res-foundational-math-2019-ebook': {
+    pages: 170,
+    chars: 101654,
+    minutes: 391,
+  },
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
 };
@@ -2355,6 +2687,9 @@ function matchKnownPdfMetrics(
   }
   if (normTitle.includes('數學繪本素養導向教學活動設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-math-picture-book-2020-ebook'];
+  }
+  if (normTitle.includes('奠基活動融入數學領域素養教學活動設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-foundational-math-2019-ebook'];
   }
   if (normTitle.includes('STEAM教學方法從真實問題到跨域課程設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-teaching-methods-2026'];

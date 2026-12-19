@@ -116,6 +116,12 @@ export function resolveResourceCoverTheme(resource: {
   ) {
     return RESOURCE_COLOR_THEMES[0]; // terracotta (warm peach/coral fallback)
   }
+  if (
+    id === 'res-foundational-math-2019-ebook' ||
+    title.includes('奠基活動融入數學領域素養教學活動設計')
+  ) {
+    return RESOURCE_COLOR_THEMES[1]; // emerald (green cover fallback)
+  }
   if (id === 'res-fraction-division-worksheet') {
     return RESOURCE_COLOR_THEMES[4]; // ochre
   }

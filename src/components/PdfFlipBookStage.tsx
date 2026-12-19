@@ -27,6 +27,7 @@ import {
 import {destroyPageFlipInstance} from '../utils/pageFlipCleanup';
 import {
   isCompetencyAssessmentBookResource,
+  isFoundationalMathBookResource,
   isMathPictureBookResource,
 } from '../utils/ebookToc';
 
@@ -948,7 +949,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     const useFullBleedPdfCover =
       hasCoverImg &&
       (isCompetencyAssessmentBookResource(resource) ||
-        isMathPictureBookResource(resource));
+        isMathPictureBookResource(resource) ||
+        isFoundationalMathBookResource(resource));
 
     // 0: Hardcover Front Cover (inner div avoids react-pageflip's inline display:block override)
     if (useFullBleedPdfCover && normalizedCoverSrc) {
