@@ -907,9 +907,15 @@ service cloud.firestore {
     }
 
     match /meetings/{meetingId} {
-      // Teacher community meetings: public read allowed so all teachers (logged in or not) can receive live meeting notices and QR codes
-      allow get: if isValidId(meetingId);
-      allow list: if true;
+      // Teacher community meetings require verified sign-in; legacy audience=='parent' docs remain readable for login-free parent check-in
+      allow get: if isValidId(meetingId) && (
+        isAdmin() ||
+        isSchoolMember() ||
+        (resource != null && 'audience' in existing() && existing().audience == 'parent')
+      );
+      allow list: if isAdmin() || isSchoolMember() || (
+        'audience' in existing() && existing().audience == 'parent'
+      );
 
       allow create: if isAdmin() &&
         isValidId(meetingId) &&
@@ -1385,8 +1391,16 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidSiteSlug(siteSlug);
 
       match /meetings/{meetingId} {
-        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId);
-        allow list: if true;
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          isSchoolMember()
+        );
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          isSchoolMember()
+        );
 
         allow create: if isValidSiteSlug(siteSlug) &&
           isValidId(meetingId) &&

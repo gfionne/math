@@ -38,6 +38,35 @@ export interface PresetTeacherEntry {
   raw: string;
   name: string;
   roleOrNote: string;
+  email: string;
+}
+
+const ROSTER_EMAIL_OR_WILDCARD_RE = /^(?:\*|[^\s@]+)@[^\s@]+\.[^\s@]+$/i;
+
+export function isWildcardPresetTeacherEntry(entry: PresetTeacherEntry): boolean {
+  return entry.email.startsWith('*@');
+}
+
+export function formatPresetTeacherEntry(
+  name: string,
+  email?: string,
+  roleOrNote?: string,
+): string {
+  const cleanPart = (v: string | undefined) =>
+    String(v ?? '')
+      .replace(/[｜|\r\n\t]+/g, ' ')
+      .trim();
+  const cleanName = cleanPart(name);
+  const cleanRole = cleanPart(roleOrNote);
+  const cleanEmail = cleanPart(email).toLowerCase();
+  if (!cleanName && !cleanEmail) return '';
+
+  const parts = [cleanName, cleanRole, cleanEmail].filter(Boolean);
+  let joined = parts.join('｜');
+  if (joined.length > 80 && cleanEmail && cleanName) {
+    joined = `${cleanName}｜${cleanEmail}`;
+  }
+  return joined.slice(0, 80);
 }
 
 export function parsePresetTeacherEntry(rawValue: string): PresetTeacherEntry {
@@ -45,23 +74,54 @@ export function parsePresetTeacherEntry(rawValue: string): PresetTeacherEntry {
     .trim()
     .slice(0, 80);
   if (!cleaned) {
-    return {raw: '', name: '', roleOrNote: ''};
+    return {raw: '', name: '', roleOrNote: '', email: ''};
   }
-  const sepIndex = cleaned.search(/[｜|]/);
-  if (sepIndex > 0) {
-    const name = cleaned.slice(0, sepIndex).trim();
-    const roleOrNote = cleaned.slice(sepIndex + 1).trim();
-    if (name) {
-      return {raw: cleaned, name, roleOrNote};
+  const tokens = cleaned
+    .split(/[｜|]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  let email = '';
+  const nonEmailTokens: string[] = [];
+  for (const token of tokens) {
+    if (!email && ROSTER_EMAIL_OR_WILDCARD_RE.test(token)) {
+      email = token.toLowerCase();
+    } else {
+      nonEmailTokens.push(token);
     }
   }
-  return {raw: cleaned, name: cleaned, roleOrNote: ''};
+
+  if (nonEmailTokens.length > 0) {
+    return {
+      raw: cleaned,
+      name: nonEmailTokens[0],
+      roleOrNote: nonEmailTokens.slice(1).join(' · '),
+      email,
+    };
+  }
+
+  if (email) {
+    const domain = email.slice(2);
+    const derivedName = email.startsWith('*@')
+      ? domain === 'hmes.tp.edu.tw'
+        ? '全體西門教師'
+        : `全體 @${domain} 教師`
+      : email.split('@')[0] || email;
+    return {
+      raw: cleaned,
+      name: derivedName,
+      roleOrNote: email.startsWith('*@') ? '全網域授權' : '',
+      email,
+    };
+  }
+
+  return {raw: cleaned, name: cleaned, roleOrNote: '', email: ''};
 }
 
 export function normalizePresetTeachersList(
   entries: readonly string[],
 ): string[] {
-  const seenNames = new Set<string>();
+  const seenKeys = new Set<string>();
   const result: string[] = [];
   for (const item of entries) {
     const trimmed = String(item ?? '')
@@ -70,10 +130,12 @@ export function normalizePresetTeachersList(
       .slice(0, 80);
     if (!trimmed) continue;
     const parsed = parsePresetTeacherEntry(trimmed);
-    if (!parsed.name) continue;
-    const key = parsed.name.toLowerCase();
-    if (seenNames.has(key)) continue;
-    seenNames.add(key);
+    if (!parsed.name && !parsed.email) continue;
+    const key = parsed.email
+      ? `email:${parsed.email}`
+      : `name:${parsed.name.toLowerCase()}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
     result.push(trimmed);
     if (result.length >= MAX_TEACHER_ROSTER_SIZE) break;
   }
@@ -85,10 +147,52 @@ export function parseTeacherRosterTextInput(rawText: string): string[] {
   return normalizePresetTeachersList(tokens);
 }
 
+export function isUserAssignedToMeetingRoster(
+  rosterEntries: readonly string[],
+  user: {email?: string | null; displayName?: string | null} | null | undefined,
+): boolean {
+  if (!user || !rosterEntries || rosterEntries.length === 0) {
+    return false;
+  }
+  const userEmail = (user.email ?? '').trim().toLowerCase();
+  const normalizeName = (v: string) =>
+    v.replace(/\s+/g, ' ').trim().toLowerCase();
+  const userNameNorm = normalizeName(user.displayName ?? '');
+
+  for (const raw of rosterEntries) {
+    const entry = parsePresetTeacherEntry(raw);
+    if (!entry.name && !entry.email) continue;
+
+    if (entry.email) {
+      if (entry.email.startsWith('*@')) {
+        const domainSuffix = entry.email.slice(1);
+        if (userEmail && userEmail.endsWith(domainSuffix)) {
+          return true;
+        }
+      } else if (userEmail && userEmail === entry.email) {
+        return true;
+      }
+      continue;
+    }
+
+    if (userNameNorm && normalizeName(entry.name) === userNameNorm) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function matchRosterTeacherWithCheckin(
   entry: PresetTeacherEntry,
   checkins: readonly MeetingCheckin[],
 ): MeetingCheckin | undefined {
+  if (isWildcardPresetTeacherEntry(entry)) return undefined;
+  if (entry.email) {
+    const byEmail = checkins.find(
+      (c) => c.userEmail.trim().toLowerCase() === entry.email,
+    );
+    if (byEmail) return byEmail;
+  }
   const target = entry.name.trim().toLowerCase();
   if (!target) return undefined;
   return checkins.find((c) => c.userName.trim().toLowerCase() === target);
@@ -616,6 +720,11 @@ export function subscribeMeetings(
   onError?: (err: Error) => void,
   scope?: MeetingTenantScope,
 ): Unsubscribe {
+  if (!auth.currentUser) {
+    onUpdate([]);
+    return () => {};
+  }
+
   const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
   const q = query(
     collection(db, meetingsPath),

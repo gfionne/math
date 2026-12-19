@@ -1054,7 +1054,7 @@
     },
     "MeetingRoster": {
       "title": "MeetingRoster",
-      "description": "Admin-configured expected participating teacher roster for a teacher meeting session (keyed deterministically by {meetingId}), readable by verified school members so attendees can tap their name without typing.",
+      "description": "Admin-configured participating teacher roster for a teacher meeting session (keyed deterministically by {meetingId}), readable by verified school members so only assigned teachers see the meeting upon sign-in and can tap their name without typing.",
       "type": "object",
       "properties": {
         "meetingId": {
@@ -1066,7 +1066,7 @@
         },
         "teachers": {
           "type": "array",
-          "description": "Bounded list of non-PII expected teacher display labels (e.g. '王小明' or '王小明｜四年級導師'), max 100 entries.",
+          "description": "Bounded list of participating teacher entries (e.g. '王小明', '王小明｜ming@hmes.tp.edu.tw', '王小明｜四年級導師｜ming@hmes.tp.edu.tw', or '全體西門教師｜*@hmes.tp.edu.tw'), max 100 entries.",
           "items": {
             "type": "string",
             "minLength": 1,
@@ -1106,7 +1106,7 @@
       "properties": {
         "teachers": {
           "type": "array",
-          "description": "Bounded list of non-PII teacher display labels, max 100 entries.",
+          "description": "Bounded list of teacher roster entries (name, optional role, and optional email or domain wildcard), max 100 entries.",
           "items": {
             "type": "string",
             "minLength": 1,
@@ -1168,7 +1168,7 @@
       "schema": {
         "$ref": "#/entities/MeetingSession"
       },
-      "description": "Teacher community meeting sessions publicly readable so all teachers (logged in or not) can receive live check-in notices and scan QR codes; created/updated/deleted only by admins."
+      "description": "Teacher community meeting sessions readable only by verified school members and admins (legacy audience=='parent' documents remain readable for login-free parent check-in); created/updated/deleted only by admins."
     },
     "/meetingRosters/{meetingId}": {
       "schema": {
@@ -1216,7 +1216,7 @@
       "schema": {
         "$ref": "#/entities/MeetingSession"
       },
-      "description": "Tenant-isolated teacher meeting sessions managed exclusively by the owning teacher of {siteSlug} or root admins."
+      "description": "Tenant-isolated teacher meeting sessions readable by verified school members, the owning teacher, or root admins, and managed exclusively by the owning teacher of {siteSlug} or root admins."
     },
     "/teacherSites/{siteSlug}/meetingRosters/{meetingId}": {
       "schema": {

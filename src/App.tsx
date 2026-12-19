@@ -137,10 +137,11 @@ import {
   buildDirectCheckinUrl,
   getMeetingCheckinCountdown,
   getMeetingCheckinWindowState,
-  getUnauthedMeetingNotice,
+  isUserAssignedToMeetingRoster,
   MeetingCheckin,
   MeetingSession,
   MeetingTenantScope,
+  subscribeMeetingRosters,
   subscribeMeetings,
   subscribeMyCheckins,
 } from './services/meetingCheckinDb';
@@ -626,6 +627,10 @@ function MainKnowledgeBaseApp() {
   const [liveTeacherSessions, setLiveTeacherSessions] = useState<
     MeetingSession[]
   >([]);
+  const [meetingRostersById, setMeetingRostersById] = useState<
+    Record<string, string[]>
+  >({});
+  const [hasLoadedMeetingRosters, setHasLoadedMeetingRosters] = useState(false);
   const [myTeacherCheckins, setMyTeacherCheckins] = useState<MeetingCheckin[]>(
     [],
   );
@@ -1169,35 +1174,22 @@ function MainKnowledgeBaseApp() {
     };
   }, [user]);
 
-  // Detect whether any teacher meeting is open, scheduled, or has a countdown timer
-  const hasTimedTeacherSession = useMemo(
-    () =>
-      liveTeacherSessions.some((m) => {
-        if (!m.isOpen) return false;
-        return m.checkinEndAtMs !== null || m.checkinStartAtMs !== null;
-      }),
-    [liveTeacherSessions],
-  );
-
+  // Subscribe to scoped teacher meetings & assigned rosters ONLY when authenticated
   useEffect(() => {
-    setCheckinClockMs(Date.now());
-    const intervalMs = hasTimedTeacherSession ? 1000 : 30000;
-    const timer = window.setInterval(() => {
-      setCheckinClockMs(Date.now());
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [hasTimedTeacherSession]);
-
-  // Always subscribe to scoped teacher meetings when enabled (root PesMath always, personal sites when meetings enabled)
-  useEffect(() => {
-    if (isPersonalSite && !isMeetingsEnabled) {
+    if (
+      !isSchoolAuthorized ||
+      !user ||
+      (isPersonalSite && !isMeetingsEnabled) ||
+      (isPersonalSite && !activeTeacherSite)
+    ) {
       setLiveTeacherSessions([]);
+      setMeetingRostersById({});
+      setHasLoadedMeetingRosters(false);
       return;
     }
-    if (isPersonalSite && !activeTeacherSite) {
-      setLiveTeacherSessions([]);
-      return;
-    }
+
+    setHasLoadedMeetingRosters(false);
+
     const unsubTeachers = subscribeMeetings(
       (sessions) => {
         setLiveTeacherSessions(sessions);
@@ -1207,8 +1199,30 @@ function MainKnowledgeBaseApp() {
       },
       activeMeetingScope,
     );
-    return () => unsubTeachers();
-  }, [isPersonalSite, isMeetingsEnabled, activeTeacherSite, activeMeetingScope]);
+
+    const unsubRosters = subscribeMeetingRosters(
+      (map) => {
+        setMeetingRostersById(map);
+        setHasLoadedMeetingRosters(true);
+      },
+      () => {
+        setHasLoadedMeetingRosters(true);
+      },
+      activeMeetingScope,
+    );
+
+    return () => {
+      unsubTeachers();
+      unsubRosters();
+    };
+  }, [
+    isSchoolAuthorized,
+    user,
+    isPersonalSite,
+    isMeetingsEnabled,
+    activeTeacherSite,
+    activeMeetingScope,
+  ]);
 
   // Subscribe to personal check-ins only when user is logged in and meetings are active
   useEffect(() => {
@@ -1225,12 +1239,65 @@ function MainKnowledgeBaseApp() {
     return () => unsubMyCheckins();
   }, [isSchoolAuthorized, user?.uid, isPersonalSite, isMeetingsEnabled, activeMeetingScope]);
 
+  // Admins see all meetings; non-admin logged-in teachers ONLY see meetings whose roster includes them
+  const eligibleTeacherSessions = useMemo(() => {
+    if (!isMeetingsEnabled) return [];
+    if (canManageCurrentSite) return liveTeacherSessions;
+    if (!isSchoolAuthorized || !user || !hasLoadedMeetingRosters) return [];
+    return liveTeacherSessions.filter((m) =>
+      isUserAssignedToMeetingRoster(meetingRostersById[m.id] || [], user),
+    );
+  }, [
+    isMeetingsEnabled,
+    canManageCurrentSite,
+    liveTeacherSessions,
+    isSchoolAuthorized,
+    user,
+    hasLoadedMeetingRosters,
+    meetingRostersById,
+  ]);
+
+  const canShowTeacherMeetingEntry = useMemo(
+    () =>
+      isMeetingsEnabled &&
+      (canManageCurrentSite ||
+        (isSchoolAuthorized &&
+          hasLoadedMeetingRosters &&
+          eligibleTeacherSessions.length > 0)),
+    [
+      isMeetingsEnabled,
+      canManageCurrentSite,
+      isSchoolAuthorized,
+      hasLoadedMeetingRosters,
+      eligibleTeacherSessions.length,
+    ],
+  );
+
+  // Detect whether any eligible teacher meeting is open with a countdown timer
+  const hasTimedTeacherSession = useMemo(
+    () =>
+      eligibleTeacherSessions.some((m) => {
+        if (!m.isOpen) return false;
+        return m.checkinEndAtMs !== null || m.checkinStartAtMs !== null;
+      }),
+    [eligibleTeacherSessions],
+  );
+
+  useEffect(() => {
+    setCheckinClockMs(Date.now());
+    const intervalMs = hasTimedTeacherSession ? 1000 : 30000;
+    const timer = window.setInterval(() => {
+      setCheckinClockMs(Date.now());
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [hasTimedTeacherSession]);
+
   const activeOpenTeacherSessions = useMemo(
     () =>
-      liveTeacherSessions.filter(
+      eligibleTeacherSessions.filter(
         (m) => getMeetingCheckinWindowState(m, checkinClockMs).status === 'open',
       ),
-    [liveTeacherSessions, checkinClockMs],
+    [eligibleTeacherSessions, checkinClockMs],
   );
 
   const checkedTeacherMeetingIds = useMemo(
@@ -1254,23 +1321,11 @@ function MainKnowledgeBaseApp() {
     [activeOpenTeacherSessions, checkedTeacherMeetingIds],
   );
 
-  // Compute notice bar for unauthenticated visitors (active open meeting or upcoming meeting starting within 1 day)
-  const unauthedNotice = useMemo(() => {
-    if (isSchoolAuthorized || !isMeetingsEnabled) return null;
-    return getUnauthedMeetingNotice(liveTeacherSessions, checkinClockMs);
-  }, [isSchoolAuthorized, isMeetingsEnabled, liveTeacherSessions, checkinClockMs]);
-
   const lastMeetingQrColorRef = useRef<string>(activeThemeTokens.primary);
 
-  // Automatically generate QR codes for active and upcoming notice meetings (scoped by activeSiteSlug)
+  // Automatically generate QR codes for eligible active teacher meetings (scoped by activeSiteSlug)
   useEffect(() => {
     const targetSessions = [...activeOpenTeacherSessions];
-    if (
-      unauthedNotice?.meeting &&
-      !targetSessions.some((m) => m.id === unauthedNotice.meeting.id)
-    ) {
-      targetSessions.push(unauthedNotice.meeting);
-    }
     if (targetSessions.length === 0) return;
 
     const colorChanged =
@@ -1302,7 +1357,6 @@ function MainKnowledgeBaseApp() {
     });
   }, [
     activeOpenTeacherSessions,
-    unauthedNotice?.meeting,
     meetingQrDataUrls,
     activeThemeTokens.primary,
     activeSiteSlug,
@@ -5457,7 +5511,7 @@ function MainKnowledgeBaseApp() {
 
             {/* Zone 3: Consolidated Account Status + Primary Backend Drawer CTA + Sign Out */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-              {isMeetingsEnabled && (
+              {canShowTeacherMeetingEntry && (
                 <button
                   type="button"
                   onClick={() =>
@@ -5671,132 +5725,6 @@ function MainKnowledgeBaseApp() {
           </div>
         </div>
       </header>
-
-      {/* Unauthenticated Teacher Meeting Notice Banner: ONLY rendered when NOT logged in to remind teachers of active or upcoming meetings (starts 1 day ahead) */}
-      {!isSchoolAuthorized && isMeetingsEnabled && unauthedNotice && (
-        <aside
-          aria-label="校內會議簽到快訊"
-          className={`shrink-0 border-b transition-colors px-4 sm:px-6 py-2 sm:py-2.5 shadow-2xs ${
-            unauthedNotice.status === 'urgent'
-              ? 'bg-red-600 text-white border-red-700'
-              : unauthedNotice.status === 'open'
-                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary-hover)]'
-                : 'bg-amber-50 text-amber-950 border-amber-200'
-          }`}
-        >
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs sm:text-sm">
-            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                  unauthedNotice.status === 'urgent'
-                    ? 'bg-white text-red-600'
-                    : unauthedNotice.status === 'open'
-                      ? 'bg-white text-[var(--site-primary)]'
-                      : 'bg-amber-200 text-amber-900'
-                }`}
-              >
-                {unauthedNotice.status === 'urgent' ? (
-                  <AlertTriangle className="w-4 h-4" />
-                ) : unauthedNotice.status === 'open' ? (
-                  <CalendarCheck className="w-4 h-4" />
-                ) : (
-                  <Clock className="w-4 h-4" />
-                )}
-              </div>
-
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                      unauthedNotice.status === 'urgent'
-                        ? 'bg-white text-red-700'
-                        : unauthedNotice.status === 'open'
-                          ? 'bg-white/20 text-white'
-                          : 'bg-amber-200/90 text-amber-950'
-                    }`}
-                  >
-                    {unauthedNotice.badgeLabel}
-                  </span>
-                  <span className="font-editorial text-sm sm:text-base font-bold break-words">
-                    {unauthedNotice.meeting.title}
-                  </span>
-                </div>
-
-                <div
-                  className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ${
-                    unauthedNotice.status === 'urgent' ||
-                    unauthedNotice.status === 'open'
-                      ? 'text-white/90'
-                      : 'text-amber-800'
-                  }`}
-                >
-                  <span>{unauthedNotice.detailText}</span>
-                  {unauthedNotice.meeting.location && (
-                    <>
-                      <span aria-hidden="true" className="opacity-60">
-                        ·
-                      </span>
-                      <span>地點：{unauthedNotice.meeting.location}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end md:self-auto pt-1 md:pt-0">
-              <button
-                type="button"
-                onClick={() =>
-                  setViewingEnlargedQrMeeting(unauthedNotice.meeting)
-                }
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                  unauthedNotice.status === 'urgent' ||
-                  unauthedNotice.status === 'open'
-                    ? 'bg-white/15 hover:bg-white/25 text-white border border-white/30'
-                    : 'bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-300'
-                }`}
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>手機掃碼 QR</span>
-              </button>
-
-              {unauthedNotice.isUpcomingNotStarted ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    openSchoolAccessModal(
-                      '明日／即將召開會議預告',
-                      `「${unauthedNotice.meeting.title}」目前尚未開放簽到，將於預定時間開放。與會教師可先登入 Google 帳號備妥。`,
-                    )
-                  }
-                  className="px-3.5 py-1.5 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shadow-2xs"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>預先登入帳號</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    openSchoolAccessModal(
-                      '教師社群會議簽到',
-                      `目前正開放「${unauthedNotice.meeting.title}」線上親筆簽名，請先以 Google 帳號登入完成簽到。`,
-                    )
-                  }
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shadow-2xs ${
-                    unauthedNotice.status === 'urgent'
-                      ? 'bg-white text-red-600 hover:bg-stone-100'
-                      : 'bg-white text-[var(--site-primary)] hover:bg-stone-100'
-                  }`}
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Google 登入簽名</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </aside>
-      )}
 
       {syncError && !isDrawerOpen && (
         <div
@@ -6107,7 +6035,7 @@ function MainKnowledgeBaseApp() {
                 )}
 
               {/* Top Priority Teacher Meeting Check-In Notification Card */}
-              {isMeetingsEnabled &&
+              {canShowTeacherMeetingEntry &&
                 isSchoolAuthorized &&
                 activeOpenTeacherSessions.length > 0 && (
                 <section aria-label="教師社群會議簽名通知">
@@ -6450,7 +6378,8 @@ function MainKnowledgeBaseApp() {
                           <span>檔案下載</span>
                         </button>
                         {activeTeacherSite?.enabledChannels.meetings ===
-                          true && (
+                          true &&
+                          canShowTeacherMeetingEntry && (
                           <button
                             type="button"
                             onClick={() =>
@@ -6639,7 +6568,7 @@ function MainKnowledgeBaseApp() {
                     </span>
                   </button>
                 )}
-                {isMeetingsEnabled &&
+                {canShowTeacherMeetingEntry &&
                   (canManageCurrentSite ? (
                     <button
                       type="button"
@@ -6651,7 +6580,7 @@ function MainKnowledgeBaseApp() {
                       <CalendarCheck className="w-3.5 h-3.5" />
                       <span>管理會議與 QR Code</span>
                     </button>
-                  ) : isSchoolAuthorized ? (
+                  ) : (
                     <button
                       type="button"
                       onClick={() =>
@@ -6662,7 +6591,7 @@ function MainKnowledgeBaseApp() {
                       <CalendarCheck className="w-3.5 h-3.5" />
                       <span>我的會議簽到紀錄</span>
                     </button>
-                  ) : null)}
+                  ))}
                 <button
                   type="button"
                   onClick={() => {
@@ -6825,7 +6754,7 @@ function MainKnowledgeBaseApp() {
           )
         }
         onOpenMeetingCheckin={
-          isMeetingsEnabled
+          canShowTeacherMeetingEntry
             ? (linkedSlug) => {
                 setActivePost(null);
                 setMeetingCheckinState({
@@ -7062,9 +6991,11 @@ function MainKnowledgeBaseApp() {
         onOpenAdminSiteRequests={() => setIsAdminSiteRequestsOpen(true)}
         canManageCurrentSite={canManageCurrentSite}
         canEditCurrentSiteSheets={canEditCurrentSiteSheets}
-        isMeetingsEnabled={isMeetingsEnabled}
-        onOpenMeetingCheckin={() =>
-          setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+        isMeetingsEnabled={canShowTeacherMeetingEntry}
+        onOpenMeetingCheckin={
+          canShowTeacherMeetingEntry
+            ? () => setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+            : undefined
         }
         onOpenAudioOrganizer={
           canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
@@ -7440,7 +7371,7 @@ function MainKnowledgeBaseApp() {
             void handleXimenSignIn();
           }}
           onOpenMeetingCheckin={
-            isMeetingsEnabled
+            canShowTeacherMeetingEntry
               ? () =>
                   setMeetingCheckinState({
                     isOpen: true,

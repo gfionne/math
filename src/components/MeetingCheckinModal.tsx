@@ -45,12 +45,15 @@ import {
   deleteMeetingSession,
   deleteParentCheckinForAdmin,
   estimateSignatureSizeBytes,
+  formatPresetTeacherEntry,
   getDefaultTeacherRosterPreset,
   getMeetingCheckinCountdown,
   getMeetingCheckinWindowState,
   isSignaturePendingOffload,
   isTeacherOnLeaveStatus,
+  isUserAssignedToMeetingRoster,
   isValidSignatureDataUrl,
+  isWildcardPresetTeacherEntry,
   matchRosterTeacherWithCheckin,
   MeetingCheckin,
   MeetingSession,
@@ -418,6 +421,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [meetingRostersById, setMeetingRostersById] = useState<
     Record<string, string[]>
   >({});
+  const [hasLoadedRosters, setHasLoadedRosters] = useState(false);
   const [defaultRosterPreset, setDefaultRosterPreset] = useState<string[]>([]);
   const [isLoadingDefaultPreset, setIsLoadingDefaultPreset] = useState(false);
   const [isSavingDefaultPreset, setIsSavingDefaultPreset] = useState(false);
@@ -428,6 +432,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   >(null);
   const [editRosterDraft, setEditRosterDraft] = useState<string[]>([]);
   const [editRosterInput, setEditRosterInput] = useState('');
+  const [quickRosterName, setQuickRosterName] = useState('');
+  const [quickRosterEmail, setQuickRosterEmail] = useState('');
+  const [quickRosterRole, setQuickRosterRole] = useState('');
   const [isSavingMeetingRoster, setIsSavingMeetingRoster] = useState(false);
   const [selectedSelfPresetByMeeting, setSelectedSelfPresetByMeeting] =
     useState<Record<string, string>>({});
@@ -581,6 +588,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setMeetings([]);
+      setMeetingRostersById({});
+      setHasLoadedRosters(false);
       setParentMeetings([]);
       setMyCheckins([]);
       setAllCheckins([]);
@@ -593,6 +602,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
     if (viewTrack === 'parent') {
       setMeetings([]);
+      setMeetingRostersById({});
+      setHasLoadedRosters(false);
       setMyCheckins([]);
       setAllCheckins([]);
       setIsLoadingMeetings(true);
@@ -637,6 +648,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     if (!isSchoolAuthorized || !user) {
       setMeetings([]);
       setMeetingRostersById({});
+      setHasLoadedRosters(false);
       setMyCheckins([]);
       setAllCheckins([]);
       setIsLoadingMeetings(false);
@@ -644,6 +656,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     }
 
     setIsLoadingMeetings(true);
+    setHasLoadedRosters(false);
 
     const unsubMeetings = subscribeMeetings(
       (list) => {
@@ -660,9 +673,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     const unsubRosters = subscribeMeetingRosters(
       (map) => {
         setMeetingRostersById(map);
+        setHasLoadedRosters(true);
       },
       () => {
-        // Non-fatal if roster collection is empty or temporarily unavailable
+        setHasLoadedRosters(true);
       },
       meetingScope,
     );
@@ -750,9 +764,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
   const checkedOrphanIdsRef = useRef<Set<string>>(new Set());
 
+  const eligibleTeacherMeetings = useMemo(() => {
+    if (isTeacherAdmin) return meetings;
+    if (!isSchoolAuthorized || !user || !hasLoadedRosters) return [];
+    return meetings.filter((m) =>
+      isUserAssignedToMeetingRoster(meetingRostersById[m.id] || [], user),
+    );
+  }, [
+    isTeacherAdmin,
+    meetings,
+    isSchoolAuthorized,
+    user,
+    hasLoadedRosters,
+    meetingRostersById,
+  ]);
+
   const activeTeacherMeetingIdSet = useMemo(
-    () => new Set(meetings.map((m) => m.id)),
-    [meetings],
+    () => new Set(eligibleTeacherMeetings.map((m) => m.id)),
+    [eligibleTeacherMeetings],
   );
 
   const activeParentMeetingIdSet = useMemo(
@@ -876,24 +905,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const displayedTeacherMeetings = useMemo(() => {
     const base =
       sessionFilter === 'open'
-        ? meetings.filter(
+        ? eligibleTeacherMeetings.filter(
             (m) => getMeetingCheckinWindowState(m, nowMs).status === 'open',
           )
-        : meetings;
+        : eligibleTeacherMeetings;
     if (!initialMeetingId) return base;
     return [...base].sort((a, b) => {
       if (a.id === initialMeetingId && b.id !== initialMeetingId) return -1;
       if (b.id === initialMeetingId && a.id !== initialMeetingId) return 1;
       return 0;
     });
-  }, [meetings, sessionFilter, nowMs, initialMeetingId]);
+  }, [eligibleTeacherMeetings, sessionFilter, nowMs, initialMeetingId]);
 
   const openTeacherMeetingsCount = useMemo(
     () =>
-      meetings.filter(
+      eligibleTeacherMeetings.filter(
         (m) => getMeetingCheckinWindowState(m, nowMs).status === 'open',
       ).length,
-    [meetings, nowMs],
+    [eligibleTeacherMeetings, nowMs],
   );
 
   useEffect(() => {
@@ -1063,11 +1092,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     nowMs,
   ]);
 
-  // Auto-open signature pad for the initialMeetingId (if open & unchecked) or first open unchecked-in teacher meeting
+  // Auto-open signature pad for the initialMeetingId (if open & unchecked & eligible) or first eligible open unchecked-in teacher meeting
   useEffect(() => {
     if (!isOpen || viewTrack !== 'teacher' || !isSchoolAuthorized) return;
     if (activeSigningMeetingId) {
-      const stillOpenUnchecked = meetings.some(
+      const stillOpenUnchecked = eligibleTeacherMeetings.some(
         (m) =>
           m.id === activeSigningMeetingId &&
           getMeetingCheckinWindowState(m, nowMs).status === 'open' &&
@@ -1076,7 +1105,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       if (stillOpenUnchecked) return;
     }
     const targetInitial = initialMeetingId
-      ? meetings.find(
+      ? eligibleTeacherMeetings.find(
           (m) =>
             m.id === initialMeetingId &&
             getMeetingCheckinWindowState(m, nowMs).status === 'open' &&
@@ -1085,7 +1114,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       : undefined;
     const nextOpen =
       targetInitial ??
-      meetings.find(
+      eligibleTeacherMeetings.find(
         (m) =>
           getMeetingCheckinWindowState(m, nowMs).status === 'open' &&
           !myCheckinByMeetingId.has(m.id),
@@ -1095,7 +1124,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     isOpen,
     viewTrack,
     isSchoolAuthorized,
-    meetings,
+    eligibleTeacherMeetings,
     myCheckinByMeetingId,
     activeSigningMeetingId,
     initialMeetingId,
@@ -1659,10 +1688,20 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     }
 
     const audience = viewTrack === 'parent' ? 'parent' : 'teacher';
+    const pendingQuickEntry =
+      audience === 'teacher' &&
+      (quickRosterName.trim() || quickRosterEmail.trim())
+        ? formatPresetTeacherEntry(
+            quickRosterName,
+            quickRosterEmail,
+            quickRosterRole,
+          )
+        : '';
     const effectivePresetTeachers =
       audience === 'teacher'
         ? normalizePresetTeachersList([
             ...newPresetTeachers,
+            ...(pendingQuickEntry ? [pendingQuickEntry] : []),
             ...parseTeacherRosterTextInput(newPresetTeacherInput),
           ])
         : undefined;
@@ -1696,6 +1735,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setNewCheckinEndLocal('');
       setNewPresetTeachers([]);
       setNewPresetTeacherInput('');
+      setQuickRosterName('');
+      setQuickRosterEmail('');
+      setQuickRosterRole('');
       setSessionFilter('all');
       setActiveTab('sessions');
       setExpandedQrMeetingId(createdId);
@@ -1772,8 +1814,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setDbError(null);
     setIsSavingMeetingRoster(true);
     try {
+      const pendingQuickEntry =
+        quickRosterName.trim() || quickRosterEmail.trim()
+          ? formatPresetTeacherEntry(
+              quickRosterName,
+              quickRosterEmail,
+              quickRosterRole,
+            )
+          : '';
       const mergedDraft = normalizePresetTeachersList([
         ...editRosterDraft,
+        ...(pendingQuickEntry ? [pendingQuickEntry] : []),
         ...parseTeacherRosterTextInput(editRosterInput),
       ]);
       const saved = await saveMeetingRoster(
@@ -1787,10 +1838,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       }));
       setEditingRosterMeetingId(null);
       setEditRosterInput('');
+      setQuickRosterName('');
+      setQuickRosterEmail('');
+      setQuickRosterRole('');
       setStatusBanner(
         saved.length > 0
-          ? `已更新「${meeting.title}」的預設與會教師名單（共 ${saved.length} 位，簽到時可直接點選免輸入）。`
-          : `已清空「${meeting.title}」的預設與會教師名單。`,
+          ? `已更新「${meeting.title}」的授權與會教師名單（共 ${saved.length} 項，僅名單內教師登入後可見本會議）。`
+          : `已清空「${meeting.title}」的參與教師名單（目前僅管理教師可見）。`,
       );
     } catch (err: any) {
       setDbError(err?.message || '儲存與會教師名單失敗。');
@@ -2693,12 +2747,29 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     const {teachers, setTeachers, inputText, setInputText, title, subtitle} =
       params;
 
+    const commitQuickEntry = () => {
+      const formatted = formatPresetTeacherEntry(
+        quickRosterName,
+        quickRosterEmail,
+        quickRosterRole,
+      );
+      if (!formatted) return;
+      setTeachers((prev) => normalizePresetTeachersList([...prev, formatted]));
+      setQuickRosterName('');
+      setQuickRosterEmail('');
+      setQuickRosterRole('');
+    };
+
     const commitInputTokens = () => {
       const parsed = parseTeacherRosterTextInput(inputText);
       if (parsed.length === 0) return;
       setTeachers((prev) => normalizePresetTeachersList([...prev, ...parsed]));
       setInputText('');
     };
+
+    const hasAllXimenWildcard = teachers.some(
+      (item) => parsePresetTeacherEntry(item).email === '*@hmes.tp.edu.tw',
+    );
 
     return (
       <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3">
@@ -2708,7 +2779,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               <Users className="w-3.5 h-3.5 shrink-0" />
               <span>{title}</span>
               <span className="px-1.5 py-0.5 text-[11px] font-mono-tabular bg-[#1E3A8A]/10 text-[#1E3A8A] rounded">
-                {teachers.length} 位
+                {teachers.length} 項
               </span>
             </div>
             <p className="text-[11px] text-stone-500 leading-relaxed">
@@ -2716,6 +2787,22 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+            {!hasAllXimenWildcard && (
+              <button
+                type="button"
+                onClick={() =>
+                  setTeachers((prev) =>
+                    normalizePresetTeachersList([
+                      ...prev,
+                      '全體西門教師｜*@hmes.tp.edu.tw',
+                    ]),
+                  )
+                }
+                className="px-2.5 py-1 bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium rounded-md hover:bg-emerald-100"
+              >
+                + 開放全體西門教師
+              </button>
+            )}
             <button
               type="button"
               disabled={isLoadingDefaultPreset}
@@ -2734,17 +2821,34 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               type="button"
               disabled={
                 isSavingDefaultPreset ||
-                (teachers.length === 0 && !inputText.trim())
+                (teachers.length === 0 &&
+                  !inputText.trim() &&
+                  !quickRosterName.trim() &&
+                  !quickRosterEmail.trim())
               }
               onClick={() => {
+                const pendingQuick =
+                  quickRosterName.trim() || quickRosterEmail.trim()
+                    ? [
+                        formatPresetTeacherEntry(
+                          quickRosterName,
+                          quickRosterEmail,
+                          quickRosterRole,
+                        ),
+                      ].filter(Boolean)
+                    : [];
                 const pending = parseTeacherRosterTextInput(inputText);
                 const combined = normalizePresetTeachersList([
                   ...teachers,
+                  ...pendingQuick,
                   ...pending,
                 ]);
-                if (pending.length > 0) {
+                if (pendingQuick.length > 0 || pending.length > 0) {
                   setTeachers(combined);
                   setInputText('');
+                  setQuickRosterName('');
+                  setQuickRosterEmail('');
+                  setQuickRosterRole('');
                 }
                 void handleSaveAsDefaultRosterTemplate(combined);
               }}
@@ -2764,6 +2868,61 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           </div>
         </div>
 
+        {/* Single-teacher structured input (Name + Google Email + Role) */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <input
+            type="text"
+            maxLength={30}
+            value={quickRosterName}
+            onChange={(e) => setQuickRosterName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitQuickEntry();
+              }
+            }}
+            placeholder="教師姓名（例：王小明）"
+            className="sm:col-span-3 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+          />
+          <input
+            type="text"
+            maxLength={60}
+            value={quickRosterEmail}
+            onChange={(e) => setQuickRosterEmail(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitQuickEntry();
+              }
+            }}
+            placeholder="Google 信箱（建議填入，例：ming@hmes.tp.edu.tw）"
+            className="sm:col-span-5 h-9 px-2.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+          />
+          <input
+            type="text"
+            maxLength={30}
+            value={quickRosterRole}
+            onChange={(e) => setQuickRosterRole(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitQuickEntry();
+              }
+            }}
+            placeholder="職務 / 年段（選填）"
+            className="sm:col-span-2 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+          />
+          <button
+            type="button"
+            disabled={!quickRosterName.trim() && !quickRosterEmail.trim()}
+            onClick={commitQuickEntry}
+            className="sm:col-span-2 h-9 px-3 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>加入</span>
+          </button>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-2">
           <textarea
             rows={2}
@@ -2775,17 +2934,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitInputTokens();
               }
             }}
-            placeholder="輸入或貼上教師姓名（支援換行、頓號「、」或逗號一次匯入多位，亦可用「姓名｜職務」格式，例如：王小明、林小美｜四年級導師）"
+            placeholder="或批次貼上多筆名單（換行、頓號或逗號分隔；支援「姓名｜Email」、「姓名｜職務｜Email」或「姓名」，例：王小明｜ming@hmes.tp.edu.tw）"
             className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <button
             type="button"
             disabled={!inputText.trim()}
             onClick={commitInputTokens}
-            className="px-3.5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 self-start sm:self-stretch"
+            className="px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 hover:bg-[#1E3A8A]/5 disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 self-start sm:self-stretch"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>加入名單</span>
+            <span>批次匯入</span>
           </button>
         </div>
 
@@ -2793,17 +2952,27 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           <div className="flex flex-wrap gap-1.5 pt-0.5">
             {teachers.map((entry) => {
               const parsed = parsePresetTeacherEntry(entry);
+              const isWildcard = isWildcardPresetTeacherEntry(parsed);
               return (
                 <span
                   key={entry}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
+                  className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs border rounded-lg ${
+                    isWildcard
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      : 'bg-white border-stone-300 text-stone-800'
+                  }`}
                 >
                   <span className="font-semibold text-stone-950">
                     {parsed.name}
                   </span>
-                  {parsed.roleOrNote && (
+                  {parsed.roleOrNote && !isWildcard && (
                     <span className="text-[11px] text-stone-500">
                       ({parsed.roleOrNote})
+                    </span>
+                  )}
+                  {parsed.email && (
+                    <span className="text-[11px] font-mono-tabular text-[#1E3A8A]">
+                      {parsed.email}
                     </span>
                   )}
                   <button
@@ -2821,8 +2990,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             })}
           </div>
         ) : (
-          <div className="text-[11px] text-stone-500 bg-white/70 border border-dashed border-stone-300 rounded-lg px-3 py-2">
-            尚未設定與會教師名單。設定後，簽到人員可直接點選姓名後簽名，無需打字輸入。
+          <div className="text-[11px] text-amber-900 bg-amber-50/70 border border-dashed border-amber-300 rounded-lg px-3 py-2 leading-relaxed">
+            尚未設定授權教師名單：目前僅管理教師可看見此會議。請加入參與教師（建議填寫 Google 信箱以精準核對登入帳號），或點擊上方「+ 開放全體西門教師」。
           </div>
         )}
       </div>
@@ -4259,7 +4428,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     >
                       {openTeacherMeetingsCount > 0
                         ? `${openTeacherMeetingsCount} 場開放`
-                        : `${meetings.length} 場`}
+                        : `${eligibleTeacherMeetings.length} 場`}
                     </span>
                   </button>
 
@@ -4322,7 +4491,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   )}
                 </div>
 
-                {activeTab === 'sessions' && meetings.length > 0 && (
+                {activeTab === 'sessions' && eligibleTeacherMeetings.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-stone-600">
                       點擊「展開手寫簽名板進行簽到」並親自簽名送出，即完成教師會議簽到。
@@ -4330,7 +4499,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     <div className="flex items-center gap-1.5">
                       {(
                         [
-                          {id: 'all', label: `全部 (${meetings.length})`},
+                          {id: 'all', label: `全部 (${eligibleTeacherMeetings.length})`},
                           {
                             id: 'open',
                             label: `開放中 (${openTeacherMeetingsCount})`,
@@ -4358,51 +4527,67 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               {/* Tab 1: Teacher Meeting Sessions */}
               {activeTab === 'sessions' && (
                 <div className="space-y-4">
-                  <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="checkin-teacher-name"
-                          className="block text-xs font-medium text-stone-700"
-                        >
-                          教師簽到顯示姓名（可調整）
-                        </label>
-                        <input
-                          id="checkin-teacher-name"
-                          type="text"
-                          maxLength={100}
-                          value={customNameInput}
-                          onChange={(e) => setCustomNameInput(e.target.value)}
-                          placeholder={user?.displayName || '請輸入老師姓名'}
-                          className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
-                        />
+                  {(isTeacherAdmin ||
+                    (hasLoadedRosters && eligibleTeacherMeetings.length > 0)) && (
+                    <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="checkin-teacher-name"
+                            className="block text-xs font-medium text-stone-700"
+                          >
+                            教師簽到顯示姓名（可調整）
+                          </label>
+                          <input
+                            id="checkin-teacher-name"
+                            type="text"
+                            maxLength={100}
+                            value={customNameInput}
+                            onChange={(e) => setCustomNameInput(e.target.value)}
+                            placeholder={user?.displayName || '請輸入老師姓名'}
+                            className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="checkin-teacher-note"
+                            className="block text-xs font-medium text-stone-700"
+                          >
+                            職務 / 年段備註（選填，簽到或請假時自動帶入）
+                          </label>
+                          <input
+                            id="checkin-teacher-note"
+                            type="text"
+                            maxLength={120}
+                            value={teacherNoteInput}
+                            onChange={(e) => setTeacherNoteInput(e.target.value)}
+                            placeholder="例如：四年級導師、數學領域教師"
+                            className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="checkin-teacher-note"
-                          className="block text-xs font-medium text-stone-700"
-                        >
-                          職務 / 年段備註（選填，簽到或請假時自動帶入）
-                        </label>
-                        <input
-                          id="checkin-teacher-note"
-                          type="text"
-                          maxLength={120}
-                          value={teacherNoteInput}
-                          onChange={(e) => setTeacherNoteInput(e.target.value)}
-                          placeholder="例如：四年級導師、數學領域教師"
-                          className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
-                        />
-                      </div>
+                      <p className="text-[11px] text-stone-500">
+                        若當天因公、因事或因病無法出席，可於下方開放場次點擊「請假登記（公假 / 事假 / 病假）」直接填報假別與備註（免手寫簽名）。
+                      </p>
                     </div>
-                    <p className="text-[11px] text-stone-500">
-                      若當天因公、因事或因病無法出席，可於下方開放場次點擊「請假登記（公假 / 事假 / 病假）」直接填報假別與備註（免手寫簽名）。
-                    </p>
-                  </div>
+                  )}
 
-                  {isLoadingMeetings ? (
+                  {!isTeacherAdmin &&
+                    hasLoadedRosters &&
+                    initialMeetingId &&
+                    eligibleTeacherMeetings.length > 0 &&
+                    !eligibleTeacherMeetings.some(
+                      (m) => m.id === initialMeetingId,
+                    ) && (
+                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed">
+                        您目前登入的帳號（{user?.email}
+                        ）不在指定場次的參與教師名單中，僅顯示您獲授權參與的其他會議場次。
+                      </div>
+                    )}
+
+                  {isLoadingMeetings || (!isTeacherAdmin && !hasLoadedRosters) ? (
                     <div className="bg-white border border-stone-200 rounded-xl p-8 text-center text-sm text-stone-500">
-                      正在載入教師社群會議場次...
+                      正在載入教師社群會議場次與授權名單...
                     </div>
                   ) : displayedTeacherMeetings.length === 0 ? (
                     <div className="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-3">
@@ -4410,14 +4595,16 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       <h3 className="font-editorial text-lg font-semibold text-stone-900">
                         {sessionFilter === 'open'
                           ? '目前沒有開放簽名中的教師會議'
-                          : '尚未建立任何教師社群會議場次'}
+                          : isTeacherAdmin
+                            ? '尚未建立任何教師社群會議場次'
+                            : '目前沒有您獲授權參與的會議簽到場次'}
                       </h3>
-                      <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto">
+                      <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
                         {isTeacherAdmin
                           ? '您是授權管理教師，可點擊上方「建立新教師會議」新增本次領域共備或研習場次。'
-                          : '目前沒有已發布的教師社群會議場次，請等待領域召集教師開啟新場次。'}
+                          : `目前帳號（${user?.email || '未指定信箱'}）尚未被列入任何會議的參與教師名單。若需簽到，請聯繫管理教師將您的姓名或信箱加入會議名單，或切換為對應的教師帳號登入。`}
                       </p>
-                      {isTeacherAdmin && (
+                      {isTeacherAdmin ? (
                         <button
                           type="button"
                           onClick={() => setActiveTab('admin')}
@@ -4425,6 +4612,15 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>立即建立教師會議場次</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onSignOut}
+                          className="px-4 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>切換其他教師 Google 帳號</span>
                         </button>
                       )}
                     </div>
@@ -4487,6 +4683,21 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   <span className="font-mono-tabular text-stone-600">
                                     {meeting.meetingDate}
                                   </span>
+                                  {isTeacherAdmin && (
+                                    <span
+                                      className={`px-2 py-0.5 text-[11px] font-medium rounded-md border ${
+                                        (meetingRostersById[meeting.id] || [])
+                                          .length > 0
+                                          ? 'bg-[#1E3A8A]/6 text-[#1E3A8A] border-[#1E3A8A]/20'
+                                          : 'bg-amber-50 text-amber-900 border-amber-200'
+                                      }`}
+                                    >
+                                      {(meetingRostersById[meeting.id] || [])
+                                        .length > 0
+                                        ? `限名單內教師可見 (${(meetingRostersById[meeting.id] || []).length})`
+                                        : '尚未設定名單 · 僅管理教師可見'}
+                                    </span>
+                                  )}
                                 </div>
 
                                 <h3 className="font-editorial text-lg font-bold text-stone-950 break-words">
@@ -4938,100 +5149,103 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     isValidSignatureDataUrl(currentSigDraft);
                                   const currentLeaveNote =
                                     leaveNoteByMeeting[meeting.id] || '';
-                                  const presetTeachers =
-                                    meetingRostersById[meeting.id] || [];
-                                  const selectedSelfName =
-                                    selectedSelfPresetByMeeting[meeting.id] ||
-                                    '';
-                                  const activeSelfSignerLabel =
-                                    selectedSelfName.trim() ||
-                                    customNameInput.trim() ||
-                                    user?.displayName ||
-                                    user?.email?.split('@')[0] ||
-                                    '';
+                                   const presetTeachers =
+                                     meetingRostersById[meeting.id] || [];
+                                   const individualPresetTeachers = presetTeachers
+                                     .map(parsePresetTeacherEntry)
+                                     .filter(
+                                       (p) => !isWildcardPresetTeacherEntry(p),
+                                     );
+                                   const selectedSelfName =
+                                     selectedSelfPresetByMeeting[meeting.id] ||
+                                     '';
+                                   const activeSelfSignerLabel =
+                                     selectedSelfName.trim() ||
+                                     customNameInput.trim() ||
+                                     user?.displayName ||
+                                     user?.email?.split('@')[0] ||
+                                     '';
 
-                                  const handlePickSelfPresetTeacher = (
-                                    rawEntry: string,
-                                  ) => {
-                                    const parsed =
-                                      parsePresetTeacherEntry(rawEntry);
-                                    if (!parsed.name) return;
-                                    setSelectedSelfPresetByMeeting((prev) => ({
-                                      ...prev,
-                                      [meeting.id]: parsed.name,
-                                    }));
-                                    setCustomNameInput(parsed.name);
-                                    if (parsed.roleOrNote) {
-                                      setTeacherNoteInput(parsed.roleOrNote);
-                                    }
-                                    setAttendanceStatusByMeeting((prev) => ({
-                                      ...prev,
-                                      [meeting.id]: '出席',
-                                    }));
-                                    setActiveSigningMeetingId(meeting.id);
-                                  };
+                                   const handlePickSelfPresetTeacher = (
+                                     rawEntry: string,
+                                   ) => {
+                                     const parsed =
+                                       parsePresetTeacherEntry(rawEntry);
+                                     if (!parsed.name) return;
+                                     setSelectedSelfPresetByMeeting((prev) => ({
+                                       ...prev,
+                                       [meeting.id]: parsed.name,
+                                     }));
+                                     setCustomNameInput(parsed.name);
+                                     if (parsed.roleOrNote) {
+                                       setTeacherNoteInput(parsed.roleOrNote);
+                                     }
+                                     setAttendanceStatusByMeeting((prev) => ({
+                                       ...prev,
+                                       [meeting.id]: '出席',
+                                     }));
+                                     setActiveSigningMeetingId(meeting.id);
+                                   };
 
-                                  return isPadExpanded ? (
-                                    <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3.5">
-                                      {presetTeachers.length > 0 && (
-                                        <div className="bg-white border border-[#1E3A8A]/20 rounded-xl p-3 space-y-2">
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-xs font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
-                                              <UserCheck className="w-3.5 h-3.5" />
-                                              <span>
-                                                點選您的姓名（免輸入直接簽名）
-                                              </span>
-                                            </span>
-                                            {activeSelfSignerLabel && (
-                                              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                                目前簽到姓名：{activeSelfSignerLabel}
-                                              </span>
-                                            )}
-                                          </div>
-                                          <div className="flex flex-wrap gap-1.5">
-                                            {presetTeachers.map((entry) => {
-                                              const parsed =
-                                                parsePresetTeacherEntry(entry);
-                                              const isPicked =
-                                                (selectedSelfName ||
-                                                  customNameInput.trim()) ===
-                                                parsed.name;
-                                              return (
-                                                <button
-                                                  key={entry}
-                                                  type="button"
-                                                  onClick={() =>
-                                                    handlePickSelfPresetTeacher(
-                                                      entry,
-                                                    )
-                                                  }
-                                                  className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors inline-flex items-center gap-1 ${
-                                                    isPicked
-                                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs'
-                                                      : 'bg-[#FBF9F5] text-stone-800 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                                                  }`}
-                                                >
-                                                  {isPicked && (
-                                                    <Check className="w-3.5 h-3.5 shrink-0" />
-                                                  )}
-                                                  <span>{parsed.name}</span>
-                                                  {parsed.roleOrNote && (
-                                                    <span
-                                                      className={`text-[10px] font-normal ${
-                                                        isPicked
-                                                          ? 'text-white/80'
-                                                          : 'text-stone-500'
-                                                      }`}
-                                                    >
-                                                      · {parsed.roleOrNote}
-                                                    </span>
-                                                  )}
-                                                </button>
-                                              );
-                                            })}
-                                          </div>
-                                        </div>
-                                      )}
+                                   return isPadExpanded ? (
+                                     <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3.5">
+                                       {individualPresetTeachers.length > 0 && (
+                                         <div className="bg-white border border-[#1E3A8A]/20 rounded-xl p-3 space-y-2">
+                                           <div className="flex flex-wrap items-center justify-between gap-2">
+                                             <span className="text-xs font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
+                                               <UserCheck className="w-3.5 h-3.5" />
+                                               <span>
+                                                 點選您的姓名（免輸入直接簽名）
+                                               </span>
+                                             </span>
+                                             {activeSelfSignerLabel && (
+                                               <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                                 目前簽到姓名：{activeSelfSignerLabel}
+                                               </span>
+                                             )}
+                                           </div>
+                                           <div className="flex flex-wrap gap-1.5">
+                                             {individualPresetTeachers.map((parsed) => {
+                                               const isPicked =
+                                                 (selectedSelfName ||
+                                                   customNameInput.trim()) ===
+                                                 parsed.name;
+                                               return (
+                                                 <button
+                                                   key={parsed.raw}
+                                                   type="button"
+                                                   onClick={() =>
+                                                     handlePickSelfPresetTeacher(
+                                                       parsed.raw,
+                                                     )
+                                                   }
+                                                   className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors inline-flex items-center gap-1 ${
+                                                     isPicked
+                                                       ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs'
+                                                       : 'bg-[#FBF9F5] text-stone-800 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                                                   }`}
+                                                 >
+                                                   {isPicked && (
+                                                     <Check className="w-3.5 h-3.5 shrink-0" />
+                                                   )}
+                                                   <span>{parsed.name}</span>
+                                                   {parsed.roleOrNote && (
+                                                     <span
+                                                       className={`text-[10px] font-normal ${
+                                                         isPicked
+                                                           ? 'text-white/80'
+                                                           : 'text-stone-500'
+                                                       }`}
+                                                     >
+                                                       · {parsed.roleOrNote}
+                                                     </span>
+                                                   )}
+                                                 </button>
+                                               );
+                                             })}
+                                           </div>
+                                         </div>
+                                       )}
 
                                       {canUseLeave && (
                                         <div className="space-y-2 pb-2 border-b border-stone-200/80">
@@ -5225,7 +5439,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     </div>
                                   ) : (
                                     <div className="space-y-2.5">
-                                      {presetTeachers.length > 0 && (
+                                      {individualPresetTeachers.length > 0 && (
                                         <div className="bg-[#FBF9F5] border border-[#1E3A8A]/20 rounded-xl p-3 space-y-2">
                                           <div className="text-xs font-semibold text-[#1E3A8A] inline-flex items-center gap-1.5">
                                             <UserCheck className="w-3.5 h-3.5" />
@@ -5234,16 +5448,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             </span>
                                           </div>
                                           <div className="flex flex-wrap gap-1.5">
-                                            {presetTeachers.map((entry) => {
-                                              const parsed =
-                                                parsePresetTeacherEntry(entry);
-                                              return (
+                                            {individualPresetTeachers.map((parsed) => (
                                                 <button
-                                                  key={entry}
+                                                  key={parsed.raw}
                                                   type="button"
                                                   onClick={() =>
                                                     handlePickSelfPresetTeacher(
-                                                      entry,
+                                                      parsed.raw,
                                                     )
                                                   }
                                                   className="min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border bg-white text-stone-800 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A] transition-colors inline-flex items-center gap-1"
@@ -5255,8 +5466,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                     </span>
                                                   )}
                                                 </button>
-                                              );
-                                            })}
+                                              ))}
                                           </div>
                                         </div>
                                       )}
@@ -5342,9 +5552,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   adminTeacherRoster.length - leaveCount;
                                 const presetTeachers =
                                   meetingRostersById[meeting.id] || [];
-                                const parsedPresetEntries = presetTeachers.map(
-                                  parsePresetTeacherEntry,
-                                );
+                                const parsedPresetEntries = presetTeachers
+                                  .map(parsePresetTeacherEntry)
+                                  .filter(
+                                    (entry) =>
+                                      !isWildcardPresetTeacherEntry(entry),
+                                  );
                                 const unsignedEntries =
                                   parsedPresetEntries.filter(
                                     (entry) =>
@@ -5377,8 +5590,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                               ? '收合教師名單'
                                               : '檢視簽到名單'}{' '}
                                             ({adminTeacherRoster.length}
-                                            {presetTeachers.length > 0
-                                              ? ` / 應到 ${presetTeachers.length}`
+                                            {parsedPresetEntries.length > 0
+                                              ? ` / 應到 ${parsedPresetEntries.length}`
                                               : ''}{' '}
                                             人
                                             {leaveCount > 0
@@ -5431,7 +5644,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         >
                                           <PenTool className="w-3.5 h-3.5" />
                                           <span>
-                                            {presetTeachers.length > 0
+                                            {parsedPresetEntries.length > 0
                                               ? `現場點選簽名（免輸入 · 待簽 ${unsignedEntries.length}）`
                                               : '現場協助簽到（平板親簽）'}
                                           </span>
@@ -5442,6 +5655,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           onClick={() => {
                                             if (isEditingThisRoster) {
                                               setEditingRosterMeetingId(null);
+                                              setQuickRosterName('');
+                                              setQuickRosterEmail('');
+                                              setQuickRosterRole('');
                                             } else {
                                               setEditingRosterMeetingId(
                                                 meeting.id,
@@ -5450,6 +5666,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                 presetTeachers,
                                               );
                                               setEditRosterInput('');
+                                              setQuickRosterName('');
+                                              setQuickRosterEmail('');
+                                              setQuickRosterRole('');
                                             }
                                           }}
                                           className={`px-3 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 transition-colors ${
@@ -5568,9 +5787,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           setTeachers: setEditRosterDraft,
                                           inputText: editRosterInput,
                                           setInputText: setEditRosterInput,
-                                          title: `設定「${meeting.title}」參與教師名單`,
+                                          title: `設定「${meeting.title}」授權參與教師名單`,
                                           subtitle:
-                                            '預先設定好會參與本場會議的教師名單後，現場或線上簽到時教師可直接點選自己的姓名後簽名，無需輸入姓名。',
+                                            '只有列入此名單的教師登入後才能看見本場會議與「會議簽到」入口（可填寫姓名與 Google 信箱精準核對，或開放全體西門教師）。',
                                         })}
                                         <div className="flex flex-wrap items-center justify-end gap-2">
                                           <button
@@ -5578,6 +5797,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             onClick={() => {
                                               setEditingRosterMeetingId(null);
                                               setEditRosterInput('');
+                                              setQuickRosterName('');
+                                              setQuickRosterEmail('');
+                                              setQuickRosterRole('');
                                             }}
                                             className="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
                                           >
@@ -5685,10 +5907,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl overflow-hidden">
                                         <div className="px-3.5 py-2.5 bg-white/80 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                                           <div className="flex flex-wrap items-center gap-2 font-medium text-stone-700">
-                                            {presetTeachers.length > 0 && (
+                                            {parsedPresetEntries.length > 0 && (
                                               <>
                                                 <span className="font-semibold text-[#1E3A8A]">
-                                                  應到：{presetTeachers.length} 人
+                                                  應到：{parsedPresetEntries.length} 人
                                                 </span>
                                                 <span className="text-stone-300">
                                                   ·
@@ -5704,7 +5926,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             <span className="text-amber-900">
                                               請假：{leaveCount} 人
                                             </span>
-                                            {presetTeachers.length > 0 && (
+                                            {parsedPresetEntries.length > 0 && (
                                               <>
                                                 <span className="text-stone-300">
                                                   ·
@@ -5768,7 +5990,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                 {adminProxyFormMeetingId ===
                                                 meeting.id
                                                   ? '收合現場點選簽名'
-                                                  : presetTeachers.length > 0
+                                                  : parsedPresetEntries.length > 0
                                                     ? '現場點選簽名（免輸入）'
                                                     : '現場協助簽到（平板親簽）'}
                                               </span>
@@ -5812,7 +6034,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           meeting.id &&
                                           (() => {
                                             const isManualMode =
-                                              presetTeachers.length === 0 ||
+                                              parsedPresetEntries.length === 0 ||
                                               Boolean(
                                                 proxyManualModeByMeeting[
                                                   meeting.id
@@ -5841,18 +6063,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                     <div className="font-bold text-emerald-950 flex items-center gap-1.5">
                                                       <PenTool className="w-3.5 h-3.5 text-emerald-700" />
                                                       <span>
-                                                        {presetTeachers.length > 0
+                                                        {parsedPresetEntries.length > 0
                                                           ? '現場點選簽名（點選您的姓名即可手寫簽名，免打字）'
                                                           : '現場協助簽到（適用未帶手機或平板共簽之與會教師）'}
                                                       </span>
                                                     </div>
                                                     <p className="text-[11px] text-emerald-900/90">
-                                                      {presetTeachers.length > 0
-                                                        ? `應到 ${presetTeachers.length} 人・已出席 ${presentCount} 人・請假 ${leaveCount} 人・待簽到 ${unsignedEntries.length} 人`
+                                                      {parsedPresetEntries.length > 0
+                                                        ? `應到 ${parsedPresetEntries.length} 人・已出席 ${presentCount} 人・請假 ${leaveCount} 人・待簽到 ${unsignedEntries.length} 人`
                                                         : '無需切換或登入對方帳號，請與會教師填寫姓名後於下方簽名欄親筆簽名送出。'}
                                                     </p>
                                                   </div>
-                                                  {presetTeachers.length === 0 && (
+                                                  {parsedPresetEntries.length === 0 && (
                                                     <button
                                                       type="button"
                                                       onClick={() => {
@@ -5890,14 +6112,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                   </div>
                                                 )}
 
-                                                {presetTeachers.length > 0 && (
+                                                {parsedPresetEntries.length > 0 && (
                                                   <div className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5">
                                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                                       <span className="font-semibold text-stone-800">
                                                         步驟 1：點選教師姓名
                                                       </span>
                                                       <div className="flex flex-wrap items-center gap-2">
-                                                        {presetTeachers.length >
+                                                        {parsedPresetEntries.length >
                                                           10 && (
                                                           <div className="relative">
                                                             <Search className="w-3 h-3 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -5997,27 +6219,30 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                             <button
                                                               key={entry.raw}
                                                               type="button"
-                                                              onClick={() => {
-                                                                setProxyManualModeByMeeting(
-                                                                  (prev) => ({
-                                                                    ...prev,
-                                                                    [meeting.id]:
-                                                                      false,
-                                                                  }),
-                                                                );
-                                                                setAdminProxyName(
-                                                                  entry.name,
-                                                                );
-                                                                setAdminProxyRoleNote(
-                                                                  entry.roleOrNote,
-                                                                );
-                                                                setAdminProxyNote(
-                                                                  '',
-                                                                );
-                                                                setProxyLastSuccessBanner(
-                                                                  null,
-                                                                );
-                                                              }}
+                                                               onClick={() => {
+                                                                 setProxyManualModeByMeeting(
+                                                                   (prev) => ({
+                                                                     ...prev,
+                                                                     [meeting.id]:
+                                                                       false,
+                                                                   }),
+                                                                 );
+                                                                 setAdminProxyName(
+                                                                   entry.name,
+                                                                 );
+                                                                 setAdminProxyEmail(
+                                                                   entry.email || '',
+                                                                 );
+                                                                 setAdminProxyRoleNote(
+                                                                   entry.roleOrNote,
+                                                                 );
+                                                                 setAdminProxyNote(
+                                                                   '',
+                                                                 );
+                                                                 setProxyLastSuccessBanner(
+                                                                   null,
+                                                                 );
+                                                               }}
                                                               className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-1.5 ${
                                                                 isSelected
                                                                   ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-sm'
@@ -6171,7 +6396,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                     }}
                                                     className="px-3 py-1.5 text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
                                                   >
-                                                    {presetTeachers.length > 0
+                                                    {parsedPresetEntries.length > 0
                                                       ? '完成並收合'
                                                       : '取消'}
                                                   </button>
@@ -6225,6 +6450,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                       onClick={() => {
                                                         setAdminLeaveName(
                                                           entry.name,
+                                                        );
+                                                        setAdminLeaveEmail(
+                                                          entry.email || '',
                                                         );
                                                         setAdminLeaveRoleNote(
                                                           entry.roleOrNote,
@@ -6387,42 +6615,48 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                                 false,
                                                             }),
                                                           );
-                                                          setAdminProxyName(
-                                                            entry.name,
-                                                          );
-                                                          setAdminProxyRoleNote(
-                                                            entry.roleOrNote,
-                                                          );
-                                                          setAdminProxyNote('');
-                                                          setAdminProxySigDataUrl(
-                                                            null,
-                                                          );
-                                                          setAdminProxyPadNonce(
-                                                            (n) => n + 1,
-                                                          );
-                                                          setProxyLastSuccessBanner(
-                                                            null,
-                                                          );
-                                                        }}
-                                                        className="px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded"
-                                                      >
-                                                        簽名
-                                                      </button>
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                          setAdminProxyFormMeetingId(
-                                                            null,
-                                                          );
-                                                          setAdminLeaveFormMeetingId(
-                                                            meeting.id,
-                                                          );
-                                                          setAdminLeaveName(
-                                                            entry.name,
-                                                          );
-                                                          setAdminLeaveRoleNote(
-                                                            entry.roleOrNote,
-                                                          );
+                                                           setAdminProxyName(
+                                                             entry.name,
+                                                           );
+                                                           setAdminProxyEmail(
+                                                             entry.email || '',
+                                                           );
+                                                           setAdminProxyRoleNote(
+                                                             entry.roleOrNote,
+                                                           );
+                                                           setAdminProxyNote('');
+                                                           setAdminProxySigDataUrl(
+                                                             null,
+                                                           );
+                                                           setAdminProxyPadNonce(
+                                                             (n) => n + 1,
+                                                           );
+                                                           setProxyLastSuccessBanner(
+                                                             null,
+                                                           );
+                                                         }}
+                                                         className="px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded"
+                                                       >
+                                                         簽名
+                                                       </button>
+                                                       <button
+                                                         type="button"
+                                                         onClick={() => {
+                                                           setAdminProxyFormMeetingId(
+                                                             null,
+                                                           );
+                                                           setAdminLeaveFormMeetingId(
+                                                             meeting.id,
+                                                           );
+                                                           setAdminLeaveName(
+                                                             entry.name,
+                                                           );
+                                                           setAdminLeaveEmail(
+                                                             entry.email || '',
+                                                           );
+                                                           setAdminLeaveRoleNote(
+                                                             entry.roleOrNote,
+                                                           );
                                                           setAdminLeaveStatus(
                                                             '公假',
                                                           );
@@ -6851,9 +7085,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         setTeachers: setNewPresetTeachers,
                         inputText: newPresetTeacherInput,
                         setInputText: setNewPresetTeacherInput,
-                        title: '預先設定參與本會議的教師名單（選填）',
+                        title: '設定賦予會議權限的教師名單（建議設定）',
                         subtitle:
-                          '設定後，簽到人員可直接點選自己的姓名後簽名（無需輸入姓名），管理員也能即時掌握尚未簽到人員與快速切換平板共簽。',
+                          '只有列入此名單的教師登入後才會看見本會議與「會議簽到」入口（可填寫姓名與 Google 信箱，或開放全體西門教師）；若留白則僅管理教師可見。',
                       })}
                     </div>
 
