@@ -109,6 +109,15 @@ export function isCompetencyAssessmentBookResource(
   return normalizedTitle.includes('數學領域素養導向評量示例彙編');
 }
 
+export function isMathPictureBookResource(
+  resource?: Pick<TeachingResource, 'id' | 'title'> | null,
+): boolean {
+  if (!resource) return false;
+  if (resource.id === 'res-math-picture-book-2020-ebook') return true;
+  const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
+  return normalizedTitle.includes('數學繪本素養導向教學活動設計');
+}
+
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（20 篇）',
   categoryDescriptions: {
@@ -1121,6 +1130,513 @@ export const COMPETENCY_ASSESSMENT_CANONICAL_CONTENT = `## 全書篇章分類架
 * **通用｜第二篇篇名頁：數學應用能力素養題**（PDF 90～91／原書 079～080）
 * **39 通用｜系列出版品、版權頁（ISBN 978-986-5464-55-4）與封底**（PDF 184～187）`;
 
+export const MATH_PICTURE_BOOK_META: EbookTocBookMeta = {
+  sourceLabel: '篇章結構目錄（25 篇繪本教案）',
+  categoryDescriptions: {
+    導覽與專文:
+      '封面、目次、陳滄智校長序、鍾靜教授指導序與兩篇數學繪本教學專文（PDF 1～35／原書 001～032）。',
+    低年級繪本教案:
+      '一年級 4 篇、二年級 4 篇共 8 篇數學繪本素養教學活動設計，涵蓋 30 以內數數、加減、分類、資料預測、乘法、千以內位值與月曆時間（01～08 篇）。',
+    中年級繪本教案:
+      '三年級 9 篇、四年級 5 篇共 14 篇數學繪本素養教學活動設計，涵蓋乘法排列、除法、奇偶數、分數、時間、面積周長、規律、統計圖表、位值與概數（09～22 篇）。',
+    高年級繪本教案:
+      '五年級 2 篇、六年級 1 篇共 3 篇數學繪本素養教學活動設計，聚焦比率與百分率、鑲嵌多邊形與可能性（23～25 篇）。',
+    附錄與版權頁:
+      '附錄一〈閱讀或解題策略說明〉、附錄二〈數學繪本與出版社〉、版權頁與封底（PDF 258～261／原書 255～257）。',
+  },
+  crossTopicStrands: [
+    {
+      id: 'mpb-number-calc',
+      label: '數與計算',
+      description:
+        '涵蓋數數、加減、乘除、奇偶數、分數、大數位值、概數心算與百分率等繪本教學活動',
+      chapterOrders: [
+        '01',
+        '02',
+        '05',
+        '06',
+        '07',
+        '09',
+        '10',
+        '11',
+        '12',
+        '13',
+        '18',
+        '19',
+        '23',
+      ],
+    },
+    {
+      id: 'mpb-measure-space',
+      label: '量與實測／空間與形狀',
+      description:
+        '串聯月曆時間、一維至三維度、周長與面積關係，以及鑲嵌多邊形探究',
+      chapterOrders: ['08', '14', '15', '20', '24'],
+    },
+    {
+      id: 'mpb-relations-data',
+      label: '關係／資料與不確定性',
+      description:
+        '橫跨分類、規律推理、統計表、統計圖、長條圖與可能性（預測糖果）等主題',
+      chapterOrders: ['03', '04', '16', '17', '21', '22', '25'],
+    },
+  ],
+  entries: [
+    {
+      id: 'mpb-00',
+      order: '00',
+      category: '導覽與專文',
+      grade: '通用',
+      title: '封面、目次、序與指導教授序（繪本與數學）',
+      designer: '陳滄智、鍾 靜',
+      startPage: 1,
+      endPage: 7,
+      pageNote: '1～7',
+      bookPageNote: '前導頁與原書 001～004',
+      resourceKind: '導讀與目錄索引',
+    },
+    {
+      id: 'mpb-00b',
+      category: '導覽與專文',
+      grade: '通用',
+      title: '專文：數學繪本的閱讀與教學',
+      designer: '鍾 靜',
+      startPage: 8,
+      endPage: 17,
+      pageNote: '8～17',
+      bookPageNote: '原書 005～014',
+      resourceKind: '理論與實務專文',
+    },
+    {
+      id: 'mpb-00c',
+      category: '導覽與專文',
+      grade: '通用',
+      title: '專文：數學繪本在國小閱讀課或數學課之運用',
+      designer: '鍾 靜',
+      startPage: 18,
+      endPage: 35,
+      pageNote: '18～35',
+      bookPageNote: '原書 015～032',
+      resourceKind: '理論與實務專文',
+    },
+    {
+      id: 'mpb-01',
+      order: '01',
+      category: '低年級繪本教案',
+      grade: '一年級',
+      title: '睡不著，一起來數數吧！（《小羊睡不著》）',
+      designer: '石玫芳',
+      startPage: 36,
+      endPage: 47,
+      pageNote: '36～47',
+      bookPageNote: '原書 033～044',
+      resourceKind: '一上 30 以內的數 · 數與計算',
+    },
+    {
+      id: 'mpb-02',
+      order: '02',
+      category: '低年級繪本教案',
+      grade: '一年級',
+      title: '貓咪來來去去學加減（《哎，貓咪數不完》）',
+      designer: '孫德蘭',
+      startPage: 48,
+      endPage: 55,
+      pageNote: '48～55',
+      bookPageNote: '原書 045～052',
+      resourceKind: '一下 減法 · 數與計算',
+    },
+    {
+      id: 'mpb-03',
+      order: '03',
+      category: '低年級繪本教案',
+      grade: '一年級',
+      title: '看看消防隊員怎麼解決分類（《小小消防隊員》）',
+      designer: '張雅文',
+      startPage: 56,
+      endPage: 63,
+      pageNote: '56～63',
+      bookPageNote: '原書 053～060',
+      resourceKind: '一下 圖形與分類 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-04',
+      order: '04',
+      category: '低年級繪本教案',
+      grade: '一年級',
+      title: '我知道你要買什麼糖果（《蜘蛛與糖果店》）',
+      designer: '李孟柔',
+      startPage: 64,
+      endPage: 69,
+      pageNote: '64～69',
+      bookPageNote: '原書 061～066',
+      resourceKind: '一下 圖形與分類 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-05',
+      order: '05',
+      category: '低年級繪本教案',
+      grade: '二年級',
+      title: '善用方法來數數（《總共有幾個》）',
+      designer: '張雅文',
+      startPage: 70,
+      endPage: 77,
+      pageNote: '70～77',
+      bookPageNote: '原書 067～074',
+      resourceKind: '二上 兩步驟的加減與估算 · 數與計算',
+    },
+    {
+      id: 'mpb-06',
+      order: '06',
+      category: '低年級繪本教案',
+      grade: '二年級',
+      title: '煮一鍋乘法的宇宙無敵湯（《哈！宇宙無敵湯》）',
+      designer: '蘇映亘',
+      startPage: 78,
+      endPage: 85,
+      pageNote: '78～85',
+      bookPageNote: '原書 075～082',
+      resourceKind: '二上 2.5.4.8 的乘法 · 數與計算',
+    },
+    {
+      id: 'mpb-07',
+      order: '07',
+      category: '低年級繪本教案',
+      grade: '二年級',
+      title: '消失的門牌號碼（《嗚，地址不見了》）',
+      designer: '李孟柔',
+      startPage: 86,
+      endPage: 91,
+      pageNote: '86～91',
+      bookPageNote: '原書 083～088',
+      resourceKind: '二下 1000 以內的數 · 數與計算',
+    },
+    {
+      id: 'mpb-08',
+      order: '08',
+      category: '低年級繪本教案',
+      grade: '二年級',
+      title: '3 月 6 日星期一小貓出生囉！（《小胡椒日記》）',
+      designer: '石玫芳',
+      startPage: 92,
+      endPage: 101,
+      pageNote: '92～101',
+      bookPageNote: '原書 089～098',
+      resourceKind: '二下 幾月幾日星期幾 · 量與實測',
+    },
+    {
+      id: 'mpb-09',
+      order: '09',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '遇見園遊會的乘法聖代（《冰淇淋聖代》）',
+      designer: '孫德蘭',
+      startPage: 102,
+      endPage: 109,
+      pageNote: '102～109',
+      bookPageNote: '原書 099～106',
+      resourceKind: '三上 乘法 · 數與計算',
+    },
+    {
+      id: 'mpb-10',
+      order: '10',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '小小客人分餅乾（《門鈴又響了》）',
+      designer: '鄧玉芬',
+      startPage: 110,
+      endPage: 117,
+      pageNote: '110～117',
+      bookPageNote: '原書 107～114',
+      resourceKind: '三上 除法 · 數與計算',
+    },
+    {
+      id: 'mpb-11',
+      order: '11',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '揭開奇偶數的祕密花園（《噹！奇數撞偶數》）',
+      designer: '吳政達',
+      startPage: 118,
+      endPage: 127,
+      pageNote: '118～127',
+      bookPageNote: '原書 115～124',
+      resourceKind: '三上 除法 · 數與計算',
+    },
+    {
+      id: 'mpb-12',
+      order: '12',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '樂於分享的好鄰居（《感情和睦好鄰居》）',
+      designer: '胡詩菁',
+      startPage: 128,
+      endPage: 137,
+      pageNote: '128～137',
+      bookPageNote: '原書 125～134',
+      resourceKind: '三上 分數 · 數與計算',
+    },
+    {
+      id: 'mpb-13',
+      order: '13',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '藏在披薩裡的分數祕密（《噢！披薩》）',
+      designer: '曾婉菁',
+      startPage: 138,
+      endPage: 145,
+      pageNote: '138～145',
+      bookPageNote: '原書 135～142',
+      resourceKind: '三上 分數 · 數與計算',
+    },
+    {
+      id: 'mpb-14',
+      order: '14',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '時間是一首小詩（《時間的故事》）',
+      designer: '胡詩菁',
+      startPage: 146,
+      endPage: 153,
+      pageNote: '146～153',
+      bookPageNote: '原書 143～150',
+      resourceKind: '三下 時間 · 量與實測',
+    },
+    {
+      id: 'mpb-15',
+      order: '15',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '一維、二維或三維？（《三維求體積·二維算面積·一維量長度》）',
+      designer: '曾婉菁',
+      startPage: 154,
+      endPage: 163,
+      pageNote: '154～163',
+      bookPageNote: '原書 151～160',
+      resourceKind: '三下 面積 · 空間與形狀',
+    },
+    {
+      id: 'mpb-16',
+      order: '16',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '通往女巫城堡的數學規律（《亂七八糟女巫的城堡》）',
+      designer: '駱美如',
+      startPage: 164,
+      endPage: 171,
+      pageNote: '164～171',
+      bookPageNote: '原書 161～168',
+      resourceKind: '三上 有趣的排列關係 · 關係',
+    },
+    {
+      id: 'mpb-17',
+      order: '17',
+      category: '中年級繪本教案',
+      grade: '三年級',
+      title: '妙用表格享受 Fun 假趣（《最棒的假期》）',
+      designer: '陳蕙菁',
+      startPage: 172,
+      endPage: 179,
+      pageNote: '172～179',
+      bookPageNote: '原書 169～176',
+      resourceKind: '三下 統計表 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-18',
+      order: '18',
+      category: '中年級繪本教案',
+      grade: '四年級',
+      title: '藏在世界地球日裡的位值概念（《地球日，萬歲》）',
+      designer: '駱美如',
+      startPage: 180,
+      endPage: 185,
+      pageNote: '180～185',
+      bookPageNote: '原書 177～182',
+      resourceKind: '四上 一億以內的數 · 數與計算',
+    },
+    {
+      id: 'mpb-19',
+      order: '19',
+      category: '中年級繪本教案',
+      grade: '四年級',
+      title: '金頭腦～概數心算高手（《郊狼四處竄》）',
+      designer: '林旭霓',
+      startPage: 186,
+      endPage: 197,
+      pageNote: '186～197',
+      bookPageNote: '原書 183～194',
+      resourceKind: '四下 概數 · 數與計算',
+    },
+    {
+      id: 'mpb-20',
+      order: '20',
+      category: '中年級繪本教案',
+      grade: '四年級',
+      title: '八張桌子變變變（《義大利麵與肉丸子》）',
+      designer: '蘇映亘',
+      startPage: 198,
+      endPage: 207,
+      pageNote: '198～207',
+      bookPageNote: '原書 195～204',
+      resourceKind: '四下 周長與面積 · 量與實測',
+    },
+    {
+      id: 'mpb-21',
+      order: '21',
+      category: '中年級繪本教案',
+      grade: '四年級',
+      title: '統計的奧妙（《統計》）',
+      designer: '林旭霓',
+      startPage: 208,
+      endPage: 215,
+      pageNote: '208～215',
+      bookPageNote: '原書 205～212',
+      resourceKind: '四上 統計圖 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-22',
+      order: '22',
+      category: '中年級繪本教案',
+      grade: '四年級',
+      title: '賣檸檬汁學畫長條圖（《檸檬汁大拍賣》）',
+      designer: '陳蕙菁',
+      startPage: 216,
+      endPage: 225,
+      pageNote: '216～225',
+      bookPageNote: '原書 213～222',
+      resourceKind: '四上 統計圖 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-23',
+      order: '23',
+      category: '高年級繪本教案',
+      grade: '五年級',
+      title: '報報百分率（《灰熊特報》）',
+      designer: '吳欣悅',
+      startPage: 226,
+      endPage: 235,
+      pageNote: '226～235',
+      bookPageNote: '原書 223～232',
+      resourceKind: '五下 比率和百分率 · 數與計算',
+    },
+    {
+      id: 'mpb-24',
+      order: '24',
+      category: '高年級繪本教案',
+      grade: '五年級',
+      title: '披風的秘密 ~ 鑲嵌多邊形（《夢想家的披風》）',
+      designer: '吳欣悅',
+      startPage: 236,
+      endPage: 245,
+      pageNote: '236～245',
+      bookPageNote: '原書 233～242',
+      resourceKind: '五上 多邊形 · 空間與形狀',
+    },
+    {
+      id: 'mpb-25',
+      order: '25',
+      category: '高年級繪本教案',
+      grade: '六年級',
+      title: '神機妙算之可能性（《蜘蛛與糖果店》）',
+      designer: '廖寬儒、陳滄智',
+      startPage: 246,
+      endPage: 257,
+      pageNote: '246～257',
+      bookPageNote: '原書 243～254',
+      resourceKind: '六年級 可能性 · 資料與不確定性',
+    },
+    {
+      id: 'mpb-26',
+      order: '26',
+      category: '附錄與版權頁',
+      grade: '通用',
+      title: '附錄一：閱讀或解題策略說明',
+      designer: '編輯小組',
+      startPage: 258,
+      endPage: 258,
+      pageNote: '258',
+      bookPageNote: '原書 255',
+      resourceKind: '附錄與參考資訊',
+    },
+    {
+      id: 'mpb-27',
+      order: '27',
+      category: '附錄與版權頁',
+      grade: '通用',
+      title: '附錄二：數學繪本與出版社',
+      designer: '編輯小組',
+      startPage: 259,
+      endPage: 259,
+      pageNote: '259',
+      bookPageNote: '原書 256',
+      resourceKind: '附錄與書目索引',
+    },
+    {
+      id: 'mpb-28',
+      order: '28',
+      category: '附錄與版權頁',
+      grade: '通用',
+      title: '版權頁與封底',
+      designer: '臺北市政府教育局／永樂國小',
+      startPage: 260,
+      endPage: 261,
+      pageNote: '260～261',
+      bookPageNote: '原書 257 與封底',
+      resourceKind: '出版資訊',
+    },
+  ],
+};
+
+export const MATH_PICTURE_BOOK_CANONICAL_TAGS =
+  '數學繪本, 素養導向, 低年級, 中年級, 高年級, 數與計算, 空間與形狀, 資料與不確定性, 教學活動設計';
+
+export const MATH_PICTURE_BOOK_CANONICAL_SUMMARY =
+  '《臺北市國小數學領域素養系列專書（四）》全書 261 頁收錄鍾靜教授兩篇數學繪本教學專文與 1～6 年級共 25 篇繪本素養教學活動設計（低年級 8 篇、中年級 14 篇、高年級 3 篇），完整支援依年級、繪本名稱與 PDF／原書頁碼直達閱讀。';
+
+export const MATH_PICTURE_BOOK_CANONICAL_CONTENT = `## 全書篇章分類架構與繪本教案索引（全書 261 頁）
+
+本書為 **臺北市國小數學領域素養系列專書（四）《數學繪本素養導向教學活動設計》**（民國 109 年 11 月發行｜指導委員：鍾靜教授；總編輯：陳滄智；執行編輯：廖寬儒、石玫芳、楊淨雯），收錄 2 篇理論與實務專文與 25 篇數學繪本教學活動設計，並已完成 PDF／原書頁碼精準對應（原書高畫質檔：[Google 雲端硬碟原始檔](https://drive.google.com/file/d/1Aq1-Cr0Dj9fpXpAvyDJaKQiJoLgitgoF/view?usp=drive_link)）：
+
+### 導覽與專文（PDF 1～35 頁／原書 001～032 頁）
+* **00 通用｜封面、目次、序與指導教授序**（陳滄智、鍾 靜 · PDF 1～7）
+* **通用｜專文：數學繪本的閱讀與教學**（鍾 靜 · PDF 8～17／原書 005～014）
+* **通用｜專文：數學繪本在國小閱讀課或數學課之運用**（鍾 靜 · PDF 18～35／原書 015～032）
+
+### 低年級繪本教案（01～08 篇｜PDF 36～101 頁／原書 033～098 頁）
+* **01 一年級｜睡不著，一起來數數吧！**（《小羊睡不著》· 石玫芳 · PDF 36～47／原書 033～044）
+* **02 一年級｜貓咪來來去去學加減**（《哎，貓咪數不完》· 孫德蘭 · PDF 48～55／原書 045～052）
+* **03 一年級｜看看消防隊員怎麼解決分類**（《小小消防隊員》· 張雅文 · PDF 56～63／原書 053～060）
+* **04 一年級｜我知道你要買什麼糖果**（《蜘蛛與糖果店》· 李孟柔 · PDF 64～69／原書 061～066）
+* **05 二年級｜善用方法來數數**（《總共有幾個》· 張雅文 · PDF 70～77／原書 067～074）
+* **06 二年級｜煮一鍋乘法的宇宙無敵湯**（《哈！宇宙無敵湯》· 蘇映亘 · PDF 78～85／原書 075～082）
+* **07 二年級｜消失的門牌號碼**（《嗚，地址不見了》· 李孟柔 · PDF 86～91／原書 083～088）
+* **08 二年級｜3 月 6 日星期一小貓出生囉！**（《小胡椒日記》· 石玫芳 · PDF 92～101／原書 089～098）
+
+### 中年級繪本教案（09～22 篇｜PDF 102～225 頁／原書 099～222 頁）
+* **09 三年級｜遇見園遊會的乘法聖代**（《冰淇淋聖代》· 孫德蘭 · PDF 102～109／原書 099～106）
+* **10 三年級｜小小客人分餅乾**（《門鈴又響了》· 鄧玉芬 · PDF 110～117／原書 107～114）
+* **11 三年級｜揭開奇偶數的祕密花園**（《噹！奇數撞偶數》· 吳政達 · PDF 118～127／原書 115～124）
+* **12 三年級｜樂於分享的好鄰居**（《感情和睦好鄰居》· 胡詩菁 · PDF 128～137／原書 125～134）
+* **13 三年級｜藏在披薩裡的分數祕密**（《噢！披薩》· 曾婉菁 · PDF 138～145／原書 135～142）
+* **14 三年級｜時間是一首小詩**（《時間的故事》· 胡詩菁 · PDF 146～153／原書 143～150）
+* **15 三年級｜一維、二維或三維？**（《三維求體積·二維算面積·一維量長度》· 曾婉菁 · PDF 154～163／原書 151～160）
+* **16 三年級｜通往女巫城堡的數學規律**（《亂七八糟女巫的城堡》· 駱美如 · PDF 164～171／原書 161～168）
+* **17 三年級｜妙用表格享受 Fun 假趣**（《最棒的假期》· 陳蕙菁 · PDF 172～179／原書 169～176）
+* **18 四年級｜藏在世界地球日裡的位值概念**（《地球日，萬歲》· 駱美如 · PDF 180～185／原書 177～182）
+* **19 四年級｜金頭腦～概數心算高手**（《郊狼四處竄》· 林旭霓 · PDF 186～197／原書 183～194）
+* **20 四年級｜八張桌子變變變**（《義大利麵與肉丸子》· 蘇映亘 · PDF 198～207／原書 195～204）
+* **21 四年級｜統計的奧妙**（《統計》· 林旭霓 · PDF 208～215／原書 205～212）
+* **22 四年級｜賣檸檬汁學畫長條圖**（《檸檬汁大拍賣》· 陳蕙菁 · PDF 216～225／原書 213～222）
+
+### 高年級繪本教案（23～25 篇｜PDF 226～257 頁／原書 223～254 頁）
+* **23 五年級｜報報百分率**（《灰熊特報》· 吳欣悅 · PDF 226～235／原書 223～232）
+* **24 五年級｜披風的秘密 ~ 鑲嵌多邊形**（《夢想家的披風》· 吳欣悅 · PDF 236～245／原書 233～242）
+* **25 六年級｜神機妙算之可能性**（《蜘蛛與糖果店》· 廖寬儒、陳滄智 · PDF 246～257／原書 243～254）
+
+### 附錄與版權頁（PDF 258～261 頁／原書 255～257 頁）
+* **26 通用｜附錄一：閱讀或解題策略說明**（PDF 258／原書 255）
+* **27 通用｜附錄二：數學繪本與出版社**（PDF 259／原書 256）
+* **28 通用｜版權頁與封底**（中華民國 109 年 11 月發行 · PDF 260～261／原書 257）`;
+
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
@@ -1163,6 +1679,34 @@ export function enrichTeachingResourceMetadata(
       coverImageUrl:
         (baseResource.coverImageUrl || '').trim() ||
         './assets/ebooks/competency-assessment-2021-cover.png',
+      topicTags: mergedTags,
+    };
+  }
+
+  if (isMathPictureBookResource(baseResource)) {
+    const rawSummary = (baseResource.summary || '').trim();
+    const rawContent = (baseResource.content || '').trim();
+    const existingTags = (baseResource.topicTags || '')
+      .split(/[,，、;；|/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const canonicalTags = MATH_PICTURE_BOOK_CANONICAL_TAGS.split(',').map((t) =>
+      t.trim(),
+    );
+    const mergedTags = Array.from(
+      new Set([...canonicalTags, ...existingTags]),
+    ).join(', ');
+
+    return {
+      ...baseResource,
+      summary: rawSummary || MATH_PICTURE_BOOK_CANONICAL_SUMMARY,
+      content: rawContent || MATH_PICTURE_BOOK_CANONICAL_CONTENT,
+      resourceUrl:
+        (baseResource.resourceUrl || '').trim() ||
+        './assets/ebooks/math-picture-book-2020.pdf',
+      coverImageUrl:
+        (baseResource.coverImageUrl || '').trim() ||
+        './assets/ebooks/math-picture-book-2020-cover.png',
       topicTags: mergedTags,
     };
   }
@@ -1378,6 +1922,10 @@ export function resolveBookTocMeta(
 
   if (isCompetencyAssessmentBookResource(resource)) {
     return COMPETENCY_ASSESSMENT_BOOK_META;
+  }
+
+  if (isMathPictureBookResource(resource)) {
+    return MATH_PICTURE_BOOK_META;
   }
 
   const parsedFromContent = parseTocEntriesFromContent(resource.content);
@@ -1729,6 +2277,16 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
     chars: 128000,
     minutes: 492,
   },
+  'file:math-picture-book-2020.pdf': {
+    pages: 261,
+    chars: 185000,
+    minutes: 620,
+  },
+  'id:res-math-picture-book-2020-ebook': {
+    pages: 261,
+    chars: 185000,
+    minutes: 620,
+  },
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
 };
@@ -1794,6 +2352,9 @@ function matchKnownPdfMetrics(
   }
   if (normTitle.includes('數學領域素養導向評量示例彙編')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-competency-assessment-examples-ebook'];
+  }
+  if (normTitle.includes('數學繪本素養導向教學活動設計')) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-math-picture-book-2020-ebook'];
   }
   if (normTitle.includes('STEAM教學方法從真實問題到跨域課程設計')) {
     return KNOWN_PDF_METRICS_BY_KEY['id:res-steam-teaching-methods-2026'];

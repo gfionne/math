@@ -110,6 +110,12 @@ export function resolveResourceCoverTheme(resource: {
   ) {
     return RESOURCE_COLOR_THEMES[3]; // plum
   }
+  if (
+    id === 'res-math-picture-book-2020-ebook' ||
+    title.includes('數學繪本素養導向教學活動設計')
+  ) {
+    return RESOURCE_COLOR_THEMES[0]; // terracotta (warm peach/coral fallback)
+  }
   if (id === 'res-fraction-division-worksheet') {
     return RESOURCE_COLOR_THEMES[4]; // ochre
   }

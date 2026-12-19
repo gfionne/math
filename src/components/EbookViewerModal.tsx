@@ -59,6 +59,10 @@ import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
     './assets/ebooks/constructed-response-math.pdf',
+  '1Aq1-Cr0Dj9fpXpAvyDJaKQiJoLgitgoF':
+    './assets/ebooks/math-picture-book-2020.pdf',
+  '1YYmyk92i4JqELzcLeX70Q3QoLuKtGj7u':
+    './assets/aistudio/05___________________________________ca456282.pdf',
   '1ulefjKBs05u5mIfkzBw0q2HLO4uXyl3M':
     './assets/ebooks/steam-education-guide.pdf',
   '1SPlRj74Jz5Riji7RHuc8HD9vGCLQoeMy':
@@ -1649,11 +1653,17 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         source.driveFileId,
       )}&export=download&confirm=t`;
 
-      // 1. Local pre-bundled mirror if configured (works instantly on both static GitHub Pages & Node server)
+      // 1. Local pre-bundled mirror if configured (range-stream first so large PDFs open fast on mobile/Cloud Run without buffering 30MB+ in RAM)
       if (source.embedUrl && source.embedUrl !== remoteDownloadUrl) {
+        const mirrorUrl = resolveSafeUrl(source.embedUrl);
+        candidates.push({
+          kind: 'pdfjs-url',
+          url: mirrorUrl,
+          label: 'local-mirror-stream',
+        });
         candidates.push({
           kind: 'fetch-bytes',
-          url: resolveSafeUrl(source.embedUrl),
+          url: mirrorUrl,
           label: 'local-mirror',
           isLocalMirror: true,
         });
@@ -1910,6 +1920,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                 buildSourceParams: () => ({
                   url: candidate.url,
                   httpHeaders: candidate.httpHeaders,
+                  disableAutoFetch: true,
+                  rangeChunkSize: 524288,
                 }),
                 isCancelled: () => cancelled,
                 onProgress: progressHandler,

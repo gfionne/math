@@ -11,6 +11,9 @@ import {
   CONSTRUCTED_RESPONSE_CANONICAL_CONTENT,
   CONSTRUCTED_RESPONSE_CANONICAL_SUMMARY,
   CONSTRUCTED_RESPONSE_CANONICAL_TAGS,
+  MATH_PICTURE_BOOK_CANONICAL_CONTENT,
+  MATH_PICTURE_BOOK_CANONICAL_SUMMARY,
+  MATH_PICTURE_BOOK_CANONICAL_TAGS,
 } from '../utils/ebookToc';
 
 export const RESOURCE_GRADE_BANDS: ResourceGradeBand[] = [
@@ -129,6 +132,23 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     content: COMPETENCY_ASSESSMENT_CANONICAL_CONTENT,
     resourceUrl: './assets/aistudio/05___________________________________ca456282.pdf',
     coverImageUrl: './assets/ebooks/competency-assessment-2021-cover.png',
+    author: '臺北市國民教育輔導團國小數學領域輔導小組',
+    publishedAt: '2026-12-18',
+    isPublic: true,
+    isPinned: true,
+  },
+  {
+    id: 'res-math-picture-book-2020-ebook',
+    title: '數學繪本素養導向教學活動設計（電子書）',
+    gradeBand: '跨年級通用',
+    resourceType: '電子書',
+    sourceOrigin: '公開精選',
+    topicTags: MATH_PICTURE_BOOK_CANONICAL_TAGS,
+    summary: MATH_PICTURE_BOOK_CANONICAL_SUMMARY,
+    content: MATH_PICTURE_BOOK_CANONICAL_CONTENT,
+    resourceUrl:
+      'https://drive.google.com/file/d/1Aq1-Cr0Dj9fpXpAvyDJaKQiJoLgitgoF/view?usp=drive_link',
+    coverImageUrl: './assets/ebooks/math-picture-book-2020-cover.png',
     author: '臺北市國民教育輔導團國小數學領域輔導小組',
     publishedAt: '2026-12-18',
     isPublic: true,
