@@ -5537,29 +5537,25 @@ function MainKnowledgeBaseApp() {
                   }
                   aria-label={
                     canManageCurrentSite
-                      ? '目前授權等級：管理教師'
+                      ? isPersonalSite
+                        ? '目前登入身分：網站擁有者'
+                        : '目前登入身分：管理教師'
                       : isXimenAuthorized
-                        ? '目前授權等級：西門教師'
+                        ? '目前登入身分：西門教師'
                         : isSchoolAuthorized
-                          ? '目前授權等級：一般帳號'
-                          : '目前授權等級：授權編輯'
+                          ? '目前登入身分：一般帳號'
+                          : '目前登入身分：授權編輯'
                   }
-                  className={`${
-                    canEditCurrentSiteSheets ||
-                    canManageCurrentSite ||
-                    (!isPersonalSite && isSchoolAuthorized)
-                      ? 'hidden md:inline-flex'
-                      : 'inline-flex'
-                  } px-2 py-1.5 text-xs font-medium rounded-lg items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex px-2 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg border items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     canManageCurrentSite
-                      ? 'text-[var(--site-primary-text)] hover:bg-[var(--site-primary-soft)]'
+                      ? 'text-[var(--site-primary-text)] bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] hover:opacity-90'
                       : activeTemplateDef.isDark
-                        ? 'text-[var(--site-ink-secondary)] hover:bg-[var(--site-surface-alt)]'
+                        ? 'text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border-[var(--site-border)] hover:bg-[var(--site-surface-alt)]'
                         : isXimenAuthorized
-                          ? 'text-emerald-800 hover:bg-emerald-50'
+                          ? 'text-emerald-900 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
                           : isSchoolAuthorized
-                            ? 'text-sky-900 hover:bg-sky-50'
-                            : 'text-amber-800 hover:bg-amber-50'
+                            ? 'text-sky-900 bg-sky-50 border-sky-200 hover:bg-sky-100'
+                            : 'text-amber-900 bg-amber-50 border-amber-200 hover:bg-amber-100'
                   }`}
                 >
                   {isXimenAuthorized ? (
