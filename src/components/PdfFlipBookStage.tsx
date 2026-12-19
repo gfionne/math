@@ -25,6 +25,7 @@ import {
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
 import {destroyPageFlipInstance} from '../utils/pageFlipCleanup';
+import {isCompetencyAssessmentBookResource} from '../utils/ebookToc';
 
 interface FlipBookBoundsRect {
   left: number;
@@ -938,11 +939,41 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const bookPages = useMemo(() => {
     const pages: React.ReactElement[] = [];
     const coverTheme = resolveResourceCoverTheme(resource);
-    const hasCoverImg = Boolean(normalizeDriveImageUrl(resource.coverImageUrl));
+    const normalizedCoverSrc = normalizeDriveImageUrl(resource.coverImageUrl);
+    const hasCoverImg = Boolean(normalizedCoverSrc);
     const isLightCover = Boolean(coverTheme.isLight);
+    const useFullBleedPdfCover =
+      hasCoverImg && isCompetencyAssessmentBookResource(resource);
 
     // 0: Hardcover Front Cover (inner div avoids react-pageflip's inline display:block override)
-    pages.push(
+    if (useFullBleedPdfCover && normalizedCoverSrc) {
+      pages.push(
+        <div
+          key={`pdf-cover-front-${resource.id}`}
+          data-density="hard"
+          className="w-full h-full relative"
+        >
+          <div className="w-full h-full relative overflow-hidden bg-white border border-stone-300 select-none">
+            <img
+              src={normalizedCoverSrc}
+              alt={resource.title}
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-contain block"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-4 sm:w-5 bg-gradient-to-r from-black/15 via-black/5 to-transparent"
+            />
+            <div className="pointer-events-none absolute bottom-2.5 right-3 px-2.5 py-1 rounded-md bg-black/55 text-white text-[11px] font-medium flex items-center gap-0.5 backdrop-blur-xs">
+              <span>點擊翻頁</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+        </div>,
+      );
+    } else {
+      pages.push(
       <div
         key={`pdf-cover-front-${resource.id}`}
         data-density="hard"
@@ -1041,7 +1072,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
           </div>
         </div>
       </div>,
-    );
+      );
+    }
 
     // 1..numPages: PDF Pages wrapped in native <div>
     for (let p = 1; p <= numPages; p++) {

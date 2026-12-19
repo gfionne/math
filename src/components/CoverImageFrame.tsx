@@ -108,7 +108,7 @@ export function resolveResourceCoverTheme(resource: {
     id === 'res-competency-assessment-examples-ebook' ||
     title.includes('數學領域素養導向評量示例彙編')
   ) {
-    return RESOURCE_COLOR_THEMES[1]; // emerald
+    return RESOURCE_COLOR_THEMES[3]; // plum
   }
   if (id === 'res-fraction-division-worksheet') {
     return RESOURCE_COLOR_THEMES[4]; // ochre

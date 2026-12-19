@@ -1996,10 +1996,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         // (not just a page-indexed TOC or brief summary note for a separate uploaded PDF), render our interactive E-book reader directly from notes.
         const trimmedContent = (resource.content || '').trim();
         const headingCount = (trimmedContent.match(/^#{1,3}\s+/gm) || []).length;
+        const hasIndexedToc =
+          parseTocEntriesFromContent(trimmedContent).length > 0 ||
+          resolveBookTocMeta(resource, []).entries.length > 0;
         const hasFullNotesBody =
           trimmedContent.length >= 450 &&
           headingCount >= 2 &&
-          parseTocEntriesFromContent(trimmedContent).length === 0;
+          !hasIndexedToc;
         if (hasFullNotesBody) {
           try {
             const generated = await generateResourceEbookPdf(resource);

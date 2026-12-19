@@ -180,6 +180,7 @@ export async function loadPdfDocumentWithFallback({
 
   const cMapUrl = getPdfjsAssetBaseUrl('cmaps');
   const standardFontDataUrl = getPdfjsAssetBaseUrl('standard_fonts');
+  const wasmUrl = getPdfjsAssetBaseUrl('wasm');
 
   const runAttempt = async (
     params: Record<string, unknown>,
@@ -212,7 +213,7 @@ export async function loadPdfDocumentWithFallback({
         cMapUrl,
         cMapPacked: true,
         standardFontDataUrl,
-        useWasm: false,
+        wasmUrl,
         disableWorkerRendering: true,
       });
       return {doc, fallbackWorker: null};
@@ -241,10 +242,10 @@ export async function loadPdfDocumentWithFallback({
       cMapUrl,
       cMapPacked: true,
       standardFontDataUrl,
+      wasmUrl,
       worker: fallbackWorker.worker,
       useWorkerFetch: false,
       disableWorkerRendering: true,
-      useWasm: false,
     });
     if (!doc) {
       fallbackWorker.destroy();

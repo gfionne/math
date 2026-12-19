@@ -128,6 +128,7 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
     summary: COMPETENCY_ASSESSMENT_CANONICAL_SUMMARY,
     content: COMPETENCY_ASSESSMENT_CANONICAL_CONTENT,
     resourceUrl: './assets/aistudio/05___________________________________ca456282.pdf',
+    coverImageUrl: './assets/ebooks/competency-assessment-2021-cover.png',
     author: '臺北市國民教育輔導團國小數學領域輔導小組',
     publishedAt: '2026-12-18',
     isPublic: true,

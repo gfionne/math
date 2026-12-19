@@ -456,7 +456,7 @@ export const CONSTRUCTED_RESPONSE_CANONICAL_CONTENT = `## 全書篇章分類架�
 export const COMPETENCY_ASSESSMENT_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（38 題示例）',
   categoryDescriptions: {
-    導覽與前言: '封面、局長的話、編者序、指導教授序與目次索引（PDF 1～9）。',
+    導覽與前言: '封面、局長的話、編者序、指導教授序、目次與兩大篇篇名頁（PDF 1～11、90～91）。',
     '一、數學基本能力（輔導小組編擬）':
       '數學領域輔導小組編擬之基本能力素養評量示例（01～10 題，涵蓋三、四、六及四～六年級），含評量目標、試題情境與評分說明。',
     '一、數學基本能力（學力檢測建構反應題）':
@@ -530,12 +530,12 @@ export const COMPETENCY_ASSESSMENT_BOOK_META: EbookTocBookMeta = {
       order: '00',
       category: '導覽與前言',
       grade: '通用',
-      title: '封面、局長的話、編者序、指導教授序與目次',
+      title: '封面、局長的話、編者序、指導教授序、目次與篇名頁',
       designer: '曾燦金、陳滄智、楊瑞智等',
       startPage: 1,
-      endPage: 9,
-      pageNote: '1～9',
-      bookPageNote: '前導頁',
+      endPage: 11,
+      pageNote: '1～11',
+      bookPageNote: '前導頁與第一篇篇名頁',
       resourceKind: '導讀與目錄索引',
     },
     {
@@ -712,7 +712,7 @@ export const COMPETENCY_ASSESSMENT_BOOK_META: EbookTocBookMeta = {
       order: '14',
       category: '一、數學基本能力（學力檢測建構反應題）',
       grade: '四、五年級',
-      title: '由概數逆推原來的數',
+      title: '由概數逆推原來的數（內頁題名：組成五位數取概數）',
       designer: '石玫芳',
       startPage: 78,
       endPage: 79,
@@ -771,6 +771,18 @@ export const COMPETENCY_ASSESSMENT_BOOK_META: EbookTocBookMeta = {
       pageNote: '88～89',
       bookPageNote: '原書 077～078',
       resourceKind: '學力檢測建構反應題與作答分析',
+    },
+    {
+      id: 'ca-18b',
+      category: '導覽與前言',
+      grade: '通用',
+      title: '第二篇篇名頁：數學應用能力素養題',
+      designer: '—',
+      startPage: 90,
+      endPage: 91,
+      pageNote: '90～91',
+      bookPageNote: '原書 079～080',
+      resourceKind: '篇章分隔頁',
     },
     {
       id: 'ca-19',
@@ -1074,7 +1086,7 @@ export const COMPETENCY_ASSESSMENT_CANONICAL_CONTENT = `## 全書篇章分類架
 * **11 三、四年級｜複合圖形的周長**（翁嘉聲 · PDF 68～69／原書 057～058）
 * **12 三、四年級｜喝果汁**（林旭霓 · PDF 70～73／原書 059～062）
 * **13 四、五年級｜白色卡片排成的圖形周長**（駱美如 · PDF 74～77／原書 063～066）
-* **14 四、五年級｜由概數逆推原來的數**（石玫芳 · PDF 78～79／原書 067～068）
+* **14 四、五年級｜由概數逆推原來的數（內頁題名：組成五位數取概數）**（石玫芳 · PDF 78～79／原書 067～068）
 * **15 四、五年級｜三角形中撕去角的角度**（曾婉菁 · PDF 80～81／原書 069～070）
 * **16 四、五年級｜分喜餅**（胡詩菁 · PDF 82～83／原書 071～072）
 * **17 五、六年級｜爸爸買西瓜**（張雅文 · PDF 84～87／原書 073～076）
@@ -1104,8 +1116,9 @@ export const COMPETENCY_ASSESSMENT_CANONICAL_CONTENT = `## 全書篇章分類架
 * **37 五、六年級｜正方形塑膠布的切割**（蘇映亘 · PDF 180～181／原書 169～170）
 * **38 五、六年級｜組合圖形成線對稱圖形**（陳蕙菁 · PDF 182～183／原書 171～172）
 
-### 三、導覽前言與書末附錄（00、39｜PDF 1～9、184～187 頁）
-* **00 通用｜封面、局長的話、編者序、指導教授序與目次**（PDF 1～9）
+### 三、導覽前言、篇名頁與書末附錄（PDF 1～11、90～91、184～187 頁）
+* **00 通用｜封面、局長的話、編者序、指導教授序、目次與第一篇篇名頁**（PDF 1～11）
+* **通用｜第二篇篇名頁：數學應用能力素養題**（PDF 90～91／原書 079～080）
 * **39 通用｜系列出版品、版權頁（ISBN 978-986-5464-55-4）與封底**（PDF 184～187）`;
 
 export function enrichTeachingResourceMetadata(
@@ -1144,6 +1157,12 @@ export function enrichTeachingResourceMetadata(
       ...baseResource,
       summary: rawSummary || COMPETENCY_ASSESSMENT_CANONICAL_SUMMARY,
       content: rawContent || COMPETENCY_ASSESSMENT_CANONICAL_CONTENT,
+      resourceUrl:
+        (baseResource.resourceUrl || '').trim() ||
+        './assets/aistudio/05___________________________________ca456282.pdf',
+      coverImageUrl:
+        (baseResource.coverImageUrl || '').trim() ||
+        './assets/ebooks/competency-assessment-2021-cover.png',
       topicTags: mergedTags,
     };
   }
