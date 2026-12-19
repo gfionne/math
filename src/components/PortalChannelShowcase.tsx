@@ -13,7 +13,6 @@ import {
   Lock,
   Map as MapIcon,
   MessageSquare,
-  Mic,
   MonitorPlay,
   Pause,
   Play,
@@ -101,14 +100,12 @@ interface PortalChannelShowcaseProps {
   canShowDraftsToggle: boolean;
   canEditJournal?: boolean;
   onOpenEditor: () => void;
-  onOpenAudioOrganizer?: () => void;
   // Teaching Resources state
   resources: TeachingResource[];
   resourceGradeFilter: '全部年段' | ResourceGradeBand;
   onChangeResourceGradeFilter: (grade: '全部年段' | ResourceGradeBand) => void;
   isTeacherAdmin: boolean;
   onOpenResourcesHub: (initialResource?: TeachingResource) => void;
-  onOpenAudioOrganizerForResources?: () => void;
   onOpenDeckForResource?: (resource: TeachingResource) => void;
   // Assessment Bank state
   assessmentQuestions: AssessmentQuestion[];
@@ -227,11 +224,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   includeDrafts,
   canEditJournal = false,
   onOpenEditor,
-  onOpenAudioOrganizer,
   resources,
   isTeacherAdmin,
   onOpenResourcesHub,
-  onOpenAudioOrganizerForResources,
   onOpenDeckForResource,
   assessmentQuestions,
   assessmentTabName,
@@ -1760,48 +1755,24 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 title={journalTitle}
                 headerAction={
                   !isPersonalSite && onOpenDomainCommunity ? (
-                    <div className="flex items-center gap-2">
-                      {canEditJournal && onOpenAudioOrganizer && (
-                        <button
-                          type="button"
-                          onClick={onOpenAudioOrganizer}
-                          className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <Mic className="w-3.5 h-3.5 shrink-0" />
-                          <span>錄音整理</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={onOpenDomainCommunity}
-                        className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                        <span>進入專區</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenDomainCommunity}
+                      className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span>進入專區</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
                   ) : canEditJournal ? (
-                    <div className="flex items-center gap-2">
-                      {onOpenAudioOrganizer && (
-                        <button
-                          type="button"
-                          onClick={onOpenAudioOrganizer}
-                          className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <Mic className="w-3.5 h-3.5 shrink-0" />
-                          <span>錄音整理</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={onOpenEditor}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                        <span>新增文章</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenEditor}
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>新增文章</span>
+                    </button>
                   ) : undefined
                 }
               >
@@ -1902,27 +1873,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             sectionIndex={getSectionIndexNumber('resources')}
             title="教學資源"
             headerAction={
-              <div className="flex items-center gap-2">
-                {isTeacherAdmin && onOpenAudioOrganizerForResources && (
-                  <button
-                    type="button"
-                    onClick={onOpenAudioOrganizerForResources}
-                    className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-surface)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Mic className="w-3.5 h-3.5 shrink-0" />
-                    <span>錄音整理</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onOpenResourcesHub()}
-                  className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span>進入專區</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenResourcesHub()}
+                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>進入專區</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
             }
           >
             {visibleResources.length > 0 ? (

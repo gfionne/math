@@ -427,9 +427,6 @@ function MainKnowledgeBaseApp() {
   );
   const [previewSiteTemplate, setPreviewSiteTemplate] =
     useState<SiteTemplateId | null>(null);
-  const [previewFooterTitleColor, setPreviewFooterTitleColor] = useState<
-    string | null
-  >(null);
   const [previewFooterDraft, setPreviewFooterDraft] = useState<{
     footerTitle?: string;
     footerCopyright?: string;
@@ -3442,7 +3439,6 @@ function MainKnowledgeBaseApp() {
     setSiteSettings(mergedSettings);
     setPreviewPrimaryColor(null);
     setPreviewSiteTemplate(null);
-    setPreviewFooterTitleColor(null);
     setPreviewFooterDraft(null);
     const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
     const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
@@ -3626,84 +3622,6 @@ function MainKnowledgeBaseApp() {
         message: err?.message || '同步簽名儲存位置至雲端設定失敗。',
       };
     }
-  };
-
-  const handlePublishDefaultSpreadsheet = async (
-    spreadsheetId: string,
-    tabName: string,
-  ): Promise<{success: boolean; message: string}> => {
-    const cleanId = spreadsheetId.trim();
-    const cleanTab = tabName.trim() || 'Posts';
-    if (!cleanId) {
-      return {success: false, message: '請先輸入或連線有效的 Google 試算表 ID。'};
-    }
-
-    if (isPersonalSite && activeTeacherSite) {
-      if (!isCurrentUserSiteOwner) {
-        return {
-          success: false,
-          message: '僅本個人網站的擁有教師可以綁定專屬試算表。',
-        };
-      }
-      try {
-        await saveTeacherSiteConfig(activeTeacherSite.siteSlug, {
-          ...activeTeacherSite,
-          spreadsheetId: cleanId,
-          tabName: cleanTab,
-        });
-        return {
-          success: true,
-          message: '已成功將此試算表設為您個人教學網站的雲端預設資料來源！',
-        };
-      } catch (err: any) {
-        return {
-          success: false,
-          message: err?.message || '更新個人網站試算表綁定失敗。',
-        };
-      }
-    }
-
-    lastCloudSheetKeyRef.current = `${cleanId}|${cleanTab}`;
-
-    let cloudSynced = false;
-    let cloudErrorMsg = '';
-    if (auth.currentUser) {
-      try {
-        await saveSharedSiteConfig({
-          spreadsheetId: cleanId,
-          tabName: cleanTab,
-          ...siteSettings,
-          hiddenOfficialAssetIds,
-        });
-        cloudSynced = true;
-      } catch (err: any) {
-        cloudErrorMsg = err?.message || '雲端同步失敗';
-      }
-    }
-
-    const localRes = await saveSiteConfig({
-      spreadsheetId: cleanId,
-      tabName: cleanTab,
-      ...siteSettings,
-    });
-
-    if (cloudSynced) {
-      return {
-        success: true,
-        message: localRes.persistedToRepo
-          ? '已設為雲端即時預設（AI Studio 與 GitHub Pages 會同時自動載入此試算表！）並已更新 site-config.json。'
-          : '已設為雲端即時預設！AI Studio 與 GitHub Pages 正式網站已同步切換至此試算表。',
-      };
-    }
-
-    if (cloudErrorMsg) {
-      return {
-        success: false,
-        message: `雲端同步失敗：${cloudErrorMsg}`,
-      };
-    }
-
-    return localRes;
   };
 
   const handleSyncSettingsToSheet = (nextSettings: SiteSettings) => {
@@ -6603,10 +6521,10 @@ function MainKnowledgeBaseApp() {
             ).trim()
               ? (footerExtraSrc ?? '').trim()
               : '';
-            const resolvedFooterTitleColor =
-              previewFooterTitleColor !== null
-                ? normalizeHexColor(previewFooterTitleColor, '')
-                : normalizeHexColor(siteSettings.footerTitleColor, '');
+            const resolvedFooterTitleColor = normalizeHexColor(
+              siteSettings.footerTitleColor,
+              '',
+            );
 
             return (
             <footer
@@ -6845,19 +6763,11 @@ function MainKnowledgeBaseApp() {
             canShowDraftsToggle={canEditJournalPosts}
             canEditJournal={canEditJournalPosts}
             onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
-            onOpenAudioOrganizer={
-              canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
-            }
             resources={resources}
             resourceGradeFilter={resourceGradeFilter}
             onChangeResourceGradeFilter={setResourceGradeFilter}
             isTeacherAdmin={canManageCurrentSite}
             onOpenResourcesHub={handleOpenResourcesHub}
-            onOpenAudioOrganizerForResources={
-              canManageCurrentSite
-                ? () => openAudioOrganizer('resource')
-                : undefined
-            }
             onOpenDeckForResource={
               canManageCurrentSite
                 ? (res) =>
@@ -7110,7 +7020,6 @@ function MainKnowledgeBaseApp() {
         onClose={() => {
           setPreviewPrimaryColor(null);
           setPreviewSiteTemplate(null);
-          setPreviewFooterTitleColor(null);
           setPreviewFooterDraft(null);
           setDrawerFocusSection(null);
           setIsDrawerOpen(false);
@@ -7136,42 +7045,12 @@ function MainKnowledgeBaseApp() {
         }
         onSwitchSheetTab={handleSwitchSheetTab}
         onRefreshSync={() => void handleRefreshSync(false)}
-        onResetToSeed={() => {
-          if (isPersonalSite && activeTeacherSite) {
-            const ownerName =
-              activeTeacherSite.ownerName || user?.displayName || '教師';
-            setPosts(
-              buildStarterTeacherPosts(activeTeacherSite.siteTitle, ownerName),
-            );
-            setClassBoardItems(
-              buildStarterClassBoardItems(activeTeacherSite.siteTitle, ownerName),
-            );
-          } else {
-            setPosts(SEED_POSTS);
-          }
-          setSheetMeta(null);
-          setDataSourceMode('seed');
-          setSyncError(null);
-        }}
-        onImportJsonPosts={(imported) => {
-          setPosts(
-            imported.map((p) => ({
-              ...p,
-              academicYear:
-                normalizeAcademicYear(p.academicYear) || p.academicYear,
-            })),
-          );
-          setDataSourceMode('local-json');
-          setSheetMeta(null);
-        }}
         siteSettings={siteSettings}
         onPreviewPrimaryColor={setPreviewPrimaryColor}
         onPreviewSiteTemplate={setPreviewSiteTemplate}
-        onPreviewFooterTitleColor={setPreviewFooterTitleColor}
         onPreviewFooterDraft={setPreviewFooterDraft}
         onSaveSiteSettings={handleSaveSiteSettings}
         onSyncSettingsToSheet={handleSyncSettingsToSheet}
-        onPublishDefaultSpreadsheet={handlePublishDefaultSpreadsheet}
         isPersonalSite={isPersonalSite}
         activeSiteSlug={activeSiteSlug}
         teacherSiteConfig={activeTeacherSite}
@@ -7194,10 +7073,6 @@ function MainKnowledgeBaseApp() {
         onOpenAudioOrganizer={
           canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
         }
-        onOpenSiteQr={() => {
-          setCustomQrTarget(null);
-          setSiteQrMode('modal');
-        }}
         onOpenSchoolAccess={() => openSchoolAccessModal()}
         disableEscapeClose={
           Boolean(viewingPostEbook) ||
@@ -7597,9 +7472,6 @@ function MainKnowledgeBaseApp() {
             canEditJournalPosts ? handleQuickPublishCommunityPost : undefined
           }
           onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
-          onOpenAudioOrganizer={
-            canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
-          }
           disableEscapeClose={
             Boolean(viewingPostEbook) ||
             postEditorState.isOpen ||

@@ -19,7 +19,6 @@ import {
   List,
   Loader2,
   Lock,
-  Mic,
   Plus,
   QrCode,
   Search,
@@ -93,7 +92,6 @@ interface DomainCommunityModalProps {
   ) => Promise<DriveUploadResult>;
   onQuickPublishPost?: (post: JournalPost) => Promise<void>;
   onOpenEditor: () => void;
-  onOpenAudioOrganizer?: () => void;
   disableEscapeClose?: boolean;
 }
 
@@ -148,7 +146,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   onUploadAttachmentFile,
   onQuickPublishPost,
   onOpenEditor,
-  onOpenAudioOrganizer,
   disableEscapeClose = false,
 }) => {
   const [viewMode, setViewMode] = useState<CommunityViewMode>('cards');
@@ -506,17 +503,6 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   >
                     <Upload className="w-3.5 h-3.5 shrink-0" />
                     <span>上傳 PDF</span>
-                  </button>
-                )}
-
-                {canEdit && onOpenAudioOrganizer && (
-                  <button
-                    type="button"
-                    onClick={onOpenAudioOrganizer}
-                    className="inline-flex min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Mic className="w-3.5 h-3.5 shrink-0" />
-                    <span>錄音整理</span>
                   </button>
                 )}
 

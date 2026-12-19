@@ -2006,17 +2006,6 @@ export const TeachingResourcesHubModal: React.FC<
 
             {isTeacherAdmin && (
               <>
-                {onOpenAudioOrganizer && (
-                  <button
-                    type="button"
-                    onClick={onOpenAudioOrganizer}
-                    className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 rounded-lg hover:bg-[#EDF2FA] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                  >
-                    <Mic className="w-3.5 h-3.5 shrink-0" />
-                    <span>錄音整理</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={() => handleOpenCreateModal()}
@@ -2748,22 +2737,6 @@ export const TeachingResourcesHubModal: React.FC<
                       >
                         <Presentation className="w-4 h-4 text-[#FDE68A]" />
                         <span>AI 簡報</span>
-                      </button>
-                    )}
-                  {readingResource.resourceType === '專題講座' &&
-                    readingResource.isPublic &&
-                    onOpenAudioOrganizer && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReadingResource(null);
-                          onOpenAudioOrganizer();
-                        }}
-                        title="開啟錄音整理工作室，以 AI 轉錄與整理講座重點"
-                        className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#EFF4FA] inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <Mic className="w-4 h-4" />
-                        <span>錄音整理</span>
                       </button>
                     )}
                   {isResourceNeedingDriveSync(readingResource) && (

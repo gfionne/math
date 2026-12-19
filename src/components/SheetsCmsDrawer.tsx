@@ -1,19 +1,12 @@
 import React, {useEffect, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
-  AlertTriangle,
-  BookOpen,
-  CalendarCheck,
   Check,
   CheckCircle2,
   Copy,
-  Database,
-  Download,
   Edit3,
   ExternalLink,
   FilePlus2,
-  FileText,
-  FolderGit2,
   Globe,
   LayoutTemplate,
   Loader2,
@@ -21,27 +14,23 @@ import {
   LogOut,
   Mic,
   Palette,
-  QrCode,
   RefreshCw,
   RotateCcw,
   Save,
   Sheet,
   ShieldCheck,
-  Sparkles,
   Type,
-  Upload,
   UserCheck,
   X,
+  CalendarCheck,
 } from 'lucide-react';
 import {
-  BUNDLED_SITE_CONFIG,
   DEFAULT_SITE_PRIMARY_COLOR,
   DEFAULT_SITE_TEMPLATE,
   deriveSiteThemeTokens,
   getSiteTemplateDefinition,
   normalizeHexColor,
   normalizeSiteTemplate,
-  saveSiteConfig,
   SITE_PRIMARY_COLOR_PRESETS,
   SITE_TEMPLATE_OPTIONS,
 } from '../config/siteConfig';
@@ -50,12 +39,8 @@ import {isClassBoardTabName} from '../services/classBoardDb';
 import {isSignatureTabName} from '../services/signatureStorage';
 import {DEFAULT_TEACHER_SITE_CHANNELS} from '../services/teacherSitesDb';
 import {CATEGORY_OPTIONS} from '../data/seedPosts';
-import {formatCategoryDisplay, parseCategories} from '../utils/postFormatting';
-import {
-  exportPostsAsCsv,
-  exportPostsAsJson,
-  extractSpreadsheetId,
-} from '../services/sheetsDb';
+import {parseCategories} from '../utils/postFormatting';
+import {extractSpreadsheetId} from '../services/sheetsDb';
 import {
   DataSourceMode,
   JournalPost,
@@ -68,17 +53,13 @@ import {
 } from '../types/journal';
 import {GoogleSignInButton} from './GoogleSignInButton';
 import {InlineRichTextInput} from './InlineRichTextInput';
-import {RichInlineText, stripRichInlineText} from '../utils/richInlineText';
+import {stripRichInlineText} from '../utils/richInlineText';
 import {
   TeacherSiteApplyPanel,
   TeacherSiteRequestSubmitInput,
 } from './TeacherSiteApplyPanel';
 
-export type DrawerTab =
-  | 'sheets'
-  | 'settings'
-  | 'teacher-site'
-  | 'architecture';
+export type DrawerTab = 'sheets' | 'settings' | 'teacher-site';
 
 interface SheetsCmsDrawerProps {
   isOpen: boolean;
@@ -106,14 +87,10 @@ interface SheetsCmsDrawerProps {
   ) => Promise<void> | void;
   onSwitchSheetTab: (tabName: string) => void;
   onRefreshSync: () => void;
-  onResetToSeed: () => void;
-  // Import
-  onImportJsonPosts: (posts: JournalPost[]) => void;
   // Site Settings
   siteSettings: SiteSettings;
   onPreviewPrimaryColor?: (hex: string | null) => void;
   onPreviewSiteTemplate?: (templateId: SiteTemplateId | null) => void;
-  onPreviewFooterTitleColor?: (hex: string | null) => void;
   onPreviewFooterDraft?: (
     draft: {
       footerTitle?: string;
@@ -126,10 +103,6 @@ interface SheetsCmsDrawerProps {
     settings: SiteSettings,
   ) => Promise<{success: boolean; message: string}>;
   onSyncSettingsToSheet: (settings: SiteSettings) => void;
-  onPublishDefaultSpreadsheet: (
-    spreadsheetId: string,
-    tabName: string,
-  ) => Promise<{success: boolean; message: string}>;
   // Multi-tenant Personal Site mode & Teacher Site Application
   isPersonalSite?: boolean;
   activeSiteSlug?: string | null;
@@ -152,45 +125,9 @@ interface SheetsCmsDrawerProps {
   isMeetingsEnabled?: boolean;
   onOpenMeetingCheckin?: () => void;
   onOpenAudioOrganizer?: () => void;
-  onOpenSiteQr?: () => void;
   onOpenSchoolAccess?: () => void;
   disableEscapeClose?: boolean;
 }
-
-const GITHUB_ACTIONS_YML = `name: Deploy PesMath Journal to GitHub Pages
-on:
-  push:
-    branches: ["main", "master"]
-  workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - run: npm install --legacy-peer-deps
-      - run: npm run build
-        env:
-          VITE_DEFAULT_SHEET_ID: \${{ vars.VITE_DEFAULT_SHEET_ID }}
-          VITE_DEFAULT_SHEET_TAB: \${{ vars.VITE_DEFAULT_SHEET_TAB }}
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
-  deploy:
-    environment:
-      name: github-pages
-      url: \${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4`;
 
 export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   isOpen,
@@ -213,16 +150,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   onConnectPublicSheet,
   onSwitchSheetTab,
   onRefreshSync,
-  onResetToSeed,
-  onImportJsonPosts,
   siteSettings,
   onPreviewPrimaryColor,
   onPreviewSiteTemplate,
-  onPreviewFooterTitleColor,
   onPreviewFooterDraft,
   onSaveSiteSettings,
   onSyncSettingsToSheet,
-  onPublishDefaultSpreadsheet,
   isPersonalSite = false,
   activeSiteSlug = null,
   teacherSiteConfig = null,
@@ -241,7 +174,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   isMeetingsEnabled = true,
   onOpenMeetingCheckin,
   onOpenAudioOrganizer,
-  onOpenSiteQr,
   onOpenSchoolAccess,
   disableEscapeClose = false,
 }) => {
@@ -254,21 +186,10 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   const [sheetInput, setSheetInput] = useState('');
   const [publicTabInput, setPublicTabInput] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
   const [connectingMode, setConnectingMode] = useState<'api' | 'public' | null>(
     null,
   );
   const [sheetActionError, setSheetActionError] = useState<string | null>(null);
-
-  // site-config.json Git config state
-  const [currentConfigId, setCurrentConfigId] = useState<string>(
-    BUNDLED_SITE_CONFIG.spreadsheetId,
-  );
-  const [currentConfigTab, setCurrentConfigTab] = useState<string>(
-    BUNDLED_SITE_CONFIG.tabName,
-  );
-  const [isSavingConfig, setIsSavingConfig] = useState(false);
-  const [saveStatusMsg, setSaveStatusMsg] = useState<string | null>(null);
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>({
     ...siteSettings,
     sitePrimaryColor: normalizeHexColor(
@@ -288,10 +209,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       DEFAULT_SITE_PRIMARY_COLOR,
     ),
   );
-  const [footerTitleColorHexInput, setFooterTitleColorHexInput] =
-    useState<string>(() =>
-      normalizeHexColor(siteSettings.footerTitleColor, ''),
-    );
   const [pairTemplateColor, setPairTemplateColor] = useState(true);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsStatusMsg, setSettingsStatusMsg] = useState<string | null>(
@@ -353,23 +270,18 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       lockedNavOptions: siteSettings.lockedNavOptions ?? ['meeting-checkin'],
     });
     setColorHexInput(normalizedColor);
-    setFooterTitleColorHexInput(
-      normalizeHexColor(siteSettings.footerTitleColor, ''),
-    );
   }, [isOpen, serializedSiteSettings, siteSettings]);
 
   useEffect(() => {
     if (!isOpen) {
       onPreviewPrimaryColor?.(null);
       onPreviewSiteTemplate?.(null);
-      onPreviewFooterTitleColor?.(null);
       onPreviewFooterDraft?.(null);
     }
   }, [
     isOpen,
     onPreviewPrimaryColor,
     onPreviewSiteTemplate,
-    onPreviewFooterTitleColor,
     onPreviewFooterDraft,
   ]);
 
@@ -413,21 +325,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
       onPreviewPrimaryColor?.(normalized);
     },
     [onPreviewPrimaryColor],
-  );
-
-  const applyDraftFooterTitleColor = React.useCallback(
-    (nextHex: string, updateHexInput: boolean = true) => {
-      const normalized = normalizeHexColor(nextHex, '');
-      setSettingsDraft((prev) => ({
-        ...prev,
-        footerTitleColor: normalized || undefined,
-      }));
-      if (updateHexInput) {
-        setFooterTitleColorHexInput(normalized);
-      }
-      onPreviewFooterTitleColor?.(normalized);
-    },
-    [onPreviewFooterTitleColor],
   );
 
   const updateFooterDraft = React.useCallback(
@@ -542,37 +439,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     }
   };
 
-  const downloadFile = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], {type: mime});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const handleJsonUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setImportError(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsed)) {
-          throw new Error('JSON 檔案必須是文章物件陣列。');
-        }
-        onImportJsonPosts(parsed as JournalPost[]);
-      } catch (err: any) {
-        setImportError(err?.message || '無法解析匯入的 JSON 檔案。');
-      }
-    };
-    reader.readAsText(file);
-  };
-
   const handleConnectApiClick = async () => {
     const id = extractSpreadsheetId(sheetInput);
     if (!id) {
@@ -605,32 +471,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     }
   };
 
-  const handleSaveToSiteConfig = async () => {
-    const targetId =
-      activeSpreadsheetId || extractSpreadsheetId(sheetInput);
-    if (!targetId) {
-      setSheetActionError('請先輸入或連線一個 Google Sheet，再設為兩端預設試算表。');
-      document.getElementById('sheet-id-input')?.focus();
-      return;
-    }
-    setSheetActionError(null);
-    const targetTab =
-      sheetMeta?.activeTab || publicTabInput.trim() || currentConfigTab || 'Posts';
-
-    setIsSavingConfig(true);
-    setSaveStatusMsg(null);
-    const result = await onPublishDefaultSpreadsheet(targetId, targetTab);
-    setIsSavingConfig(false);
-    if (result.success) {
-      setCurrentConfigId(targetId);
-      setCurrentConfigTab(targetTab);
-      setSaveStatusMsg(result.message);
-      setTimeout(() => setSaveStatusMsg(null), 6000);
-    } else {
-      setSaveStatusMsg(result.message);
-    }
-  };
-
   const handleApplySiteSettings = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setIsSavingSettings(true);
@@ -653,64 +493,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     }
   };
 
-  const handleDownloadSiteConfig = () => {
-    const targetId =
-      activeSpreadsheetId || extractSpreadsheetId(sheetInput) || currentConfigId;
-    const targetTab =
-      sheetMeta?.activeTab || publicTabInput.trim() || currentConfigTab || 'Posts';
-    const jsonStr =
-      JSON.stringify(
-        {
-          spreadsheetId: targetId,
-          tabName: targetTab,
-          siteTitle: settingsDraft.siteTitle,
-          siteSubtitle: settingsDraft.siteSubtitle,
-          heroHeading: settingsDraft.heroHeading,
-          heroDescription: settingsDraft.heroDescription,
-          sitePrimaryColor: normalizeHexColor(
-            settingsDraft.sitePrimaryColor,
-            DEFAULT_SITE_PRIMARY_COLOR,
-          ),
-          siteTemplate: draftSiteTemplate,
-          autoDynamicTitle: settingsDraft.autoDynamicTitle,
-          autoTitleFromSheet: settingsDraft.autoTitleFromSheet,
-          ...(settingsDraft.footerTitle !== undefined
-            ? {footerTitle: settingsDraft.footerTitle}
-            : {}),
-          ...(normalizeHexColor(settingsDraft.footerTitleColor, '')
-            ? {
-                footerTitleColor: normalizeHexColor(
-                  settingsDraft.footerTitleColor,
-                  '',
-                ),
-              }
-            : {}),
-          ...(settingsDraft.footerCopyright !== undefined
-            ? {footerCopyright: settingsDraft.footerCopyright}
-            : {}),
-          ...(settingsDraft.footerContactEmail !== undefined
-            ? {footerContactEmail: settingsDraft.footerContactEmail}
-            : {}),
-          ...(settingsDraft.footerExtraNote !== undefined
-            ? {footerExtraNote: settingsDraft.footerExtraNote}
-            : {}),
-        },
-        null,
-        2,
-      ) + '\n';
-    downloadFile(jsonStr, 'site-config.json', 'application/json');
-  };
-
-  const shareableGitHubPagesUrl =
+  const personalSiteShareUrl =
     isPersonalSite && activeSiteSlug
       ? `${window.location.origin}${window.location.pathname}?site=${encodeURIComponent(
           activeSiteSlug,
         )}`
-      : activeSpreadsheetId
-        ? `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(
-            activeSpreadsheetId,
-          )}`
-        : '';
+      : '';
 
   return (
     <div
@@ -735,8 +523,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
               {canUseAdminCmsTabs
-                ? '整合內容編修、Google Sheets 試算表、會議／QR 管理與網站審核'
-                : '集中管理個人教學網站申請、會議簽到與分享 QR Code'}
+                ? '試算表同步、網站外觀設定、會議／QR 管理與網站審核'
+                : '管理個人教學網站申請與會議簽到'}
             </p>
           </div>
           <button
@@ -749,7 +537,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           </button>
         </div>
 
-        {/* Consolidated Quick Actions Toolbar (replaces header clutter) */}
+        {/* Consolidated Quick Actions Toolbar */}
         <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center gap-2 shrink-0">
           {canManageCurrentSite && !hasAccessToken && (
             <button
@@ -820,20 +608,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </button>
           )}
 
-          {onOpenSiteQr && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenSiteQr();
-              }}
-              className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 hover:bg-stone-50 hover:text-[var(--site-primary)] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-            >
-              <QrCode className="w-3.5 h-3.5 shrink-0" />
-              <span>網頁 QR</span>
-            </button>
-          )}
-
           {!isPersonalSite && mySite && onOpenMySite && (
             <button
               type="button"
@@ -855,7 +629,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                 onClose();
                 onOpenSchoolAccess();
               }}
-              className="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="md:hidden px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>帳號與權限</span>
@@ -890,7 +664,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                 }`}
               >
                 <Type className="w-3.5 h-3.5" />
-                <span>網站標題設定</span>
+                <span>網站外觀與標題</span>
               </button>
             </>
           )}
@@ -932,21 +706,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
               <span>Google Sheets 授權與建立</span>
             </button>
           )}
-
-          {!isPersonalSite && canUseAdminCmsTabs && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('architecture')}
-              className={`px-3.5 py-2 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'architecture'
-                  ? 'bg-white text-stone-950 border border-stone-200 shadow-xs'
-                  : 'text-stone-600 hover:text-stone-950'
-              }`}
-            >
-              <FolderGit2 className="w-3.5 h-3.5" />
-              <span>GitHub Pages 與資料庫方案</span>
-            </button>
-          )}
         </div>
 
         {/* Drawer Body */}
@@ -960,16 +719,16 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
           )}
 
           {activeTab === 'sheets' && canShowSheetsTab && (
-            <div className="space-y-6">
-              {/* Google Account Authentication Section */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+            <div className="space-y-5">
+              {/* 01. Google Account Auth */}
+              <section className="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h3 className="font-editorial text-base font-semibold text-stone-900">
-                      01. Google 帳號授權（啟用即時新增與編輯）
+                      01. Google 帳號授權
                     </h3>
                     <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                      登入後可直接從瀏覽器建立專屬 Google Sheet、讀取私人試算表，並即時新增、修改或刪除期刊文章。
+                      授權後即可即時新增、編修或刪除雲端試算表資料與附件。
                     </p>
                   </div>
                   {user && hasAccessToken ? (
@@ -1001,327 +760,216 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     </div>
                   )}
                 </div>
-
-                {user && hasAccessToken && (
-                  <div className="pt-4 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs text-stone-600">
-                      沒有現成的試算表？可一鍵在您的 Google 雲端硬碟建立標準格式資料庫（可選空白從零開始，或預先寫入示範文章）。
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => onCreateNewSheet(false)}
-                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
-                      >
-                        <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>建立空白試算表（從零開始）</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onCreateNewSheet(true)}
-                        className="w-full sm:w-auto max-w-full px-3.5 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1.5 transition-colors text-center leading-snug"
-                      >
-                        <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>建立含示範文章試算表</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </section>
 
-              {/* Connect Existing Sheet (API or Public GViz) */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                <div>
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    02. 連結現有 Google Sheet（支援 API 讀寫與公開唯讀）
-                  </h3>
-                  <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                    貼上試算表網址或 Spreadsheet ID。若設定為「知道連結的任何人均可檢視」，GitHub Pages 訪客無需登入即可即時載入最新文章。
-                  </p>
-                </div>
-
-                {sheetActionError && (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
-                    {sheetActionError}
-                  </div>
-                )}
-
-                <div className="space-y-3">
+              {/* 02. Active Sheet Status & Advanced Switch/Create */}
+              <section className="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <label
-                      htmlFor="sheet-id-input"
-                      className="block text-xs font-medium text-stone-700 mb-1"
-                    >
-                      Google Sheet 網址或 ID
-                    </label>
-                    <input
-                      id="sheet-id-input"
-                      type="text"
-                      value={sheetInput}
-                      onChange={(e) => {
-                        setSheetInput(e.target.value);
-                        if (sheetActionError) setSheetActionError(null);
-                      }}
-                      placeholder="https://docs.google.com/spreadsheets/d/... 或試算表 ID"
-                      className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="public-tab-input"
-                        className="block text-xs font-medium text-stone-700 mb-1"
-                      >
-                        工作表分頁名稱（公開唯讀選填，留空讀第一分頁）
-                      </label>
-                      <input
-                        id="public-tab-input"
-                        type="text"
-                        value={publicTabInput}
-                        onChange={(e) => setPublicTabInput(e.target.value)}
-                        placeholder="例如：Posts"
-                        className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-                      />
-                    </div>
-                    <div className="flex items-end gap-2">
-                      {hasAccessToken && (
-                        <button
-                          type="button"
-                          onClick={() => void handleConnectApiClick()}
-                          disabled={connectingMode === 'api'}
-                          className="flex-1 px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
-                        >
-                          {connectingMode === 'api' && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                          )}
-                          <span>
-                            {connectingMode === 'api' ? '連線中...' : 'API 讀寫連線'}
-                          </span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleConnectPublicClick()}
-                        disabled={connectingMode === 'public'}
-                        className="flex-1 px-3.5 py-2 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70 disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
-                      >
-                        {connectingMode === 'public' && (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        )}
-                        <span>
-                          {connectingMode === 'public' ? '連線中...' : '公開唯讀連線'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Active Connection Status & Dynamic Tab Switcher (admin / site owner only) */}
-                {canUseAdminCmsTabs && (
-                <div className="pt-4 border-t border-stone-100 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="text-stone-600">
-                      目前資料來源：
+                    <h3 className="font-editorial text-base font-semibold text-stone-900">
+                      02. 雲端試算表資料來源
+                    </h3>
+                    <p className="text-xs text-stone-600 mt-0.5">
+                      目前連線：
                       <strong className="text-stone-950 ml-1">
                         {dataSourceMode === 'sheets-api'
-                          ? `Google Sheets API (${sheetMeta?.title || activeSpreadsheetId})`
+                          ? `${sheetMeta?.title || activeSpreadsheetId}`
                           : dataSourceMode === 'sheets-public'
-                          ? `公開 Google Sheet (${activeSpreadsheetId})`
-                          : dataSourceMode === 'local-json'
-                          ? '本機匯入 JSON 資料集'
-                          : '內建 PesMath 示範資料庫'}
+                            ? `公開試算表 (${activeSpreadsheetId})`
+                            : '內建資料庫'}
                       </strong>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {(dataSourceMode === 'sheets-api' ||
-                        dataSourceMode === 'sheets-public') && (
-                        <button
-                          type="button"
-                          onClick={onRefreshSync}
-                          disabled={isSyncing}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-md hover:bg-stone-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${
-                              isSyncing ? 'animate-spin' : ''
-                            }`}
-                          />
-                          <span>重新同步</span>
-                        </button>
-                      )}
-                      {dataSourceMode !== 'seed' && (
-                        <button
-                          type="button"
-                          onClick={onResetToSeed}
-                          className="px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 underline underline-offset-2 whitespace-nowrap shrink-0"
-                        >
-                          切回示範資料
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {sheetMeta && sheetMeta.tabs.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-stone-500">文章分頁：</span>
-                      {sheetMeta.tabs
-                        .filter(
-                          (tab) =>
-                            tab.title.toLowerCase() !== 'settings' &&
-                            tab.title.toLowerCase() !== 'resources' &&
-                            !isClassBoardTabName(tab.title) &&
-                            !isAssessmentTabName(tab.title) &&
-                            !isSignatureTabName(tab.title),
-                        )
-                        .map((tab) => (
-                          <button
-                            key={tab.sheetId}
-                            type="button"
-                            onClick={() => onSwitchSheetTab(tab.title)}
-                            className={`px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                              sheetMeta.activeTab === tab.title
-                                ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
-                                : 'bg-white text-stone-700 border-stone-200 hover:border-stone-300'
-                            }`}
-                          >
-                            {tab.title}
-                          </button>
-                        ))}
-                      {sheetMeta.tabs.some(
-                        (t) =>
-                          t.title.toLowerCase() === 'resources' ||
-                          t.title.toLowerCase() === 'settings' ||
-                          isClassBoardTabName(t.title) ||
-                          isAssessmentTabName(t.title) ||
-                          isSignatureTabName(t.title),
-                      ) && (
-                        <span className="text-[11px] text-stone-400">
-                          （含自動同步分頁：
-                          {sheetMeta.tabs
-                            .filter(
-                              (t) =>
-                                t.title.toLowerCase() === 'resources' ||
-                                t.title.toLowerCase() === 'settings' ||
-                                isClassBoardTabName(t.title) ||
-                                isAssessmentTabName(t.title) ||
-                                isSignatureTabName(t.title),
-                            )
-                            .map((t) => t.title)
-                            .join(' · ')}
-                          ）
-                        </span>
-                      )}
-                      <a
-                        href={`https://docs.google.com/spreadsheets/d/${sheetMeta.spreadsheetId}/edit`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ml-auto inline-flex items-center gap-1 text-[var(--site-primary)] hover:underline"
-                      >
-                        <span>開啟 Google Sheet</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                  )}
-
-                  {shareableGitHubPagesUrl && (
-                    <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-medium text-stone-500">
-                          {isPersonalSite
-                            ? '個人網站分享網址（學生／家長開啟即自動載入您的試算表）'
-                            : 'GitHub Pages 公開讀取網址參數（訪客開啟即自動載入此試算表）'}
-                        </div>
-                        <div className="text-xs font-mono-tabular text-stone-800 truncate mt-0.5">
-                          {shareableGitHubPagesUrl}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copyText(shareableGitHubPagesUrl, 'share')}
-                        className="px-3 py-1.5 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-md hover:bg-stone-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                      >
-                        {copiedId === 'share' ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>已複製</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>複製網址</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-                )}
-              </section>
-
-              {/* Section 03: Save as Site Default Config (Root admin only; hidden on personal sites) */}
-              {!isPersonalSite && (
-                <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                  <div>
-                    <h3 className="font-editorial text-base font-semibold text-stone-900 flex items-center gap-2">
-                      <FolderGit2 className="w-4 h-4 text-[var(--site-primary)]" />
-                      <span>03. 全站預設資料庫設定（Git 部署一氣呵成）</span>
-                    </h3>
-                    <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                      設定直接儲存在專案最外層的 <code className="font-mono-tabular bg-[#F7F4EE] px-1.5 py-0.5 rounded text-stone-900 font-semibold">site-config.json</code>，納入 Git 倉庫版本控制。在 AI Studio 一鍵更新後，直接 Push 部署至 GitHub Pages 即會自動載入此試算表，無需至 GitHub 手動設定 Variables！
                     </p>
                   </div>
 
-                  <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div className="min-w-0">
-                        <span className="text-stone-500 block mb-0.5">目前專案預設試算表 ID：</span>
-                        <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
-                          {currentConfigId || '尚未設定'}
-                        </code>
+                  <div className="flex items-center gap-2">
+                    {(dataSourceMode === 'sheets-api' ||
+                      dataSourceMode === 'sheets-public') && (
+                      <button
+                        type="button"
+                        onClick={onRefreshSync}
+                        disabled={isSyncing}
+                        className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${
+                            isSyncing ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>重新同步</span>
+                      </button>
+                    )}
+                    {activeSpreadsheetId && (
+                      <a
+                        href={`https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}/edit`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:opacity-90 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <span>開啟試算表</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {canUseAdminCmsTabs && sheetMeta && sheetMeta.tabs.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs pt-2 border-t border-stone-100">
+                    <span className="text-stone-500">文章分頁：</span>
+                    {sheetMeta.tabs
+                      .filter(
+                        (tab) =>
+                          tab.title.toLowerCase() !== 'settings' &&
+                          tab.title.toLowerCase() !== 'resources' &&
+                          !isClassBoardTabName(tab.title) &&
+                          !isAssessmentTabName(tab.title) &&
+                          !isSignatureTabName(tab.title),
+                      )
+                      .map((tab) => (
+                        <button
+                          key={tab.sheetId}
+                          type="button"
+                          onClick={() => onSwitchSheetTab(tab.title)}
+                          className={`px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                            sheetMeta.activeTab === tab.title
+                              ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
+                              : 'bg-white text-stone-700 border-stone-200 hover:border-stone-300'
+                          }`}
+                        >
+                          {tab.title}
+                        </button>
+                      ))}
+                  </div>
+                )}
+
+                {personalSiteShareUrl && (
+                  <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-lg flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium text-stone-500">
+                        個人網站分享網址（學生／家長開啟即自動載入）
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-stone-500 block mb-0.5">預設工作表分頁：</span>
-                        <code className="font-mono-tabular font-semibold text-stone-900 bg-white px-2 py-1 rounded border border-stone-200 block truncate">
-                          {currentConfigTab || 'Posts'}
-                        </code>
+                      <div className="text-xs font-mono-tabular text-stone-800 truncate mt-0.5">
+                        {personalSiteShareUrl}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(personalSiteShareUrl, 'share')}
+                      className="px-3 py-1.5 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-md hover:bg-stone-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                    >
+                      {copiedId === 'share' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>已複製</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>複製網址</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
 
-                    {saveStatusMsg && (
-                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span>{saveStatusMsg}</span>
+                {/* Collapsible Advanced: Switch or Create Sheet */}
+                <details className="pt-2 border-t border-stone-100 group">
+                  <summary className="text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer select-none py-1">
+                    更換或建立其他 Google Sheet（進階）
+                  </summary>
+                  <div className="mt-3 space-y-3 pt-2">
+                    {sheetActionError && (
+                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
+                        {sheetActionError}
                       </div>
                     )}
 
-                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleSaveToSiteConfig}
-                        disabled={isSavingConfig}
-                        className="w-full sm:w-auto max-w-full px-4 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-75 transition-colors inline-flex items-center justify-center gap-1.5 text-center leading-snug shadow-xs"
+                    <div>
+                      <label
+                        htmlFor="sheet-id-input"
+                        className="block text-xs font-medium text-stone-700 mb-1"
                       >
-                        <Save className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {isSavingConfig
-                            ? '正在同步兩端預設設定...'
-                            : '設為兩端即時同步預設（雲端資料庫 + site-config.json）'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleDownloadSiteConfig}
-                        className="w-full sm:w-auto max-w-full px-3 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center gap-1.5 text-center leading-snug"
-                      >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span>下載 site-config.json 備份</span>
-                      </button>
+                        Google Sheet 網址或 ID
+                      </label>
+                      <input
+                        id="sheet-id-input"
+                        type="text"
+                        value={sheetInput}
+                        onChange={(e) => {
+                          setSheetInput(e.target.value);
+                          if (sheetActionError) setSheetActionError(null);
+                        }}
+                        placeholder="https://docs.google.com/spreadsheets/d/... 或試算表 ID"
+                        className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                      />
                     </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="public-tab-input"
+                          className="block text-xs font-medium text-stone-700 mb-1"
+                        >
+                          工作表分頁名稱（選填）
+                        </label>
+                        <input
+                          id="public-tab-input"
+                          type="text"
+                          value={publicTabInput}
+                          onChange={(e) => setPublicTabInput(e.target.value)}
+                          placeholder="例如：Posts"
+                          className="w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                        />
+                      </div>
+                      <div className="flex items-end gap-2">
+                        {hasAccessToken && (
+                          <button
+                            type="button"
+                            onClick={() => void handleConnectApiClick()}
+                            disabled={connectingMode === 'api'}
+                            className="flex-1 px-3.5 py-2 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+                          >
+                            {connectingMode === 'api' && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            )}
+                            <span>
+                              {connectingMode === 'api' ? '連線中...' : 'API 讀寫連線'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleConnectPublicClick()}
+                          disabled={connectingMode === 'public'}
+                          className="flex-1 px-3.5 py-2 text-xs font-medium text-stone-800 bg-[#F7F4EE] border border-stone-300 rounded-lg hover:bg-stone-200/70 disabled:opacity-80 transition-colors whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5"
+                        >
+                          {connectingMode === 'public' && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          )}
+                          <span>
+                            {connectingMode === 'public' ? '連線中...' : '公開唯讀連線'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {user && hasAccessToken && (
+                      <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-stone-600">
+                          在您的 Google 雲端硬碟建立標準格式新試算表：
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onCreateNewSheet(false)}
+                          className="px-3 py-1.5 text-xs font-medium text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>建立空白試算表</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </section>
-              )}
+                </details>
+              </section>
             </div>
           )}
 
@@ -1329,44 +977,15 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             <div className="space-y-6">
               <form
                 onSubmit={handleApplySiteSettings}
-                className="bg-white border border-stone-200 rounded-xl p-6 space-y-5"
+                className="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 space-y-5"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4">
-                  <div>
-                    <h3 className="font-editorial text-base font-semibold text-stone-900">
-                      網頁標題與自動命名設定
-                    </h3>
-                    <p className="text-xs text-stone-600 mt-1 leading-relaxed">
-                      可自訂瀏覽器分頁標題、頁首網站名稱與簡介，並開啟自動隨文章／試算表內容切換網頁標題。
-                    </p>
-                  </div>
-                  {sheetMeta?.title && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSettingsDraft((prev) => ({
-                          ...prev,
-                          siteTitle: sheetMeta.title,
-                        }))
-                      }
-                      className="max-w-full px-3 py-1.5 text-xs font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft-strong)] text-center leading-snug transition-colors"
-                    >
-                      套用試算表名稱：{sheetMeta.title}
-                    </button>
-                  )}
-                </div>
-
-                {/* Live Browser Tab Title Preview */}
-                <div className="p-3.5 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-1">
-                  <div className="text-[11px] font-medium text-stone-500">
-                    瀏覽器分頁標題即時預覽（&lt;title&gt;）
-                  </div>
-                  <div className="text-xs font-mono-tabular font-semibold text-stone-900 truncate">
-                    {settingsDraft.siteTitle || '我的數學期刊'}
-                    {settingsDraft.siteSubtitle
-                      ? ` | ${settingsDraft.siteSubtitle}`
-                      : ''}
-                  </div>
+                <div className="border-b border-stone-100 pb-3">
+                  <h3 className="font-editorial text-base font-semibold text-stone-900">
+                    網站基本資訊與外觀
+                  </h3>
+                  <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                    調整網站名稱、頁尾資訊、風格模板與瀏覽權限，儲存後立即同步。
+                  </p>
                 </div>
 
                 <div className="space-y-4">
@@ -1473,10 +1092,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     ]
                       .filter(Boolean)
                       .join(' | ');
-                    const previewFooterTitle =
-                      settingsDraft.footerTitle !== undefined
-                        ? settingsDraft.footerTitle.trim()
-                        : autoFooterTitle;
                     const copyrightValue =
                       settingsDraft.footerCopyright !== undefined
                         ? settingsDraft.footerCopyright
@@ -1487,113 +1102,26 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         : defaultContactEmailText;
                     const extraValue = settingsDraft.footerExtraNote ?? '';
 
-                    const previewFooterTitleColor = normalizeHexColor(
-                      settingsDraft.footerTitleColor,
-                      '',
-                    );
-                    const hasVisibleFooterTitle = Boolean(
-                      stripRichInlineText(previewFooterTitle).trim(),
-                    );
                     const hasVisibleCopyright = Boolean(
                       stripRichInlineText(copyrightValue).trim(),
                     );
                     const hasVisibleExtra = Boolean(
                       stripRichInlineText(extraValue).trim(),
                     );
-                    const FOOTER_TITLE_COLOR_PRESETS: ReadonlyArray<{
-                      name: string;
-                      hex: string;
-                    }> = [
-                      {name: '學院深藍', hex: '#1E3A8A'},
-                      {name: '森林墨綠', hex: '#14532D'},
-                      {name: '青瓷深青', hex: '#115E59'},
-                      {name: '赭石赤陶', hex: '#9A3412'},
-                      {name: '暖金琥珀', hex: '#B45309'},
-                      {name: '酒紅磚紅', hex: '#9F1239'},
-                      {name: '炭墨深灰', hex: '#1C1917'},
-                      {name: '柔白高亮', hex: '#F8FAFC'},
-                    ];
 
                     return (
                       <div
                         id="site-footer-settings-section"
                         className="pt-3 border-t border-stone-100 space-y-3 scroll-mt-4"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
-                              <Edit3 className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-                              <span>頁尾文字與聯絡資訊設定</span>
-                            </div>
-                            <p className="text-[11px] text-stone-500 mt-0.5">
-                              反白選取任意文字後，可單獨設定「字色、底色、粗體、斜體、底線、刪除線」；支援即時預覽並同步至正式網站。
-                            </p>
+                        <div>
+                          <div className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+                            <Edit3 className="w-3.5 h-3.5 text-[var(--site-primary)]" />
+                            <span>頁尾文字與聯絡資訊設定</span>
                           </div>
-                        </div>
-
-                        {/* Live Footer Preview */}
-                        <div
-                          style={{
-                            backgroundColor: draftTemplateDef.surface,
-                            borderColor: draftTemplateDef.border,
-                            color: draftTemplateDef.inkMuted,
-                          }}
-                          className="p-3 border rounded-lg space-y-1 text-xs transition-colors"
-                        >
-                          <div className="text-[10px] font-mono-tabular uppercase tracking-wider opacity-75 mb-1">
-                            頁尾文字即時預覽
-                          </div>
-                          {hasVisibleFooterTitle ? (
-                            <div
-                              style={{
-                                color:
-                                  previewFooterTitleColor ||
-                                  draftTemplateDef.ink,
-                              }}
-                              className="font-editorial text-sm font-semibold break-words transition-colors"
-                            >
-                              <RichInlineText
-                                value={previewFooterTitle}
-                                multiline={false}
-                              />
-                            </div>
-                          ) : (
-                            <div className="text-[11px] italic opacity-65">
-                              （頁尾主標題已隱藏）
-                            </div>
-                          )}
-                          {(hasVisibleCopyright || emailValue.trim()) && (
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                              {hasVisibleCopyright && (
-                                <span>
-                                  <RichInlineText
-                                    value={copyrightValue}
-                                    multiline={false}
-                                  />
-                                </span>
-                              )}
-                              {hasVisibleCopyright && emailValue.trim() && (
-                                <span aria-hidden="true" className="opacity-45">
-                                  |
-                                </span>
-                              )}
-                              {emailValue.trim() && (
-                                <span>
-                                  {emailValue.includes('@')
-                                    ? `聯絡信箱：${emailValue.trim()}`
-                                    : emailValue.trim()}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {hasVisibleExtra && (
-                            <div className="text-xs leading-relaxed pt-0.5 break-words">
-                              <RichInlineText
-                                value={extraValue}
-                                multiline={true}
-                              />
-                            </div>
-                          )}
+                          <p className="text-[11px] text-stone-500 mt-0.5">
+                            修改後會即時呈現在下方頁尾，選取文字可設定顏色或粗體。
+                          </p>
                         </div>
 
                         {/* Footer Title */}
@@ -1603,23 +1131,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               htmlFor="footer-title-input"
                               className="text-xs font-medium text-stone-700"
                             >
-                              頁尾標題列（留空欄位時自動同步「網站主標題 | 副標題」）
+                              頁尾標題列（留空自動同步網站標題）
                             </label>
                             <div className="flex items-center gap-1.5">
-                              {settingsDraft.footerTitle === undefined &&
-                                autoFooterTitle && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateFooterDraft({
-                                        footerTitle: autoFooterTitle,
-                                      })
-                                    }
-                                    className="px-2 py-0.5 text-[11px] font-medium text-[var(--site-primary)] bg-[var(--site-primary-soft)] rounded hover:opacity-85"
-                                  >
-                                    帶入目前標題微調／上色
-                                  </button>
-                                )}
                               {settingsDraft.footerTitle !== '' && (
                                 <button
                                   type="button"
@@ -1628,7 +1142,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
-                                  清空隱藏
+                                  隱藏
                                 </button>
                               )}
                               {settingsDraft.footerTitle !== undefined && (
@@ -1639,7 +1153,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
-                                  恢復自動同步
+                                  恢復同步
                                 </button>
                               )}
                             </div>
@@ -1653,122 +1167,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             onChange={(nextHtml) =>
                               updateFooterDraft({footerTitle: nextHtml})
                             }
-                            baseTextColor={
-                              previewFooterTitleColor || draftTemplateDef.ink
-                            }
+                            baseTextColor={draftTemplateDef.ink}
                             surfaceBgColor={draftTemplateDef.surface}
                             placeholder={
                               settingsDraft.footerTitle === ''
-                                ? '已設為隱藏（輸入文字即可重新顯示，或點上方恢復自動同步）'
+                                ? '已設為隱藏'
                                 : `自動同步：${autoFooterTitle || '網站主標題'}`
                             }
                           />
-                        </div>
-
-                        {/* Footer Title Text Color */}
-                        <div className="p-3 bg-[#FBF9F5] border border-stone-200 rounded-lg space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-xs font-medium text-stone-800 flex items-center gap-1.5">
-                              <Palette className="w-3.5 h-3.5 text-[var(--site-primary)]" />
-                              <span>頁尾標題整行預設顏色（單字樣式會優先覆蓋）</span>
-                              <span className="text-[11px] font-mono-tabular text-stone-500">
-                                {previewFooterTitleColor
-                                  ? previewFooterTitleColor
-                                  : '模板預設'}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  applyDraftFooterTitleColor(draftPrimaryColor)
-                                }
-                                className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors ${
-                                  previewFooterTitleColor === draftPrimaryColor
-                                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)]'
-                                    : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
-                                }`}
-                              >
-                                跟隨品牌主題色
-                              </button>
-                              {previewFooterTitleColor && (
-                                <button
-                                  type="button"
-                                  onClick={() => applyDraftFooterTitleColor('')}
-                                  className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
-                                >
-                                  恢復模板預設
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {FOOTER_TITLE_COLOR_PRESETS.map((preset) => {
-                              const isSelected =
-                                previewFooterTitleColor === preset.hex;
-                              return (
-                                <button
-                                  key={preset.hex}
-                                  type="button"
-                                  title={`${preset.name} (${preset.hex})`}
-                                  onClick={() =>
-                                    applyDraftFooterTitleColor(preset.hex)
-                                  }
-                                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] rounded-md border transition-colors ${
-                                    isSelected
-                                      ? 'border-stone-900 bg-white font-semibold text-stone-950 shadow-2xs'
-                                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                                  }`}
-                                >
-                                  <span
-                                    className="w-3 h-3 rounded-full border border-stone-300 shrink-0"
-                                    style={{backgroundColor: preset.hex}}
-                                  />
-                                  <span>{preset.name}</span>
-                                </button>
-                              );
-                            })}
-
-                            <label className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] bg-white border border-stone-300 rounded-md cursor-pointer hover:border-stone-400">
-                              <input
-                                type="color"
-                                aria-label="自訂頁尾標題顏色"
-                                value={
-                                  previewFooterTitleColor ||
-                                  draftTemplateDef.ink
-                                }
-                                onChange={(e) =>
-                                  applyDraftFooterTitleColor(e.target.value)
-                                }
-                                className="w-5 h-5 p-0 border-0 bg-transparent cursor-pointer"
-                              />
-                              <span className="text-stone-700 font-medium">
-                                自訂色盤
-                              </span>
-                            </label>
-
-                            <input
-                              type="text"
-                              aria-label="頁尾標題顏色色碼"
-                              maxLength={7}
-                              value={footerTitleColorHexInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                setFooterTitleColorHexInput(raw);
-                                if (raw.trim() === '') {
-                                  applyDraftFooterTitleColor('', false);
-                                } else {
-                                  const valid = normalizeHexColor(raw, '');
-                                  if (valid) {
-                                    applyDraftFooterTitleColor(valid, false);
-                                  }
-                                }
-                              }}
-                              placeholder="#1E3A8A"
-                              className="w-24 px-2 py-1 text-xs font-mono-tabular bg-white border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
-                            />
-                          </div>
                         </div>
 
                         {/* Footer Copyright / Notice */}
@@ -1789,7 +1195,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
-                                  清空隱藏
+                                  隱藏
                                 </button>
                               )}
                               {settingsDraft.footerCopyright !== undefined && (
@@ -1829,7 +1235,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               htmlFor="footer-email-input"
                               className="text-xs font-medium text-stone-700"
                             >
-                              聯絡信箱或聯絡資訊（輸入 Email 自動加上「聯絡信箱：」連結）
+                              聯絡信箱或聯絡資訊
                             </label>
                             <div className="flex items-center gap-1.5">
                               {emailValue !== '' && (
@@ -1840,23 +1246,9 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                                   }
                                   className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
                                 >
-                                  清空隱藏
+                                  清空
                                 </button>
                               )}
-                              {settingsDraft.footerContactEmail !== undefined &&
-                                defaultContactEmailText && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateFooterDraft({
-                                        footerContactEmail: undefined,
-                                      })
-                                    }
-                                    className="px-2 py-0.5 text-[11px] font-medium text-stone-600 bg-stone-100 rounded hover:bg-stone-200"
-                                  >
-                                    恢復預設
-                                  </button>
-                                )}
                             </div>
                           </div>
                           <input
@@ -1881,7 +1273,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               htmlFor="footer-extra-input"
                               className="text-xs font-medium text-stone-700"
                             >
-                              頁尾補充文字（加字／自訂附註，可換行）
+                              頁尾補充文字（選填）
                             </label>
                             {hasVisibleExtra && (
                               <button
@@ -1906,25 +1298,8 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                             }
                             baseTextColor={draftTemplateDef.inkMuted}
                             surfaceBgColor={draftTemplateDef.surface}
-                            placeholder="選填：輸入想額外顯示在頁尾的補充文字、分機、研究室或歡迎詞..."
+                            placeholder="選填：分機、研究室或歡迎詞..."
                           />
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <span className="text-[11px] text-stone-500">
-                            修改完成後點擊右側按鈕即可立即更新頁尾文字。
-                          </span>
-                          <button
-                            type="button"
-                            disabled={isSavingSettings}
-                            onClick={() => void handleApplySiteSettings()}
-                            className="px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors shadow-2xs"
-                          >
-                            <Save className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {isSavingSettings ? '儲存同步中...' : '儲存頁尾與網站設定'}
-                            </span>
-                          </button>
                         </div>
                       </div>
                     );
@@ -2098,43 +1473,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                       })}
                     </div>
 
-                    <div className="px-3 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="text-[11px] text-stone-700 flex flex-wrap items-center gap-1.5">
-                        <span>目前預覽模板：</span>
-                        <span className="px-2 py-0.5 rounded bg-white border border-stone-200 font-semibold text-stone-900">
-                          {draftTemplateDef.name}（{draftTemplateDef.badge}）
-                        </span>
-                        {hasUnsavedTemplateChange || hasUnsavedColorChange ? (
-                          <span className="font-semibold text-amber-800">
-                            · 即時預覽中（尚未儲存）
-                          </span>
-                        ) : (
-                          <span className="font-medium text-emerald-800">
-                            · 已與目前網站同步
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={isSavingSettings}
-                        onClick={() => void handleApplySiteSettings()}
-                        style={{
-                          backgroundColor: draftThemeTokens.primary,
-                          color: draftThemeTokens.contrastText,
-                        }}
-                        className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-opacity touch-manipulation shrink-0 shadow-2xs"
-                      >
-                        <Save className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {isSavingSettings
-                            ? '套用模板中...'
-                            : hasUnsavedTemplateChange || hasUnsavedColorChange
-                              ? '套用並儲存此模板'
-                              : '重新同步此模板'}
-                        </span>
-                      </button>
-                    </div>
                   </div>
 
                   {/* Site Primary Brand Color Picker & Presets */}
@@ -2254,84 +1592,15 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                         className="w-28 px-3 py-2 text-xs font-mono-tabular font-semibold text-stone-900 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                       />
 
-                      <div className="flex-1 min-w-[200px] px-3 py-2 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[11px]">
-                          <span
-                            className="px-2 py-1 rounded-md font-semibold transition-colors"
-                            style={{
-                              backgroundColor: draftThemeTokens.primary,
-                              color: draftThemeTokens.contrastText,
-                            }}
-                          >
-                            導覽欄選中項目
-                          </span>
-                          <span
-                            className="px-2 py-1 rounded-md font-medium border transition-colors"
-                            style={{
-                              backgroundColor: draftThemeTokens.soft,
-                              color: draftThemeTokens.primary,
-                              borderColor: draftThemeTokens.border,
-                            }}
-                          >
-                            次要標籤
-                          </span>
-                        </div>
-                        <span
-                          className="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
-                          style={{
-                            backgroundColor: draftThemeTokens.primary,
-                            color: draftThemeTokens.contrastText,
-                          }}
-                        >
-                          主要按鈕預覽
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="px-3 py-2.5 bg-[#F7F4EE] border border-stone-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div className="text-[11px] text-stone-700 flex flex-wrap items-center gap-1.5">
-                        <span>目前預覽色碼：</span>
-                        <code className="px-1.5 py-0.5 rounded bg-white border border-stone-200 font-mono-tabular font-semibold text-stone-900">
-                          {draftPrimaryColor}
-                        </code>
-                        {hasUnsavedColorChange ? (
-                          <span className="font-semibold text-amber-800">
-                            · 即時預覽中（尚未儲存）
-                          </span>
-                        ) : (
-                          <span className="font-medium text-emerald-800">
-                            · 已與目前網站同步
+                      <div className="text-xs text-stone-600 font-mono-tabular">
+                        目前色碼：<strong className="text-stone-900">{draftPrimaryColor}</strong>
+                        {(hasUnsavedTemplateChange || hasUnsavedColorChange) && (
+                          <span className="ml-1.5 font-sans text-amber-800 font-medium">
+                            （預覽中，請於最下方儲存）
                           </span>
                         )}
                       </div>
-
-                      <button
-                        type="button"
-                        disabled={isSavingSettings}
-                        onClick={() => void handleApplySiteSettings()}
-                        style={{
-                          backgroundColor: draftThemeTokens.primary,
-                          color: draftThemeTokens.contrastText,
-                        }}
-                        className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-opacity touch-manipulation shrink-0 shadow-2xs"
-                      >
-                        <Save className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {isSavingSettings
-                            ? '儲存主色中...'
-                            : hasUnsavedColorChange
-                              ? '套用並儲存此主色'
-                              : '重新同步此主色'}
-                        </span>
-                      </button>
                     </div>
-
-                    {settingsStatusMsg && (
-                      <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span>{settingsStatusMsg}</span>
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -2664,237 +1933,6 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                   )}
                 </div>
               </form>
-            </div>
-          )}
-
-          {activeTab === 'architecture' && !isPersonalSite && (
-            <div className="space-y-6">
-              {/* Architectural Comparison Table */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                <div className="flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[var(--site-primary)]" />
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    GitHub Pages 靜態網站的後端資料庫方案比較
-                  </h3>
-                </div>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  GitHub Pages 僅提供靜態檔案託管（無 Node/Python 伺服器執行環境），但依然能透過前端 API 呼叫達成動態資料呈現與後台管理：
-                </p>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-stone-200 bg-[#F7F4EE]">
-                        <th className="py-2.5 px-3 font-semibold text-stone-900">
-                          資料庫架構
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold text-stone-900">
-                          讀寫能力
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold text-stone-900">
-                          更新後需重新部署嗎？
-                        </th>
-                        <th className="py-2.5 px-3 font-semibold text-stone-900">
-                          適用場景
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 text-stone-700">
-                      <tr>
-                        <td className="py-2.5 px-3 font-semibold text-[var(--site-primary)]">
-                          Google Sheets（本系統已整合）
-                        </td>
-                        <td className="py-2.5 px-3">
-                          公開訪客可即時讀取（GViz）；授權登入可線上寫入與刪除
-                        </td>
-                        <td className="py-2.5 px-3">不需要，試算表一改網頁即時更新</td>
-                        <td className="py-2.5 px-3">
-                          教師社群共筆、活動紀錄、無伺服器 CMS
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 px-3 font-semibold text-stone-900">
-                          SQLite 檔案型（sql.js WASM）
-                        </td>
-                        <td className="py-2.5 px-3">
-                          瀏覽器端唯讀 SQL 查詢（透過 HTTP Range 分段讀取 .sqlite）
-                        </td>
-                        <td className="py-2.5 px-3">更新 .sqlite 檔案後需推回 GitHub</td>
-                        <td className="py-2.5 px-3">
-                          數萬筆以上題庫、複雜關聯檢索與全文搜尋
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 px-3 font-semibold text-stone-900">
-                          靜態 JSON / CSV 快照
-                        </td>
-                        <td className="py-2.5 px-3">超高速靜態載入（零外部 API 延遲）</td>
-                        <td className="py-2.5 px-3">更新檔案後經 GitHub Actions 自動建置</td>
-                        <td className="py-2.5 px-3">
-                          封存歷史學年度期刊、離線高速瀏覽
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              {/* Export / Import Snapshot Tools */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                <h3 className="font-editorial text-base font-semibold text-stone-900">
-                  靜態資料庫匯出與本機匯入
-                </h3>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  您可隨時將目前試算表或期刊文章匯出為標準 JSON 或 CSV 檔，作為 GitHub Repository 的靜態備份或匯入至 Google Sheets。
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadFile(
-                        exportPostsAsJson(posts),
-                        'pesmath-journal-db.json',
-                        'application/json',
-                      )
-                    }
-                    className="px-4 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>匯出 JSON 資料庫</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadFile(
-                        exportPostsAsCsv(posts),
-                        'pesmath-journal-db.csv',
-                        'text/csv;charset=utf-8;',
-                      )
-                    }
-                    className="px-4 py-2 text-xs font-medium text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>匯出 CSV 試算表</span>
-                  </button>
-
-                  <label className="px-4 py-2 text-xs font-medium text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>匯入本機 JSON 預覽</span>
-                    <input
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={handleJsonUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-                {importError && (
-                  <p className="text-xs text-red-700">{importError}</p>
-                )}
-              </section>
-
-              {/* Site Config & GitHub Pages Deployment Strategy */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-                <div className="flex items-center gap-2">
-                  <FolderGit2 className="w-4 h-4 text-[var(--site-primary)]" />
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    全站試算表綁定與部署機制（推薦：site-config.json 一氣呵成）
-                  </h3>
-                </div>
-
-                <div className="space-y-3 text-xs text-stone-700 leading-relaxed">
-                  <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg space-y-2">
-                    <strong className="text-emerald-950 font-semibold block text-sm">
-                      ✅ 方案 A（推薦）：直接透過 site-config.json 納入 Git 版控（免去 GitHub 手動設定）
-                    </strong>
-                    <p className="text-emerald-900">
-                      設定檔位於專案最外層的 <code className="font-mono-tabular bg-white px-1.5 py-0.5 rounded border border-emerald-200 font-semibold">site-config.json</code>。您只需在「Google Sheets 連線」分頁點擊<strong>「將目前連線試算表設為全站預設」</strong>，系統就會自動更新該檔案。接著在 AI Studio 按下 Commit & Push，部署至 GitHub Pages 時 Actions 會自動建置並發布，<strong>一氣呵成，完全不需開啟 GitHub 網站手動設定 Variables</strong>！
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="text-emerald-800">目前預設 ID：</span>
-                      <code className="bg-white border border-emerald-200 px-2 py-0.5 rounded font-mono-tabular font-semibold text-emerald-950 break-all">
-                        {currentConfigId || '尚未設定'}
-                      </code>
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-2">
-                    <strong className="text-stone-900 font-semibold block">
-                      方案 B（進階備用）：GitHub Actions Repository Variables
-                    </strong>
-                    <p className="text-stone-600">
-                      若未來希望在不推送任何 Git Commit 的情況下臨時切換試算表來源，才需至 GitHub 倉庫後台設定環境變數覆蓋：
-                    </p>
-                    <div>1. 前往 GitHub Repository → <strong>Settings → Secrets and variables → Actions → Variables</strong></div>
-                    <div>2. 點擊 <strong>New repository variable</strong></div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span>• 變數名稱：</span>
-                      <code className="bg-white border border-stone-300 px-2 py-0.5 rounded font-mono-tabular font-semibold break-all">VITE_DEFAULT_SHEET_ID</code>
-                      <button
-                        type="button"
-                        onClick={() => copyText('VITE_DEFAULT_SHEET_ID', 'var_name')}
-                        className="text-[var(--site-primary)] hover:underline"
-                      >
-                        {copiedId === 'var_name' ? '已複製' : '複製名稱'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* GitHub Pages Deployment Workflow */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    GitHub Pages 自動部署工作流（.github/workflows/deploy.yml）
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => copyText(GITHUB_ACTIONS_YML, 'gha')}
-                    className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-md hover:bg-stone-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                  >
-                    {copiedId === 'gha' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>已複製</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>複製 YAML</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <pre className="p-4 rounded-lg bg-stone-900 text-stone-100 text-xs font-mono-tabular overflow-x-auto leading-relaxed">
-                  {GITHUB_ACTIONS_YML}
-                </pre>
-              </section>
-
-              {/* Handover & Client Documentation Guide */}
-              <section className="bg-white border border-stone-200 rounded-xl p-6 space-y-3">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[var(--site-primary)]" />
-                  <h3 className="font-editorial text-base font-semibold text-stone-900">
-                    專案交付與操作手冊文檔（已收錄於專案根目錄）
-                  </h3>
-                </div>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  為方便客戶自主承接與維護，專案根目錄已整理好完整的客戶交付操作手冊與技術文檔：
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                  <div className="p-3.5 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-1">
-                    <strong className="text-stone-900 block font-semibold">📄 CLIENT_HANDOVER_GUIDE.md</strong>
-                    <p className="text-stone-600">客戶自主上線 6 大步驟檢查清單、GitHub 授權避坑說明與 Firebase 網域教學。</p>
-                  </div>
-                  <div className="p-3.5 bg-[#F7F4EE] border border-stone-200 rounded-lg space-y-1">
-                    <strong className="text-stone-900 block font-semibold">📘 README.md</strong>
-                    <p className="text-stone-600">全系統架構運作邏輯、GViz API 公開唯讀機制與 Sheets API CRUD 說明。</p>
-                  </div>
-                </div>
-              </section>
             </div>
           )}
 
