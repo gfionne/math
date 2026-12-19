@@ -990,7 +990,9 @@ export async function fetchSiteSettingsFromPublicGviz(
   try {
     const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
       spreadsheetId,
-    )}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SETTINGS_TAB_NAME)}`;
+    )}/gviz/tq?tqx=out:json&headers=0&sheet=${encodeURIComponent(
+      SETTINGS_TAB_NAME,
+    )}`;
     const res = await fetchPublicGvizWithTimeout(url, {cache: 'no-store'});
     if (!res.ok) return null;
     const text = await res.text();

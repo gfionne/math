@@ -522,6 +522,8 @@ function MainKnowledgeBaseApp() {
   }, [activeThemeTokens, activeTemplateDef]);
   const lastCloudSheetKeyRef = useRef<string>('');
   const lastPersonalSheetKeyRef = useRef<string>('');
+  const hasCloudSiteConfigRef = useRef<boolean>(false);
+  const isPersonalSiteRef = useRef<boolean>(false);
   const lastFocusRefreshRef = useRef<number>(0);
 
   // Auth State (Access token kept strictly in memory via googleAuth.ts)
@@ -707,6 +709,7 @@ function MainKnowledgeBaseApp() {
   const dismissedSeedResourceIdsRef = useRef<Set<string>>(new Set());
 
   const isPersonalSite = Boolean(activeSiteSlug);
+  isPersonalSiteRef.current = isPersonalSite;
   const isCurrentUserSiteOwner = Boolean(
     isPersonalSite &&
       user?.uid &&
@@ -819,6 +822,7 @@ function MainKnowledgeBaseApp() {
       lastCloudSheetKeyRef.current = '';
       lastPersonalSheetKeyRef.current = '';
       if (nextSlug) {
+        hasCloudSiteConfigRef.current = false;
         setIsLoadingTeacherSite(true);
         setSiteNotFound(false);
         setActiveTeacherSite(null);
@@ -1535,6 +1539,11 @@ function MainKnowledgeBaseApp() {
 
   const applyRemoteSettingsIfEnabled = useCallback(
     (remote: Partial<SiteSettings> | null, fallbackSpreadsheetTitle?: string) => {
+      // On the root site, Firestore siteConfig/main is the authoritative live source;
+      // never let an older Google Sheet Settings tab overwrite saved cloud branding.
+      if (!isPersonalSiteRef.current && hasCloudSiteConfigRef.current) {
+        return;
+      }
       setSiteSettings((prev) => {
         if (!prev.autoTitleFromSheet) return prev;
         if (remote) {
@@ -1984,7 +1993,11 @@ function MainKnowledgeBaseApp() {
 
     const unsubscribe = subscribeSharedSiteConfig(
       (cloudCfg) => {
-        if (!cloudCfg) return;
+        if (!cloudCfg) {
+          hasCloudSiteConfigRef.current = false;
+          return;
+        }
+        hasCloudSiteConfigRef.current = true;
 
         const cloudHeading = (cloudCfg.heroHeading ?? '').trim();
         const cloudDesc = (cloudCfg.heroDescription ?? '').trim();
@@ -3536,9 +3549,31 @@ function MainKnowledgeBaseApp() {
           ...mergedSettings,
           hiddenOfficialAssetIds,
         });
+        hasCloudSiteConfigRef.current = true;
         cloudSynced = true;
       } catch (err: any) {
         cloudErrorMsg = err?.message || '雲端即時同步失敗';
+      }
+    }
+
+    // Keep an existing Google Sheet Settings tab aligned automatically when writable
+    // so the sheet never drifts behind Firestore siteConfig/main.
+    if (dataSourceMode === 'sheets-api' && sheetMeta) {
+      const token = getAccessToken();
+      const hasSettingsTab = sheetMeta.tabs.some(
+        (t) => t.title.toLowerCase() === 'settings',
+      );
+      if (token && hasSettingsTab) {
+        try {
+          await saveSiteSettingsToSheet(
+            sheetMeta.spreadsheetId,
+            mergedSettings,
+            sheetMeta.tabs,
+            token,
+          );
+        } catch (sheetErr) {
+          console.warn('背景同步 Google Sheet Settings 分頁略過：', sheetErr);
+        }
       }
     }
 

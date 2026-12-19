@@ -1,12 +1,22 @@
 {
   "spreadsheetId": "1xlu4_HxJ2tCTtHWsSFxX5w3gdnf9wKTg7_UQ_D_y0dw",
   "tabName": "Posts",
-  "siteTitle": "PesMath 數學知識庫",
-  "siteSubtitle": "數位學習、ＡＩ賦能教學與數學教育知識專欄",
-  "heroHeading": "AI領航 徜徉酷數",
-  "heroDescription": "網站彙整pes在數學教育上的設計、開發與研究，結合數位學習工具、ＡＩ模組規劃而建立雲端教案資源；供西門社群教師及班級親師生使用為主。",
+  "siteTitle": "PesMath 數學天地",
+  "siteSubtitle": "數位學習、ＡＩ賦能教學與數學教育專欄（107-115)",
+  "heroHeading": "115社群:AI領航 徜徉酷數",
+  "heroDescription": "彙整pes在國小數學教育設計、開發與研究，結合數位學習、ＡＩ模組而建立雲端資源；供國小教師、西門社群夥伴及本班級親師生使用。",
   "sitePrimaryColor": "#1E3A8A",
   "siteTemplate": "editorial",
   "autoDynamicTitle": true,
-  "autoTitleFromSheet": true
+  "autoTitleFromSheet": true,
+  "lockedCategories": [
+    "計畫",
+    "社群計畫"
+  ],
+  "lockedNavOptions": [
+    "meeting-checkin",
+    "domain-community"
+  ],
+  "footerTitle": "PesMath 數學天地 | ＡＩ賦能教學",
+  "footerExtraNote": "*pes huang 為臺北市西門國小教師 、因材網數位學習講師( A1、A2、A3) 、台北酷課AI講師"
 }
