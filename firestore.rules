@@ -562,6 +562,7 @@ service cloud.firestore {
         'audience',
         'isOpen',
         'allowLeaveReport',
+        'announceBeforeDays',
         'checkinStartAt',
         'checkinEndAt',
         'createdByName',
@@ -580,6 +581,7 @@ service cloud.firestore {
       (!('audience' in data) || (data.audience is string && data.audience in ['teacher', 'parent'])) &&
       data.isOpen is bool &&
       (!('allowLeaveReport' in data) || data.allowLeaveReport is bool) &&
+      (!('announceBeforeDays' in data) || (data.announceBeforeDays is int && data.announceBeforeDays >= 0 && data.announceBeforeDays <= 30)) &&
       (!('checkinStartAt' in data) || data.checkinStartAt == null || data.checkinStartAt is timestamp) &&
       (!('checkinEndAt' in data) || data.checkinEndAt == null || data.checkinEndAt is timestamp) &&
       (
@@ -590,6 +592,51 @@ service cloud.firestore {
       data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
       data.createdByUid is string && isValidId(data.createdByUid) &&
       data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMeetingAnnouncement(data) {
+      return data.keys().hasAll([
+        'meetingId',
+        'title',
+        'meetingDate',
+        'academicYear',
+        'location',
+        'isOpen',
+        'announceBeforeDays',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'meetingId',
+        'title',
+        'meetingDate',
+        'academicYear',
+        'location',
+        'isOpen',
+        'announceBeforeDays',
+        'checkinStartAt',
+        'checkinEndAt',
+        'siteOwnerUid',
+        'updatedByUid',
+        'updatedAt'
+      ]) &&
+      data.meetingId is string && isValidId(data.meetingId) && data.meetingId.size() <= 90 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+      data.meetingDate is string && data.meetingDate.size() >= 4 && data.meetingDate.size() <= 40 &&
+      data.academicYear is string && data.academicYear.size() >= 1 && data.academicYear.size() <= 40 &&
+      data.location is string && data.location.size() <= 160 &&
+      data.isOpen is bool &&
+      data.announceBeforeDays is int && data.announceBeforeDays >= 0 && data.announceBeforeDays <= 30 &&
+      (!('checkinStartAt' in data) || data.checkinStartAt == null || data.checkinStartAt is timestamp) &&
+      (!('checkinEndAt' in data) || data.checkinEndAt == null || data.checkinEndAt is timestamp) &&
+      (
+        !('checkinStartAt' in data) || data.checkinStartAt == null ||
+        !('checkinEndAt' in data) || data.checkinEndAt == null ||
+        data.checkinEndAt > data.checkinStartAt
+      ) &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
       data.updatedAt is timestamp;
     }
 
@@ -942,8 +989,44 @@ service cloud.firestore {
           'audience',
           'isOpen',
           'allowLeaveReport',
+          'announceBeforeDays',
           'checkinStartAt',
           'checkinEndAt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(meetingId);
+    }
+
+    match /meetingAnnouncements/{meetingId} {
+      // PII-free public homepage meeting time announcements: open notices readable regardless of login state; zero roster or agenda secrets
+      allow get: if isValidId(meetingId) && (isAdmin() || existing().isOpen == true);
+      allow list: if isAdmin() || resource.data.isOpen == true;
+
+      allow create: if isAdmin() &&
+        isValidId(meetingId) &&
+        isValidMeetingAnnouncement(incoming()) &&
+        incoming().meetingId == meetingId &&
+        exists(/databases/$(database)/documents/meetings/$(meetingId)) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(meetingId) &&
+        isValidMeetingAnnouncement(incoming()) &&
+        incoming().meetingId == existing().meetingId &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'meetingDate',
+          'academicYear',
+          'location',
+          'isOpen',
+          'announceBeforeDays',
+          'checkinStartAt',
+          'checkinEndAt',
+          'updatedByUid',
           'updatedAt'
         ]);
 
@@ -1042,6 +1125,7 @@ service cloud.firestore {
           'audience',
           'isOpen',
           'allowLeaveReport',
+          'announceBeforeDays',
           'checkinStartAt',
           'checkinEndAt',
           'updatedAt'
@@ -1429,8 +1513,58 @@ service cloud.firestore {
             'audience',
             'isOpen',
             'allowLeaveReport',
+            'announceBeforeDays',
             'checkinStartAt',
             'checkinEndAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /meetingAnnouncements/{meetingId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(meetingId) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          (isTenantSiteActive(siteSlug) && existing().isOpen == true)
+        );
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          (isTenantSiteActive(siteSlug) && resource.data.isOpen == true)
+        );
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingAnnouncement(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().meetingId == meetingId &&
+          exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(meetingId)) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(meetingId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidMeetingAnnouncement(incoming()) &&
+          incoming().meetingId == existing().meetingId &&
+          (!('siteOwnerUid' in existing()) || incoming().siteOwnerUid == existing().siteOwnerUid) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'meetingDate',
+            'academicYear',
+            'location',
+            'isOpen',
+            'announceBeforeDays',
+            'checkinStartAt',
+            'checkinEndAt',
+            'updatedByUid',
             'updatedAt'
           ]);
 
@@ -1556,6 +1690,7 @@ service cloud.firestore {
             'audience',
             'isOpen',
             'allowLeaveReport',
+            'announceBeforeDays',
             'checkinStartAt',
             'checkinEndAt',
             'updatedAt'

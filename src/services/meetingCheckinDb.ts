@@ -26,6 +26,7 @@ import {
 } from './firestoreSync';
 
 const MEETINGS_COLLECTION = 'meetings';
+const MEETING_ANNOUNCEMENTS_COLLECTION = 'meetingAnnouncements';
 const MEETING_ROSTERS_COLLECTION = 'meetingRosters';
 const TEACHER_ROSTER_PRESETS_COLLECTION = 'teacherRosterPresets';
 const DEFAULT_TEACHER_ROSTER_PRESET_ID = 'default';
@@ -33,6 +34,14 @@ const MAX_TEACHER_ROSTER_SIZE = 100;
 const PARENT_MEETINGS_COLLECTION = 'parentMeetings';
 const CHECKINS_COLLECTION = 'meetingCheckins';
 const PARENT_CHECKINS_COLLECTION = 'parentCheckins';
+const MAX_ANNOUNCE_BEFORE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function normalizeAnnounceBeforeDays(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
+  const rounded = Math.round(raw);
+  return Math.max(0, Math.min(MAX_ANNOUNCE_BEFORE_DAYS, rounded));
+}
 
 export interface PresetTeacherEntry {
   raw: string;
@@ -266,12 +275,84 @@ export interface MeetingSession {
   audience: MeetingAudience;
   isOpen: boolean;
   allowLeaveReport: boolean;
+  announceBeforeDays: number;
   checkinStartAtMs: number | null;
   checkinEndAtMs: number | null;
   createdByName: string;
   createdByUid: string;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface MeetingAnnouncement {
+  meetingId: string;
+  title: string;
+  meetingDate: string;
+  academicYear: string;
+  location: string;
+  isOpen: boolean;
+  announceBeforeDays: number;
+  checkinStartAtMs: number | null;
+  checkinEndAtMs: number | null;
+  updatedAtMs: number;
+}
+
+export interface MeetingAnnouncementWindowState {
+  isAnnounced: boolean;
+  phase: 'open' | 'upcoming' | 'hidden';
+  announceStartMs: number | null;
+  openStartMs: number | null;
+}
+
+export function getMeetingAnnouncementWindowState(
+  item: {
+    isOpen: boolean;
+    announceBeforeDays?: number | null;
+    checkinStartAtMs: number | null;
+    checkinEndAtMs: number | null;
+  },
+  nowMs = Date.now(),
+): MeetingAnnouncementWindowState {
+  if (!item.isOpen) {
+    return {
+      isAnnounced: false,
+      phase: 'hidden',
+      announceStartMs: null,
+      openStartMs: item.checkinStartAtMs,
+    };
+  }
+  if (item.checkinEndAtMs !== null && nowMs > item.checkinEndAtMs) {
+    return {
+      isAnnounced: false,
+      phase: 'hidden',
+      announceStartMs: null,
+      openStartMs: item.checkinStartAtMs,
+    };
+  }
+  if (item.checkinStartAtMs === null || nowMs >= item.checkinStartAtMs) {
+    return {
+      isAnnounced: true,
+      phase: 'open',
+      announceStartMs: null,
+      openStartMs: item.checkinStartAtMs,
+    };
+  }
+  const days = normalizeAnnounceBeforeDays(item.announceBeforeDays ?? 0);
+  const announceStartMs = item.checkinStartAtMs - days * DAY_MS;
+  if (days > 0 && nowMs >= announceStartMs) {
+    return {
+      isAnnounced: true,
+      phase: 'upcoming',
+      announceStartMs,
+      openStartMs: item.checkinStartAtMs,
+    };
+  }
+  return {
+    isAnnounced: false,
+    phase: 'hidden',
+    announceStartMs,
+    openStartMs: item.checkinStartAtMs,
+  };
 }
 
 export type SignatureStorageType = 'firestore' | 'drive' | 'sheet';
@@ -390,6 +471,7 @@ export interface CreateMeetingSessionInput {
   audience?: MeetingAudience;
   isOpen: boolean;
   allowLeaveReport?: boolean;
+  announceBeforeDays?: number;
   checkinStartAtMs?: number | null;
   checkinEndAtMs?: number | null;
   presetTeachers?: string[];
@@ -667,11 +749,30 @@ function mapDocToMeetingSession(
     audience: rawAudience,
     isOpen: Boolean(d.isOpen),
     allowLeaveReport: d.allowLeaveReport === false ? false : true,
+    announceBeforeDays: normalizeAnnounceBeforeDays(d.announceBeforeDays),
     checkinStartAtMs: toOptionalTimestampMs(d.checkinStartAt),
     checkinEndAtMs: toOptionalTimestampMs(d.checkinEndAt),
     createdByName: String(d.createdByName ?? '領域召集教師'),
     createdByUid: String(d.createdByUid ?? ''),
     createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
+function mapDocToMeetingAnnouncement(
+  id: string,
+  d: Record<string, unknown>,
+): MeetingAnnouncement {
+  return {
+    meetingId: String(d.meetingId ?? id).trim() || id,
+    title: String(d.title ?? ''),
+    meetingDate: String(d.meetingDate ?? ''),
+    academicYear: String(d.academicYear ?? ''),
+    location: String(d.location ?? ''),
+    isOpen: Boolean(d.isOpen),
+    announceBeforeDays: normalizeAnnounceBeforeDays(d.announceBeforeDays),
+    checkinStartAtMs: toOptionalTimestampMs(d.checkinStartAt),
+    checkinEndAtMs: toOptionalTimestampMs(d.checkinEndAt),
     updatedAtMs: toTimestampMs(d.updatedAt),
   };
 }
@@ -756,6 +857,125 @@ export function subscribeMeetings(
       }
     },
   );
+}
+
+/**
+ * Public PII-free subscription to homepage meeting time announcements (works regardless of login state).
+ * Only reads open meetingAnnouncements docs containing schedule metadata (zero agenda, Meet URL, or roster PII).
+ */
+export function subscribeMeetingAnnouncements(
+  onUpdate: (announcements: MeetingAnnouncement[]) => void,
+  onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
+): Unsubscribe {
+  const announcementsPath = resolveMeetingPath(
+    MEETING_ANNOUNCEMENTS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const q = query(
+    collection(db, announcementsPath),
+    where('isOpen', '==', true),
+    limit(50),
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((snap) =>
+        mapDocToMeetingAnnouncement(
+          snap.id,
+          snap.data() as Record<string, unknown>,
+        ),
+      );
+      items.sort(
+        (a, b) =>
+          b.meetingDate.localeCompare(a.meetingDate) || b.updatedAtMs - a.updatedAtMs,
+      );
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, announcementsPath);
+      } catch (wrapped) {
+        onError?.(
+          formatFriendlyMeetingError(wrapped, '讀取首頁會議公告失敗。'),
+        );
+      }
+    },
+  );
+}
+
+export async function syncMeetingAnnouncementFromSession(
+  session: Pick<
+    MeetingSession,
+    | 'id'
+    | 'title'
+    | 'meetingDate'
+    | 'academicYear'
+    | 'location'
+    | 'audience'
+    | 'isOpen'
+    | 'announceBeforeDays'
+    | 'checkinStartAtMs'
+    | 'checkinEndAtMs'
+  >,
+  scope?: MeetingTenantScope,
+): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || session.audience === 'parent') return;
+  const safeMeetingId = session.id.trim().slice(0, 90);
+  if (!safeMeetingId) return;
+
+  const announcementsPath = resolveMeetingPath(
+    MEETING_ANNOUNCEMENTS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const docPath = `${announcementsPath}/${safeMeetingId}`;
+  const announcementRef = doc(db, announcementsPath, safeMeetingId);
+  const startMs =
+    typeof session.checkinStartAtMs === 'number' &&
+    Number.isFinite(session.checkinStartAtMs)
+      ? session.checkinStartAtMs
+      : null;
+  const endMs =
+    typeof session.checkinEndAtMs === 'number' &&
+    Number.isFinite(session.checkinEndAtMs)
+      ? session.checkinEndAtMs
+      : null;
+
+  try {
+    const existingSnap = await getDoc(announcementRef);
+    const commonFields = {
+      title: truncateChars(session.title, 160) || '教師社群會議',
+      meetingDate: truncateChars(session.meetingDate, 40) || '2026-01-01',
+      academicYear: truncateChars(session.academicYear || '114 學年度', 40),
+      location: truncateChars(session.location, 160),
+      isOpen: Boolean(session.isOpen),
+      announceBeforeDays: normalizeAnnounceBeforeDays(session.announceBeforeDays),
+      checkinStartAt: startMs !== null ? Timestamp.fromMillis(startMs) : null,
+      checkinEndAt: endMs !== null ? Timestamp.fromMillis(endMs) : null,
+      updatedByUid: currentUser.uid.slice(0, 128),
+      updatedAt: serverTimestamp(),
+    };
+    if (existingSnap.exists()) {
+      await updateDoc(announcementRef, commonFields);
+    } else {
+      const payload: Record<string, unknown> = {
+        meetingId: safeMeetingId,
+        ...commonFields,
+      };
+      if (scope?.siteSlug && scope?.siteOwnerUid) {
+        payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+      }
+      await setDoc(announcementRef, payload);
+    }
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(wrapped, '同步首頁會議公告失敗。');
+    }
+  }
 }
 
 export function subscribeMeetingRosters(
@@ -1301,6 +1521,10 @@ export async function createMeetingSession(
       safeAudience === 'teacher'
         ? input.allowLeaveReport !== false
         : false,
+    announceBeforeDays:
+      safeAudience === 'teacher'
+        ? normalizeAnnounceBeforeDays(input.announceBeforeDays ?? 0)
+        : 0,
     checkinStartAt: startMs !== null ? Timestamp.fromMillis(startMs) : null,
     checkinEndAt: endMs !== null ? Timestamp.fromMillis(endMs) : null,
     createdByName: safeCreatorName,
@@ -1311,14 +1535,29 @@ export async function createMeetingSession(
 
   try {
     await setDoc(doc(db, targetCollection, id), payload);
-    if (
-      safeAudience === 'teacher' &&
-      input.presetTeachers &&
-      input.presetTeachers.length > 0
-    ) {
-      const cleanTeachers = normalizePresetTeachersList(input.presetTeachers);
-      if (cleanTeachers.length > 0) {
-        await saveMeetingRoster(id, cleanTeachers, scope);
+    if (safeAudience === 'teacher') {
+      await syncMeetingAnnouncementFromSession(
+        {
+          id,
+          title: safeTitle,
+          meetingDate: safeDate,
+          academicYear: safeYear,
+          location: safeLocation,
+          audience: safeAudience,
+          isOpen: Boolean(input.isOpen),
+          announceBeforeDays: normalizeAnnounceBeforeDays(
+            input.announceBeforeDays ?? 0,
+          ),
+          checkinStartAtMs: startMs,
+          checkinEndAtMs: endMs,
+        },
+        scope,
+      );
+      if (input.presetTeachers && input.presetTeachers.length > 0) {
+        const cleanTeachers = normalizePresetTeachersList(input.presetTeachers);
+        if (cleanTeachers.length > 0) {
+          await saveMeetingRoster(id, cleanTeachers, scope);
+        }
       }
     }
     return id;
@@ -1406,6 +1645,11 @@ export async function updateMeetingSession(
   if (updates.allowLeaveReport !== undefined) {
     sanitized.allowLeaveReport = Boolean(updates.allowLeaveReport);
   }
+  if (updates.announceBeforeDays !== undefined) {
+    sanitized.announceBeforeDays = normalizeAnnounceBeforeDays(
+      updates.announceBeforeDays,
+    );
+  }
 
   if (
     updates.checkinStartAtMs !== undefined ||
@@ -1441,7 +1685,20 @@ export async function updateMeetingSession(
   );
   const docPath = `${targetCollection}/${meetingId}`;
   try {
-    await updateDoc(doc(db, targetCollection, meetingId), sanitized);
+    const targetRef = doc(db, targetCollection, meetingId);
+    await updateDoc(targetRef, sanitized);
+    if (targetCollection.endsWith(MEETINGS_COLLECTION)) {
+      const latestSnap = await getDoc(targetRef);
+      if (latestSnap.exists()) {
+        const mapped = mapDocToMeetingSession(
+          latestSnap.id,
+          latestSnap.data() as Record<string, unknown>,
+        );
+        if (mapped.audience !== 'parent') {
+          await syncMeetingAnnouncementFromSession(mapped, scope);
+        }
+      }
+    }
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.UPDATE, docPath);
@@ -1487,6 +1744,10 @@ export async function deleteMeetingSession(
     scope?.siteSlug,
   );
   const meetingsPath = resolveMeetingPath(MEETINGS_COLLECTION, scope?.siteSlug);
+  const announcementsPath = resolveMeetingPath(
+    MEETING_ANNOUNCEMENTS_COLLECTION,
+    scope?.siteSlug,
+  );
   const rostersPath = resolveMeetingPath(
     MEETING_ROSTERS_COLLECTION,
     scope?.siteSlug,
@@ -1520,14 +1781,21 @@ export async function deleteMeetingSession(
             where('meetingId', '==', safeMeetingId),
           );
 
-    const [teacherSnap, parentSnap, dedicatedSnap, legacySnap, rosterSnap] =
-      await Promise.all([
-        getDocs(teacherCheckinQuery),
-        getDocs(parentCheckinQuery),
-        getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
-        getDoc(doc(db, meetingsPath, safeMeetingId)),
-        getDoc(doc(db, rostersPath, safeMeetingId)),
-      ]);
+    const [
+      teacherSnap,
+      parentSnap,
+      dedicatedSnap,
+      legacySnap,
+      rosterSnap,
+      announcementSnap,
+    ] = await Promise.all([
+      getDocs(teacherCheckinQuery),
+      getDocs(parentCheckinQuery),
+      getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
+      getDoc(doc(db, meetingsPath, safeMeetingId)),
+      getDoc(doc(db, rostersPath, safeMeetingId)),
+      getDoc(doc(db, announcementsPath, safeMeetingId)),
+    ]);
     const token = getAccessToken();
     if (token) {
       for (const snap of [...teacherSnap.docs, ...parentSnap.docs]) {
@@ -1550,6 +1818,9 @@ export async function deleteMeetingSession(
     }
     if (rosterSnap.exists()) {
       refsToDelete.push(rosterSnap.ref);
+    }
+    if (announcementSnap.exists()) {
+      refsToDelete.push(announcementSnap.ref);
     }
     await batchDeleteDocumentRefs(refsToDelete);
   } catch (error) {

@@ -59,6 +59,7 @@ import {
   MeetingSession,
   MeetingTenantScope,
   migrateLegacyParentMeetingsForAdmin,
+  normalizeAnnounceBeforeDays,
   normalizePresetTeachersList,
   normalizeTeacherAttendanceStatus,
   ParentCheckin,
@@ -236,6 +237,28 @@ function parseDateTimeLocalValue(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function parseMeetingDateLabelToMs(raw: string): number | null {
+  const cleaned = raw.trim();
+  if (!cleaned) return null;
+  const normalized = cleaned
+    .replace(/\//g, '-')
+    .replace(/\s+/, 'T');
+  const match = normalized.match(/^(\d{4}-\d{1,2}-\d{1,2})(?:T(\d{1,2}:\d{2}))?/);
+  if (!match) return null;
+  const [, datePart, timePart] = match;
+  const [y, m, d] = datePart.split('-').map((n) => n.padStart(2, '0'));
+  const hhmm = timePart
+    ? timePart
+        .split(':')
+        .map((n) => n.padStart(2, '0'))
+        .join(':')
+    : '09:00';
+  const parsed = new Date(`${y}-${m}-${d}T${hhmm}`).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+const ANNOUNCE_DAYS_PRESETS = [0, 1, 2, 3, 5, 7] as const;
+
 export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   isOpen,
   initialLinkedPostSlug,
@@ -357,6 +380,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [linkedPostSearch, setLinkedPostSearch] = useState('');
   const [newIsOpen, setNewIsOpen] = useState(true);
   const [newAllowLeaveReport, setNewAllowLeaveReport] = useState(true);
+  const [newAnnounceBeforeDays, setNewAnnounceBeforeDays] = useState(3);
   const [newCheckinStartLocal, setNewCheckinStartLocal] = useState('');
   const [newCheckinEndLocal, setNewCheckinEndLocal] = useState('');
   const [isCreatingSession, setIsCreatingSession] = useState(false);
@@ -407,6 +431,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [editStartLocal, setEditStartLocal] = useState('');
   const [editEndLocal, setEditEndLocal] = useState('');
   const [editAllowLeaveReport, setEditAllowLeaveReport] = useState(true);
+  const [editAnnounceBeforeDays, setEditAnnounceBeforeDays] = useState(0);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [confirmDeleteMeetingId, setConfirmDeleteMeetingId] = useState<
     string | null
@@ -1721,6 +1746,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           audience,
           isOpen: newIsOpen,
           allowLeaveReport: audience === 'teacher' ? newAllowLeaveReport : false,
+          announceBeforeDays:
+            audience === 'teacher'
+              ? normalizeAnnounceBeforeDays(newAnnounceBeforeDays)
+              : 0,
           checkinStartAtMs: startMs,
           checkinEndAtMs: endMs,
           presetTeachers: effectivePresetTeachers,
@@ -1733,6 +1762,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setNewLinkedSlug('');
       setNewCheckinStartLocal('');
       setNewCheckinEndLocal('');
+      setNewAnnounceBeforeDays(3);
       setNewPresetTeachers([]);
       setNewPresetTeacherInput('');
       setQuickRosterName('');
@@ -1871,6 +1901,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           isOpen: true,
           allowLeaveReport:
             meeting.audience === 'parent' ? false : editAllowLeaveReport,
+          announceBeforeDays:
+            meeting.audience === 'parent'
+              ? 0
+              : normalizeAnnounceBeforeDays(editAnnounceBeforeDays),
           checkinStartAtMs: startMs,
           checkinEndAtMs: endMs,
         },
@@ -1880,7 +1914,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setEditingScheduleMeetingId(null);
       setStatusBanner(
         startMs !== null || endMs !== null
-          ? `已更新「${meeting.title}」的開放簽名時段與請假設定。`
+          ? `已更新「${meeting.title}」的開放簽名時段、首頁公告天數與請假設定。`
           : `已更新「${meeting.title}」設定（不限時段開放簽名${
               meeting.audience !== 'parent'
                 ? editAllowLeaveReport
@@ -2578,6 +2612,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 );
                 setEditEndLocal(toDateTimeLocalValue(meeting.checkinEndAtMs));
                 setEditAllowLeaveReport(meeting.allowLeaveReport !== false);
+                setEditAnnounceBeforeDays(
+                  normalizeAnnounceBeforeDays(meeting.announceBeforeDays),
+                );
               }
             }}
             className={`px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 ${
@@ -2650,6 +2687,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             </span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {meeting.audience !== 'parent' &&
+              parseMeetingDateLabelToMs(meeting.meetingDate) !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mtMs = parseMeetingDateLabelToMs(meeting.meetingDate);
+                    if (mtMs !== null) {
+                      setEditStartLocal(toDateTimeLocalValue(mtMs));
+                      setEditEndLocal(
+                        toDateTimeLocalValue(mtMs + 2 * 60 * 60 * 1000),
+                      );
+                    }
+                  }}
+                  className="px-2 py-1 bg-white border border-[#1E3A8A]/35 text-[#1E3A8A] rounded-md hover:bg-[#1E3A8A]/5 font-medium"
+                >
+                  依會議時間開放簽名
+                </button>
+              )}
             <button
               type="button"
               onClick={() => {
@@ -2700,6 +2755,61 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             />
           </div>
         </div>
+
+        {meeting.audience !== 'parent' && (() => {
+          const parsedStartMs = parseDateTimeLocalValue(editStartLocal);
+          const safeDays = normalizeAnnounceBeforeDays(editAnnounceBeforeDays);
+          const announceStartMs =
+            parsedStartMs !== null ? parsedStartMs - safeDays * 86_400_000 : null;
+          return (
+            <div className="bg-white border border-stone-200 rounded-lg p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold text-[#1E3A8A]">
+                  首頁提前公告會議時間（不管是否登入皆於首頁公告）
+                </label>
+                <div className="inline-flex items-center gap-1.5 text-xs">
+                  <span className="text-[11px] text-stone-600">簽到前</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={safeDays}
+                    onChange={(e) =>
+                      setEditAnnounceBeforeDays(
+                        normalizeAnnounceBeforeDays(Number(e.target.value)),
+                      )
+                    }
+                    className="w-14 h-7 px-2 text-xs font-mono-tabular text-center bg-[#FBF9F5] border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                  <span className="text-[11px] text-stone-600">天起公告</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {ANNOUNCE_DAYS_PRESETS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setEditAnnounceBeforeDays(d)}
+                    className={`px-2 py-1 rounded-md border transition-colors ${
+                      safeDays === d
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
+                        : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                    }`}
+                  >
+                    {d === 0 ? '不提前 (0 天)' : `前 ${d} 天`}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-stone-500 leading-relaxed">
+                {parsedStartMs === null
+                  ? '目前未設定延後開放簽名時間，啟用後將立即於首頁公開公告會議時間；點入登入後僅受邀名單顯示會議與簽到。'
+                  : safeDays > 0 && announceStartMs !== null
+                    ? `首頁將自 ${formatDateTime(announceStartMs)} 起公告會議時間（簽到開放前 ${safeDays} 天）；點入登入後有在名單內會顯示會議，未收到開會通知則顯示沒有。`
+                    : `不提前公告；將自簽名開放時間（${formatDateTime(parsedStartMs)}）起才於首頁顯示公告。`}
+              </p>
+            </div>
+          );
+        })()}
 
         {meeting.audience !== 'parent' && (
           <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer pt-1">
@@ -2772,21 +2882,25 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     );
 
     return (
-      <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A]">
-              <Users className="w-3.5 h-3.5 shrink-0" />
-              <span>{title}</span>
-              <span className="px-1.5 py-0.5 text-[11px] font-mono-tabular bg-[#1E3A8A]/10 text-[#1E3A8A] rounded">
+      <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0 max-w-full overflow-hidden">
+        <div className="flex flex-col gap-2 min-w-0">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="flex items-start gap-1.5 min-w-0 flex-1 text-xs font-semibold text-[#1E3A8A]">
+                <Users className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0 leading-snug">
+                  {title}
+                </span>
+              </div>
+              <span className="px-1.5 py-0.5 text-[11px] font-mono-tabular font-semibold bg-[#1E3A8A]/10 text-[#1E3A8A] rounded whitespace-nowrap shrink-0">
                 {teachers.length} 項
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 leading-relaxed">
+            <p className="text-[11px] text-stone-500 leading-relaxed break-words">
               {subtitle}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+          <div className="w-full min-w-0 max-w-full flex flex-wrap items-center gap-1.5 text-[11px]">
             {!hasAllXimenWildcard && (
               <button
                 type="button"
@@ -2798,7 +2912,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     ]),
                   )
                 }
-                className="px-2.5 py-1 bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium rounded-md hover:bg-emerald-100"
+                className="px-2.5 py-1 bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium rounded-md hover:bg-emerald-100 whitespace-nowrap"
               >
                 + 開放全體西門教師
               </button>
@@ -2813,7 +2927,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   ),
                 )
               }
-              className="px-2.5 py-1 bg-white border border-[#1E3A8A]/30 text-[#1E3A8A] font-medium rounded-md hover:bg-[#1E3A8A]/5 disabled:opacity-50"
+              className="px-2.5 py-1 bg-white border border-[#1E3A8A]/30 text-[#1E3A8A] font-medium rounded-md hover:bg-[#1E3A8A]/5 disabled:opacity-50 whitespace-nowrap"
             >
               {isLoadingDefaultPreset ? '載入中...' : '載入常用教師名單'}
             </button>
@@ -2852,7 +2966,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 }
                 void handleSaveAsDefaultRosterTemplate(combined);
               }}
-              className="px-2.5 py-1 bg-white border border-stone-300 text-stone-700 font-medium rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-45"
+              className="px-2.5 py-1 bg-white border border-stone-300 text-stone-700 font-medium rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-45 whitespace-nowrap"
             >
               {isSavingDefaultPreset ? '儲存範本中...' : '存為常用範本'}
             </button>
@@ -2860,7 +2974,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTeachers([])}
-                className="px-2 py-1 bg-white border border-stone-300 text-stone-500 rounded-md hover:text-red-700 hover:border-red-300"
+                className="px-2 py-1 bg-white border border-stone-300 text-stone-500 rounded-md hover:text-red-700 hover:border-red-300 whitespace-nowrap"
               >
                 清空
               </button>
@@ -2869,7 +2983,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         </div>
 
         {/* Single-teacher structured input (Name + Google Email + Role) */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 min-w-0">
           <input
             type="text"
             maxLength={30}
@@ -2882,7 +2996,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               }
             }}
             placeholder="教師姓名（例：王小明）"
-            className="sm:col-span-3 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            className="w-full min-w-0 max-w-full sm:col-span-3 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <input
             type="text"
@@ -2895,8 +3009,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitQuickEntry();
               }
             }}
-            placeholder="Google 信箱（建議填入，例：ming@hmes.tp.edu.tw）"
-            className="sm:col-span-5 h-9 px-2.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            placeholder="Google 信箱（例：ming@hmes.tp.edu.tw）"
+            className="w-full min-w-0 max-w-full sm:col-span-5 h-9 px-2.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <input
             type="text"
@@ -2910,20 +3024,20 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               }
             }}
             placeholder="職務 / 年段（選填）"
-            className="sm:col-span-2 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            className="w-full min-w-0 max-w-full sm:col-span-2 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <button
             type="button"
             disabled={!quickRosterName.trim() && !quickRosterEmail.trim()}
             onClick={commitQuickEntry}
-            className="sm:col-span-2 h-9 px-3 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1"
+            className="w-full sm:w-auto sm:col-span-2 h-9 px-3 text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>加入</span>
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col sm:flex-row gap-2 min-w-0 max-w-full">
           <textarea
             rows={2}
             value={inputText}
@@ -2934,29 +3048,29 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitInputTokens();
               }
             }}
-            placeholder="或批次貼上多筆名單（換行、頓號或逗號分隔；支援「姓名｜Email」、「姓名｜職務｜Email」或「姓名」，例：王小明｜ming@hmes.tp.edu.tw）"
-            className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            placeholder="或批次貼上多筆名單（換行、頓號或逗號分隔；支援「姓名｜Email」、「姓名｜職務｜Email」或「姓名」）"
+            className="w-full flex-1 min-w-0 max-w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <button
             type="button"
             disabled={!inputText.trim()}
             onClick={commitInputTokens}
-            className="px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 hover:bg-[#1E3A8A]/5 disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 self-start sm:self-stretch"
+            className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 hover:bg-[#1E3A8A]/5 disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 sm:self-stretch whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>批次匯入</span>
           </button>
         </div>
 
         {teachers.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
+          <div className="flex flex-wrap gap-1.5 pt-0.5 min-w-0 max-w-full">
             {teachers.map((entry) => {
               const parsed = parsePresetTeacherEntry(entry);
               const isWildcard = isWildcardPresetTeacherEntry(parsed);
               return (
                 <span
                   key={entry}
-                  className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs border rounded-lg ${
+                  className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 max-w-full pl-2.5 pr-1.5 py-1 text-xs border rounded-lg ${
                     isWildcard
                       ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
                       : 'bg-white border-stone-300 text-stone-800'
@@ -2971,7 +3085,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     </span>
                   )}
                   {parsed.email && (
-                    <span className="text-[11px] font-mono-tabular text-[#1E3A8A]">
+                    <span className="text-[11px] font-mono-tabular text-[#1E3A8A] break-all min-w-0">
                       {parsed.email}
                     </span>
                   )}
@@ -2980,7 +3094,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     onClick={() =>
                       setTeachers((prev) => prev.filter((item) => item !== entry))
                     }
-                    className="p-0.5 text-stone-400 hover:text-red-600 rounded"
+                    className="p-0.5 text-stone-400 hover:text-red-600 rounded shrink-0"
                     aria-label={`移除 ${parsed.name}`}
                   >
                     <X className="w-3 h-3" />
@@ -4271,10 +4385,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
               <div className="space-y-1.5">
                 <h3 className="font-editorial text-xl font-bold text-stone-950">
-                  教師會議簽到登入
+                  教師會議與開會通知查詢登入
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                  請登入任一已驗證的 Google 帳號（Gmail 或學校信箱皆可），登入後即可直接手寫簽名完成報到。
+                  請登入您的 Google 帳號，系統將自動核對您是否於本次「開會通知名單」內；有收到開會通知者會顯示會議與簽到，未收到通知者則顯示沒有。
                 </p>
               </div>
 
@@ -4581,13 +4695,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     ) && (
                       <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed">
                         您目前登入的帳號（{user?.email}
-                        ）不在指定場次的參與教師名單中，僅顯示您獲授權參與的其他會議場次。
+                        ）未收到該公告場次的開會通知，以下僅顯示您有收到開會通知的會議場次。
                       </div>
                     )}
 
                   {isLoadingMeetings || (!isTeacherAdmin && !hasLoadedRosters) ? (
                     <div className="bg-white border border-stone-200 rounded-xl p-8 text-center text-sm text-stone-500">
-                      正在載入教師社群會議場次與授權名單...
+                      正在核對開會通知與會議名單...
                     </div>
                   ) : displayedTeacherMeetings.length === 0 ? (
                     <div className="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-3">
@@ -4597,12 +4711,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           ? '目前沒有開放簽名中的教師會議'
                           : isTeacherAdmin
                             ? '尚未建立任何教師社群會議場次'
-                            : '目前沒有您獲授權參與的會議簽到場次'}
+                            : '目前沒有您收到的開會通知'}
                       </h3>
                       <p className="text-xs sm:text-sm text-stone-600 max-w-md mx-auto leading-relaxed">
                         {isTeacherAdmin
                           ? '您是授權管理教師，可點擊上方「建立新教師會議」新增本次領域共備或研習場次。'
-                          : `目前帳號（${user?.email || '未指定信箱'}）尚未被列入任何會議的參與教師名單。若需簽到，請聯繫管理教師將您的姓名或信箱加入會議名單，或切換為對應的教師帳號登入。`}
+                          : `目前帳號（${user?.email || '未指定信箱'}）沒有收到任何開會通知（未列入目前會議的與會通知名單中）。若您應參與本次會議，請聯繫管理教師補登名單，或切換為對應的教師帳號登入。`}
                       </p>
                       {isTeacherAdmin ? (
                         <button
@@ -4649,7 +4763,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         return (
                           <article
                             key={meeting.id}
-                            className="bg-white border border-stone-200 rounded-xl p-4 sm:p-5 space-y-4"
+                            className="bg-white border border-stone-200 rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden"
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="space-y-1.5 min-w-0">
@@ -4684,19 +4798,29 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     {meeting.meetingDate}
                                   </span>
                                   {isTeacherAdmin && (
-                                    <span
-                                      className={`px-2 py-0.5 text-[11px] font-medium rounded-md border ${
-                                        (meetingRostersById[meeting.id] || [])
+                                    <>
+                                      <span
+                                        className={`px-2 py-0.5 text-[11px] font-medium rounded-md border ${
+                                          (meetingRostersById[meeting.id] || [])
+                                            .length > 0
+                                            ? 'bg-[#1E3A8A]/6 text-[#1E3A8A] border-[#1E3A8A]/20'
+                                            : 'bg-amber-50 text-amber-900 border-amber-200'
+                                        }`}
+                                      >
+                                        {(meetingRostersById[meeting.id] || [])
                                           .length > 0
-                                          ? 'bg-[#1E3A8A]/6 text-[#1E3A8A] border-[#1E3A8A]/20'
-                                          : 'bg-amber-50 text-amber-900 border-amber-200'
-                                      }`}
-                                    >
-                                      {(meetingRostersById[meeting.id] || [])
-                                        .length > 0
-                                        ? `限名單內教師可見 (${(meetingRostersById[meeting.id] || []).length})`
-                                        : '尚未設定名單 · 僅管理教師可見'}
-                                    </span>
+                                          ? `開會通知名單 (${(meetingRostersById[meeting.id] || []).length})`
+                                          : '尚未設定通知名單 · 僅管理教師可見'}
+                                      </span>
+                                      {meeting.isOpen && (
+                                        <span className="px-2 py-0.5 text-[11px] font-medium rounded-md border bg-stone-50 text-stone-700 border-stone-200">
+                                          {meeting.announceBeforeDays > 0 &&
+                                          meeting.checkinStartAtMs !== null
+                                            ? `簽到前 ${meeting.announceBeforeDays} 天公告首頁`
+                                            : '首頁同步公告會議時間'}
+                                        </span>
+                                      )}
+                                    </>
                                   )}
                                 </div>
 
@@ -5781,7 +5905,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     </div>
 
                                     {isEditingThisRoster && (
-                                      <div className="space-y-2.5 bg-white border border-[#1E3A8A]/25 rounded-xl p-3.5">
+                                      <div className="space-y-2.5 bg-white border border-[#1E3A8A]/25 rounded-xl p-2.5 sm:p-3.5 min-w-0 max-w-full overflow-hidden">
                                         {renderPresetRosterEditorBody({
                                           teachers: editRosterDraft,
                                           setTeachers: setEditRosterDraft,
@@ -7095,9 +7219,28 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A]">
                           <Clock className="w-3.5 h-3.5" />
-                          <span>開放手寫簽名時段設定（選填，留白代表不限時段）</span>
+                          <span>開放簽名時段與首頁提前公告設定</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {parseMeetingDateLabelToMs(newDate) !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const mtMs = parseMeetingDateLabelToMs(newDate);
+                                if (mtMs !== null) {
+                                  setNewCheckinStartLocal(
+                                    toDateTimeLocalValue(mtMs),
+                                  );
+                                  setNewCheckinEndLocal(
+                                    toDateTimeLocalValue(mtMs + 2 * 60 * 60 * 1000),
+                                  );
+                                }
+                              }}
+                              className="px-2 py-1 bg-white border border-[#1E3A8A]/35 text-[#1E3A8A] rounded-md hover:bg-[#1E3A8A]/5 font-medium"
+                            >
+                              依上方會議時間開放簽到
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -7133,7 +7276,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
                         <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
                           <label className="block text-xs font-medium text-stone-700">
-                            開放簽名開始時間
+                            開放簽名開始時間（留白＝立即開放）
                           </label>
                           <input
                             type="datetime-local"
@@ -7146,7 +7289,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         </div>
                         <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
                           <label className="block text-xs font-medium text-stone-700">
-                            簽名截止時間
+                            簽名截止時間（留白＝不限截止）
                           </label>
                           <input
                             type="datetime-local"
@@ -7158,6 +7301,72 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           />
                         </div>
                       </div>
+
+                      {(() => {
+                        const parsedStartMs =
+                          parseDateTimeLocalValue(newCheckinStartLocal);
+                        const safeDays = normalizeAnnounceBeforeDays(
+                          newAnnounceBeforeDays,
+                        );
+                        const announceStartMs =
+                          parsedStartMs !== null
+                            ? parsedStartMs - safeDays * 86_400_000
+                            : null;
+                        return (
+                          <div className="bg-white border border-stone-200 rounded-lg p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="text-xs font-semibold text-[#1E3A8A]">
+                                首頁提前公告會議時間（不管是否登入皆於首頁公告）
+                              </label>
+                              <div className="inline-flex items-center gap-1.5 text-xs">
+                                <span className="text-[11px] text-stone-600">
+                                  簽到前
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={30}
+                                  value={safeDays}
+                                  onChange={(e) =>
+                                    setNewAnnounceBeforeDays(
+                                      normalizeAnnounceBeforeDays(
+                                        Number(e.target.value),
+                                      ),
+                                    )
+                                  }
+                                  className="w-14 h-7 px-2 text-xs font-mono-tabular text-center bg-[#FBF9F5] border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                                />
+                                <span className="text-[11px] text-stone-600">
+                                  天起公告
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              {ANNOUNCE_DAYS_PRESETS.map((d) => (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  onClick={() => setNewAnnounceBeforeDays(d)}
+                                  className={`px-2.5 py-1 rounded-md border transition-colors ${
+                                    safeDays === d
+                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
+                                      : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                                  }`}
+                                >
+                                  {d === 0 ? '不提前 (0 天)' : `前 ${d} 天`}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="text-[11px] text-stone-500 leading-relaxed">
+                              {parsedStartMs === null
+                                ? '若需「先在首頁公告會議時間、到點才開放簽名」，請先填寫上方「開放簽名開始時間」（或點「依上方會議時間開放簽到」）；若留白則發布後即開放簽名並同步公告於首頁。'
+                                : safeDays > 0 && announceStartMs !== null
+                                  ? `首頁將自 ${formatDateTime(announceStartMs)} 起公開公告會議時間（簽到開放前 ${safeDays} 天）；點入登入後，有被設定開會通知的教師會顯示會議，未收到通知者會顯示沒有。`
+                                  : `不提前公告；將自簽名開放時間（${formatDateTime(parsedStartMs)}）起於首頁公告會議時間。`}
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">

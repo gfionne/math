@@ -390,6 +390,10 @@
           "type": "boolean",
           "description": "Optional flag (defaults to true when omitted) enabling teacher leave status reporting (公假/事假/病假/其他請假) and leave notes."
         },
+        "announceBeforeDays": {
+          "type": "integer",
+          "description": "Optional number of days (0 to 30) before checkinStartAt when the meeting schedule notice is publicly announced on the homepage."
+        },
         "checkinStartAt": {
           "type": "string",
           "format": "date-time",
@@ -1137,6 +1141,90 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "MeetingAnnouncement": {
+      "title": "MeetingAnnouncement",
+      "description": "PII-free public homepage meeting time announcement projection synced by admins/site owners from teacher meetings. Contains zero agenda notes, zero Meet URLs, and zero teacher roster or check-in PII so unauthenticated visitors can see announced meeting times before signing in to check their invitation status.",
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "type": "string",
+          "description": "Parent MeetingSession ID.",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Meeting title shown in homepage schedule notice.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "meetingDate": {
+          "type": "string",
+          "description": "Scheduled meeting date/time string.",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "academicYear": {
+          "type": "string",
+          "description": "Academic year label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "location": {
+          "type": "string",
+          "description": "Physical or online meeting venue label.",
+          "maxLength": 160
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "Whether the meeting announcement/session is active."
+        },
+        "announceBeforeDays": {
+          "type": "integer",
+          "description": "Number of days (0 to 30) before checkinStartAt when the meeting appears in homepage announcements."
+        },
+        "checkinStartAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when check-in signing opens."
+        },
+        "checkinEndAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when check-in signing closes."
+        },
+        "siteOwnerUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the owning teacher when stored inside a tenant /teacherSites/{siteSlug}/meetingAnnouncements subcollection.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin or tenant site owner who synced this announcement.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "meetingId",
+        "title",
+        "meetingDate",
+        "academicYear",
+        "location",
+        "isOpen",
+        "announceBeforeDays",
+        "updatedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1169,6 +1257,12 @@
         "$ref": "#/entities/MeetingSession"
       },
       "description": "Teacher community meeting sessions readable only by verified school members and admins (legacy audience=='parent' documents remain readable for login-free parent check-in); created/updated/deleted only by admins."
+    },
+    "/meetingAnnouncements/{meetingId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingAnnouncement"
+      },
+      "description": "PII-free public homepage meeting time announcements (only open sessions are listable by visitors; contains zero roster/agenda/URL secrets)."
     },
     "/meetingRosters/{meetingId}": {
       "schema": {
@@ -1217,6 +1311,12 @@
         "$ref": "#/entities/MeetingSession"
       },
       "description": "Tenant-isolated teacher meeting sessions readable by verified school members, the owning teacher, or root admins, and managed exclusively by the owning teacher of {siteSlug} or root admins."
+    },
+    "/teacherSites/{siteSlug}/meetingAnnouncements/{meetingId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingAnnouncement"
+      },
+      "description": "Tenant-isolated PII-free public homepage meeting time announcements under {siteSlug}."
     },
     "/teacherSites/{siteSlug}/meetingRosters/{meetingId}": {
       "schema": {
