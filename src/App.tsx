@@ -8091,7 +8091,7 @@ function MainKnowledgeBaseApp() {
                   ? '請聽眾開啟手機相機或 LINE 掃描條碼，即可直接開啟本篇文章'
                   : siteQrTargetMode === 'current' && (customQrTarget || interactiveStage.isOpen)
                     ? '請聽眾開啟手機相機或 LINE 掃描條碼，即可直接進入此頁面'
-                    : '請聽眾開啟手機相機或 LINE 掃描條碼，即可立即瀏覽本知識庫網頁'}
+                    : '請聽眾開啟手機相機或 LINE 掃描條碼，即可立即瀏覽本網站'}
               </p>
             </div>
 
