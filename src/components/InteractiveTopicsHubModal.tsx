@@ -49,6 +49,11 @@ import {
 } from '../utils/quickFilterTags';
 import {XIMEN_CARDS} from '../utils/swipeDeckBuilder';
 import {CoverImageFrame, resolveResourceCoverTheme} from './CoverImageFrame';
+import {
+  doesTextMatchQuery,
+  extractMatchSnippet,
+  HighlightedText,
+} from './HighlightedText';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
 import {
@@ -112,7 +117,10 @@ function getShortGradeLabel(grade: ResourceGradeBand): string {
   return '跨年級通用';
 }
 
-function renderSafeInline(text: string): React.ReactNode[] {
+function renderSafeInline(
+  text: string,
+  highlightQuery?: string,
+): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
   const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
@@ -121,13 +129,19 @@ function renderSafeInline(text: string): React.ReactNode[] {
 
   while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
+      parts.push(
+        <HighlightedText
+          key={`t-${keyCounter++}`}
+          text={text.slice(lastIndex, match.index)}
+          query={highlightQuery}
+        />,
+      );
     }
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={`b-${keyCounter++}`} className="font-semibold text-stone-950">
-          {token.slice(2, -2)}
+          <HighlightedText text={token.slice(2, -2)} query={highlightQuery} />
         </strong>,
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -136,7 +150,7 @@ function renderSafeInline(text: string): React.ReactNode[] {
           key={`c-${keyCounter++}`}
           className="px-1.5 py-0.5 mx-0.5 rounded bg-[#F7F4EE] border border-stone-200 font-mono-tabular text-[0.9em] text-[#1E3A8A]"
         >
-          {token.slice(1, -1)}
+          <HighlightedText text={token.slice(1, -1)} query={highlightQuery} />
         </code>,
       );
     } else if (token.startsWith('[')) {
@@ -150,23 +164,41 @@ function renderSafeInline(text: string): React.ReactNode[] {
             rel="noopener noreferrer"
             className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
           >
-            {linkMatch[1]}
+            <HighlightedText text={linkMatch[1]} query={highlightQuery} />
           </a>,
         );
       } else {
-        parts.push(token);
+        parts.push(
+          <HighlightedText
+            key={`l-${keyCounter++}`}
+            text={token}
+            query={highlightQuery}
+          />,
+        );
       }
     }
     lastIndex = match.index + token.length;
   }
 
   if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
+    parts.push(
+      <HighlightedText
+        key={`e-${keyCounter++}`}
+        text={text.slice(lastIndex)}
+        query={highlightQuery}
+      />,
+    );
   }
   return parts;
 }
 
-function SafeMarkdownNotes({content}: {content: string}) {
+function SafeMarkdownNotes({
+  content,
+  highlightQuery,
+}: {
+  content: string;
+  highlightQuery?: string;
+}) {
   const lines = content.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: {ordered: boolean; items: string[]} | null = null;
@@ -183,7 +215,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
         }`}
       >
         {listItems.items.map((item, i) => (
-          <li key={i}>{renderSafeInline(item)}</li>
+          <li key={i}>{renderSafeInline(item, highlightQuery)}</li>
         ))}
       </Tag>,
     );
@@ -204,7 +236,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
           key={`h4-${keyIdx++}`}
           className="font-editorial text-base font-bold text-stone-900 mt-5 mb-2"
         >
-          {renderSafeInline(line.slice(4))}
+          {renderSafeInline(line.slice(4), highlightQuery)}
         </h4>,
       );
       continue;
@@ -218,7 +250,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
           key={`h3-${keyIdx++}`}
           className="font-editorial text-lg font-bold text-stone-950 mt-6 mb-2.5 pb-1.5 border-b border-stone-200"
         >
-          {renderSafeInline(headingText)}
+          {renderSafeInline(headingText, highlightQuery)}
         </h3>,
       );
       continue;
@@ -246,7 +278,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
         key={`p-${keyIdx++}`}
         className="text-sm sm:text-[15px] text-stone-700 leading-relaxed my-2.5"
       >
-        {renderSafeInline(line)}
+        {renderSafeInline(line, highlightQuery)}
       </p>,
     );
   }
@@ -1117,7 +1149,10 @@ export const InteractiveTopicsHubModal: React.FC<
                               <div className="p-5 pb-3 space-y-2.5">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
                                   <span className="font-semibold text-[var(--site-primary)]">
-                                    {topic.category}
+                                    <HighlightedText
+                                      text={topic.category}
+                                      query={searchQuery}
+                                    />
                                   </span>
                                   <span aria-hidden="true">·</span>
                                   <span>
@@ -1151,12 +1186,43 @@ export const InteractiveTopicsHubModal: React.FC<
                                 </div>
 
                                 <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 leading-snug line-clamp-2 group-hover:text-[var(--site-primary)] transition-colors">
-                                  {topic.title}
+                                  <HighlightedText
+                                    text={topic.title}
+                                    query={searchQuery}
+                                  />
                                 </h3>
 
                                 <p className="text-[16px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-                                  {topic.summary}
+                                  <HighlightedText
+                                    text={topic.summary}
+                                    query={searchQuery}
+                                  />
                                 </p>
+                                {searchQuery.trim() !== '' &&
+                                  !doesTextMatchQuery(
+                                    [topic.title, topic.summary, topic.category, topic.author].join(
+                                      ' ',
+                                    ),
+                                    searchQuery,
+                                  ) &&
+                                  (() => {
+                                    const snippet = extractMatchSnippet(
+                                      topic.content || topic.kicker,
+                                      searchQuery,
+                                    );
+                                    if (!snippet) return null;
+                                    return (
+                                      <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/75 border border-amber-200/80 text-xs text-stone-700 leading-snug line-clamp-2">
+                                        <span className="font-semibold text-amber-900 mr-1">
+                                          符合內文：
+                                        </span>
+                                        <HighlightedText
+                                          text={snippet}
+                                          query={searchQuery}
+                                        />
+                                      </div>
+                                    );
+                                  })()}
                               </div>
                             </div>
 
@@ -1165,7 +1231,12 @@ export const InteractiveTopicsHubModal: React.FC<
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
-                                <span className="truncate">{topic.author}</span>
+                                <span className="truncate">
+                                  <HighlightedText
+                                    text={topic.author}
+                                    query={searchQuery}
+                                  />
+                                </span>
                                 <span className="font-mono-tabular shrink-0">
                                   {topic.publishedAt}
                                 </span>
@@ -1297,18 +1368,27 @@ export const InteractiveTopicsHubModal: React.FC<
                                   </span>
                                 )}
                                 <span className="font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[var(--site-primary)] transition-colors leading-snug">
-                                  {topic.title}
+                                  <HighlightedText
+                                    text={topic.title}
+                                    query={searchQuery}
+                                  />
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
                                 <span className="line-clamp-1 text-stone-600">
-                                  {topic.summary}
+                                  <HighlightedText
+                                    text={topic.summary}
+                                    query={searchQuery}
+                                  />
                                 </span>
                                 <span className="hidden md:inline text-stone-300">
                                   |
                                 </span>
                                 <span className="hidden md:inline shrink-0">
-                                  {topic.author}
+                                  <HighlightedText
+                                    text={topic.author}
+                                    query={searchQuery}
+                                  />
                                 </span>
                               </div>
                             </div>
@@ -1409,7 +1489,10 @@ export const InteractiveTopicsHubModal: React.FC<
             <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3 shrink-0">
               <div className="text-xs font-medium text-stone-500 truncate">
                 <span className="text-[#1E3A8A] font-semibold">
-                  {readingTopic.category}
+                  <HighlightedText
+                    text={readingTopic.category}
+                    query={searchQuery}
+                  />
                 </span>
                 <span className="mx-1.5">·</span>
                 <span>{formatResourceGradeBand(readingTopic.gradeBand)}</span>
@@ -1453,25 +1536,40 @@ export const InteractiveTopicsHubModal: React.FC<
 
               <div className="space-y-1">
                 <div className="text-xs font-medium text-stone-500">
-                  {readingTopic.kicker}
+                  <HighlightedText
+                    text={readingTopic.kicker}
+                    query={searchQuery}
+                  />
                 </div>
                 <h2
                   id="topic-detail-title"
                   className="font-editorial text-xl sm:text-2xl font-bold text-stone-950 leading-snug"
                 >
-                  {readingTopic.title}
+                  <HighlightedText
+                    text={readingTopic.title}
+                    query={searchQuery}
+                  />
                 </h2>
               </div>
 
               <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 border-b border-stone-100">
-                <span>設計者：{readingTopic.author}</span>
+                <span>
+                  設計者：
+                  <HighlightedText
+                    text={readingTopic.author}
+                    query={searchQuery}
+                  />
+                </span>
                 <span className="font-mono-tabular">
                   更新日期：{readingTopic.publishedAt}
                 </span>
               </div>
 
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
-                {readingTopic.summary}
+                <HighlightedText
+                  text={readingTopic.summary}
+                  query={searchQuery}
+                />
               </div>
 
               {readingTopic.builtInKind === 'ximen-scratch' && (
@@ -1536,6 +1634,7 @@ export const InteractiveTopicsHubModal: React.FC<
 
               {readingTopic.content ? (
                 <SafeMarkdownNotes
+                  highlightQuery={searchQuery}
                   content={
                     readingTopic.builtInKind === 'ximen-scratch' &&
                     readingTopic.content.includes('內含四大互動模組') &&

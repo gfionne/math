@@ -52,6 +52,7 @@ import {
   SpreadsheetTabInfo,
 } from '../types/journal';
 import {normalizeDriveImageUrl} from '../utils/postFormatting';
+import {HighlightedText} from './HighlightedText';
 
 interface AssessmentBankModalProps {
   isOpen: boolean;
@@ -1417,10 +1418,18 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                                 </>
                               )}
                               <span aria-hidden="true">·</span>
-                              <span>{activeQuestion.domainTopic}</span>
+                              <span>
+                                <HighlightedText
+                                  text={activeQuestion.domainTopic}
+                                  query={searchQuery}
+                                />
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span className="text-stone-800">
-                                {activeQuestion.unitTitle}
+                                <HighlightedText
+                                  text={activeQuestion.unitTitle}
+                                  query={searchQuery}
+                                />
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{activeQuestion.cognitiveLevel}</span>
@@ -1457,7 +1466,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                           {/* Question Stem */}
                           <div className="space-y-4">
                             <p className="text-base sm:text-lg font-medium text-stone-950 leading-relaxed whitespace-pre-line">
-                              {activeQuestion.stem}
+                              <HighlightedText
+                                text={activeQuestion.stem}
+                                query={searchQuery}
+                              />
                             </p>
 
                             {activeQuestion.imageUrl &&
@@ -1486,7 +1498,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                                     <span className="font-semibold">
                                       思考提示：
                                     </span>
-                                    {activeQuestion.hint}
+                                    <HighlightedText
+                                      text={activeQuestion.hint}
+                                      query={searchQuery}
+                                    />
                                   </div>
                                 </div>
                               )}
@@ -1555,7 +1570,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                                         {letter}
                                       </span>
                                       <span className="text-sm sm:text-base font-medium leading-snug break-words">
-                                        {optText}
+                                        <HighlightedText
+                                          text={optText}
+                                          query={searchQuery}
+                                        />
                                       </span>
                                     </div>
 
@@ -1688,7 +1706,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                                     參考解答與評分思考脈絡
                                   </div>
                                   <div className="p-3 bg-white border border-stone-200 rounded-xl text-sm text-stone-900 leading-relaxed whitespace-pre-line">
-                                    {activeQuestion.correctAnswer}
+                                    <HighlightedText
+                                      text={activeQuestion.correctAnswer}
+                                      query={searchQuery}
+                                    />
                                   </div>
                                   <div className="flex flex-wrap items-center gap-2 pt-1">
                                     <span className="text-xs font-semibold text-stone-700">
@@ -1753,7 +1774,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                                   詳解與迷思概念診斷
                                 </div>
                                 <p className="text-sm text-stone-800 leading-relaxed whitespace-pre-line">
-                                  {activeQuestion.explanation}
+                                  <HighlightedText
+                                    text={activeQuestion.explanation}
+                                    query={searchQuery}
+                                  />
                                 </p>
                               </div>
                             </div>
@@ -2245,7 +2269,12 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                               </>
                             )}
                             <span aria-hidden="true">·</span>
-                            <span>{q.unitTitle}</span>
+                            <span>
+                              <HighlightedText
+                                text={q.unitTitle}
+                                query={manageSearchQuery}
+                              />
+                            </span>
                             <span aria-hidden="true">·</span>
                             <span>{q.cognitiveLevel}</span>
                             <span aria-hidden="true">·</span>
@@ -2276,7 +2305,10 @@ export const AssessmentBankModal: React.FC<AssessmentBankModalProps> = ({
                             )}
                           </div>
                           <p className="text-sm text-stone-900 line-clamp-2 leading-snug">
-                            {q.stem}
+                            <HighlightedText
+                              text={q.stem}
+                              query={manageSearchQuery}
+                            />
                           </p>
                         </div>
 

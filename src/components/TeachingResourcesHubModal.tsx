@@ -79,6 +79,11 @@ import {
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
 import {EbookViewerModal} from './EbookViewerModal';
+import {
+  doesTextMatchQuery,
+  extractMatchSnippet,
+  HighlightedText,
+} from './HighlightedText';
 import {VerticalCardStream} from './VerticalCardStream';
 import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
 
@@ -186,7 +191,10 @@ function parseTopicTags(raw: string): string[] {
 /**
  * Pure-React safe inline Markdown formatter (bold, inline code, safe links) without raw HTML injection.
  */
-function renderSafeInline(text: string): React.ReactNode[] {
+function renderSafeInline(
+  text: string,
+  highlightQuery?: string,
+): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
   const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
@@ -195,13 +203,19 @@ function renderSafeInline(text: string): React.ReactNode[] {
 
   while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
+      parts.push(
+        <HighlightedText
+          key={`t-${keyCounter++}`}
+          text={text.slice(lastIndex, match.index)}
+          query={highlightQuery}
+        />,
+      );
     }
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={`b-${keyCounter++}`} className="font-semibold text-stone-950">
-          {token.slice(2, -2)}
+          <HighlightedText text={token.slice(2, -2)} query={highlightQuery} />
         </strong>,
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -210,7 +224,7 @@ function renderSafeInline(text: string): React.ReactNode[] {
           key={`c-${keyCounter++}`}
           className="px-1.5 py-0.5 mx-0.5 rounded bg-[#F7F4EE] border border-stone-200 font-mono-tabular text-[0.9em] text-[#1E3A8A]"
         >
-          {token.slice(1, -1)}
+          <HighlightedText text={token.slice(1, -1)} query={highlightQuery} />
         </code>,
       );
     } else if (token.startsWith('[')) {
@@ -224,23 +238,41 @@ function renderSafeInline(text: string): React.ReactNode[] {
             rel="noopener noreferrer"
             className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
           >
-            {linkMatch[1]}
+            <HighlightedText text={linkMatch[1]} query={highlightQuery} />
           </a>,
         );
       } else {
-        parts.push(token);
+        parts.push(
+          <HighlightedText
+            key={`l-${keyCounter++}`}
+            text={token}
+            query={highlightQuery}
+          />,
+        );
       }
     }
     lastIndex = match.index + token.length;
   }
 
   if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
+    parts.push(
+      <HighlightedText
+        key={`e-${keyCounter++}`}
+        text={text.slice(lastIndex)}
+        query={highlightQuery}
+      />,
+    );
   }
   return parts;
 }
 
-function SafeMarkdownNotes({content}: {content: string}) {
+function SafeMarkdownNotes({
+  content,
+  highlightQuery,
+}: {
+  content: string;
+  highlightQuery?: string;
+}) {
   const lines = content.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: {ordered: boolean; items: string[]} | null = null;
@@ -257,7 +289,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
         }`}
       >
         {listItems.items.map((item, i) => (
-          <li key={i}>{renderSafeInline(item)}</li>
+          <li key={i}>{renderSafeInline(item, highlightQuery)}</li>
         ))}
       </Tag>,
     );
@@ -278,7 +310,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
           key={`h4-${keyIdx++}`}
           className="font-editorial text-base font-bold text-stone-900 mt-5 mb-2"
         >
-          {renderSafeInline(line.slice(4))}
+          {renderSafeInline(line.slice(4), highlightQuery)}
         </h4>,
       );
       continue;
@@ -292,7 +324,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
           key={`h3-${keyIdx++}`}
           className="font-editorial text-lg font-bold text-stone-950 mt-6 mb-2.5 pb-1.5 border-b border-stone-200"
         >
-          {renderSafeInline(headingText)}
+          {renderSafeInline(headingText, highlightQuery)}
         </h3>,
       );
       continue;
@@ -311,7 +343,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
           key={`q-${keyIdx++}`}
           className="my-3.5 px-4 py-3 bg-[#F7F4EE] border-l-4 border-[#1E3A8A] rounded-r-lg text-sm sm:text-[15px] text-stone-800 leading-relaxed"
         >
-          {renderSafeInline(line.replace(/^>\s?/, ''))}
+          {renderSafeInline(line.replace(/^>\s?/, ''), highlightQuery)}
         </blockquote>,
       );
       continue;
@@ -339,7 +371,7 @@ function SafeMarkdownNotes({content}: {content: string}) {
         key={`p-${keyIdx++}`}
         className="text-sm sm:text-[15px] text-stone-700 leading-relaxed my-2.5"
       >
-        {renderSafeInline(line)}
+        {renderSafeInline(line, highlightQuery)}
       </p>,
     );
   }
@@ -1302,16 +1334,21 @@ export const TeachingResourcesHubModal: React.FC<
                 }}
                 className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors leading-snug"
               >
-                {res.title}
+                <HighlightedText text={res.title} query={searchQuery} />
               </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
               <span className="line-clamp-1 text-stone-600">
-                {cleanMarkdownPlainText(res.summary)}
+                <HighlightedText
+                  text={cleanMarkdownPlainText(res.summary)}
+                  query={searchQuery}
+                />
               </span>
               <span className="hidden md:inline text-stone-300">|</span>
-              <span className="hidden md:inline shrink-0">{res.author}</span>
+              <span className="hidden md:inline shrink-0">
+                <HighlightedText text={res.author} query={searchQuery} />
+              </span>
               <span className="hidden md:inline font-mono-tabular shrink-0">
                 {res.publishedAt}
               </span>
@@ -1488,17 +1525,21 @@ export const TeachingResourcesHubModal: React.FC<
               }}
               className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors leading-snug"
             >
-              {post.title}
+              <HighlightedText text={post.title} query={searchQuery} />
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
             <span className="line-clamp-1 text-stone-600">
-              {locked
-                ? '此內容已鎖定，限校內教師觀看，請先登入教師帳號。'
-                : post.summary}
+              {locked ? (
+                '此內容已鎖定，限校內教師觀看，請先登入教師帳號。'
+              ) : (
+                <HighlightedText text={post.summary} query={searchQuery} />
+              )}
             </span>
             <span className="hidden md:inline text-stone-300">|</span>
-            <span className="hidden md:inline shrink-0">{post.author}</span>
+            <span className="hidden md:inline shrink-0">
+              <HighlightedText text={post.author} query={searchQuery} />
+            </span>
             <span className="hidden md:inline font-mono-tabular shrink-0">
               {post.publishedAt}
             </span>
@@ -1630,9 +1671,13 @@ export const TeachingResourcesHubModal: React.FC<
                   {formatResourceGradeBand(res.gradeBand)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{res.resourceType}</span>
+                <span>
+                  <HighlightedText text={res.resourceType} query={searchQuery} />
+                </span>
                 <span aria-hidden="true">·</span>
-                <span>{res.sourceOrigin}</span>
+                <span>
+                  <HighlightedText text={res.sourceOrigin} query={searchQuery} />
+                </span>
                 {readLabel && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -1667,18 +1712,93 @@ export const TeachingResourcesHubModal: React.FC<
                   }}
                   className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
                 >
-                  {res.title}
+                  <HighlightedText text={res.title} query={searchQuery} />
                 </button>
               </h3>
 
               <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-                {cleanMarkdownPlainText(res.summary)}
+                <HighlightedText
+                  text={cleanMarkdownPlainText(res.summary)}
+                  query={searchQuery}
+                />
               </p>
+
+              {(() => {
+                const activeSearch = searchQuery.trim();
+                if (!activeSearch) return null;
+                const tocMeta = resolveBookTocMeta(res, []);
+                const matchedChapters = tocMeta.entries.filter((ch) =>
+                  doesTextMatchQuery(
+                    [
+                      ch.order || '',
+                      ch.category || '',
+                      ch.grade || '',
+                      ch.title,
+                      ch.designer || '',
+                    ].join(' '),
+                    activeSearch,
+                  ),
+                );
+                if (matchedChapters.length > 0) {
+                  return (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/75 border border-amber-200/80 text-xs text-stone-700 leading-snug">
+                      <span className="font-semibold text-amber-900 mr-1">
+                        符合章節：
+                      </span>
+                      {matchedChapters.slice(0, 2).map((ch, idx) => (
+                        <React.Fragment key={ch.id}>
+                          {idx > 0 && <span className="mx-1 text-stone-400">·</span>}
+                          <HighlightedText
+                            text={ch.order ? `${ch.order} ${ch.title}` : ch.title}
+                            query={activeSearch}
+                          />
+                        </React.Fragment>
+                      ))}
+                      {matchedChapters.length > 2 && (
+                        <span className="ml-1 text-[11px] text-amber-800">
+                          等 {matchedChapters.length} 個章節
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
+                const plainSummary = cleanMarkdownPlainText(res.summary);
+                const visibleFieldsMatched = doesTextMatchQuery(
+                  [
+                    res.title,
+                    plainSummary,
+                    res.topicTags,
+                    res.author,
+                    res.resourceType,
+                    res.sourceOrigin,
+                  ].join(' '),
+                  activeSearch,
+                );
+                if (!visibleFieldsMatched && res.content) {
+                  const snippet = extractMatchSnippet(
+                    cleanMarkdownPlainText(res.content),
+                    activeSearch,
+                  );
+                  if (snippet) {
+                    return (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/75 border border-amber-200/80 text-xs text-stone-700 leading-snug line-clamp-2">
+                        <span className="font-semibold text-amber-900 mr-1">
+                          符合內文：
+                        </span>
+                        <HighlightedText text={snippet} query={activeSearch} />
+                      </div>
+                    );
+                  }
+                }
+                return null;
+              })()}
 
               {tags.length > 0 && (
                 <div className="text-[13px] sm:text-xs text-stone-500 flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5 max-md:max-h-11 max-md:overflow-hidden">
                   {tags.map((tag) => (
-                    <span key={tag}>#{tag}</span>
+                    <span key={tag}>
+                      #<HighlightedText text={tag} query={searchQuery} />
+                    </span>
                   ))}
                 </div>
               )}
@@ -1687,7 +1807,9 @@ export const TeachingResourcesHubModal: React.FC<
 
           <div className="px-4 pb-3.5 pt-2.5 mt-2.5 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-2 sm:space-y-3">
             <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
-              <span className="truncate">{res.author}</span>
+              <span className="truncate">
+                <HighlightedText text={res.author} query={searchQuery} />
+              </span>
               <span className="font-mono-tabular shrink-0">{res.publishedAt}</span>
             </div>
 
@@ -1840,9 +1962,16 @@ export const TeachingResourcesHubModal: React.FC<
                 領域社群教學資源文章
               </span>
               <span aria-hidden="true">·</span>
-              <span>{post.academicYear}</span>
+              <span>
+                <HighlightedText text={post.academicYear} query={searchQuery} />
+              </span>
               <span aria-hidden="true">·</span>
-              <span>{formatCategoryDisplay(post.category)}</span>
+              <span>
+                <HighlightedText
+                  text={formatCategoryDisplay(post.category)}
+                  query={searchQuery}
+                />
+              </span>
               {!locked && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -1875,21 +2004,48 @@ export const TeachingResourcesHubModal: React.FC<
                 }}
                 className="text-left group-hover:text-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
               >
-                {post.title}
+                <HighlightedText text={post.title} query={searchQuery} />
               </button>
             </h3>
 
             <p className="text-[16px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-              {locked
-                ? '此內容已鎖定，限校內教師才能觀看，請先登入教師帳號解鎖。'
-                : post.summary}
+              {locked ? (
+                '此內容已鎖定，限校內教師才能觀看，請先登入教師帳號解鎖。'
+              ) : (
+                <HighlightedText text={post.summary} query={searchQuery} />
+              )}
             </p>
+            {!locked &&
+              searchQuery.trim() !== '' &&
+              !doesTextMatchQuery(
+                [post.title, post.summary, post.category, post.author, post.academicYear].join(
+                  ' ',
+                ),
+                searchQuery,
+              ) &&
+              (() => {
+                const snippet = extractMatchSnippet(
+                  cleanMarkdownPlainText(post.content),
+                  searchQuery,
+                );
+                if (!snippet) return null;
+                return (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/75 border border-amber-200/80 text-xs text-stone-700 leading-snug line-clamp-2">
+                    <span className="font-semibold text-amber-900 mr-1">
+                      符合內文：
+                    </span>
+                    <HighlightedText text={snippet} query={searchQuery} />
+                  </div>
+                );
+              })()}
           </div>
         </div>
 
         <div className="px-5 pb-4 sm:pb-5 pt-3 mt-3 sm:mt-4 border-t border-stone-100 space-y-2.5 sm:space-y-3">
           <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
-            <span className="truncate">{post.author}</span>
+            <span className="truncate">
+              <HighlightedText text={post.author} query={searchQuery} />
+            </span>
             <span className="font-mono-tabular shrink-0">{post.publishedAt}</span>
           </div>
 
@@ -2464,9 +2620,19 @@ export const TeachingResourcesHubModal: React.FC<
                   {formatResourceGradeBand(readingResource.gradeBand)}
                 </span>
                 <span className="mx-1.5">·</span>
-                <span>{readingResource.resourceType}</span>
+                <span>
+                  <HighlightedText
+                    text={readingResource.resourceType}
+                    query={searchQuery}
+                  />
+                </span>
                 <span className="mx-1.5">·</span>
-                <span>{readingResource.sourceOrigin}</span>
+                <span>
+                  <HighlightedText
+                    text={readingResource.sourceOrigin}
+                    query={searchQuery}
+                  />
+                </span>
               </div>
               <button
                 type="button"
@@ -2485,11 +2651,17 @@ export const TeachingResourcesHubModal: React.FC<
                 id="resource-detail-title"
                 className="font-editorial text-xl sm:text-2xl font-bold text-stone-950 leading-snug"
               >
-                {readingResource.title}
+                <HighlightedText text={readingResource.title} query={searchQuery} />
               </h2>
 
               <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 border-b border-stone-100">
-                <span>提供者：{readingResource.author}</span>
+                <span>
+                  提供者：
+                  <HighlightedText
+                    text={readingResource.author}
+                    query={searchQuery}
+                  />
+                </span>
                 <span className="font-mono-tabular">
                   更新日期：{readingResource.publishedAt}
                 </span>
@@ -2502,9 +2674,12 @@ export const TeachingResourcesHubModal: React.FC<
                 {parseTopicTags(readingResource.topicTags).length > 0 && (
                   <span>
                     單元標籤：
-                    {parseTopicTags(readingResource.topicTags)
-                      .map((t) => `#${t}`)
-                      .join(' ')}
+                    <HighlightedText
+                      text={parseTopicTags(readingResource.topicTags)
+                        .map((t) => `#${t}`)
+                        .join(' ')}
+                      query={searchQuery}
+                    />
                   </span>
                 )}
               </div>
@@ -2524,7 +2699,10 @@ export const TeachingResourcesHubModal: React.FC<
               />
 
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
-                {cleanMarkdownPlainText(readingResource.summary)}
+                <HighlightedText
+                  text={cleanMarkdownPlainText(readingResource.summary)}
+                  query={searchQuery}
+                />
               </div>
 
               {(() => {
@@ -2536,7 +2714,10 @@ export const TeachingResourcesHubModal: React.FC<
                     <div className="space-y-3">
                       {readingResource.content?.trim() ? (
                         <div className="p-4 rounded-xl border border-stone-200 bg-white">
-                          <SafeMarkdownNotes content={readingResource.content} />
+                          <SafeMarkdownNotes
+                            content={readingResource.content}
+                            highlightQuery={searchQuery}
+                          />
                         </div>
                       ) : null}
                       <div className="px-4 py-3 rounded-xl border border-stone-200 bg-[#FBF9F5] text-xs text-stone-600 flex items-center gap-2">
@@ -2581,7 +2762,10 @@ export const TeachingResourcesHubModal: React.FC<
                             >
                               {!isSub && entry.order ? (
                                 <span className="mt-0.5 px-1.5 py-0.5 text-[11px] font-mono-tabular font-bold rounded bg-[#1E3A8A]/10 text-[#1E3A8A] shrink-0">
-                                  {entry.order}
+                                  <HighlightedText
+                                    text={entry.order}
+                                    query={searchQuery}
+                                  />
                                 </span>
                               ) : (
                                 <span
@@ -2597,7 +2781,10 @@ export const TeachingResourcesHubModal: React.FC<
                                       : 'font-semibold text-stone-900'
                                   }`}
                                 >
-                                  {entry.title}
+                                  <HighlightedText
+                                    text={entry.title}
+                                    query={searchQuery}
+                                  />
                                 </div>
                                 {(entry.category ||
                                   (entry.grade && entry.grade !== '通用') ||
@@ -2605,14 +2792,29 @@ export const TeachingResourcesHubModal: React.FC<
                                     entry.designer !== '—')) && (
                                   <div className="text-[11px] text-stone-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                     {entry.category && (
-                                      <span>{entry.category}</span>
+                                      <span>
+                                        <HighlightedText
+                                          text={entry.category}
+                                          query={searchQuery}
+                                        />
+                                      </span>
                                     )}
                                     {entry.grade && entry.grade !== '通用' && (
-                                      <span>{entry.grade}</span>
+                                      <span>
+                                        <HighlightedText
+                                          text={entry.grade}
+                                          query={searchQuery}
+                                        />
+                                      </span>
                                     )}
                                     {entry.designer &&
                                       entry.designer !== '—' && (
-                                        <span>{entry.designer}</span>
+                                        <span>
+                                          <HighlightedText
+                                            text={entry.designer}
+                                            query={searchQuery}
+                                          />
+                                        </span>
                                       )}
                                   </div>
                                 )}

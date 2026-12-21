@@ -31,6 +31,7 @@ import {
   isEmbeddedReaderDocumentUrl,
 } from '../utils/ebookToc';
 import {EbookViewerModal} from './EbookViewerModal';
+import {HighlightedText} from './HighlightedText';
 import {VerticalCardStream} from './VerticalCardStream';
 
 interface ClassBoardModalProps {
@@ -1090,12 +1091,15 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                           </span>
                         )}
                         <span className="font-editorial text-base sm:text-[17px] font-bold text-stone-950 leading-snug">
-                          {item.title}
+                          <HighlightedText text={item.title} query={searchQuery} />
                         </span>
                       </div>
                       {(item.summary || item.content) && (
                         <p className="text-xs text-stone-600 line-clamp-1">
-                          {item.summary || item.content}
+                          <HighlightedText
+                            text={item.summary || item.content}
+                            query={searchQuery}
+                          />
                         </p>
                       )}
                     </div>
@@ -1217,7 +1221,7 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
                             )}
                           </div>
                           <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 break-words leading-snug">
-                            {item.title}
+                            <HighlightedText text={item.title} query={searchQuery} />
                           </h3>
                         </div>
 
@@ -1264,13 +1268,13 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
 
                       {item.summary && (
                         <p className="text-[16px] sm:text-sm font-medium text-stone-700">
-                          {item.summary}
+                          <HighlightedText text={item.summary} query={searchQuery} />
                         </p>
                       )}
 
                       {item.content && (
                         <div className="text-[15px] sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-[#FBF9F5] border border-stone-200/75 rounded-xl p-3.5">
-                          {item.content}
+                          <HighlightedText text={item.content} query={searchQuery} />
                         </div>
                       )}
                     </div>

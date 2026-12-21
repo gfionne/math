@@ -46,6 +46,11 @@ import {
   TopicGroup,
 } from '../utils/postFormatting';
 import {buildPostFallbackCover, CoverImageFrame} from './CoverImageFrame';
+import {
+  doesTextMatchQuery,
+  extractMatchSnippet,
+  HighlightedText,
+} from './HighlightedText';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
 import {VerticalCardStream} from './VerticalCardStream';
 
@@ -920,16 +925,24 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                       <span
                                         className={`font-semibold ${postAccent.textClass}`}
                                       >
-                                        {formatCategoryDisplay(
-                                          post.category,
-                                          grp.topic,
-                                        )}
+                                        <HighlightedText
+                                          text={formatCategoryDisplay(
+                                            post.category,
+                                            grp.topic,
+                                          )}
+                                          query={searchQuery}
+                                        />
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span className="font-mono-tabular">
-                                        {normalizeAcademicYear(
-                                          post.academicYear,
-                                        ) || post.academicYear}
+                                        <HighlightedText
+                                          text={
+                                            normalizeAcademicYear(
+                                              post.academicYear,
+                                            ) || post.academicYear
+                                          }
+                                          query={searchQuery}
+                                        />
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span>{readLabel}</span>
@@ -945,13 +958,51 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                     </div>
 
                                     <h3 className="font-editorial text-[22px] sm:text-lg font-bold text-stone-950 leading-snug group-hover:text-[var(--site-primary)] transition-colors">
-                                      {post.title}
+                                      <HighlightedText
+                                        text={post.title}
+                                        query={searchQuery}
+                                      />
                                     </h3>
 
                                     <p className="text-[16px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
-                                      {formatSummaryPreview(post.summary) ||
-                                        '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'}
+                                      <HighlightedText
+                                        text={
+                                          formatSummaryPreview(post.summary) ||
+                                          '點擊「閱讀全文」檢視完整社群共備脈絡、教學檔案與附件資源。'
+                                        }
+                                        query={searchQuery}
+                                      />
                                     </p>
+                                    {!locked &&
+                                      searchQuery.trim() !== '' &&
+                                      !doesTextMatchQuery(
+                                        [
+                                          post.title,
+                                          post.summary,
+                                          post.category,
+                                          post.author,
+                                          post.academicYear,
+                                        ].join(' '),
+                                        searchQuery,
+                                      ) &&
+                                      (() => {
+                                        const snippet = extractMatchSnippet(
+                                          post.content,
+                                          searchQuery,
+                                        );
+                                        if (!snippet) return null;
+                                        return (
+                                          <div className="px-2.5 py-1.5 rounded-lg bg-amber-50/75 border border-amber-200/80 text-xs text-stone-700 leading-snug line-clamp-2">
+                                            <span className="font-semibold text-amber-900 mr-1">
+                                              符合內文：
+                                            </span>
+                                            <HighlightedText
+                                              text={snippet}
+                                              query={searchQuery}
+                                            />
+                                          </div>
+                                        );
+                                      })()}
                                   </div>
                                 </div>
 
@@ -961,7 +1012,10 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                 >
                                   <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
                                     <span className="truncate">
-                                      {post.author}
+                                      <HighlightedText
+                                        text={post.author}
+                                        query={searchQuery}
+                                      />
                                     </span>
                                     <span className="font-mono-tabular shrink-0">
                                       {post.publishedAt}
@@ -1077,18 +1131,27 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                       }}
                                       className="text-left font-editorial text-base sm:text-[17px] font-bold text-stone-950 group-hover:text-[var(--site-primary)] transition-colors leading-snug"
                                     >
-                                      {post.title}
+                                      <HighlightedText
+                                        text={post.title}
+                                        query={searchQuery}
+                                      />
                                     </button>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
                                     <span className="line-clamp-1 text-stone-600">
-                                      {formatSummaryPreview(post.summary)}
+                                      <HighlightedText
+                                        text={formatSummaryPreview(post.summary)}
+                                        query={searchQuery}
+                                      />
                                     </span>
                                     <span className="hidden md:inline text-stone-300">
                                       |
                                     </span>
                                     <span className="hidden md:inline shrink-0">
-                                      {post.author}
+                                      <HighlightedText
+                                        text={post.author}
+                                        query={searchQuery}
+                                      />
                                     </span>
                                   </div>
                                 </div>

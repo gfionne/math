@@ -50,6 +50,7 @@ import {
   parseEpubBuffer,
 } from '../utils/epubLoader';
 import {PdfFlipBookHandle, PdfFlipBookStage} from './PdfFlipBookStage';
+import {HighlightedText} from './HighlightedText';
 import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
@@ -4090,10 +4091,18 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                                       <span className="min-w-0 flex-1">
                                         {entry.order && (
                                           <span className="font-mono-tabular text-[11px] opacity-60 mr-1.5">
-                                            {entry.order}
+                                            <HighlightedText
+                                              text={entry.order}
+                                              query={tocFilterQuery}
+                                            />
                                           </span>
                                         )}
-                                        <span>{entry.title}</span>
+                                        <span>
+                                          <HighlightedText
+                                            text={entry.title}
+                                            query={tocFilterQuery}
+                                          />
+                                        </span>
                                       </span>
                                       <span
                                         className={`font-mono-tabular text-[11px] shrink-0 ${
@@ -4113,7 +4122,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                                             : 'text-stone-500'
                                         }`}
                                       >
-                                        {metaLine}
+                                        <HighlightedText
+                                          text={metaLine}
+                                          query={tocFilterQuery}
+                                        />
                                       </div>
                                     )}
                                   </button>
