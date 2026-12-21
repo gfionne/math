@@ -538,16 +538,26 @@ export function getMeetingCheckinWindowState(
   };
 }
 
+export interface MeetingTimeWindowLike {
+  isOpen: boolean;
+  checkinStartAtMs: number | null;
+  checkinEndAtMs: number | null;
+  meetingDate?: string;
+}
+
 export interface MeetingCountdownInfo {
   remainingMs: number;
   isUrgent: boolean;
+  urgencyLevel: 'critical' | 'warning' | 'normal';
   formattedText: string;
 }
 
-const TEN_MINUTES_MS = 10 * 60 * 1000;
+export const CRITICAL_URGENCY_MS = 15 * 60 * 1000;
+export const WARNING_URGENCY_MS = 2 * 60 * 60 * 1000;
+export const UPCOMING_SOON_MS = 24 * 60 * 60 * 1000;
 
 export function getMeetingCheckinCountdown(
-  meeting: MeetingSession,
+  meeting: MeetingTimeWindowLike,
   nowMs = Date.now(),
 ): MeetingCountdownInfo | null {
   if (!meeting.isOpen || meeting.checkinEndAtMs === null) {
@@ -562,7 +572,13 @@ export function getMeetingCheckinCountdown(
   }
 
   const totalSeconds = Math.ceil(remainingMs / 1000);
-  const isUrgent = remainingMs < TEN_MINUTES_MS;
+  const urgencyLevel: 'critical' | 'warning' | 'normal' =
+    remainingMs < CRITICAL_URGENCY_MS
+      ? 'critical'
+      : remainingMs < WARNING_URGENCY_MS
+        ? 'warning'
+        : 'normal';
+  const isUrgent = urgencyLevel === 'critical';
 
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
@@ -582,8 +598,171 @@ export function getMeetingCheckinCountdown(
   return {
     remainingMs,
     isUrgent,
+    urgencyLevel,
     formattedText,
   };
+}
+
+export type MeetingUrgencyTier =
+  | 'critical'
+  | 'warning'
+  | 'normal'
+  | 'upcoming-soon'
+  | 'upcoming-far'
+  | 'done'
+  | 'closed';
+
+export interface MeetingUrgencyInfo {
+  tier: MeetingUrgencyTier;
+  rank: number;
+  kickerLabel: string;
+  shortLabel: string;
+  countdown: MeetingCountdownInfo | null;
+  startsInText: string | null;
+}
+
+const formatWaitDuration = (waitMs: number): string => {
+  const totalMinutes = Math.max(1, Math.ceil(waitMs / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) {
+    return `${days} 天 ${hours} 小時後開放`;
+  }
+  if (hours > 0) {
+    return `${hours} 小時 ${String(minutes).padStart(2, '0')} 分後開放`;
+  }
+  return `${totalMinutes} 分鐘後開放`;
+};
+
+export function getMeetingNotificationUrgency(
+  item: MeetingTimeWindowLike,
+  options?: { isCheckedIn?: boolean; nowMs?: number },
+): MeetingUrgencyInfo {
+  const nowMs = options?.nowMs ?? Date.now();
+
+  if (!item.isOpen) {
+    return {
+      tier: 'closed',
+      rank: 6,
+      kickerLabel: '已關閉簽到',
+      shortLabel: '已關閉',
+      countdown: null,
+      startsInText: null,
+    };
+  }
+
+  if (item.checkinEndAtMs !== null && nowMs > item.checkinEndAtMs) {
+    return {
+      tier: 'closed',
+      rank: 6,
+      kickerLabel: '簽名時間已截止',
+      shortLabel: '已截止',
+      countdown: null,
+      startsInText: null,
+    };
+  }
+
+  if (item.checkinStartAtMs !== null && nowMs < item.checkinStartAtMs) {
+    const waitMs = item.checkinStartAtMs - nowMs;
+    const startsInText = formatWaitDuration(waitMs);
+    if (waitMs <= UPCOMING_SOON_MS) {
+      return {
+        tier: 'upcoming-soon',
+        rank: 3,
+        kickerLabel: '即將開放簽名',
+        shortLabel: '24 小時內開放',
+        countdown: null,
+        startsInText,
+      };
+    }
+    return {
+      tier: 'upcoming-far',
+      rank: 4,
+      kickerLabel: '近期會議預告',
+      shortLabel: '開會預告',
+      countdown: null,
+      startsInText,
+    };
+  }
+
+  const countdown = getMeetingCheckinCountdown(item, nowMs);
+  if (options?.isCheckedIn) {
+    return {
+      tier: 'done',
+      rank: 5,
+      kickerLabel: '已完成簽到',
+      shortLabel: '已簽到',
+      countdown,
+      startsInText: null,
+    };
+  }
+
+  if (countdown?.urgencyLevel === 'critical') {
+    return {
+      tier: 'critical',
+      rank: 0,
+      kickerLabel: '緊急 · 15 分鐘內截止',
+      shortLabel: '緊急截止',
+      countdown,
+      startsInText: null,
+    };
+  }
+
+  if (countdown?.urgencyLevel === 'warning') {
+    return {
+      tier: 'warning',
+      rank: 1,
+      kickerLabel: '提醒 · 2 小時內截止',
+      shortLabel: '盡速簽名',
+      countdown,
+      startsInText: null,
+    };
+  }
+
+  return {
+    tier: 'normal',
+    rank: 2,
+    kickerLabel: '開放簽名中',
+    shortLabel: '開放簽到',
+    countdown,
+    startsInText: null,
+  };
+}
+
+export function compareMeetingsByUrgency(
+  a: MeetingTimeWindowLike,
+  b: MeetingTimeWindowLike,
+  options?: { isACheckedIn?: boolean; isBCheckedIn?: boolean; nowMs?: number },
+): number {
+  const nowMs = options?.nowMs ?? Date.now();
+  const ua = getMeetingNotificationUrgency(a, {
+    isCheckedIn: options?.isACheckedIn,
+    nowMs,
+  });
+  const ub = getMeetingNotificationUrgency(b, {
+    isCheckedIn: options?.isBCheckedIn,
+    nowMs,
+  });
+  if (ua.rank !== ub.rank) {
+    return ua.rank - ub.rank;
+  }
+  if (
+    ua.tier === 'critical' ||
+    ua.tier === 'warning' ||
+    ua.tier === 'normal' ||
+    ua.tier === 'done'
+  ) {
+    const aEnd = a.checkinEndAtMs ?? Number.MAX_SAFE_INTEGER;
+    const bEnd = b.checkinEndAtMs ?? Number.MAX_SAFE_INTEGER;
+    if (aEnd !== bEnd) return aEnd - bEnd;
+  }
+  if (ua.tier === 'upcoming-soon' || ua.tier === 'upcoming-far') {
+    const aStart = a.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
+    const bStart = b.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
+    if (aStart !== bStart) return aStart - bStart;
+  }
+  return (b.meetingDate || '').localeCompare(a.meetingDate || '');
 }
 
 export interface UnauthedMeetingNotice {

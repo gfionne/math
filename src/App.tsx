@@ -135,9 +135,11 @@ import {
 } from './services/firestoreSync';
 import {
   buildDirectCheckinUrl,
+  compareMeetingsByUrgency,
   getMeetingAnnouncementWindowState,
   getMeetingCheckinCountdown,
   getMeetingCheckinWindowState,
+  getMeetingNotificationUrgency,
   isUserAssignedToMeetingRoster,
   MeetingAnnouncement,
   MeetingCheckin,
@@ -1387,11 +1389,9 @@ function MainKnowledgeBaseApp() {
         getMeetingAnnouncementWindowState(m, checkinClockMs).phase ===
         'upcoming',
     );
-    return [...items].sort((a, b) => {
-      const aTime = a.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
-      const bTime = b.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
-      return aTime - bTime || b.meetingDate.localeCompare(a.meetingDate);
-    });
+    return [...items].sort((a, b) =>
+      compareMeetingsByUrgency(a, b, { nowMs: checkinClockMs }),
+    );
   }, [eligibleTeacherSessions, checkinClockMs]);
 
   const activeHomepageAnnouncements = useMemo(() => {
@@ -1400,16 +1400,9 @@ function MainKnowledgeBaseApp() {
       (item) =>
         getMeetingAnnouncementWindowState(item, checkinClockMs).isAnnounced,
     );
-    return [...items].sort((a, b) => {
-      const aPhase = getMeetingAnnouncementWindowState(a, checkinClockMs).phase;
-      const bPhase = getMeetingAnnouncementWindowState(b, checkinClockMs).phase;
-      if (aPhase !== bPhase) {
-        return aPhase === 'open' ? -1 : 1;
-      }
-      const aTime = a.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
-      const bTime = b.checkinStartAtMs ?? Number.MAX_SAFE_INTEGER;
-      return aTime - bTime || b.meetingDate.localeCompare(a.meetingDate);
-    });
+    return [...items].sort((a, b) =>
+      compareMeetingsByUrgency(a, b, { nowMs: checkinClockMs }),
+    );
   }, [
     isMeetingsEnabled,
     isStudentUser,
@@ -1432,19 +1425,79 @@ function MainKnowledgeBaseApp() {
 
   const uncheckedOpenTeacherSessions = useMemo(
     () =>
-      activeOpenTeacherSessions.filter(
-        (m) => !checkedTeacherMeetingIds.has(m.id),
-      ),
-    [activeOpenTeacherSessions, checkedTeacherMeetingIds],
+      activeOpenTeacherSessions
+        .filter((m) => !checkedTeacherMeetingIds.has(m.id))
+        .sort((a, b) =>
+          compareMeetingsByUrgency(a, b, { nowMs: checkinClockMs }),
+        ),
+    [activeOpenTeacherSessions, checkedTeacherMeetingIds, checkinClockMs],
   );
 
   const checkedOpenTeacherSessions = useMemo(
     () =>
-      activeOpenTeacherSessions.filter((m) =>
-        checkedTeacherMeetingIds.has(m.id),
-      ),
-    [activeOpenTeacherSessions, checkedTeacherMeetingIds],
+      activeOpenTeacherSessions
+        .filter((m) => checkedTeacherMeetingIds.has(m.id))
+        .sort((a, b) =>
+          compareMeetingsByUrgency(a, b, {
+            isACheckedIn: true,
+            isBCheckedIn: true,
+            nowMs: checkinClockMs,
+          }),
+        ),
+    [activeOpenTeacherSessions, checkedTeacherMeetingIds, checkinClockMs],
   );
+
+  const topHomepageBellUrgency = useMemo(() => {
+    if (!isMeetingsEnabled || isStudentUser) return null;
+    if (isSchoolAuthorized && activeOpenTeacherSessions.length > 0) {
+      if (uncheckedOpenTeacherSessions.length > 0) {
+        return getMeetingNotificationUrgency(uncheckedOpenTeacherSessions[0], {
+          isCheckedIn: false,
+          nowMs: checkinClockMs,
+        });
+      }
+      return getMeetingNotificationUrgency(activeOpenTeacherSessions[0], {
+        isCheckedIn: true,
+        nowMs: checkinClockMs,
+      });
+    }
+    if (
+      canShowTeacherMeetingEntry &&
+      isSchoolAuthorized &&
+      upcomingAnnouncedEligibleSessions.length > 0
+    ) {
+      return getMeetingNotificationUrgency(
+        upcomingAnnouncedEligibleSessions[0],
+        { isCheckedIn: false, nowMs: checkinClockMs },
+      );
+    }
+    if (
+      !(
+        isSchoolAuthorized &&
+        !canManageCurrentSite &&
+        !hasLoadedMeetingRosters
+      ) &&
+      activeHomepageAnnouncements.length > 0
+    ) {
+      return getMeetingNotificationUrgency(activeHomepageAnnouncements[0], {
+        isCheckedIn: false,
+        nowMs: checkinClockMs,
+      });
+    }
+    return null;
+  }, [
+    isMeetingsEnabled,
+    isStudentUser,
+    isSchoolAuthorized,
+    activeOpenTeacherSessions,
+    uncheckedOpenTeacherSessions,
+    canShowTeacherMeetingEntry,
+    upcomingAnnouncedEligibleSessions,
+    canManageCurrentSite,
+    hasLoadedMeetingRosters,
+    activeHomepageAnnouncements,
+    checkinClockMs,
+  ]);
 
   const lastMeetingQrColorRef = useRef<string>(activeThemeTokens.primary);
 
@@ -5639,59 +5692,77 @@ function MainKnowledgeBaseApp() {
               {isMeetingsEnabled &&
                 !isStudentUser &&
                 (canShowTeacherMeetingEntry ||
-                  activeHomepageAnnouncements.length > 0) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMeetingCheckinState({
-                        isOpen: true,
-                        audienceMode: 'teacher',
-                        meetingId:
-                          uncheckedOpenTeacherSessions[0]?.id ??
-                          activeOpenTeacherSessions[0]?.id ??
-                          upcomingAnnouncedEligibleSessions[0]?.id ??
-                          activeHomepageAnnouncements[0]?.meetingId,
-                      })
-                    }
-                    aria-label={
-                      isSchoolAuthorized && uncheckedOpenTeacherSessions.length > 0
-                        ? `有 ${uncheckedOpenTeacherSessions.length} 場教師會議尚未簽到，點擊開啟會議簽到`
-                        : activeHomepageAnnouncements.length > 0 &&
-                            !canShowTeacherMeetingEntry
-                          ? `首頁共有 ${activeHomepageAnnouncements.length} 場會議時間公告，點擊查看開會通知`
-                          : '開啟教師會議簽到通知'
-                    }
-                    title={
-                      isSchoolAuthorized && uncheckedOpenTeacherSessions.length > 0
-                        ? `尚有 ${uncheckedOpenTeacherSessions.length} 場未簽到教師會議：${
-                            uncheckedOpenTeacherSessions[0]?.title || ''
-                          }`
-                        : activeHomepageAnnouncements.length > 0 &&
-                            !canShowTeacherMeetingEntry
-                          ? `會議時間公告：${
-                              activeHomepageAnnouncements[0]?.title || ''
-                            }`
-                          : '教師會議簽到'
-                    }
-                    className={`relative inline-flex px-2 py-1.5 text-xs font-medium rounded-lg border items-center justify-center transition-all whitespace-nowrap shrink-0 ${
-                      (isSchoolAuthorized &&
-                        uncheckedOpenTeacherSessions.length > 0) ||
-                      (!isSchoolAuthorized &&
-                        activeHomepageAnnouncements.length > 0)
-                        ? 'bg-[var(--site-surface)] text-[var(--site-primary-text)] border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
-                        : 'bg-[var(--site-surface)] text-[var(--site-ink-secondary)] border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] hover:bg-[var(--site-surface-alt)]'
-                    }`}
-                  >
-                    <Bell className="w-3.5 h-3.5 shrink-0" />
-                    {isSchoolAuthorized &&
-                      uncheckedOpenTeacherSessions.length > 0 && (
+                  activeHomepageAnnouncements.length > 0) && (() => {
+                  const bellTier = topHomepageBellUrgency?.tier ?? 'done';
+                  const bellTitle =
+                    isSchoolAuthorized && uncheckedOpenTeacherSessions.length > 0
+                      ? `${topHomepageBellUrgency?.kickerLabel || '尚未簽到'}（${uncheckedOpenTeacherSessions.length} 場）：${uncheckedOpenTeacherSessions[0]?.title || ''}`
+                      : activeHomepageAnnouncements.length > 0 &&
+                          !canShowTeacherMeetingEntry
+                        ? `${topHomepageBellUrgency?.kickerLabel || '會議時間公告'}：${activeHomepageAnnouncements[0]?.title || ''}`
+                        : topHomepageBellUrgency
+                          ? `${topHomepageBellUrgency.kickerLabel}：查看教師會議簽到`
+                          : '教師會議簽到';
+                  const bellButtonStyle =
+                    bellTier === 'critical'
+                      ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100 hover:border-red-400'
+                      : bellTier === 'warning'
+                        ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 hover:border-amber-400'
+                        : bellTier === 'normal'
+                          ? 'bg-[var(--site-surface)] text-[var(--site-primary-text)] border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]'
+                          : bellTier === 'upcoming-soon'
+                            ? 'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100/70'
+                            : 'bg-[var(--site-surface)] text-[var(--site-ink-secondary)] border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] hover:bg-[var(--site-surface-alt)]';
+
+                  return (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMeetingCheckinState({
+                          isOpen: true,
+                          audienceMode: 'teacher',
+                          meetingId:
+                            uncheckedOpenTeacherSessions[0]?.id ??
+                            activeOpenTeacherSessions[0]?.id ??
+                            upcomingAnnouncedEligibleSessions[0]?.id ??
+                            activeHomepageAnnouncements[0]?.meetingId,
+                        })
+                      }
+                      aria-label={bellTitle}
+                      title={bellTitle}
+                      className={`relative inline-flex px-2 py-1.5 text-xs font-medium rounded-lg border items-center justify-center transition-all whitespace-nowrap shrink-0 ${bellButtonStyle}`}
+                    >
+                      <Bell className="w-3.5 h-3.5 shrink-0" />
+                      {bellTier === 'critical' && (
                         <span
                           aria-hidden="true"
-                          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white"
+                          className="absolute -top-1 -right-1 flex h-2.5 w-2.5"
+                        >
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600 ring-2 ring-white" />
+                        </span>
+                      )}
+                      {bellTier === 'warning' && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white"
                         />
                       )}
-                  </button>
-                )}
+                      {bellTier === 'normal' && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[var(--site-primary)] ring-2 ring-white"
+                        />
+                      )}
+                      {bellTier === 'upcoming-soon' && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-white"
+                        />
+                      )}
+                    </button>
+                  );
+                })()}
 
               {!(isSchoolAuthorized || (user && hasAccessToken)) &&
                 !(user && isHmesStudentEmail(user.email)) && (
@@ -6193,38 +6264,56 @@ function MainKnowledgeBaseApp() {
                       uncheckedOpenTeacherSessions.length > 0
                         ? (() => {
                       const targetMeeting = uncheckedOpenTeacherSessions[0];
-                      const countdown = getMeetingCheckinCountdown(
+                      const urgency = getMeetingNotificationUrgency(
                         targetMeeting,
-                        checkinClockMs,
+                        { isCheckedIn: false, nowMs: checkinClockMs },
                       );
-                      const isUrgent = Boolean(countdown?.isUrgent);
+                      const countdown = urgency.countdown;
+                      const isCritical = urgency.tier === 'critical';
+                      const isWarning = urgency.tier === 'warning';
+
+                      const cardClass = isCritical
+                        ? 'bg-red-50/90 border-2 border-red-600 shadow-sm'
+                        : isWarning
+                          ? 'bg-amber-50/80 border-2 border-amber-500 shadow-xs'
+                          : 'bg-white border-2 border-[var(--site-primary)] shadow-xs';
+
+                      const kickerClass = isCritical
+                        ? 'text-red-800'
+                        : isWarning
+                          ? 'text-amber-900'
+                          : 'text-[var(--site-primary-text)]';
+
+                      const countdownClass = isCritical
+                        ? 'text-red-700 font-bold'
+                        : isWarning
+                          ? 'text-amber-900 font-bold'
+                          : 'text-[var(--site-primary-text)] font-semibold';
+
+                      const ctaClass = isCritical
+                        ? 'bg-red-600 text-white hover:bg-red-700'
+                        : isWarning
+                          ? 'bg-amber-600 text-white hover:bg-amber-700'
+                          : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)]';
 
                       return (
                         <div
-                          className={`bg-white border-2 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                            isUrgent ? 'border-red-600' : 'border-[var(--site-primary)]'
-                          }`}
+                          className={`${cardClass} rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}
                         >
                           <div className="space-y-1.5 min-w-0 flex-1">
                             <div
-                              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold ${
-                                isUrgent
-                                  ? 'text-red-600'
-                                  : 'text-[var(--site-primary-text)]'
-                              }`}
+                              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold ${kickerClass}`}
                             >
-                              {isUrgent ? (
+                              {isCritical ? (
                                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              ) : isWarning ? (
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
                               ) : (
                                 <BellRing className="w-3.5 h-3.5 shrink-0" />
                               )}
-                              <span>
-                                {isUrgent
-                                  ? '簽到即將截止 · 尚未簽到'
-                                  : '會議簽名通知 · 尚未簽到'}
-                              </span>
+                              <span>{urgency.kickerLabel} · 尚未簽到</span>
                               {uncheckedOpenTeacherSessions.length > 1 && (
-                                <span className="font-normal text-stone-500">
+                                <span className="font-normal text-stone-600">
                                   · 共 {uncheckedOpenTeacherSessions.length} 場
                                 </span>
                               )}
@@ -6252,11 +6341,7 @@ function MainKnowledgeBaseApp() {
                                     ·
                                   </span>
                                   <span
-                                    className={`inline-flex items-center gap-1 font-mono-tabular font-semibold ${
-                                      countdown.isUrgent
-                                        ? 'text-red-600'
-                                        : 'text-[var(--site-primary-text)]'
-                                    }`}
+                                    className={`inline-flex items-center gap-1 font-mono-tabular ${countdownClass}`}
                                   >
                                     <Clock className="w-3.5 h-3.5 shrink-0" />
                                     <span>{countdown.formattedText}</span>
@@ -6268,7 +6353,7 @@ function MainKnowledgeBaseApp() {
 
                           {/* Inline Phone Scan QR Code Box + Primary CTA */}
                           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-                            <div className="bg-[#F8FAFC] border border-stone-200 rounded-xl p-2.5 flex items-center gap-3">
+                            <div className="bg-white/90 border border-stone-200 rounded-xl p-2.5 flex items-center gap-3">
                               <div className="w-16 h-16 sm:w-18 sm:h-18 bg-white border border-stone-200 rounded-lg p-1 flex items-center justify-center shrink-0">
                                 {meetingQrDataUrls[
                                   `${activeSiteSlug || 'root'}:${targetMeeting.id}`
@@ -6329,14 +6414,14 @@ function MainKnowledgeBaseApp() {
                                   meetingId: targetMeeting.id,
                                 })
                               }
-                              className={`min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${
-                                isUrgent
-                                  ? 'bg-red-600 text-white hover:bg-red-700'
-                                  : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)]'
-                              }`}
+                              className={`min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${ctaClass}`}
                             >
                               <PenTool className="w-4 h-4 shrink-0" />
-                              <span>立即手寫簽名簽到</span>
+                              <span>
+                                {isCritical
+                                  ? '立即手寫簽名（即將截止）'
+                                  : '立即手寫簽名簽到'}
+                              </span>
                             </button>
                           </div>
                         </div>
@@ -6348,10 +6433,11 @@ function MainKnowledgeBaseApp() {
                         signedMeeting,
                         checkinClockMs,
                       );
-                      const isUrgent = Boolean(countdown?.isUrgent);
+                      const isCritical = countdown?.urgencyLevel === 'critical';
+                      const isWarning = countdown?.urgencyLevel === 'warning';
 
                       return (
-                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="bg-emerald-50/75 border border-emerald-200 rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="space-y-0.5 min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-emerald-900">
                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
@@ -6364,7 +6450,11 @@ function MainKnowledgeBaseApp() {
                               {countdown && (
                                 <span
                                   className={`font-mono-tabular ${
-                                    isUrgent ? 'text-red-600 font-bold' : 'text-emerald-800 font-medium'
+                                    isCritical
+                                      ? 'text-red-700 font-bold'
+                                      : isWarning
+                                        ? 'text-amber-800 font-semibold'
+                                        : 'text-emerald-800 font-medium'
                                   }`}
                                 >
                                   · {countdown.formattedText}
@@ -6410,25 +6500,52 @@ function MainKnowledgeBaseApp() {
                       upcomingAnnouncedEligibleSessions.length > 0 ? (() => {
                       const upcomingMeeting =
                         upcomingAnnouncedEligibleSessions[0];
+                      const urgency = getMeetingNotificationUrgency(
+                        upcomingMeeting,
+                        { isCheckedIn: false, nowMs: checkinClockMs },
+                      );
+                      const isSoon = urgency.tier === 'upcoming-soon';
+
                       return (
-                        <div className="bg-white border border-[var(--site-primary-border)] rounded-xl px-4 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div
+                          className={`rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            isSoon
+                              ? 'bg-amber-50/45 border border-amber-300 shadow-2xs'
+                              : 'bg-[#FAF9F6] border border-stone-200'
+                          }`}
+                        >
                           <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--site-primary-text)]">
-                              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                              <span>即將開會 · 已在名單</span>
+                            <div
+                              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold ${
+                                isSoon ? 'text-amber-900' : 'text-stone-700'
+                              }`}
+                            >
+                              {isSoon ? (
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>{urgency.kickerLabel} · 已在名單</span>
                               {upcomingMeeting.checkinStartAtMs !== null && (
-                                <span className="font-normal text-stone-500">
+                                <span
+                                  className={`font-mono-tabular ${
+                                    isSoon
+                                      ? 'font-semibold text-amber-800'
+                                      : 'font-normal text-stone-500'
+                                  }`}
+                                >
                                   ·{' '}
-                                  {new Date(
-                                    upcomingMeeting.checkinStartAtMs,
-                                  ).toLocaleString('zh-TW', {
-                                    month: '2-digit',
-                                    day: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                    hour12: false,
-                                  })}{' '}
-                                  開放簽名
+                                  {isSoon && urgency.startsInText
+                                    ? urgency.startsInText
+                                    : `${new Date(
+                                        upcomingMeeting.checkinStartAtMs,
+                                      ).toLocaleString('zh-TW', {
+                                        month: '2-digit',
+                                        day: '2-digit',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        hour12: false,
+                                      })} 開放簽名`}
                                 </span>
                               )}
                             </div>
@@ -6459,7 +6576,11 @@ function MainKnowledgeBaseApp() {
                                 meetingId: upcomingMeeting.id,
                               })
                             }
-                            className="min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            className={`min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                              isSoon
+                                ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                : 'bg-white border border-stone-300 text-stone-800 hover:bg-stone-50'
+                            }`}
                           >
                             <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                             <span>查看開會通知</span>
@@ -6468,34 +6589,98 @@ function MainKnowledgeBaseApp() {
                       );
                     })() : (() => {
                       const targetAnnouncement = activeHomepageAnnouncements[0];
-                      const windowState = getMeetingAnnouncementWindowState(
+                      const urgency = getMeetingNotificationUrgency(
                         targetAnnouncement,
-                        checkinClockMs,
+                        { isCheckedIn: false, nowMs: checkinClockMs },
                       );
-                      const isPhaseOpen = windowState.phase === 'open';
+                      const isCritical = urgency.tier === 'critical';
+                      const isWarning = urgency.tier === 'warning';
+                      const isNormalOpen = urgency.tier === 'normal';
+                      const isUpcomingSoon = urgency.tier === 'upcoming-soon';
+
+                      const cardClass = isCritical
+                        ? 'bg-red-50/90 border-2 border-red-600 shadow-sm'
+                        : isWarning
+                          ? 'bg-amber-50/80 border-2 border-amber-500 shadow-xs'
+                          : isNormalOpen
+                            ? 'bg-white border-2 border-[var(--site-primary)] shadow-2xs'
+                            : isUpcomingSoon
+                              ? 'bg-amber-50/45 border border-amber-300 shadow-2xs'
+                              : 'bg-[#FAF9F6] border border-stone-200';
+
+                      const kickerClass = isCritical
+                        ? 'text-red-800'
+                        : isWarning || isUpcomingSoon
+                          ? 'text-amber-900'
+                          : isNormalOpen
+                            ? 'text-[var(--site-primary-text)]'
+                            : 'text-stone-700';
+
+                      const ctaClass = isCritical
+                        ? 'bg-red-600 text-white hover:bg-red-700'
+                        : isWarning || isUpcomingSoon
+                          ? 'bg-amber-600 text-white hover:bg-amber-700'
+                          : isNormalOpen
+                            ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)]'
+                            : 'bg-white border border-stone-300 text-stone-800 hover:bg-stone-50';
+
                       return (
-                        <div className="bg-white border border-[var(--site-primary-border)] rounded-xl px-4 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div
+                          className={`${cardClass} rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                        >
                           <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--site-primary-text)]">
-                              <Megaphone className="w-3.5 h-3.5 shrink-0" />
-                              <span>會議時間公告</span>
+                            <div
+                              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold ${kickerClass}`}
+                            >
+                              {isCritical ? (
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              ) : isWarning || isUpcomingSoon ? (
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                              ) : isNormalOpen ? (
+                                <BellRing className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {isCritical || isWarning || isNormalOpen
+                                  ? urgency.kickerLabel
+                                  : isUpcomingSoon
+                                    ? `會議時間公告 · ${urgency.kickerLabel}`
+                                    : urgency.kickerLabel}
+                              </span>
                               <span aria-hidden="true" className="text-stone-300">
                                 ·
                               </span>
-                              <span className="font-medium text-stone-600">
-                                {isPhaseOpen
-                                  ? '開放簽到中'
-                                  : targetAnnouncement.checkinStartAtMs !== null
-                                    ? `${new Date(
-                                        targetAnnouncement.checkinStartAtMs,
-                                      ).toLocaleString('zh-TW', {
-                                        month: '2-digit',
-                                        day: '2-digit',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        hour12: false,
-                                      })} 開放簽名`
-                                    : '即將開會'}
+                              <span
+                                className={`font-mono-tabular ${
+                                  isCritical
+                                    ? 'font-bold text-red-700'
+                                    : isWarning
+                                      ? 'font-semibold text-amber-900'
+                                      : isUpcomingSoon
+                                        ? 'font-semibold text-amber-800'
+                                        : isNormalOpen
+                                          ? 'font-medium text-[var(--site-primary-text)]'
+                                          : 'font-normal text-stone-500'
+                                }`}
+                              >
+                                {urgency.countdown
+                                  ? urgency.countdown.formattedText
+                                  : isNormalOpen
+                                    ? '目前無截止期限'
+                                    : isUpcomingSoon && urgency.startsInText
+                                      ? urgency.startsInText
+                                      : targetAnnouncement.checkinStartAtMs !== null
+                                        ? `${new Date(
+                                            targetAnnouncement.checkinStartAtMs,
+                                          ).toLocaleString('zh-TW', {
+                                            month: '2-digit',
+                                            day: '2-digit',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            hour12: false,
+                                          })} 開放簽名`
+                                        : '即將開會'}
                               </span>
                               {activeHomepageAnnouncements.length > 1 && (
                                 <span className="font-normal text-stone-500">
@@ -6530,10 +6715,16 @@ function MainKnowledgeBaseApp() {
                                 meetingId: targetAnnouncement.meetingId,
                               })
                             }
-                            className="min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            className={`min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${ctaClass}`}
                           >
-                            <Bell className="w-3.5 h-3.5 shrink-0" />
-                            <span>查看開會通知</span>
+                            {isCritical ? (
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isCritical ? '立即確認簽到' : '查看開會通知'}
+                            </span>
                           </button>
                         </div>
                       );

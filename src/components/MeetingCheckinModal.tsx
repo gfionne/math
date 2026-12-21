@@ -5,8 +5,10 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   AlertTriangle,
+  BellRing,
   BookOpen,
   CalendarCheck,
+  CalendarDays,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -42,6 +44,7 @@ import {
   buildPrintableMeetingSheetHtml,
   cancelMeetingCheckin,
   cleanupOrphanedCheckinsForAdmin,
+  compareMeetingsByUrgency,
   createMeetingSession,
   deleteMeetingSession,
   deleteParentCheckinForAdmin,
@@ -50,6 +53,7 @@ import {
   getDefaultTeacherRosterPreset,
   getMeetingCheckinCountdown,
   getMeetingCheckinWindowState,
+  getMeetingNotificationUrgency,
   isSignaturePendingOffload,
   isTeacherOnLeaveStatus,
   isUserAssignedToMeetingRoster,
@@ -947,13 +951,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             (m) => getMeetingCheckinWindowState(m, nowMs).status === 'open',
           )
         : eligibleTeacherMeetings;
-    if (!initialMeetingId) return base;
     return [...base].sort((a, b) => {
-      if (a.id === initialMeetingId && b.id !== initialMeetingId) return -1;
-      if (b.id === initialMeetingId && a.id !== initialMeetingId) return 1;
-      return 0;
+      if (initialMeetingId) {
+        if (a.id === initialMeetingId && b.id !== initialMeetingId) return -1;
+        if (b.id === initialMeetingId && a.id !== initialMeetingId) return 1;
+      }
+      return compareMeetingsByUrgency(a, b, {
+        isACheckedIn: myCheckinByMeetingId.has(a.id),
+        isBCheckedIn: myCheckinByMeetingId.has(b.id),
+        nowMs,
+      });
     });
-  }, [eligibleTeacherMeetings, sessionFilter, nowMs, initialMeetingId]);
+  }, [
+    eligibleTeacherMeetings,
+    sessionFilter,
+    nowMs,
+    initialMeetingId,
+    myCheckinByMeetingId,
+  ]);
 
   const openTeacherMeetingsCount = useMemo(
     () =>
@@ -3985,6 +4000,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           meeting,
                           nowMs,
                         );
+                        const parentUrgency = getMeetingNotificationUrgency(
+                          meeting,
+                          { nowMs },
+                        );
+                        const parentCountdown = parentUrgency.countdown;
                         const adminParentRoster =
                           parentCheckinsByMeetingIdForAdmin.get(meeting.id) || [];
                         const isRosterExpanded =
@@ -3992,11 +4012,19 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         const isQrExpanded = expandedQrMeetingId === meeting.id;
                         const isParentFormPreviewOpen =
                           expandedParentMeetingId === meeting.id;
+                        const parentCardClass =
+                          parentUrgency.tier === 'critical'
+                            ? 'bg-red-50/40 border-2 border-red-600 shadow-sm'
+                            : parentUrgency.tier === 'warning'
+                              ? 'bg-amber-50/35 border-2 border-amber-500 shadow-xs'
+                              : parentUrgency.tier === 'upcoming-soon'
+                                ? 'bg-amber-50/20 border border-amber-300'
+                                : 'bg-white border border-stone-200';
 
                         return (
                           <article
                             key={meeting.id}
-                            className="bg-white border border-stone-200 rounded-xl p-4 sm:p-5 space-y-4"
+                            className={`${parentCardClass} rounded-xl p-4 sm:p-5 space-y-4`}
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="space-y-1.5 min-w-0">
@@ -4005,15 +4033,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     學校日・家長免登入
                                   </span>
                                   <span
-                                    className={`font-semibold ${
-                                      windowState.status === 'open'
-                                        ? 'text-emerald-800'
-                                        : windowState.status === 'not-started'
+                                    className={`inline-flex items-center gap-1 font-semibold ${
+                                      parentUrgency.tier === 'critical'
+                                        ? 'text-red-700'
+                                        : parentUrgency.tier === 'warning' ||
+                                            parentUrgency.tier === 'upcoming-soon'
                                           ? 'text-amber-800'
-                                          : 'text-stone-500'
+                                          : windowState.status === 'open'
+                                            ? 'text-emerald-800'
+                                            : 'text-stone-500'
                                     }`}
                                   >
-                                    {windowState.badgeLabel}
+                                    {parentUrgency.tier === 'critical' && (
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    {parentUrgency.tier === 'warning' && (
+                                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>{parentUrgency.kickerLabel}</span>
                                   </span>
                                   <span
                                     aria-hidden="true"
@@ -4041,20 +4078,40 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                                 {(meeting.checkinStartAtMs !== null ||
                                   meeting.checkinEndAtMs !== null) && (
-                                  <div className="inline-flex flex-wrap items-center gap-1.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">
-                                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                                    <span>
-                                      開放簽名時段：
-                                      {meeting.checkinStartAtMs !== null
-                                        ? formatDateTime(
-                                            meeting.checkinStartAtMs,
-                                          )
-                                        : '立即開放'}
-                                      {' ～ '}
-                                      {meeting.checkinEndAtMs !== null
-                                        ? formatDateTime(meeting.checkinEndAtMs)
-                                        : '不限截止'}
-                                    </span>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <div className="inline-flex flex-wrap items-center gap-1.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">
+                                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                                      <span>
+                                        開放簽名時段：
+                                        {meeting.checkinStartAtMs !== null
+                                          ? formatDateTime(
+                                              meeting.checkinStartAtMs,
+                                            )
+                                          : '立即開放'}
+                                        {' ～ '}
+                                        {meeting.checkinEndAtMs !== null
+                                          ? formatDateTime(meeting.checkinEndAtMs)
+                                          : '不限截止'}
+                                      </span>
+                                    </div>
+                                    {parentCountdown && (
+                                      <div
+                                        className={`inline-flex items-center gap-1.5 text-xs font-mono-tabular rounded-md px-2.5 py-1 border ${
+                                          parentCountdown.urgencyLevel === 'critical'
+                                            ? 'bg-red-100/90 border-red-300 text-red-800 font-bold'
+                                            : parentCountdown.urgencyLevel === 'warning'
+                                              ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                                              : 'bg-stone-50 border-stone-200 text-emerald-900 font-semibold'
+                                        }`}
+                                      >
+                                        {parentCountdown.urgencyLevel === 'critical' ? (
+                                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-700" />
+                                        ) : (
+                                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                                        )}
+                                        <span>倒數：{parentCountdown.formattedText}</span>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
 
@@ -5033,10 +5090,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           meeting,
                           nowMs,
                         );
-                        const countdown = getMeetingCheckinCountdown(
-                          meeting,
+                        const urgency = getMeetingNotificationUrgency(meeting, {
+                          isCheckedIn: Boolean(myRecord),
                           nowMs,
-                        );
+                        });
+                        const countdown = urgency.countdown;
                         const isCurrentlySignable =
                           windowState.status === 'open';
                         const adminTeacherRoster = isTeacherAdmin
@@ -5047,24 +5105,61 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         const isEditingThis =
                           myRecord && editingCheckinId === myRecord.id;
 
+                        const articleStyle =
+                          urgency.tier === 'critical'
+                            ? 'bg-red-50/45 border-2 border-red-600 shadow-sm'
+                            : urgency.tier === 'warning'
+                              ? 'bg-amber-50/35 border-2 border-amber-500 shadow-xs'
+                              : urgency.tier === 'normal'
+                                ? 'bg-white border-2 border-[#1E3A8A]/45 shadow-2xs'
+                                : urgency.tier === 'upcoming-soon'
+                                  ? 'bg-amber-50/25 border border-amber-300'
+                                  : urgency.tier === 'upcoming-far'
+                                    ? 'bg-[#FAF9F6] border border-stone-200'
+                                    : urgency.tier === 'done'
+                                      ? 'bg-white border border-emerald-200'
+                                      : 'bg-stone-50/75 border border-stone-200 opacity-90';
+
+                        const statusLabelColor =
+                          urgency.tier === 'critical'
+                            ? 'text-red-700'
+                            : urgency.tier === 'warning' ||
+                                urgency.tier === 'upcoming-soon'
+                              ? 'text-amber-800'
+                              : urgency.tier === 'normal'
+                                ? 'text-[#1E3A8A]'
+                                : urgency.tier === 'done'
+                                  ? 'text-emerald-800'
+                                  : urgency.tier === 'upcoming-far'
+                                    ? 'text-stone-700'
+                                    : 'text-stone-500';
+
                         return (
                           <article
                             key={meeting.id}
-                            className="bg-white border border-stone-200 rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden"
+                            className={`${articleStyle} rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden`}
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="space-y-1.5 min-w-0">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                                   <span
-                                    className={`font-semibold ${
-                                      windowState.status === 'open'
-                                        ? 'text-emerald-800'
-                                        : windowState.status === 'not-started'
-                                          ? 'text-amber-800'
-                                          : 'text-stone-500'
-                                    }`}
+                                    className={`inline-flex items-center gap-1 font-semibold ${statusLabelColor}`}
                                   >
-                                    {windowState.badgeLabel}
+                                    {urgency.tier === 'critical' ? (
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    ) : urgency.tier === 'warning' ||
+                                        urgency.tier === 'upcoming-soon' ? (
+                                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    ) : urgency.tier === 'normal' ? (
+                                      <BellRing className="w-3.5 h-3.5 shrink-0" />
+                                    ) : urgency.tier === 'upcoming-far' ? (
+                                      <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                                    ) : urgency.tier === 'done' ? (
+                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    ) : (
+                                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>{urgency.kickerLabel}</span>
                                   </span>
                                   <span
                                     aria-hidden="true"
@@ -5136,24 +5231,43 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       </span>
                                     </div>
 
-                                    {countdown && (
+                                    {urgency.startsInText && (
                                       <div
-                                        className={`inline-flex items-center gap-1.5 text-xs font-mono-tabular rounded-md px-2.5 py-1 ${
-                                          countdown.isUrgent
-                                            ? 'bg-red-50 border border-red-200 text-red-600 font-bold'
-                                            : 'bg-stone-50 border border-stone-200 text-[#1E3A8A] font-semibold'
+                                        className={`inline-flex items-center gap-1.5 text-xs font-mono-tabular rounded-md px-2.5 py-1 border ${
+                                          urgency.tier === 'upcoming-soon'
+                                            ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                                            : 'bg-stone-50 border-stone-200 text-stone-700 font-medium'
                                         }`}
                                       >
-                                        {countdown.isUrgent ? (
-                                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                                        <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{urgency.startsInText}</span>
+                                      </div>
+                                    )}
+
+                                    {countdown && (
+                                      <div
+                                        className={`inline-flex items-center gap-1.5 text-xs font-mono-tabular rounded-md px-2.5 py-1 border ${
+                                          countdown.urgencyLevel === 'critical'
+                                            ? 'bg-red-100/90 border-red-300 text-red-800 font-bold'
+                                            : countdown.urgencyLevel === 'warning'
+                                              ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                                              : 'bg-stone-50 border-stone-200 text-[#1E3A8A] font-semibold'
+                                        }`}
+                                      >
+                                        {countdown.urgencyLevel === 'critical' ? (
+                                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-700" />
+                                        ) : countdown.urgencyLevel === 'warning' ? (
+                                          <Clock className="w-3.5 h-3.5 shrink-0 text-amber-800" />
                                         ) : (
                                           <Clock className="w-3.5 h-3.5 shrink-0 text-[#1E3A8A]" />
                                         )}
                                         <span>
                                           倒數計時：{countdown.formattedText}
-                                          {countdown.isUrgent
+                                          {countdown.urgencyLevel === 'critical' && !myRecord
                                             ? '（即將截止，請盡速簽名）'
-                                            : ''}
+                                            : countdown.urgencyLevel === 'warning' && !myRecord
+                                              ? '（2 小時內截止）'
+                                              : ''}
                                         </span>
                                       </div>
                                     )}
