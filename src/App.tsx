@@ -6176,7 +6176,7 @@ function MainKnowledgeBaseApp() {
                   </section>
                 )}
 
-              {/* Top Priority Teacher Meeting Check-In & Public Schedule Announcement Card */}
+              {/* Compact Teacher Meeting Check-In & Public Schedule Announcement Card */}
               {isMeetingsEnabled &&
                 !isStudentUser &&
                 ((canShowTeacherMeetingEntry &&
@@ -6201,105 +6201,75 @@ function MainKnowledgeBaseApp() {
 
                       return (
                         <div
-                          className={`bg-white border-2 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 ${
+                          className={`bg-white border-2 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
                             isUrgent ? 'border-red-600' : 'border-[var(--site-primary)]'
                           }`}
                         >
-                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="space-y-1.5 min-w-0 flex-1">
                             <div
-                              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold ${
                                 isUrgent
-                                  ? 'bg-red-600 text-white'
-                                  : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)]'
+                                  ? 'text-red-600'
+                                  : 'text-[var(--site-primary-text)]'
                               }`}
                             >
                               {isUrgent ? (
-                                <AlertTriangle className="w-5 h-5" />
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               ) : (
-                                <BellRing className="w-5 h-5" />
+                                <BellRing className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {isUrgent
+                                  ? '簽到即將截止 · 尚未簽到'
+                                  : '會議簽名通知 · 尚未簽到'}
+                              </span>
+                              {uncheckedOpenTeacherSessions.length > 1 && (
+                                <span className="font-normal text-stone-500">
+                                  · 共 {uncheckedOpenTeacherSessions.length} 場
+                                </span>
                               )}
                             </div>
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md font-semibold whitespace-nowrap ${
-                                    isUrgent
-                                      ? 'bg-red-600 text-white'
-                                      : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)]'
-                                  }`}
-                                >
-                                  {isUrgent
-                                    ? '簽到即將截止 · 尚未簽到'
-                                    : '會議簽名通知 · 尚未簽到'}
-                                </span>
-                                <span
-                                  className={`font-medium ${
-                                    isUrgent
-                                      ? 'text-red-600 font-semibold'
-                                      : 'text-[var(--site-primary)]'
-                                  }`}
-                                >
-                                  目前有 {uncheckedOpenTeacherSessions.length}{' '}
-                                  場會議開放手寫簽名
-                                </span>
-                              </div>
-                              <h2 className="font-editorial text-lg sm:text-xl font-bold text-stone-950 break-words">
-                                {targetMeeting.title}
-                              </h2>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600">
-                                <span className="font-mono-tabular font-medium text-stone-700">
-                                  {targetMeeting.meetingDate}
-                                </span>
-                                {targetMeeting.location && (
-                                  <span>地點：{targetMeeting.location}</span>
-                                )}
-                                {targetMeeting.checkinEndAtMs !== null && (
-                                  <span className="inline-flex items-center gap-1 text-stone-700 font-medium">
-                                    <Clock className="w-3.5 h-3.5 shrink-0 text-stone-500" />
-                                    <span>
-                                      簽名截止：
-                                      {new Date(
-                                        targetMeeting.checkinEndAtMs,
-                                      ).toLocaleString('zh-TW', {
-                                        month: '2-digit',
-                                        day: '2-digit',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        hour12: false,
-                                      })}
-                                    </span>
-                                  </span>
-                                )}
-                              </div>
 
-                              {countdown && (
-                                <div
-                                  className={`pt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular ${
-                                    countdown.isUrgent
-                                      ? 'text-sm sm:text-base font-bold text-red-600'
-                                      : 'text-xs sm:text-sm font-semibold text-[var(--site-primary)]'
-                                  }`}
-                                >
-                                  {countdown.isUrgent ? (
-                                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
-                                  ) : (
-                                    <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--site-primary)]" />
-                                  )}
-                                  <span>
-                                    倒數計時：{countdown.formattedText}
-                                    {countdown.isUrgent
-                                      ? '（簽到即將結束，請盡速簽名！）'
-                                      : ''}
+                            <h2 className="font-editorial text-lg sm:text-xl font-bold text-stone-950 break-words leading-snug">
+                              {targetMeeting.title}
+                            </h2>
+
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-600">
+                              <span className="font-mono-tabular font-medium text-stone-700">
+                                {targetMeeting.meetingDate}
+                              </span>
+                              {targetMeeting.location && (
+                                <>
+                                  <span aria-hidden="true" className="text-stone-300">
+                                    ·
                                   </span>
-                                </div>
+                                  <span>{targetMeeting.location}</span>
+                                </>
+                              )}
+                              {countdown && (
+                                <>
+                                  <span aria-hidden="true" className="text-stone-300">
+                                    ·
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-mono-tabular font-semibold ${
+                                      countdown.isUrgent
+                                        ? 'text-red-600'
+                                        : 'text-[var(--site-primary-text)]'
+                                    }`}
+                                  >
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <span>{countdown.formattedText}</span>
+                                  </span>
+                                </>
                               )}
                             </div>
                           </div>
 
                           {/* Inline Phone Scan QR Code Box + Primary CTA */}
-                          <div className="flex flex-col sm:flex-row lg:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
                             <div className="bg-[#F8FAFC] border border-stone-200 rounded-xl p-2.5 flex items-center gap-3">
-                              <div className="w-18 h-18 sm:w-20 sm:h-20 bg-white border border-stone-200 rounded-lg p-1 flex items-center justify-center shrink-0 shadow-2xs">
+                              <div className="w-16 h-16 sm:w-18 sm:h-18 bg-white border border-stone-200 rounded-lg p-1 flex items-center justify-center shrink-0">
                                 {meetingQrDataUrls[
                                   `${activeSiteSlug || 'root'}:${targetMeeting.id}`
                                 ] ? (
@@ -6318,15 +6288,12 @@ function MainKnowledgeBaseApp() {
                                   </span>
                                 )}
                               </div>
-                              <div className="space-y-1 text-left min-w-[110px]">
+                              <div className="space-y-1 text-left min-w-[104px]">
                                 <div className="text-xs font-semibold text-[var(--site-primary)] flex items-center gap-1">
                                   <QrCode className="w-3.5 h-3.5 shrink-0" />
                                   <span>手機掃碼簽名</span>
                                 </div>
-                                <p className="text-[11px] text-stone-500 leading-tight">
-                                  相機對準即可在手機親筆簽名
-                                </p>
-                                <div className="flex items-center gap-2 pt-0.5">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -6334,7 +6301,7 @@ function MainKnowledgeBaseApp() {
                                     }
                                     className="text-[11px] font-semibold text-[var(--site-primary)] hover:underline"
                                   >
-                                    點擊放大
+                                    放大
                                   </button>
                                   <span className="text-stone-300">·</span>
                                   <button
@@ -6362,7 +6329,7 @@ function MainKnowledgeBaseApp() {
                                   meetingId: targetMeeting.id,
                                 })
                               }
-                              className={`min-h-[46px] px-5 py-2.5 text-sm font-semibold rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${
+                              className={`min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all shadow-xs whitespace-nowrap shrink-0 ${
                                 isUrgent
                                   ? 'bg-red-600 text-white hover:bg-red-700'
                                   : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)]'
@@ -6384,38 +6351,28 @@ function MainKnowledgeBaseApp() {
                       const isUrgent = Boolean(countdown?.isUrgent);
 
                       return (
-                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                            <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
-                              <CheckCircle2 className="w-5 h-5" />
-                            </div>
-                            <div className="space-y-0.5 min-w-0">
-                              <div className="text-xs font-semibold text-emerald-900">
-                                本日開放會議已完成簽到（共{' '}
-                                {checkedOpenTeacherSessions.length} 場）
-                              </div>
-                              <div className="font-editorial text-base sm:text-lg font-bold text-stone-950 truncate">
-                                {signedMeeting.title}
-                              </div>
+                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-0.5 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-emerald-900">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                              <span>
+                                已完成簽到
+                                {checkedOpenTeacherSessions.length > 1
+                                  ? ` · 共 ${checkedOpenTeacherSessions.length} 場`
+                                  : ''}
+                              </span>
                               {countdown && (
-                                <div
-                                  className={`flex flex-wrap items-center gap-1.5 text-xs font-mono-tabular ${
-                                    isUrgent
-                                      ? 'font-bold text-red-600'
-                                      : 'font-medium text-emerald-900'
+                                <span
+                                  className={`font-mono-tabular ${
+                                    isUrgent ? 'text-red-600 font-bold' : 'text-emerald-800 font-medium'
                                   }`}
                                 >
-                                  {isUrgent ? (
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600" />
-                                  ) : (
-                                    <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
-                                  )}
-                                  <span>
-                                    簽到結束倒數：{countdown.formattedText}
-                                    {isUrgent ? '（即將截止修改）' : ''}
-                                  </span>
-                                </div>
+                                  · {countdown.formattedText}
+                                </span>
                               )}
+                            </div>
+                            <div className="font-editorial text-base font-bold text-stone-950 truncate">
+                              {signedMeeting.title}
                             </div>
                           </div>
 
@@ -6425,10 +6382,10 @@ function MainKnowledgeBaseApp() {
                               onClick={() =>
                                 setViewingEnlargedQrMeeting(signedMeeting)
                               }
-                              className="min-h-[38px] px-3.5 py-2 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-xl hover:bg-[var(--site-primary-soft)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                              className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                             >
                               <QrCode className="w-3.5 h-3.5 shrink-0" />
-                              <span>查看簽到 QR 碼</span>
+                              <span>簽到 QR 碼</span>
                             </button>
                             <button
                               type="button"
@@ -6439,10 +6396,10 @@ function MainKnowledgeBaseApp() {
                                   meetingId: signedMeeting.id,
                                 })
                               }
-                              className="min-h-[38px] px-4 py-2 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 rounded-xl hover:bg-emerald-100/70 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                              className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/70 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                             >
                               <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-                              <span>檢視 / 修改簽名</span>
+                              <span>檢視 / 修改</span>
                             </button>
                           </div>
                         </div>
@@ -6454,70 +6411,59 @@ function MainKnowledgeBaseApp() {
                       const upcomingMeeting =
                         upcomingAnnouncedEligibleSessions[0];
                       return (
-                        <div className="bg-white border-2 border-[var(--site-primary-border)] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                            <div className="w-11 h-11 rounded-xl bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] flex items-center justify-center shrink-0">
-                              <CalendarDays className="w-5 h-5" />
+                        <div className="bg-white border border-[var(--site-primary-border)] rounded-xl px-4 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--site-primary-text)]">
+                              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                              <span>即將開會 · 已在名單</span>
+                              {upcomingMeeting.checkinStartAtMs !== null && (
+                                <span className="font-normal text-stone-500">
+                                  ·{' '}
+                                  {new Date(
+                                    upcomingMeeting.checkinStartAtMs,
+                                  ).toLocaleString('zh-TW', {
+                                    month: '2-digit',
+                                    day: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: false,
+                                  })}{' '}
+                                  開放簽名
+                                </span>
+                              )}
                             </div>
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="px-2 py-0.5 rounded-md font-semibold bg-[var(--site-primary)] text-[var(--site-primary-contrast)] whitespace-nowrap">
-                                  即將開會公告 · 已在開會通知名單中
-                                </span>
-                                {upcomingAnnouncedEligibleSessions.length > 1 && (
-                                  <span className="text-[var(--site-primary)] font-medium">
-                                    共有 {upcomingAnnouncedEligibleSessions.length} 場預告會議
+                            <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 break-words leading-snug">
+                              {upcomingMeeting.title}
+                            </h2>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-600">
+                              <span className="font-mono-tabular">
+                                {upcomingMeeting.meetingDate}
+                              </span>
+                              {upcomingMeeting.location && (
+                                <>
+                                  <span aria-hidden="true" className="text-stone-300">
+                                    ·
                                   </span>
-                                )}
-                              </div>
-                              <h2 className="font-editorial text-lg sm:text-xl font-bold text-stone-950 break-words">
-                                {upcomingMeeting.title}
-                              </h2>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600">
-                                <span className="font-mono-tabular font-medium text-stone-700">
-                                  {upcomingMeeting.meetingDate}
-                                </span>
-                                {upcomingMeeting.location && (
-                                  <span>地點：{upcomingMeeting.location}</span>
-                                )}
-                                {upcomingMeeting.checkinStartAtMs !== null && (
-                                  <span className="inline-flex items-center gap-1 text-[var(--site-primary-text)] font-semibold">
-                                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                                    <span>
-                                      預計於{' '}
-                                      {new Date(
-                                        upcomingMeeting.checkinStartAtMs,
-                                      ).toLocaleString('zh-TW', {
-                                        month: '2-digit',
-                                        day: '2-digit',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        hour12: false,
-                                      })}{' '}
-                                      開放手寫簽名
-                                    </span>
-                                  </span>
-                                )}
-                              </div>
+                                  <span>{upcomingMeeting.location}</span>
+                                </>
+                              )}
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMeetingCheckinState({
-                                  isOpen: true,
-                                  audienceMode: 'teacher',
-                                  meetingId: upcomingMeeting.id,
-                                })
-                              }
-                              className="min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                            >
-                              <CalendarCheck className="w-4 h-4 shrink-0" />
-                              <span>查看開會通知與議程</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMeetingCheckinState({
+                                isOpen: true,
+                                audienceMode: 'teacher',
+                                meetingId: upcomingMeeting.id,
+                              })
+                            }
+                            className="min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>查看開會通知</span>
+                          </button>
                         </div>
                       );
                     })() : (() => {
@@ -6528,93 +6474,67 @@ function MainKnowledgeBaseApp() {
                       );
                       const isPhaseOpen = windowState.phase === 'open';
                       return (
-                        <div className="bg-white border border-[var(--site-primary-border)] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                            <div className="w-11 h-11 rounded-xl bg-[var(--site-primary-soft)] text-[var(--site-primary)] border border-[var(--site-primary-border)] flex items-center justify-center shrink-0">
-                              <Megaphone className="w-5 h-5" />
-                            </div>
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="px-2 py-0.5 rounded-md font-semibold bg-[var(--site-primary)] text-[var(--site-primary-contrast)] whitespace-nowrap">
-                                  會議時間公告
-                                </span>
-                                <span className="font-medium text-[var(--site-primary-text)]">
-                                  {isPhaseOpen
-                                    ? '目前開放簽到時段'
-                                    : targetAnnouncement.checkinStartAtMs !== null
-                                      ? `簽到前公告 · 將於 ${new Date(
-                                          targetAnnouncement.checkinStartAtMs,
-                                        ).toLocaleString('zh-TW', {
-                                          month: '2-digit',
-                                          day: '2-digit',
-                                          hour: '2-digit',
-                                          minute: '2-digit',
-                                          hour12: false,
-                                        })} 開放簽名`
-                                      : '近期教師會議預告'}
-                                </span>
-                                {activeHomepageAnnouncements.length > 1 && (
-                                  <span className="text-stone-500">
-                                    （共 {activeHomepageAnnouncements.length} 場公告）
-                                  </span>
-                                )}
-                              </div>
-                              <h2 className="font-editorial text-lg sm:text-xl font-bold text-stone-950 break-words">
-                                {targetAnnouncement.title}
-                              </h2>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600">
-                                <span className="font-mono-tabular font-medium text-stone-700">
-                                  {targetAnnouncement.meetingDate}
-                                </span>
-                                {targetAnnouncement.location && (
-                                  <span>地點：{targetAnnouncement.location}</span>
-                                )}
-                                {targetAnnouncement.checkinEndAtMs !== null && (
-                                  <span className="inline-flex items-center gap-1 text-stone-600">
-                                    <Clock className="w-3.5 h-3.5 shrink-0 text-stone-400" />
-                                    <span>
-                                      簽到截止：
-                                      {new Date(
-                                        targetAnnouncement.checkinEndAtMs,
+                        <div className="bg-white border border-[var(--site-primary-border)] rounded-xl px-4 py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--site-primary-text)]">
+                              <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                              <span>會議時間公告</span>
+                              <span aria-hidden="true" className="text-stone-300">
+                                ·
+                              </span>
+                              <span className="font-medium text-stone-600">
+                                {isPhaseOpen
+                                  ? '開放簽到中'
+                                  : targetAnnouncement.checkinStartAtMs !== null
+                                    ? `${new Date(
+                                        targetAnnouncement.checkinStartAtMs,
                                       ).toLocaleString('zh-TW', {
                                         month: '2-digit',
                                         day: '2-digit',
                                         hour: '2-digit',
                                         minute: '2-digit',
                                         hour12: false,
-                                      })}
-                                    </span>
+                                      })} 開放簽名`
+                                    : '即將開會'}
+                              </span>
+                              {activeHomepageAnnouncements.length > 1 && (
+                                <span className="font-normal text-stone-500">
+                                  · 共 {activeHomepageAnnouncements.length} 場
+                                </span>
+                              )}
+                            </div>
+                            <h2 className="font-editorial text-base sm:text-lg font-bold text-stone-950 break-words leading-snug">
+                              {targetAnnouncement.title}
+                            </h2>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-600">
+                              <span className="font-mono-tabular">
+                                {targetAnnouncement.meetingDate}
+                              </span>
+                              {targetAnnouncement.location && (
+                                <>
+                                  <span aria-hidden="true" className="text-stone-300">
+                                    ·
                                   </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-stone-500 pt-0.5 leading-relaxed">
-                                {!isSchoolAuthorized
-                                  ? '點入並登入教師帳號即可查看您是否收到開會通知；未列入開會名單者將顯示沒有。'
-                                  : '點入即可確認您的開會通知狀態（若不在本次與會名單中將顯示沒有）。'}
-                              </p>
+                                  <span>{targetAnnouncement.location}</span>
+                                </>
+                              )}
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMeetingCheckinState({
-                                  isOpen: true,
-                                  audienceMode: 'teacher',
-                                  meetingId: targetAnnouncement.meetingId,
-                                })
-                              }
-                              className="min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                            >
-                              {!isSchoolAuthorized ? (
-                                <Lock className="w-4 h-4 shrink-0" />
-                              ) : (
-                                <Bell className="w-4 h-4 shrink-0" />
-                              )}
-                              <span>點入查看開會通知</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMeetingCheckinState({
+                                isOpen: true,
+                                audienceMode: 'teacher',
+                                meetingId: targetAnnouncement.meetingId,
+                              })
+                            }
+                            className="min-h-[40px] w-full sm:w-auto px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <Bell className="w-3.5 h-3.5 shrink-0" />
+                            <span>查看開會通知</span>
+                          </button>
                         </div>
                       );
                     })()}

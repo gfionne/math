@@ -1434,9 +1434,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             : ''
         }`}
       >
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-0 space-y-5 min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-0 space-y-5 min-w-0">
         {activeDeckIdx === 0 && topHeroSlot && (
-          <div className="snap-start">{topHeroSlot}</div>
+          <div className="snap-start space-y-4 sm:space-y-5">{topHeroSlot}</div>
         )}
 
         <div key={`channel-view-${safeActiveChannel}`} className={channelSlideAnim}>
