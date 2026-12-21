@@ -14,6 +14,7 @@ import {
   CloudUpload,
   Copy,
   Download,
+  Edit3,
   ExternalLink,
   FileText,
   HardDrive,
@@ -425,6 +426,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [copiedLinkMeetingId, setCopiedLinkMeetingId] = useState<string | null>(
     null,
   );
+  const [editingDetailsMeetingId, setEditingDetailsMeetingId] = useState<
+    string | null
+  >(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editMeetingDate, setEditMeetingDate] = useState('');
+  const [editAcademicYear, setEditAcademicYear] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editMeetUrl, setEditMeetUrl] = useState('');
+  const [editLinkedPostSlug, setEditLinkedPostSlug] = useState('');
+  const [editLinkedPostSearch, setEditLinkedPostSearch] = useState('');
+  const [editAgendaSummary, setEditAgendaSummary] = useState('');
+  const [isSavingMeetingDetails, setIsSavingMeetingDetails] = useState(false);
   const [editingScheduleMeetingId, setEditingScheduleMeetingId] = useState<
     string | null
   >(null);
@@ -1174,6 +1187,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     );
   }, [sortedAllPostsForLinking, linkedPostSearch, newLinkedSlug]);
 
+  const editPostsForLinking = useMemo(() => {
+    const q = editLinkedPostSearch.trim().toLowerCase();
+    if (!q) return sortedAllPostsForLinking;
+    return sortedAllPostsForLinking.filter(
+      (p) =>
+        p.slug === editLinkedPostSlug ||
+        p.title.toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.academicYear || '').toLowerCase().includes(q),
+    );
+  }, [sortedAllPostsForLinking, editLinkedPostSearch, editLinkedPostSlug]);
+
   if (!isOpen) return null;
 
   const switchAdminTrack = (nextTrack: ViewTrack) => {
@@ -1185,6 +1210,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setExpandedRosterMeetingId(null);
     setExpandedQrMeetingId(null);
     setExpandedParentMeetingId(null);
+    setEditingDetailsMeetingId(null);
     setEditingScheduleMeetingId(null);
     setEditingRosterMeetingId(null);
     setConfirmDeleteMeetingId(null);
@@ -1880,6 +1906,56 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setDbError(err?.message || '儲存與會教師名單失敗。');
     } finally {
       setIsSavingMeetingRoster(false);
+    }
+  };
+
+  const handleSaveMeetingDetails = async (meeting: MeetingSession) => {
+    if (!isTeacherAdmin) return;
+    const cleanTitle = editTitle.trim();
+    const cleanDate = editMeetingDate.trim();
+    const cleanMeetUrl = editMeetUrl.trim();
+    if (!cleanTitle) {
+      setDbError('請填寫會議／場次名稱。');
+      return;
+    }
+    if (cleanDate.length < 4) {
+      setDbError('請填寫有效的會議日期與時間（例如 2026-12-23 13:30）。');
+      return;
+    }
+    if (cleanMeetUrl && !cleanMeetUrl.startsWith('https://')) {
+      setDbError('線上會議或資料連結僅接受 https:// 開頭之安全網址。');
+      return;
+    }
+
+    setIsSavingMeetingDetails(true);
+    setDbError(null);
+    try {
+      await updateMeetingSession(
+        meeting.id,
+        {
+          title: cleanTitle,
+          meetingDate: cleanDate,
+          academicYear: editAcademicYear.trim() || '114 學年度',
+          location: editLocation.trim(),
+          agendaSummary: editAgendaSummary.trim(),
+          meetUrl: cleanMeetUrl,
+          linkedPostSlug:
+            meeting.audience === 'parent' ? '' : editLinkedPostSlug.trim(),
+        },
+        meeting.audience,
+        meetingScope,
+      );
+      setEditingDetailsMeetingId(null);
+      setEditLinkedPostSearch('');
+      setStatusBanner(
+        meeting.audience === 'parent'
+          ? `已更新學校日場次「${cleanTitle}」的內容設定。`
+          : `已更新「${cleanTitle}」的會議內部資料（並同步更新首頁公告內容）。`,
+      );
+    } catch (err: any) {
+      setDbError(err?.message || '更新會議內容失敗。');
+    } finally {
+      setIsSavingMeetingDetails(false);
     }
   };
 
@@ -2597,15 +2673,47 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
   const renderAdminScheduleAndDeleteControls = (meeting: MeetingSession) => {
     const isEditingSchedule = editingScheduleMeetingId === meeting.id;
+    const isEditingDetails = editingDetailsMeetingId === meeting.id;
     return (
       <>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
+              if (isEditingDetails) {
+                setEditingDetailsMeetingId(null);
+                setEditLinkedPostSearch('');
+              } else {
+                setEditingScheduleMeetingId(null);
+                setEditingRosterMeetingId(null);
+                setEditingDetailsMeetingId(meeting.id);
+                setEditTitle(meeting.title);
+                setEditMeetingDate(meeting.meetingDate);
+                setEditAcademicYear(meeting.academicYear);
+                setEditLocation(meeting.location);
+                setEditMeetUrl(meeting.meetUrl);
+                setEditLinkedPostSlug(meeting.linkedPostSlug || '');
+                setEditLinkedPostSearch('');
+                setEditAgendaSummary(meeting.agendaSummary);
+              }
+            }}
+            className={`px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 ${
+              isEditingDetails
+                ? 'bg-[#1E3A8A]/10 text-[#1E3A8A] border-[#1E3A8A]/40 font-semibold'
+                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+            }`}
+          >
+            <Edit3 className="w-3.5 h-3.5 text-[#1E3A8A]" />
+            <span>編輯會議內容</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               if (isEditingSchedule) {
                 setEditingScheduleMeetingId(null);
               } else {
+                setEditingDetailsMeetingId(null);
                 setEditingScheduleMeetingId(meeting.id);
                 setEditStartLocal(
                   toDateTimeLocalValue(meeting.checkinStartAtMs),
@@ -2840,6 +2948,184 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
           >
             {isSavingSchedule ? '儲存中...' : '儲存設定'}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAdminDetailsEditor = (meeting: MeetingSession) => {
+    if (editingDetailsMeetingId !== meeting.id) return null;
+    const isParentTrack = meeting.audience === 'parent';
+    return (
+      <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3 min-w-0 max-w-full overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#1E3A8A] inline-flex items-center gap-1.5">
+            <Edit3 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              編輯「{meeting.title}」
+              {isParentTrack ? '場次內部資料' : '會議內容與議程設定'}
+            </span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+          <div className="sm:col-span-2 min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              {isParentTrack ? '活動 / 學校日名稱 *' : '會議名稱 *'}
+            </label>
+            <input
+              type="text"
+              maxLength={160}
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+          </div>
+
+          <div className="min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              {isParentTrack ? '日期與時間 *' : '會議日期與時間 *'}
+            </label>
+            <input
+              type="text"
+              maxLength={40}
+              value={editMeetingDate}
+              onChange={(e) => setEditMeetingDate(e.target.value)}
+              placeholder="2026-12-23 13:30"
+              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+          </div>
+
+          <div className="min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              所屬學年度
+            </label>
+            <input
+              type="text"
+              list={`edit-year-options-${meeting.id}`}
+              maxLength={40}
+              value={editAcademicYear}
+              onChange={(e) => setEditAcademicYear(e.target.value)}
+              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+            <datalist id={`edit-year-options-${meeting.id}`}>
+              {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                <option key={yr} value={yr} />
+              ))}
+            </datalist>
+          </div>
+
+          <div className="min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              {isParentTrack ? '地點 / 教室名稱' : '會議地點 / 教室'}
+            </label>
+            <input
+              type="text"
+              maxLength={160}
+              value={editLocation}
+              onChange={(e) => setEditLocation(e.target.value)}
+              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+          </div>
+
+          <div className="min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              {isParentTrack
+                ? '活動簡報 / 線上說明連結（限 https://）'
+                : '線上會議室連結（選填，限 https://）'}
+            </label>
+            <input
+              type="url"
+              maxLength={500}
+              value={editMeetUrl}
+              onChange={(e) => setEditMeetUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+          </div>
+
+          {!isParentTrack && (
+            <div className="sm:col-span-2 min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-[11px] font-medium text-stone-700">
+                  關聯知識庫文章／會議資料（選填）
+                </label>
+                <span className="text-[11px] font-mono-tabular text-stone-500">
+                  {editLinkedPostSearch.trim()
+                    ? `符合 ${editPostsForLinking.length} / ${posts.length} 篇`
+                    : `共 ${posts.length} 篇可關聯`}
+                </span>
+              </div>
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={editLinkedPostSearch}
+                  onChange={(e) => setEditLinkedPostSearch(e.target.value)}
+                  placeholder="輸入關鍵字篩選關聯文章..."
+                  className="w-full min-w-0 max-w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+                {editLinkedPostSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setEditLinkedPostSearch('')}
+                    className="absolute right-2 text-stone-400 hover:text-stone-700 p-0.5"
+                    aria-label="清除搜尋"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={editLinkedPostSlug}
+                onChange={(e) => setEditLinkedPostSlug(e.target.value)}
+                className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              >
+                <option value="">（不關聯特定文章）</option>
+                {editPostsForLinking.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    [{p.academicYear} · {p.category || '未分類'}] {p.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="sm:col-span-2 min-w-0 space-y-1">
+            <label className="block text-[11px] font-medium text-stone-700">
+              {isParentTrack
+                ? '學校日給家長的歡迎提醒（公開於家長簽到頁）'
+                : '議程摘要與校內備註（僅限受邀登入教師閱讀）'}
+            </label>
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={editAgendaSummary}
+              onChange={(e) => setEditAgendaSummary(e.target.value)}
+              className="w-full min-w-0 max-w-full px-3 py-2 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingDetailsMeetingId(null);
+              setEditLinkedPostSearch('');
+            }}
+            className="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-100"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            disabled={isSavingMeetingDetails}
+            onClick={() => handleSaveMeetingDetails(meeting)}
+            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+          >
+            {isSavingMeetingDetails ? '儲存中...' : '儲存修改內容'}
           </button>
         </div>
       </div>
@@ -4027,6 +4313,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 </div>
                               )}
 
+                              {renderAdminDetailsEditor(meeting)}
                               {renderAdminScheduleEditor(meeting)}
 
                               {isRosterExpanded && (
@@ -6025,6 +6312,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       </div>
                                     )}
 
+                                    {renderAdminDetailsEditor(meeting)}
                                     {renderAdminScheduleEditor(meeting)}
 
                                     {isRosterExpanded && (
