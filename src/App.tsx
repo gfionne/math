@@ -25,6 +25,7 @@ import {
   Lock,
   Maximize2,
   Megaphone,
+  Move,
   PenTool,
   Pin,
   QrCode,
@@ -660,6 +661,22 @@ function MainKnowledgeBaseApp() {
   const [siteQrMode, setSiteQrMode] = useState<'closed' | 'modal' | 'pinned'>(
     'closed',
   );
+  const [pinnedQrPos, setPinnedQrPos] = useState<{x: number; y: number} | null>(
+    null,
+  );
+  const [isDraggingPinnedQr, setIsDraggingPinnedQr] = useState(false);
+  const pinnedQrAsideRef = useRef<HTMLElement | null>(null);
+  const pinnedQrDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressPinnedQrClickRef = useRef(false);
   const [siteQrTargetMode, setSiteQrTargetMode] = useState<'home' | 'current'>(
     'home',
   );
@@ -1643,6 +1660,89 @@ function MainKnowledgeBaseApp() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [siteQrMode]);
+
+  useEffect(() => {
+    if (siteQrMode !== 'pinned') {
+      pinnedQrDragRef.current = null;
+      setIsDraggingPinnedQr(false);
+      return;
+    }
+
+    const VIEWPORT_MARGIN = 8;
+    const clampPosition = (
+      rawX: number,
+      rawY: number,
+      width: number,
+      height: number,
+    ) => {
+      const maxX = Math.max(
+        VIEWPORT_MARGIN,
+        window.innerWidth - width - VIEWPORT_MARGIN,
+      );
+      const maxY = Math.max(
+        VIEWPORT_MARGIN,
+        window.innerHeight - height - VIEWPORT_MARGIN,
+      );
+      return {
+        x: Math.round(Math.min(maxX, Math.max(VIEWPORT_MARGIN, rawX))),
+        y: Math.round(Math.min(maxY, Math.max(VIEWPORT_MARGIN, rawY))),
+      };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = pinnedQrDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) > 4) {
+        drag.moved = true;
+        suppressPinnedQrClickRef.current = true;
+        setIsDraggingPinnedQr(true);
+      }
+      if (!drag.moved) return;
+      setPinnedQrPos(
+        clampPosition(
+          drag.originX + dx,
+          drag.originY + dy,
+          drag.width,
+          drag.height,
+        ),
+      );
+    };
+
+    const handlePointerEnd = (e: PointerEvent) => {
+      const drag = pinnedQrDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const wasMoved = drag.moved;
+      pinnedQrDragRef.current = null;
+      setIsDraggingPinnedQr(false);
+      if (wasMoved) {
+        window.setTimeout(() => {
+          suppressPinnedQrClickRef.current = false;
+        }, 120);
+      }
+    };
+
+    const handleResize = () => {
+      const el = pinnedQrAsideRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setPinnedQrPos((prev) =>
+        prev ? clampPosition(prev.x, prev.y, rect.width, rect.height) : prev,
+      );
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      window.removeEventListener('resize', handleResize);
+    };
   }, [siteQrMode]);
 
   useEffect(() => {
@@ -8145,7 +8245,7 @@ function MainKnowledgeBaseApp() {
                 className="w-full py-2.5 px-4 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors shadow-xs"
               >
                 <Pin className="w-3.5 h-3.5 shrink-0" />
-                <span>釘選於畫面角落（邊講解操作邊展示 QR 碼）</span>
+                <span>釘選於畫面（可任意拖曳移動位置）</span>
               </button>
 
               <div className="flex items-center gap-2">
@@ -8181,20 +8281,63 @@ function MainKnowledgeBaseApp() {
         </div>
       )}
 
-      {/* Pinned Corner QR Card (for continuous scanning while presenter navigates the page) */}
+      {/* Pinned Floating QR Card (freely draggable anywhere within the viewport) */}
       {siteQrMode === 'pinned' && (
         <aside
-          aria-label="固定顯示網頁 QR Code"
-          className={`fixed bottom-4 ${
-            interactiveStage.isOpen && interactiveStage.url.includes('class-403.html')
-              ? 'left-4'
-              : 'right-4'
-          } z-[60] w-44 sm:w-48 bg-white/95 backdrop-blur-md border border-[var(--site-primary-border)] rounded-2xl shadow-2xl p-3 space-y-2 print:hidden`}
+          ref={pinnedQrAsideRef}
+          aria-label="固定顯示網頁 QR Code，可按住拖曳移動位置"
+          title="按住卡片可自由拖曳至畫面任意位置"
+          onPointerDown={(e) => {
+            if (
+              e.button !== 0 &&
+              e.pointerType === 'mouse'
+            ) {
+              return;
+            }
+            if ((e.target as HTMLElement).closest('[data-qr-action="true"]')) {
+              return;
+            }
+            const el = pinnedQrAsideRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            pinnedQrDragRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              originX: rect.left,
+              originY: rect.top,
+              width: rect.width,
+              height: rect.height,
+              moved: false,
+            };
+          }}
+          style={
+            pinnedQrPos
+              ? {
+                  left: `${pinnedQrPos.x}px`,
+                  top: `${pinnedQrPos.y}px`,
+                  right: 'auto',
+                  bottom: 'auto',
+                }
+              : undefined
+          }
+          className={`fixed ${
+            pinnedQrPos
+              ? ''
+              : interactiveStage.isOpen &&
+                  interactiveStage.url.includes('class-403.html')
+                ? 'bottom-4 left-4'
+                : 'bottom-4 right-4'
+          } z-[65] w-44 sm:w-48 bg-white/95 backdrop-blur-md border rounded-2xl p-3 space-y-2 print:hidden touch-none select-none transition-shadow ${
+            isDraggingPinnedQr
+              ? 'border-[var(--site-primary)] shadow-[0_18px_40px_rgba(15,23,42,0.28)] cursor-grabbing ring-2 ring-[var(--site-primary-border)]'
+              : 'border-[var(--site-primary-border)] shadow-2xl cursor-grab'
+          }`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold text-[var(--site-primary)] inline-flex items-center gap-1 truncate">
-              <QrCode className="w-3 h-3 shrink-0" />
-              <span>
+              <Move className="w-3 h-3 shrink-0 opacity-75" />
+              <span className="truncate">
                 {siteQrTargetMode === 'current' && activePost
                   ? '掃碼直達本文章'
                   : siteQrTargetMode === 'current' && (customQrTarget || interactiveStage.isOpen)
@@ -8205,6 +8348,7 @@ function MainKnowledgeBaseApp() {
             <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
+                data-qr-action="true"
                 onClick={() => setSiteQrMode('modal')}
                 className="p-1 rounded-md text-stone-500 hover:text-[var(--site-primary)] hover:bg-stone-100 transition-colors"
                 title="放大 QR Code"
@@ -8214,10 +8358,11 @@ function MainKnowledgeBaseApp() {
               </button>
               <button
                 type="button"
+                data-qr-action="true"
                 onClick={() => setSiteQrMode('closed')}
                 className="p-1 rounded-md text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors"
-                title="關閉角落 QR Code"
-                aria-label="關閉角落 QR Code"
+                title="關閉浮動 QR Code"
+                aria-label="關閉浮動 QR Code"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -8226,15 +8371,19 @@ function MainKnowledgeBaseApp() {
 
           <button
             type="button"
-            onClick={() => setSiteQrMode('modal')}
-            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto bg-white border border-stone-200 rounded-xl p-1.5 flex items-center justify-center hover:border-[var(--site-primary-border)] transition-colors"
-            title="點擊放大顯示"
+            onClick={() => {
+              if (suppressPinnedQrClickRef.current) return;
+              setSiteQrMode('modal');
+            }}
+            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto bg-white border border-stone-200 rounded-xl p-1.5 flex items-center justify-center hover:border-[var(--site-primary-border)] transition-colors cursor-grab active:cursor-grabbing"
+            title="拖曳可移動位置 · 點擊放大顯示"
           >
             {siteQrDataUrl ? (
               <img
                 src={siteQrDataUrl}
                 alt="掃碼進入本網頁 QR Code"
-                className="w-full h-full object-contain"
+                draggable={false}
+                className="w-full h-full object-contain pointer-events-none"
               />
             ) : (
               <span className="text-[11px] text-stone-400">產生中...</span>
