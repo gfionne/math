@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowUpRight, BookOpen, Lock} from 'lucide-react';
+import {ArrowUpRight, BookOpen, Edit3, Lock} from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
@@ -17,6 +17,8 @@ interface ArticleCardProps {
   post: JournalPost;
   onSelect: (post: JournalPost) => void;
   onOpenEbook?: (post: JournalPost) => void;
+  canEdit?: boolean;
+  onEdit?: (post: JournalPost) => void;
   isLocked?: boolean;
   lockAudienceLabel?: string;
   spotlightMode?: boolean;
@@ -27,6 +29,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   post,
   onSelect,
   onOpenEbook,
+  canEdit = false,
+  onEdit,
   isLocked = false,
   lockAudienceLabel,
   spotlightMode = false,
@@ -188,6 +192,21 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             <span className="font-mono-tabular">{post.publishedAt}</span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {canEdit && onEdit && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(post);
+                }}
+                title="修改此篇文章"
+                aria-label={`修改 ${post.title}`}
+                className="px-2.5 py-1 rounded-md text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>修改</span>
+              </button>
+            )}
             {isEbookAttachment && onOpenEbook && (
               <button
                 type="button"

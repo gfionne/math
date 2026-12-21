@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Edit3,
   ExternalLink,
   FolderOpen,
   GraduationCap,
@@ -93,6 +94,7 @@ interface PortalChannelShowcaseProps {
   onChangeViewMode: (mode: 'cards' | 'list') => void;
   onSelectPost: (post: JournalPost) => void;
   onOpenPostEbook?: (post: JournalPost) => void;
+  onEditPost?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenPresentationMode: () => void;
   includeDrafts: boolean;
@@ -106,6 +108,7 @@ interface PortalChannelShowcaseProps {
   onChangeResourceGradeFilter: (grade: '全部年段' | ResourceGradeBand) => void;
   isTeacherAdmin: boolean;
   onOpenResourcesHub: (initialResource?: TeachingResource) => void;
+  onEditResource?: (resource: TeachingResource) => void;
   onOpenDeckForResource?: (resource: TeachingResource) => void;
   // Assessment Bank state
   assessmentQuestions: AssessmentQuestion[];
@@ -120,6 +123,7 @@ interface PortalChannelShowcaseProps {
   interactiveTopics?: InteractiveTopic[];
   onOpenInteractiveTopicsHub?: (initialTopic?: InteractiveTopic) => void;
   onOpenInteractiveTopic?: (topic: InteractiveTopic) => void;
+  onEditInteractiveTopic?: (topic: InteractiveTopic) => void;
   checkInteractiveTopicLocked?: (topic: InteractiveTopic) => boolean;
   isXimenLocked: boolean;
   isClass403Locked: boolean;
@@ -219,6 +223,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   spotlightItems,
   onSelectPost,
   onOpenPostEbook,
+  onEditPost,
   checkPostLocked,
   onOpenPresentationMode,
   includeDrafts,
@@ -227,6 +232,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   resources,
   isTeacherAdmin,
   onOpenResourcesHub,
+  onEditResource,
   onOpenDeckForResource,
   assessmentQuestions,
   assessmentTabName,
@@ -234,6 +240,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   interactiveTopics = [],
   onOpenInteractiveTopicsHub,
   onOpenInteractiveTopic,
+  onEditInteractiveTopic,
   checkInteractiveTopicLocked,
   isXimenLocked,
   isClass403Locked,
@@ -927,6 +934,21 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <span className="font-mono-tabular">{res.publishedAt}</span>
           </span>
           <div className="flex items-center gap-2 shrink-0">
+            {isTeacherAdmin && onEditResource && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditResource(res);
+                }}
+                title="修改此筆教學資源"
+                aria-label={`修改 ${res.title}`}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>修改</span>
+              </button>
+            )}
             {isTeacherAdmin &&
               res.resourceType === '專題講座' &&
               res.isPublic &&
@@ -1067,21 +1089,38 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </span>
             <span className="font-mono-tabular">{topic.publishedAt}</span>
           </span>
-          <span
-            className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
-              spotlightMode
-                ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
-                : 'text-[var(--site-primary-text)]'
-            }`}
-          >
-            {isLocked && <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3" />}
-            <span>
-              {isLocked
-                ? '請登入觀看'
-                : topic.actionLabel || '開啟互動專題'}
+          <div className="flex items-center gap-2 shrink-0">
+            {isTeacherAdmin && onEditInteractiveTopic && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditInteractiveTopic(topic);
+                }}
+                title="修改此筆互動專題"
+                aria-label={`修改 ${topic.title}`}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--site-primary-text)] bg-[var(--site-primary-soft)] border border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] hover:border-[var(--site-primary)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>修改</span>
+              </button>
+            )}
+            <span
+              className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
+                spotlightMode
+                  ? 'px-3 py-1.5 sm:py-1 rounded-lg bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border border-[var(--site-primary-border)] group-hover:bg-[var(--site-primary)] group-hover:text-[var(--site-primary-contrast)] group-hover:border-[var(--site-primary)]'
+                  : 'text-[var(--site-primary-text)]'
+              }`}
+            >
+              {isLocked && <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3" />}
+              <span>
+                {isLocked
+                  ? '請登入觀看'
+                  : topic.actionLabel || '開啟互動專題'}
+              </span>
+              <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </span>
-            <ArrowUpRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </span>
+          </div>
         </div>
       </article>
     );
@@ -1314,6 +1353,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           post={entry.post}
           onSelect={onSelectPost}
           onOpenEbook={onOpenPostEbook}
+          canEdit={canEditJournal}
+          onEdit={onEditPost}
           isLocked={false}
           spotlightMode
           isDarkTemplate={isDarkTemplate}
@@ -1810,6 +1851,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                         post={post}
                         onSelect={onSelectPost}
                         onOpenEbook={onOpenPostEbook}
+                        canEdit={canEditJournal}
+                        onEdit={onEditPost}
                         isLocked={checkPostLocked(post)}
                         isDarkTemplate={isDarkTemplate}
                       />

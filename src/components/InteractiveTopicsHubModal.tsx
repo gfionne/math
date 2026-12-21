@@ -84,6 +84,8 @@ interface InteractiveTopicsHubModalProps {
   onOpenShareQr: (url: string, title: string) => void;
   initialOpenTopic?: InteractiveTopic | null;
   onConsumeInitialTopic?: () => void;
+  initialEditTopic?: InteractiveTopic | null;
+  onConsumeInitialEditTopic?: () => void;
   disableEscapeClose?: boolean;
 }
 
@@ -295,6 +297,8 @@ export const InteractiveTopicsHubModal: React.FC<
   onOpenShareQr,
   initialOpenTopic = null,
   onConsumeInitialTopic,
+  initialEditTopic = null,
+  onConsumeInitialEditTopic,
   disableEscapeClose = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -357,6 +361,13 @@ export const InteractiveTopicsHubModal: React.FC<
     setReadingTopic(initialOpenTopic);
     onConsumeInitialTopic?.();
   }, [isOpen, initialOpenTopic, onConsumeInitialTopic]);
+
+  useEffect(() => {
+    if (!isOpen || !initialEditTopic || !isTeacherAdmin) return;
+    setReadingTopic(null);
+    handleOpenEditModal(initialEditTopic);
+    onConsumeInitialEditTopic?.();
+  }, [isOpen, initialEditTopic, isTeacherAdmin, onConsumeInitialEditTopic]);
 
   useEffect(() => {
     if (!isOpen || readingTopic?.builtInKind !== 'ximen-scratch') return;

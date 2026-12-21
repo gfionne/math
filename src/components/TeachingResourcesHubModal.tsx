@@ -119,6 +119,8 @@ interface TeachingResourcesHubModalProps {
   onOpenShareQr: (url: string, title: string) => void;
   initialOpenResource?: TeachingResource | null;
   onConsumeInitialResource?: () => void;
+  initialEditResource?: TeachingResource | null;
+  onConsumeInitialEditResource?: () => void;
   onOpenAudioOrganizer?: () => void;
   onOpenDeckForResource?: (resource: TeachingResource) => void;
   externalAudioDraft?: {
@@ -412,6 +414,8 @@ export const TeachingResourcesHubModal: React.FC<
   onOpenShareQr,
   initialOpenResource = null,
   onConsumeInitialResource,
+  initialEditResource = null,
+  onConsumeInitialEditResource,
   onOpenAudioOrganizer,
   onOpenDeckForResource,
   externalAudioDraft = null,
@@ -636,6 +640,14 @@ export const TeachingResourcesHubModal: React.FC<
     }
     onConsumeInitialResource?.();
   }, [isOpen, initialOpenResource, onConsumeInitialResource]);
+
+  useEffect(() => {
+    if (!isOpen || !initialEditResource || !isTeacherAdmin) return;
+    setReadingResource(null);
+    setViewingEbook(null);
+    handleOpenEditModal(enrichTeachingResourceMetadata(initialEditResource));
+    onConsumeInitialEditResource?.();
+  }, [isOpen, initialEditResource, isTeacherAdmin, onConsumeInitialEditResource]);
 
   useEffect(() => {
     if (!isOpen || !externalAudioDraft) return;

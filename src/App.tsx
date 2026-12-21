@@ -683,6 +683,8 @@ function MainKnowledgeBaseApp() {
   const [isResourcesHubOpen, setIsResourcesHubOpen] = useState(false);
   const [pendingOpenResource, setPendingOpenResource] =
     useState<TeachingResource | null>(null);
+  const [pendingEditResource, setPendingEditResource] =
+    useState<TeachingResource | null>(null);
   const [interactiveTopics, setInteractiveTopics] = useState<
     InteractiveTopic[]
   >(
@@ -695,6 +697,8 @@ function MainKnowledgeBaseApp() {
   const [isInteractiveTopicsHubOpen, setIsInteractiveTopicsHubOpen] =
     useState(false);
   const [pendingOpenInteractiveTopic, setPendingOpenInteractiveTopic] =
+    useState<InteractiveTopic | null>(null);
+  const [pendingEditInteractiveTopic, setPendingEditInteractiveTopic] =
     useState<InteractiveTopic | null>(null);
   const [assessmentTabName, setAssessmentTabName] = useState<string>(() =>
     readSelectedAssessmentTabPreference(DEFAULT_PUBLIC_SHEET_ID),
@@ -2669,8 +2673,27 @@ function MainKnowledgeBaseApp() {
 
   const handleOpenResourcesHub = useCallback(
     (initialResource?: TeachingResource) => {
+      setPendingEditResource(null);
       setPendingOpenResource(initialResource ?? null);
       setIsResourcesHubOpen(true);
+    },
+    [],
+  );
+
+  const handleEditResourceFromShowcase = useCallback(
+    (resource: TeachingResource) => {
+      setPendingOpenResource(null);
+      setPendingEditResource(resource);
+      setIsResourcesHubOpen(true);
+    },
+    [],
+  );
+
+  const handleEditInteractiveTopicFromShowcase = useCallback(
+    (topic: InteractiveTopic) => {
+      setPendingOpenInteractiveTopic(null);
+      setPendingEditInteractiveTopic(topic);
+      setIsInteractiveTopicsHubOpen(true);
     },
     [],
   );
@@ -7112,6 +7135,9 @@ function MainKnowledgeBaseApp() {
             onChangeViewMode={setViewMode}
             onSelectPost={(p) => setActivePost(p)}
             onOpenPostEbook={handleOpenPostEbook}
+            onEditPost={
+              canEditJournalPosts ? (p) => openEditPostEditor(p) : undefined
+            }
             checkPostLocked={checkPostLocked}
             onOpenPresentationMode={() => setIsPresentationModeOpen(true)}
             includeDrafts={effectiveIncludeDrafts}
@@ -7124,6 +7150,9 @@ function MainKnowledgeBaseApp() {
             onChangeResourceGradeFilter={setResourceGradeFilter}
             isTeacherAdmin={canManageCurrentSite}
             onOpenResourcesHub={handleOpenResourcesHub}
+            onEditResource={
+              canManageCurrentSite ? handleEditResourceFromShowcase : undefined
+            }
             onOpenDeckForResource={
               canManageCurrentSite
                 ? (res) =>
@@ -7151,6 +7180,11 @@ function MainKnowledgeBaseApp() {
             interactiveTopics={interactiveTopics}
             onOpenInteractiveTopicsHub={handleOpenInteractiveTopicsHub}
             onOpenInteractiveTopic={handleOpenInteractiveTopic}
+            onEditInteractiveTopic={
+              canManageCurrentSite
+                ? handleEditInteractiveTopicFromShowcase
+                : undefined
+            }
             checkInteractiveTopicLocked={checkInteractiveTopicLocked}
             isXimenLocked={isXimenLocked}
             isClass403Locked={isClass403Locked}
@@ -7566,6 +7600,7 @@ function MainKnowledgeBaseApp() {
         onClose={() => {
           setCustomQrTarget(null);
           setPendingOpenResource(null);
+          setPendingEditResource(null);
           setIsResourcesHubOpen(false);
           if (window.location.hash === '#resources') {
             history.replaceState(
@@ -7616,6 +7651,8 @@ function MainKnowledgeBaseApp() {
         }}
         initialOpenResource={pendingOpenResource}
         onConsumeInitialResource={() => setPendingOpenResource(null)}
+        initialEditResource={pendingEditResource}
+        onConsumeInitialEditResource={() => setPendingEditResource(null)}
         onOpenAudioOrganizer={
           canManageCurrentSite
             ? () => openAudioOrganizer('resource')
@@ -7658,6 +7695,7 @@ function MainKnowledgeBaseApp() {
           onClose={() => {
             setCustomQrTarget(null);
             setPendingOpenInteractiveTopic(null);
+            setPendingEditInteractiveTopic(null);
             setIsInteractiveTopicsHubOpen(false);
             if (window.location.hash === '#interactive') {
               history.replaceState(
@@ -7694,6 +7732,8 @@ function MainKnowledgeBaseApp() {
           }}
           initialOpenTopic={pendingOpenInteractiveTopic}
           onConsumeInitialTopic={() => setPendingOpenInteractiveTopic(null)}
+          initialEditTopic={pendingEditInteractiveTopic}
+          onConsumeInitialEditTopic={() => setPendingEditInteractiveTopic(null)}
           disableEscapeClose={
             siteQrMode === 'modal' ||
             interactiveStage.isOpen ||
