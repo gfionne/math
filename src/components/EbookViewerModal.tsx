@@ -72,6 +72,58 @@ const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
     './assets/ebooks/ntue-lecture-1131128.pdf?v=4',
 };
 
+function resolveLocalMirrorPdfByTitle(resourceTitle?: string): string | undefined {
+  const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
+  if (!normalizedTitle) return undefined;
+  const normalizedTitleLower = normalizedTitle.toLowerCase();
+
+  if (normalizedTitle.includes('國小高年級數學探究教學實作設計')) {
+    return './assets/ebooks/ntue-lecture-1131128.pdf?v=4';
+  }
+  if (normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')) {
+    return './assets/ebooks/constructed-response-math.pdf';
+  }
+  if (normalizedTitle.includes('數學領域素養導向評量示例彙編')) {
+    return './assets/aistudio/05___________________________________ca456282.pdf';
+  }
+  if (normalizedTitle.includes('數學繪本素養導向教學活動設計')) {
+    return './assets/ebooks/math-picture-book-2020.pdf';
+  }
+  if (normalizedTitle.includes('奠基活動融入數學領域素養教學活動設計')) {
+    return './assets/aistudio/02___________________e2336a77.pdf';
+  }
+  if (normalizedTitle.includes('身體活動融入數學領域教學活動設計')) {
+    return './assets/aistudio/01___________________af36b5ba.pdf';
+  }
+  if (normalizedTitle.includes('跨域玩數學')) {
+    return './assets/aistudio/_________4__6772eea7.pdf';
+  }
+  if (normalizedTitle.includes('打破學科界線')) {
+    return './assets/ebooks/steam-education-guide.pdf';
+  }
+  if (
+    normalizedTitleLower.includes('steam教學方法') &&
+    normalizedTitleLower.includes('從真實問題到跨域課程設計')
+  ) {
+    return './assets/ebooks/steam-teaching-methods-2026.pdf';
+  }
+  if (
+    (normalizedTitleLower.includes('點亮課堂的跨域魔法') ||
+      normalizedTitleLower.includes('從aigc到xr的steam教案')) &&
+    normalizedTitleLower.includes('aigc') &&
+    normalizedTitleLower.includes('xr')
+  ) {
+    return './assets/ebooks/aigc-to-xr-steam-2026.pdf';
+  }
+  if (
+    normalizedTitleLower.includes('steam科學實驗') &&
+    normalizedTitleLower.includes('程式設計')
+  ) {
+    return './assets/ebooks/steam-science-programming-2026.pdf';
+  }
+  return undefined;
+}
+
 interface EbookViewerModalProps {
   resource: TeachingResource | null;
   initialPage?: number | null;
@@ -220,24 +272,13 @@ function resolveEbookSource(
       const fileId = extractDriveFileId(trimmed);
       if (fileId) {
         const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
-        const normalizedTitleLower = normalizedTitle.toLowerCase();
+        const titleMirrorUrl = resolveLocalMirrorPdfByTitle(resourceTitle);
         const mirroredLocalUrl =
           fileId === '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv'
             ? normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')
               ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
-              : undefined
-            : LOCAL_DRIVE_PDF_MIRRORS[fileId] ||
-              (normalizedTitleLower.includes('steam教學方法') &&
-              normalizedTitleLower.includes('從真實問題到跨域課程設計')
-                ? './assets/ebooks/steam-teaching-methods-2026.pdf'
-                : normalizedTitleLower.includes('點亮課堂的跨域魔法') &&
-                    normalizedTitleLower.includes('aigc') &&
-                    normalizedTitleLower.includes('xr')
-                  ? './assets/ebooks/aigc-to-xr-steam-2026.pdf'
-                  : normalizedTitleLower.includes('steam科學實驗') &&
-                      normalizedTitleLower.includes('程式設計')
-                    ? './assets/ebooks/steam-science-programming-2026.pdf'
-                    : undefined);
+              : titleMirrorUrl
+            : LOCAL_DRIVE_PDF_MIRRORS[fileId] || titleMirrorUrl;
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
         return {
           mode: 'pdf',
@@ -257,9 +298,22 @@ function resolveEbookSource(
         /\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i,
       );
       if (docMatch?.[1] && docMatch?.[2]) {
+        const previewUrl = `https://docs.google.com/${docMatch[1]}/d/${docMatch[2]}/preview`;
+        const titleMirrorUrl = resolveLocalMirrorPdfByTitle(resourceTitle);
+        if (titleMirrorUrl) {
+          return {
+            mode: 'pdf',
+            embedUrl: titleMirrorUrl,
+            rawUrl: trimmed,
+            formatLabel: 'PDF 電子書',
+            downloadUrl: titleMirrorUrl,
+            downloadExt: 'pdf',
+            fallbackPreviewUrl: previewUrl,
+          };
+        }
         return {
           mode: 'iframe',
-          embedUrl: `https://docs.google.com/${docMatch[1]}/d/${docMatch[2]}/preview`,
+          embedUrl: previewUrl,
           rawUrl: trimmed,
           formatLabel: '線上文件檢視',
         };
@@ -301,6 +355,19 @@ function resolveEbookSource(
         formatLabel: 'Markdown 文件',
         downloadUrl: sameOriginUrl,
         downloadExt: 'md',
+      };
+    }
+
+    const titleMirrorUrl = resolveLocalMirrorPdfByTitle(resourceTitle);
+    if (titleMirrorUrl) {
+      return {
+        mode: 'pdf',
+        embedUrl: titleMirrorUrl,
+        rawUrl: sameOriginUrl,
+        formatLabel: 'PDF 電子書',
+        downloadUrl: titleMirrorUrl,
+        downloadExt: 'pdf',
+        fallbackPreviewUrl: sameOriginUrl,
       };
     }
 
@@ -1702,11 +1769,35 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       // Note: drive.usercontent.google.com blocks anonymous browser CORS, so on static hosts without /api/drive-pdf
       // we fall back directly to the Google Drive /preview iframe if neither local-mirror nor drive-oauth succeeds.
     } else {
+      const directResolvedUrl = resolveSafeUrl(source.embedUrl);
       candidates.push({
         kind: 'pdfjs-url',
-        url: resolveSafeUrl(source.embedUrl),
+        url: directResolvedUrl,
         label: 'direct-url',
       });
+      candidates.push({
+        kind: 'fetch-bytes',
+        url: directResolvedUrl,
+        label: 'direct-fetch-bytes',
+      });
+
+      const titleMirrorRaw = resolveLocalMirrorPdfByTitle(resource.title);
+      if (titleMirrorRaw) {
+        const titleMirrorResolved = resolveSafeUrl(titleMirrorRaw);
+        if (titleMirrorResolved !== directResolvedUrl) {
+          candidates.push({
+            kind: 'pdfjs-url',
+            url: titleMirrorResolved,
+            label: 'title-mirror-stream',
+          });
+          candidates.push({
+            kind: 'fetch-bytes',
+            url: titleMirrorResolved,
+            label: 'title-mirror',
+            isLocalMirror: true,
+          });
+        }
+      }
     }
 
     const fetchPdfBytes = async (
@@ -1716,9 +1807,12 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     ): Promise<
       {kind: 'bytes'; data: Uint8Array} | {kind: 'too-large'}
     > => {
+      const isSameOriginRequest =
+        isProxy ||
+        (typeof window !== 'undefined' && url.startsWith(window.location.origin));
       const res = await fetch(url, {
         headers,
-        credentials: isProxy ? 'same-origin' : 'omit',
+        credentials: isSameOriginRequest ? 'same-origin' : 'omit',
         signal: abortController.signal,
       });
 

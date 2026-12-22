@@ -142,10 +142,7 @@ export function isNtueLecture1131128Resource(
   if (!resource) return false;
   if (resource.id === 'res-ntue-lecture-1131128') return true;
   const normalizedTitle = (resource.title || '').replace(/\s+/g, '');
-  return (
-    normalizedTitle.includes('國小高年級數學探究教學實作設計') &&
-    (normalizedTitle.includes('113.11.28') || normalizedTitle.includes('國北教大'))
-  );
+  return normalizedTitle.includes('國小高年級數學探究教學實作設計');
 }
 
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
@@ -2338,6 +2335,9 @@ export function enrichTeachingResourceMetadata(
     const isKnownStalePdfUrl =
       !rawResourceUrl ||
       rawResourceUrl.includes('12so5bcWti0VuhWyN44c9x2jW6CtvJAlu') ||
+      rawResourceUrl.includes('drive.google.com') ||
+      rawResourceUrl.includes('drive.usercontent.google.com') ||
+      rawResourceUrl.includes('docs.google.com') ||
       (rawResourceUrl.includes('ntue-lecture-1131128.pdf') &&
         !rawResourceUrl.includes('v=4'));
 
@@ -2889,7 +2889,7 @@ export function isResourceEbookReadable(
 }
 
 export function journalPostToEbookResource(post: JournalPost): TeachingResource {
-  return {
+  const enriched = enrichTeachingResourceMetadata({
     id: post.slug || `post-${post.publishedAt}`,
     title: post.title,
     gradeBand: '跨年級通用',
@@ -2903,6 +2903,10 @@ export function journalPostToEbookResource(post: JournalPost): TeachingResource 
     publishedAt: post.publishedAt,
     isPublic: post.status === 'Published',
     isPinned: Boolean(post.isFeatured),
+  });
+  return {
+    ...enriched,
+    resourceType: '電子書',
   };
 }
 
