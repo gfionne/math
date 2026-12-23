@@ -1,12 +1,16 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {
+  AlertCircle,
   CheckSquare,
   Download,
   FileSpreadsheet,
   FileText,
+  Image as ImageIcon,
   Printer,
+  RotateCcw,
   Settings2,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -19,7 +23,7 @@ import {
   subscribeAllCheckinsForAdmin,
   subscribeMeetings,
 } from '../services/meetingCheckinDb';
-import {getAccessToken} from '../services/googleAuth';
+import {auth, getAccessToken} from '../services/googleAuth';
 import {resolveSheetSignaturesMap} from '../services/signatureStorage';
 import {SignatureImage} from './SignatureImage';
 import {JournalPost} from '../types/journal';
@@ -27,16 +31,73 @@ import {
   buildPrintableMeetingMinutesHtml,
   generateMeetingMinutesPdfBlob,
   MeetingMinutesConfig,
-  parseJournalMarkdownToMinutesBlocks,
+  organizeMeetingMinutesData,
+  resolveMeetingImagesForExport,
   summarizeTeacherAttendanceForMinutes,
 } from '../utils/meetingMinutesExport';
 import {triggerSafeBlobDownload} from '../utils/meetingPdfExport';
-import {formatCategoryDisplay} from '../utils/postFormatting';
+import {
+  extractGoogleDriveFileId,
+  formatCategoryDisplay,
+  getDriveThumbnailFallbackUrl,
+} from '../utils/postFormatting';
 
 interface MeetingMinutesModalProps {
   post: JournalPost | null;
   onClose: () => void;
 }
+
+const MinutesFigureCard: React.FC<{
+  src: string;
+  caption: string;
+  figureNumber: number;
+}> = ({src, caption, figureNumber}) => {
+  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [didFallback, setDidFallback] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    setResolvedSrc(src);
+    setDidFallback(false);
+    setLoadFailed(false);
+  }, [src]);
+
+  const handleImageError = () => {
+    if (!didFallback) {
+      const driveId = extractGoogleDriveFileId(src);
+      if (driveId) {
+        const thumbUrl = getDriveThumbnailFallbackUrl(driveId, 'w1200');
+        if (thumbUrl && thumbUrl !== resolvedSrc) {
+          setDidFallback(true);
+          setResolvedSrc(thumbUrl);
+          return;
+        }
+      }
+    }
+    setLoadFailed(true);
+  };
+
+  return (
+    <figure className="my-3 bg-[#FAF8F5] border border-stone-300 rounded-md p-3 text-center avoid-break">
+      {!loadFailed ? (
+        <img
+          src={resolvedSrc}
+          alt={caption}
+          referrerPolicy="no-referrer"
+          onError={handleImageError}
+          className="max-h-72 w-auto max-w-full mx-auto object-contain rounded-sm border border-stone-200 bg-white"
+        />
+      ) : (
+        <div className="py-6 px-4 text-xs text-stone-500 bg-white border border-dashed border-stone-300 rounded-sm">
+          圖片暫時無法直接載入預覽（{caption}）
+        </div>
+      )}
+      <figcaption className="mt-2 text-xs text-stone-600 italic">
+        圖 {figureNumber}：{caption}
+      </figcaption>
+    </figure>
+  );
+};
 
 export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
   post,
@@ -61,8 +122,17 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     '應到：＿＿ 人｜實到：＿＿ 人（如附簽到表）',
   );
   const [leaveSummary, setLeaveSummary] = useState('');
+  const [meetingSummary, setMeetingSummary] = useState('');
+  const [discussionOrigin, setDiscussionOrigin] = useState('');
+  const [hasEditedSummaryManually, setHasEditedSummaryManually] =
+    useState(false);
+  const [hasEditedOriginManually, setHasEditedOriginManually] = useState(false);
+  const [includeImages, setIncludeImages] = useState(true);
   const [includeAttachmentSheet, setIncludeAttachmentSheet] = useState(true);
   const [showEditorPanel, setShowEditorPanel] = useState(true);
+
+  const [isOrganizingWithAi, setIsOrganizingWithAi] = useState(false);
+  const [aiOrganizeError, setAiOrganizeError] = useState<string | null>(null);
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -71,26 +141,9 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     filename: string;
   } | null>(null);
 
-  // Reset form fields whenever a new post is selected
-  useEffect(() => {
-    if (!post) return;
-    setMeetingTitle(post.title);
-    setAcademicYear(post.academicYear || '114 學年度');
-    setMeetingDate(post.publishedAt || '');
-    setLocation('本校會議室 / 線上共備');
-    setChairperson('數學領域召集人');
-    setRecorder(post.author || '紀錄教師');
-    setAttendanceSummary('應到：＿＿ 人｜實到：＿＿ 人（如現場紙本簽到）');
-    setLeaveSummary('');
-    setSelectedMeetingId('');
-    setHasAutoMatchedSession(false);
-    setIncludeAttachmentSheet(true);
-    setExportNotice(null);
-    if (readyPdfDownload?.url) {
-      URL.revokeObjectURL(readyPdfDownload.url);
-      setReadyPdfDownload(null);
-    }
-  }, [post?.slug]);
+  const canUseAiOrganize =
+    typeof window !== 'undefined' &&
+    !window.location.hostname.toLowerCase().endsWith('github.io');
 
   // Subscribe to teacher meetings & check-ins while modal is open (admin-only modal)
   useEffect(() => {
@@ -137,10 +190,46 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
       .sort((a, b) => a.checkedInAtMs - b.checkedInAtMs);
   }, [allCheckins, selectedMeetingId]);
 
+  const organized = useMemo(
+    () => (post ? organizeMeetingMinutesData(post, linkedMeeting) : null),
+    [post, linkedMeeting],
+  );
+
+  // Reset form fields whenever a new post is selected
+  useEffect(() => {
+    if (!post) return;
+    const initialOrganized = organizeMeetingMinutesData(post, null);
+    setMeetingTitle(post.title);
+    setAcademicYear(post.academicYear || '114 學年度');
+    setMeetingDate(post.publishedAt || '');
+    setLocation('本校會議室 / 線上共備');
+    setChairperson('數學領域召集人');
+    setRecorder(post.author || '紀錄教師');
+    setAttendanceSummary('應到：＿＿ 人｜實到：＿＿ 人（如現場紙本簽到）');
+    setLeaveSummary('');
+    setMeetingSummary(initialOrganized.defaultSummary);
+    setDiscussionOrigin(initialOrganized.defaultOrigin);
+    setHasEditedSummaryManually(false);
+    setHasEditedOriginManually(false);
+    setIncludeImages(true);
+    setSelectedMeetingId('');
+    setHasAutoMatchedSession(false);
+    setIncludeAttachmentSheet(true);
+    setAiOrganizeError(null);
+    setExportNotice(null);
+    if (readyPdfDownload?.url) {
+      URL.revokeObjectURL(readyPdfDownload.url);
+      setReadyPdfDownload(null);
+    }
+  }, [post?.slug]);
+
   // Sync attendance stats & session info when user picks a linked meeting session
   useEffect(() => {
     if (!post) return;
     if (!linkedMeeting) {
+      if (!hasEditedOriginManually && organized) {
+        setDiscussionOrigin(organized.defaultOrigin);
+      }
       return;
     }
     if (linkedMeeting.meetingDate) {
@@ -155,7 +244,20 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     const stats = summarizeTeacherAttendanceForMinutes(linkedCheckins);
     setAttendanceSummary(stats.attendanceSummary);
     setLeaveSummary(stats.leaveSummary);
-  }, [post, linkedMeeting, linkedCheckins]);
+    if (!hasEditedOriginManually && organized) {
+      setDiscussionOrigin(organized.defaultOrigin);
+    }
+    if (!hasEditedSummaryManually && organized && !meetingSummary.trim()) {
+      setMeetingSummary(organized.defaultSummary);
+    }
+  }, [
+    post,
+    linkedMeeting,
+    linkedCheckins,
+    organized,
+    hasEditedOriginManually,
+    hasEditedSummaryManually,
+  ]);
 
   useEffect(() => {
     if (!post) return;
@@ -177,12 +279,9 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     };
   }, [readyPdfDownload]);
 
-  const parsedBlocks = useMemo(
-    () => (post ? parseJournalMarkdownToMinutesBlocks(post) : []),
-    [post],
-  );
+  if (!post || !organized || typeof document === 'undefined') return null;
 
-  if (!post || typeof document === 'undefined') return null;
+  const totalImageCount = organized.allImages.length;
 
   const currentConfig: MeetingMinutesConfig = {
     schoolName: schoolName.trim() || '臺北市萬華區西門國民小學',
@@ -196,6 +295,9 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     recorder: recorder.trim() || post.author || '紀錄教師',
     attendanceSummary: attendanceSummary.trim() || '—',
     leaveSummary: leaveSummary.trim(),
+    meetingSummary: meetingSummary.trim(),
+    discussionOrigin: discussionOrigin.trim(),
+    includeImages: Boolean(includeImages && totalImageCount > 0),
     includeAttachmentSheet: Boolean(
       includeAttachmentSheet && linkedMeeting && linkedCheckins.length > 0,
     ),
@@ -206,6 +308,72 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
   const safeFileBase = (currentConfig.meetingTitle || '會議記錄')
     .replace(/[\\/:*?"<>|]/g, '_')
     .slice(0, 42);
+
+  const handleResetSummaryAndOrigin = () => {
+    setMeetingSummary(organized.defaultSummary);
+    setDiscussionOrigin(organized.defaultOrigin);
+    setHasEditedSummaryManually(false);
+    setHasEditedOriginManually(false);
+    setAiOrganizeError(null);
+  };
+
+  const handleOrganizeWithAi = async () => {
+    if (!canUseAiOrganize) return;
+    setIsOrganizingWithAi(true);
+    setAiOrganizeError(null);
+    try {
+      const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
+      const res = await fetch('/api/ai/organize-meeting-minutes', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          title: currentConfig.meetingTitle,
+          summary: post.summary || '',
+          content: post.content || '',
+          academicYear: currentConfig.academicYear,
+          category: formatCategoryDisplay(post.category),
+          author: currentConfig.recorder,
+          meetingDate: currentConfig.meetingDate,
+          location: currentConfig.location,
+        }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          '目前環境不支援即時 AI 潤飾服務，已為您保留離線自動彙整版本。',
+        );
+      }
+      const payload = (await res.json()) as {
+        meetingSummary?: string;
+        discussionOrigin?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || 'AI 潤飾失敗，請稍後再試。');
+      }
+      if (payload.meetingSummary) {
+        setMeetingSummary(payload.meetingSummary);
+        setHasEditedSummaryManually(true);
+      }
+      if (payload.discussionOrigin) {
+        setDiscussionOrigin(payload.discussionOrigin);
+        setHasEditedOriginManually(true);
+      }
+      setExportNotice('已完成「會議摘要」與「討論緣起」AI 潤飾，您可直接在左側微調。');
+    } catch (err: any) {
+      setAiOrganizeError(
+        err?.message || 'AI 潤飾失敗，已維持目前自動整理版本。',
+      );
+    } finally {
+      setIsOrganizingWithAi(false);
+    }
+  };
 
   const handleDownloadPdf = async () => {
     setIsGeneratingPdf(true);
@@ -220,11 +388,12 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
       setReadyPdfDownload({url: downloadUrl, filename});
       triggerSafeBlobDownload(pdfBlob, filename);
       setExportNotice(
-        '已產生正式 A4 會議記錄 PDF 檔；若瀏覽器未自動儲存，可點右側「手動下載 PDF 檔」。',
+        '已產生正式 A4 會議記錄 PDF 檔（含摘要、緣起與附圖）；若瀏覽器未自動儲存，可點右側「手動下載 PDF 檔」。',
       );
     } catch (err: any) {
       setExportNotice(
-        err?.message || '產生 PDF 失敗，請改用「系統列印 / 另存 PDF」或「下載 Word 檔」。',
+        err?.message ||
+          '產生 PDF 失敗，請改用「系統列印 / 另存 PDF」或「下載 Word 檔」。',
       );
     } finally {
       setIsGeneratingPdf(false);
@@ -240,7 +409,7 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     window.addEventListener('afterprint', cleanup);
     try {
       window.print();
-      setExportNotice('已送出系統列印請求（含頁首核章欄與附錄簽到表）。');
+      setExportNotice('已送出系統列印請求（含附圖、核章欄與附錄簽到表）。');
     } catch {
       cleanup();
       setExportNotice('此瀏覽環境不支援直接呼叫列印，請點選「直接下載 PDF 檔」。');
@@ -259,25 +428,41 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
   };
 
   const handleDownloadWord = async () => {
-    setExportNotice('正在解析簽名圖檔並產製 Word 文件...');
-    const resolvedSignatures = await resolveAttachmentSheetSignatures();
+    setExportNotice('正在解析附圖與簽名圖檔並產製 Word 文件...');
+    const accessToken = getAccessToken();
+    const [resolvedSignatures, resolvedImages] = await Promise.all([
+      resolveAttachmentSheetSignatures(),
+      currentConfig.includeImages && organized.allImages.length > 0
+        ? resolveMeetingImagesForExport(organized.allImages, accessToken)
+        : Promise.resolve({}),
+    ]);
     const html = buildPrintableMeetingMinutesHtml(post, currentConfig, {
       forWord: true,
       resolvedSignatures,
+      resolvedImages,
     });
     const blob = new Blob(['\uFEFF' + html], {
       type: 'application/msword;charset=utf-8',
     });
     triggerSafeBlobDownload(blob, `會議記錄_${safeFileBase}.doc`);
-    setExportNotice('已下載 Word 可編輯文件（.doc），可直接以 Word 或 Google 文件微調後列印核章。');
+    setExportNotice(
+      '已下載 Word 可編輯文件（.doc，已嵌入附圖與核章欄），可直接以 Word 或 Google 文件微調後列印。',
+    );
   };
 
   const handleDownloadHtml = async () => {
-    setExportNotice('正在解析簽名圖檔並產製離線 HTML...');
-    const resolvedSignatures = await resolveAttachmentSheetSignatures();
+    setExportNotice('正在解析附圖與簽名圖檔並產製離線 HTML...');
+    const accessToken = getAccessToken();
+    const [resolvedSignatures, resolvedImages] = await Promise.all([
+      resolveAttachmentSheetSignatures(),
+      currentConfig.includeImages && organized.allImages.length > 0
+        ? resolveMeetingImagesForExport(organized.allImages, accessToken)
+        : Promise.resolve({}),
+    ]);
     const html = buildPrintableMeetingMinutesHtml(post, currentConfig, {
       forWord: false,
       resolvedSignatures,
+      resolvedImages,
     });
     const blob = new Blob([html], {type: 'text/html;charset=utf-8;'});
     triggerSafeBlobDownload(blob, `會議記錄_${safeFileBase}.html`);
@@ -298,6 +483,29 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
     isTeacherOnLeaveStatus(normalizeTeacherAttendanceStatus(c.attendanceStatus)),
   );
 
+  // Sequential Chinese section labels consistent with PDF / Word export
+  const hasIntroSection = Boolean(
+    currentConfig.meetingSummary || currentConfig.discussionOrigin,
+  );
+  const hasExtraImagesSection = Boolean(
+    currentConfig.includeImages && organized.extraAttachmentImages.length > 0,
+  );
+  const chineseNumerals = ['壹', '貳', '參', '肆', '伍'];
+  let secCursor = 0;
+  const introSectionPrefix = hasIntroSection
+    ? `${chineseNumerals[secCursor++] || secCursor}、`
+    : '';
+  const bodySectionPrefix = `${chineseNumerals[secCursor++] || secCursor}、`;
+  const extraImagesSectionPrefix = hasExtraImagesSection
+    ? `${chineseNumerals[secCursor++] || secCursor}、`
+    : '';
+  const embedSectionPrefix = post.embedUrl
+    ? `${chineseNumerals[secCursor++] || secCursor}、`
+    : '';
+
+  // Sequential figure numbering in preview matching PDF / Word
+  let previewFigureCounter = 0;
+
   return createPortal(
     <div
       id="printable-meeting-minutes-portal"
@@ -315,7 +523,7 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[#1E3A8A]">
-              管理者專屬功能 · 期刊一鍵轉正式會議記錄（含核章欄）
+              管理者專屬功能 · 期刊一鍵轉正式會議記錄（含附圖與核章欄）
             </div>
             <div className="text-sm sm:text-base font-bold text-stone-950 truncate">
               {currentConfig.meetingTitle}
@@ -333,7 +541,9 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
               }`}
             >
               <Settings2 className="w-3.5 h-3.5" />
-              <span>{showEditorPanel ? '收合欄位設定' : '調整會議欄位 / 連動簽到表'}</span>
+              <span>
+                {showEditorPanel ? '收合欄位設定' : '調整摘要緣起 / 附圖 / 簽到表'}
+              </span>
             </button>
 
             <button
@@ -408,10 +618,10 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {showEditorPanel && (
-          <aside className="no-print w-full lg:w-[340px] shrink-0 bg-white border border-stone-200 rounded-xl shadow-lg p-4 sm:p-5 space-y-4">
+          <aside className="no-print w-full lg:w-[355px] shrink-0 bg-white border border-stone-200 rounded-xl shadow-lg p-4 sm:p-5 space-y-4">
             <div className="border-b border-stone-100 pb-2.5">
               <h3 className="font-editorial text-base font-bold text-stone-950">
-                會議記錄表頭與簽到連動
+                會議記錄表頭、摘要與附圖設定
               </h3>
               <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
                 修改下方欄位會即時反映於右側正式公文預覽，並同步套用至 PDF、Word 與列印格式。
@@ -466,6 +676,108 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
                   </span>
                 </label>
               )}
+            </div>
+
+            {/* Summary, Discussion Origin & Attached Images */}
+            <div className="bg-[#FAF8F5] border border-stone-200 rounded-lg p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-xs font-bold text-[#1E3A8A]">
+                  壹、會議摘要與討論緣起
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleResetSummaryAndOrigin}
+                    title="恢復系統自動彙整文字"
+                    className="px-2 py-1 text-[11px] font-medium text-stone-600 bg-white border border-stone-300 rounded-md hover:bg-stone-50 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>重整預設</span>
+                  </button>
+                  {canUseAiOrganize && (
+                    <button
+                      type="button"
+                      disabled={isOrganizingWithAi}
+                      onClick={handleOrganizeWithAi}
+                      className="px-2 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-60 rounded-md inline-flex items-center gap-1"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>
+                        {isOrganizingWithAi ? 'AI 潤飾中...' : 'AI 智慧潤飾'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {aiOrganizeError && (
+                <div className="flex items-start gap-1.5 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                  <span>{aiOrganizeError}</span>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-stone-700">
+                  （一）會議摘要
+                </label>
+                <textarea
+                  rows={3}
+                  value={meetingSummary}
+                  onChange={(e) => {
+                    setMeetingSummary(e.target.value);
+                    setHasEditedSummaryManually(true);
+                  }}
+                  placeholder="簡要彙整本次會議主軸、研討內容與主要共識..."
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] leading-relaxed"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-stone-700">
+                  （二）討論緣起
+                </label>
+                <textarea
+                  rows={3}
+                  value={discussionOrigin}
+                  onChange={(e) => {
+                    setDiscussionOrigin(e.target.value);
+                    setHasEditedOriginManually(true);
+                  }}
+                  placeholder="說明召開本次研討或共備之背景動機與教學需求..."
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] leading-relaxed"
+                />
+              </div>
+
+              <div className="pt-1 border-t border-stone-200/80">
+                <label
+                  className={`flex items-start gap-2 text-[11px] ${
+                    totalImageCount > 0
+                      ? 'text-stone-700 cursor-pointer'
+                      : 'text-stone-400 cursor-not-allowed'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={totalImageCount === 0}
+                    checked={includeImages && totalImageCount > 0}
+                    onChange={(e) => setIncludeImages(e.target.checked)}
+                    className="mt-0.5 rounded border-stone-300 text-[#1E3A8A]"
+                  />
+                  <span className="inline-flex items-center gap-1 flex-wrap">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />
+                    {totalImageCount > 0 ? (
+                      <span>
+                        將文章封面與內文附圖納入會議記錄（已偵測{' '}
+                        <strong className="text-stone-900">{totalImageCount}</strong>{' '}
+                        張）
+                      </span>
+                    ) : (
+                      <span>本篇文章未包含封面照或內文附圖</span>
+                    )}
+                  </span>
+                </label>
+              </div>
             </div>
 
             <div className="space-y-2.5 text-xs">
@@ -699,30 +1011,65 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
             </table>
           </div>
 
-          {/* Section I: Summary */}
-          {post.summary && post.summary.trim() && (
-            <section className="space-y-2">
-              <h3 className="bg-[#F5F2EB] border border-stone-300 border-l-4 border-l-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
-                壹、會議摘要與討論緣起
+          {/* Section I: Structured Summary & Discussion Origin */}
+          {hasIntroSection && (
+            <section className="space-y-2.5">
+              <h3 className="bg-[#F5F2EB] border border-stone-300 border-b-2 border-b-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
+                {introSectionPrefix}會議摘要與討論緣起
               </h3>
-              <p className="text-sm text-stone-800 leading-relaxed px-1">
-                {post.summary}
-              </p>
+              <div className="bg-[#FAF8F5] border border-stone-300 rounded-md p-3.5 space-y-3 text-sm leading-relaxed text-stone-800">
+                {currentConfig.meetingSummary && (
+                  <div>
+                    <div className="text-xs font-bold text-[#1E3A8A] mb-1">
+                      （一）會議摘要
+                    </div>
+                    <p className="text-stone-800 whitespace-pre-line">
+                      {currentConfig.meetingSummary}
+                    </p>
+                  </div>
+                )}
+                {currentConfig.discussionOrigin && (
+                  <div
+                    className={
+                      currentConfig.meetingSummary
+                        ? 'pt-2.5 border-t border-stone-200'
+                        : undefined
+                    }
+                  >
+                    <div className="text-xs font-bold text-[#1E3A8A] mb-1">
+                      （二）討論緣起
+                    </div>
+                    <p className="text-stone-800 whitespace-pre-line">
+                      {currentConfig.discussionOrigin}
+                    </p>
+                  </div>
+                )}
+              </div>
             </section>
           )}
 
-          {/* Section II: Parsed Body */}
+          {/* Section II: Parsed Body with Inline Images */}
           <section className="space-y-2.5">
-            <h3 className="bg-[#F5F2EB] border border-stone-300 border-l-4 border-l-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
-              {post.summary && post.summary.trim()
-                ? '貳、會議內容與決議事項'
-                : '壹、會議內容與決議事項'}
+            <h3 className="bg-[#F5F2EB] border border-stone-300 border-b-2 border-b-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
+              {bodySectionPrefix}會議內容與決議事項
             </h3>
 
             <div className="space-y-2.5 px-1 text-sm leading-relaxed text-stone-800">
-              {parsedBlocks.map((block, idx) => {
+              {organized.bodyBlocks.map((block, idx) => {
                 if (block.type === 'divider') {
                   return <hr key={idx} className="border-stone-200 my-3" />;
+                }
+                if (block.type === 'image') {
+                  if (!currentConfig.includeImages) return null;
+                  previewFigureCounter += 1;
+                  return (
+                    <MinutesFigureCard
+                      key={idx}
+                      src={block.src}
+                      caption={block.caption}
+                      figureNumber={previewFigureCounter}
+                    />
+                  );
                 }
                 if (block.type === 'heading') {
                   return block.level === 2 ? (
@@ -742,13 +1089,29 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
                   );
                 }
                 if (block.type === 'paragraph') {
-                  return <p key={idx}>{block.text}</p>;
+                  return (
+                    <p key={idx}>
+                      {block.leadIn && (
+                        <strong className="font-bold text-stone-950">
+                          {block.leadIn}：
+                        </strong>
+                      )}
+                      {block.text}
+                    </p>
+                  );
                 }
                 if (block.type === 'bullet') {
                   return (
                     <div key={idx} className="flex items-start gap-2 pl-2">
                       <span className="text-[#1E3A8A] font-bold">•</span>
-                      <span>{block.text}</span>
+                      <span>
+                        {block.leadIn && (
+                          <strong className="font-bold text-stone-950">
+                            {block.leadIn}：
+                          </strong>
+                        )}
+                        {block.text}
+                      </span>
                     </div>
                   );
                 }
@@ -758,7 +1121,14 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
                       <span className="text-[#1E3A8A] font-bold font-mono-tabular">
                         {block.index}.
                       </span>
-                      <span>{block.text}</span>
+                      <span>
+                        {block.leadIn && (
+                          <strong className="font-bold text-stone-950">
+                            {block.leadIn}：
+                          </strong>
+                        )}
+                        {block.text}
+                      </span>
                     </div>
                   );
                 }
@@ -811,13 +1181,33 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
             </div>
           </section>
 
+          {/* Optional Extra Cover / Activity Photos */}
+          {hasExtraImagesSection && (
+            <section className="space-y-2">
+              <h3 className="bg-[#F5F2EB] border border-stone-300 border-b-2 border-b-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
+                {extraImagesSectionPrefix}會議相關附圖與紀錄照片
+              </h3>
+              <div className="space-y-2">
+                {organized.extraAttachmentImages.map((img) => {
+                  previewFigureCounter += 1;
+                  return (
+                    <MinutesFigureCard
+                      key={img.id}
+                      src={img.src}
+                      caption={img.caption}
+                      figureNumber={previewFigureCounter}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Optional Attachment Link */}
           {post.embedUrl && (
             <section className="space-y-1.5">
-              <h3 className="bg-[#F5F2EB] border border-stone-300 border-l-4 border-l-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
-                {post.summary && post.summary.trim()
-                  ? '參、相關附件與參考連結'
-                  : '貳、相關附件與參考連結'}
+              <h3 className="bg-[#F5F2EB] border border-stone-300 border-b-2 border-b-[#1E3A8A] px-3 py-1.5 text-sm font-bold text-stone-950">
+                {embedSectionPrefix}相關附件與參考連結
               </h3>
               <p className="text-xs text-[#1E3A8A] break-all px-1">
                 {post.embedLabel || '雲端附件 / 教材資料'}：{post.embedUrl}

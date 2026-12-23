@@ -1297,6 +1297,154 @@ async function startServer() {
     }
   });
 
+  app.post(
+    '/api/ai/organize-meeting-minutes',
+    async (req: Request, res: Response) => {
+      const authCheck = await verifyAdminRequest(req);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(500).json({
+          error:
+            '尚未偵測到伺服器端 GEMINI_API_KEY，請於 AI Studio 的 Settings > Secrets 面板確認金鑰設定。',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        title?: string;
+        summary?: string;
+        content?: string;
+        academicYear?: string;
+        category?: string;
+        author?: string;
+        meetingDate?: string;
+        location?: string;
+      };
+
+      const title = String(body.title ?? '').trim();
+      const summary = String(body.summary ?? '').trim();
+      const cleanedContent = stripNoisyHtmlToReadableText(
+        String(body.content ?? ''),
+      ).slice(0, 20000);
+      const academicYear = String(body.academicYear ?? '').trim();
+      const category = String(body.category ?? '').trim();
+      const author = String(body.author ?? '').trim();
+      const meetingDate = String(body.meetingDate ?? '').trim();
+      const location = String(body.location ?? '').trim();
+
+      if (!title && !summary && !cleanedContent) {
+        res.status(400).json({
+          error: '這篇文章目前沒有足夠的文字內容可供整理會議摘要與討論緣起。',
+        });
+        return;
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const userPrompt = [
+        '請根據下列國小教學社群紀錄／文章內容，分別撰寫正式會議記錄中「（一）會議摘要」與「（二）討論緣起」兩段文字：',
+        '',
+        `文章 / 會議名稱：${title || '未命名會議紀錄'}`,
+        academicYear ? `學年度：${academicYear}` : '',
+        category ? `分類：${category}` : '',
+        author ? `紀錄 / 作者：${author}` : '',
+        meetingDate ? `時間：${meetingDate}` : '',
+        location ? `地點：${location}` : '',
+        summary ? `原文摘要欄位：${summary}` : '',
+        '',
+        '【正文內容】',
+        cleanedContent || summary || title,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      try {
+        const interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: userPrompt,
+          store: false,
+          system_instruction:
+            '你是一位任職於台灣國小教務處與數學教學研究會的資深行政與課程編輯。' +
+            '請嚴格依據提供的資料，整理成可正式歸檔呈核的公文體會議記錄前置段落，使用繁體中文（台灣教育公文慣用語），語氣精煉、客觀、流暢。' +
+            '絕對不可憑空捏造原文沒有的人名、日期、班級、量化成績或具體決議。' +
+            '\n欄位撰寫規範：\n' +
+            '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
+            '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
+          generation_config: {
+            thinking_level: 'low',
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                meetingSummary: {
+                  type: 'string',
+                  description: '60至120字的正式公文體會議摘要（純文字）',
+                },
+                discussionOrigin: {
+                  type: 'string',
+                  description: '70至140字的正式公文體討論緣起（純文字）',
+                },
+              },
+              required: ['meetingSummary', 'discussionOrigin'],
+            },
+          },
+        });
+
+        const rawJson = (interaction.output_text ?? '').trim();
+        const parsed = parseGeminiJsonPayload<{
+          meetingSummary?: string;
+          discussionOrigin?: string;
+        }>(rawJson);
+
+        const meetingSummary = String(parsed?.meetingSummary ?? '').trim();
+        const discussionOrigin = String(parsed?.discussionOrigin ?? '').trim();
+
+        if (!meetingSummary || !discussionOrigin) {
+          res.status(502).json({
+            error: 'AI 整理未產生完整段落，請點擊「AI 智慧潤飾」再試一次。',
+          });
+          return;
+        }
+
+        res.status(200).json({meetingSummary, discussionOrigin});
+      } catch (err: unknown) {
+        const errorObj = err as {status?: number; message?: string};
+        const status =
+          typeof errorObj?.status === 'number' && errorObj.status >= 400
+            ? errorObj.status
+            : 500;
+        const rawMessage = errorObj?.message || 'AI 整理會議摘要時發生未知錯誤';
+
+        let friendlyError = `AI 潤飾整理失敗：${rawMessage}`;
+        if (status === 403 || rawMessage.includes('API_KEY')) {
+          friendlyError =
+            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
+        } else if (status === 429) {
+          friendlyError =
+            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
+        }
+
+        console.error('Gemini organize-meeting-minutes error:', err);
+        res.status(status).json({error: friendlyError});
+      }
+    },
+  );
+
   const DRIVE_PDF_CACHE_TTL_MS = 30 * 60 * 1000;
   const DRIVE_PDF_MAX_FILE_BYTES = 35 * 1024 * 1024;
   const DRIVE_PDF_MAX_CACHE_BYTES = 100 * 1024 * 1024;

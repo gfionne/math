@@ -7,9 +7,15 @@ import {
   normalizeTeacherAttendanceStatus,
 } from '../services/meetingCheckinDb';
 import {getAccessToken} from '../services/googleAuth';
+import {fetchDriveFileAsDataUrl} from '../services/driveUpload';
 import {resolveSignatureImageForCanvas} from '../services/signatureStorage';
 import {JournalPost} from '../types/journal';
-import {formatCategoryDisplay} from './postFormatting';
+import {
+  extractGoogleDriveFileId,
+  formatCategoryDisplay,
+  getDriveThumbnailFallbackUrl,
+  normalizeDriveImageUrl,
+} from './postFormatting';
 
 export interface MeetingMinutesConfig {
   schoolName: string;
@@ -22,6 +28,9 @@ export interface MeetingMinutesConfig {
   recorder: string;
   attendanceSummary: string;
   leaveSummary: string;
+  meetingSummary: string;
+  discussionOrigin: string;
+  includeImages: boolean;
   includeAttachmentSheet: boolean;
   linkedMeeting: MeetingSession | null;
   linkedCheckins: MeetingCheckin[];
@@ -29,12 +38,29 @@ export interface MeetingMinutesConfig {
 
 export type MinutesBlock =
   | {type: 'heading'; level: 2 | 3; text: string}
-  | {type: 'paragraph'; text: string}
-  | {type: 'bullet'; text: string}
-  | {type: 'numbered'; index: string; text: string}
+  | {type: 'paragraph'; text: string; leadIn?: string}
+  | {type: 'bullet'; text: string; leadIn?: string}
+  | {type: 'numbered'; index: string; text: string; leadIn?: string}
   | {type: 'quote'; text: string}
   | {type: 'table'; headers: string[]; rows: string[][]}
+  | {type: 'image'; src: string; caption: string}
   | {type: 'divider'};
+
+export interface MeetingMinutesAttachmentImage {
+  id: string;
+  src: string;
+  caption: string;
+  sourceType: 'cover' | 'inline';
+}
+
+export interface OrganizedMeetingMinutesData {
+  defaultSummary: string;
+  defaultOrigin: string;
+  bodyBlocks: MinutesBlock[];
+  inlineImages: MeetingMinutesAttachmentImage[];
+  extraAttachmentImages: MeetingMinutesAttachmentImage[];
+  allImages: MeetingMinutesAttachmentImage[];
+}
 
 export interface AttendanceSummaryForMinutes {
   total: number;
@@ -99,11 +125,48 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&#39;/gi, "'");
 }
 
+function isSafeImageSrc(rawSrc?: string): string | null {
+  const trimmed = (rawSrc || '').trim();
+  if (!trimmed) return null;
+  if (/^(javascript|vbscript):/i.test(trimmed)) return null;
+  if (
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('./') ||
+    trimmed.startsWith('/') ||
+    /^https?:\/\//i.test(trimmed)
+  ) {
+    return normalizeDriveImageUrl(trimmed);
+  }
+  return null;
+}
+
+function getImageIdentityKey(src: string): string {
+  const driveId = extractGoogleDriveFileId(src);
+  if (driveId) return `drive:${driveId}`;
+  return normalizeDriveImageUrl(src).split('#')[0].trim();
+}
+
+function stripWebUiClickHints(text: string): string {
+  return text
+    .replace(
+      /點擊下方\s*[「*『【]?(?:原地展開互動|嵌入資源)[^。\n]*[。]?/g,
+      '',
+    )
+    .replace(
+      /或點擊\s*[「*『【]?(?:全螢幕舞台|獨立分頁開啟)[^。\n]*[。]?/g,
+      '',
+    )
+    .replace(/點擊\s*[「*『【]?閱讀全文[」*』】]?\s*檢視完整[^。\n]*[。]?/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function cleanInlineMarkdown(raw: string): string {
   let s = decodeHtmlEntities(raw);
-  // Convert markdown images to descriptive label
+  // Strip any stray markdown images that were handled separately
   s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) =>
-    alt && alt.trim() ? `[附圖：${alt.trim()}]` : '[附圖]',
+    alt && alt.trim() ? `（詳見附圖：${alt.trim()}）` : '',
   );
   // Convert markdown links [text](url) -> text (url) if url differs
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, (_, label, url) => {
@@ -120,7 +183,34 @@ function cleanInlineMarkdown(raw: string): string {
     .replace(/__([^_]+)__/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
     .replace(/~~([^~]+)~~/g, '$1');
-  return s.replace(/\s+/g, ' ').trim();
+  return stripWebUiClickHints(s);
+}
+
+function extractLeadInAndText(raw: string): {leadIn?: string; text: string} {
+  const decoded = decodeHtmlEntities(raw).trim();
+  const leadMatch = decoded.match(
+    /^\s*(?:\*\*|__)([^*\n_]{1,40})(?:\*\*|__)\s*([：:—\-–])\s*(.+)$/,
+  );
+  if (leadMatch) {
+    const leadIn = cleanInlineMarkdown(leadMatch[1]).replace(/[：:]$/, '').trim();
+    const body = cleanInlineMarkdown(leadMatch[3]);
+    if (leadIn && body) {
+      return {leadIn, text: body};
+    }
+  }
+  const colonBoldMatch = decoded.match(
+    /^\s*(?:\*\*|__)([^*\n_]{1,40}[：:])(?:\*\*|__)\s*(.+)$/,
+  );
+  if (colonBoldMatch) {
+    const leadIn = cleanInlineMarkdown(colonBoldMatch[1])
+      .replace(/[：:]$/, '')
+      .trim();
+    const body = cleanInlineMarkdown(colonBoldMatch[2]);
+    if (leadIn && body) {
+      return {leadIn, text: body};
+    }
+  }
+  return {text: cleanInlineMarkdown(decoded)};
 }
 
 function splitMarkdownTableRow(line: string): string[] {
@@ -134,18 +224,99 @@ function isMarkdownTableSeparator(line: string): boolean {
   return /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(trimmed);
 }
 
-export function parseJournalMarkdownToMinutesBlocks(
-  post: JournalPost,
-): MinutesBlock[] {
-  const raw = (post.content || '').replace(/\r\n/g, '\n').trim();
-  if (!raw) {
-    return post.summary
-      ? [{type: 'paragraph', text: cleanInlineMarkdown(post.summary)}]
-      : [];
+function extractImagesFromSegment(
+  segment: string,
+  blocks: MinutesBlock[],
+  textKind: 'paragraph' | 'bullet' | 'numbered',
+  numberedIndex?: string,
+): void {
+  const imageRegex = /!\[([^\]]*)\]\(([^)\s]+(?:\s+"[^"]*")?)\)|<img\b[^>]*>/gi;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  const remainingParts: string[] = [];
+  const extractedImages: Array<{src: string; caption: string}> = [];
+
+  while ((match = imageRegex.exec(segment)) !== null) {
+    if (match.index > lastIndex) {
+      remainingParts.push(segment.slice(lastIndex, match.index));
+    }
+    if (match[0].startsWith('![')) {
+      const alt = cleanInlineMarkdown(match[1] || '');
+      const rawUrl = (match[2] || '').replace(/\s+"[^"]*"$/, '').trim();
+      const safeSrc = isSafeImageSrc(rawUrl);
+      if (safeSrc) {
+        extractedImages.push({
+          src: safeSrc,
+          caption: alt || '會議紀錄附圖',
+        });
+      }
+    } else {
+      const tag = match[0];
+      const srcMatch =
+        tag.match(/\bsrc\s*=\s*"([^"]+)"/i) ||
+        tag.match(/\bsrc\s*=\s*'([^']+)'/i);
+      const altMatch =
+        tag.match(/\balt\s*=\s*"([^"]*)"/i) ||
+        tag.match(/\balt\s*=\s*'([^']*)'/i);
+      const safeSrc = isSafeImageSrc(srcMatch?.[1]);
+      if (safeSrc) {
+        extractedImages.push({
+          src: safeSrc,
+          caption: cleanInlineMarkdown(altMatch?.[1] || '') || '會議紀錄附圖',
+        });
+      }
+    }
+    lastIndex = imageRegex.lastIndex;
   }
 
-  // Remove fenced code block wrappers while preserving readable lines
-  const sanitized = raw
+  if (extractedImages.length === 0) {
+    const {leadIn, text} = extractLeadInAndText(segment);
+    if (text) {
+      if (textKind === 'bullet') {
+        blocks.push({type: 'bullet', text, ...(leadIn ? {leadIn} : {})});
+      } else if (textKind === 'numbered') {
+        blocks.push({
+          type: 'numbered',
+          index: numberedIndex || '1',
+          text,
+          ...(leadIn ? {leadIn} : {}),
+        });
+      } else {
+        blocks.push({type: 'paragraph', text, ...(leadIn ? {leadIn} : {})});
+      }
+    }
+    return;
+  }
+
+  if (lastIndex < segment.length) {
+    remainingParts.push(segment.slice(lastIndex));
+  }
+  const combinedTextRaw = remainingParts.join(' ').trim();
+  if (combinedTextRaw) {
+    const {leadIn, text} = extractLeadInAndText(combinedTextRaw);
+    if (text) {
+      if (textKind === 'bullet') {
+        blocks.push({type: 'bullet', text, ...(leadIn ? {leadIn} : {})});
+      } else if (textKind === 'numbered') {
+        blocks.push({
+          type: 'numbered',
+          index: numberedIndex || '1',
+          text,
+          ...(leadIn ? {leadIn} : {}),
+        });
+      } else {
+        blocks.push({type: 'paragraph', text, ...(leadIn ? {leadIn} : {})});
+      }
+    }
+  }
+  for (const img of extractedImages) {
+    blocks.push({type: 'image', src: img.src, caption: img.caption});
+  }
+}
+
+function parseMarkdownStringToMinutesBlocks(rawContent: string): MinutesBlock[] {
+  const sanitized = rawContent
+    .replace(/\r\n/g, '\n')
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
     .replace(/```[^\n]*\n([\s\S]*?)```/g, '$1');
@@ -156,9 +327,9 @@ export function parseJournalMarkdownToMinutesBlocks(
 
   const flushParagraph = () => {
     if (paragraphBuf.length === 0) return;
-    const joined = cleanInlineMarkdown(paragraphBuf.join(' '));
+    const joined = paragraphBuf.join(' ').trim();
     if (joined) {
-      blocks.push({type: 'paragraph', text: joined});
+      extractImagesFromSegment(joined, blocks, 'paragraph');
     }
     paragraphBuf = [];
   };
@@ -174,7 +345,6 @@ export function parseJournalMarkdownToMinutesBlocks(
       continue;
     }
 
-    // Horizontal rule
     if (/^([-*_]){3,}$/.test(trimmed)) {
       flushParagraph();
       blocks.push({type: 'divider'});
@@ -182,7 +352,6 @@ export function parseJournalMarkdownToMinutesBlocks(
       continue;
     }
 
-    // Markdown table detection
     if (
       trimmed.includes('|') &&
       i + 1 < lines.length &&
@@ -190,7 +359,7 @@ export function parseJournalMarkdownToMinutesBlocks(
     ) {
       flushParagraph();
       const headers = splitMarkdownTableRow(trimmed);
-      i += 2; // skip header + separator
+      i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].trim().includes('|')) {
         const rowCells = splitMarkdownTableRow(lines[i]);
@@ -205,7 +374,6 @@ export function parseJournalMarkdownToMinutesBlocks(
       continue;
     }
 
-    // Headings
     const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       flushParagraph();
@@ -218,7 +386,6 @@ export function parseJournalMarkdownToMinutesBlocks(
       continue;
     }
 
-    // Blockquote
     if (/^>\s?/.test(trimmed)) {
       flushParagraph();
       const quoteLines: string[] = [];
@@ -233,30 +400,27 @@ export function parseJournalMarkdownToMinutesBlocks(
       continue;
     }
 
-    // Bullet list
     const bulletMatch = trimmed.match(/^[-*+•]\s+(.+)$/);
     if (bulletMatch) {
       flushParagraph();
-      const text = cleanInlineMarkdown(bulletMatch[1]);
-      if (text) {
-        blocks.push({type: 'bullet', text});
-      }
+      extractImagesFromSegment(bulletMatch[1], blocks, 'bullet');
       i++;
       continue;
     }
 
-    // Ordered list
     const orderedMatch = trimmed.match(/^(\d+[.)、])\s*(.+)$/);
     if (orderedMatch) {
       flushParagraph();
-      const text = cleanInlineMarkdown(orderedMatch[2]);
-      if (text) {
-        blocks.push({
-          type: 'numbered',
-          index: orderedMatch[1].replace(/[.)、]+$/, ''),
-          text,
-        });
-      }
+      const idxLabel = orderedMatch[1].replace(/[.)、]+$/, '');
+      extractImagesFromSegment(orderedMatch[2], blocks, 'numbered', idxLabel);
+      i++;
+      continue;
+    }
+
+    // Standalone image line
+    if (/^(?:!\[[^\]]*\]\([^)]+\)|<img\b[^>]*>)$/i.test(trimmed)) {
+      flushParagraph();
+      extractImagesFromSegment(trimmed, blocks, 'paragraph');
       i++;
       continue;
     }
@@ -267,6 +431,565 @@ export function parseJournalMarkdownToMinutesBlocks(
 
   flushParagraph();
   return blocks;
+}
+
+function serializeHtmlInlineToMarkdownish(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node.textContent || '').replace(/\u00a0/g, ' ');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'br') return ' ';
+  if (tag === 'img') {
+    const src = el.getAttribute('src') || '';
+    const alt = el.getAttribute('alt') || '會議紀錄附圖';
+    const safe = isSafeImageSrc(src);
+    return safe ? ` ![${alt}](${safe}) ` : '';
+  }
+  const inner = Array.from(el.childNodes)
+    .map(serializeHtmlInlineToMarkdownish)
+    .join('');
+  if (tag === 'strong' || tag === 'b') {
+    const t = inner.trim();
+    return t ? `**${t}**` : '';
+  }
+  if (tag === 'a') {
+    const href = el.getAttribute('href') || '';
+    const t = inner.trim();
+    if (!href) return t;
+    if (!t || t === href) return href;
+    return `[${t}](${href})`;
+  }
+  return inner;
+}
+
+function parseHtmlContentToMinutesBlocks(rawHtml: string): MinutesBlock[] {
+  if (typeof DOMParser === 'undefined') {
+    return parseMarkdownStringToMinutesBlocks(rawHtml);
+  }
+  try {
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    doc
+      .querySelectorAll('script, style, noscript, iframe, video, embed, object')
+      .forEach((el) => el.remove());
+
+    const blocks: MinutesBlock[] = [];
+
+    const walkListItem = (
+      li: HTMLElement,
+      kind: 'bullet' | 'numbered',
+      idxLabel?: string,
+    ) => {
+      const textAndImg = serializeHtmlInlineToMarkdownish(li).trim();
+      if (textAndImg) {
+        extractImagesFromSegment(textAndImg, blocks, kind, idxLabel);
+      }
+    };
+
+    const walkElement = (el: HTMLElement) => {
+      const tag = el.tagName.toLowerCase();
+
+      if (tag === 'hr') {
+        blocks.push({type: 'divider'});
+        return;
+      }
+
+      if (tag === 'img') {
+        const safe = isSafeImageSrc(el.getAttribute('src') || '');
+        if (safe) {
+          blocks.push({
+            type: 'image',
+            src: safe,
+            caption: cleanInlineMarkdown(el.getAttribute('alt') || '') || '會議紀錄附圖',
+          });
+        }
+        return;
+      }
+
+      if (tag === 'figure') {
+        const img = el.querySelector('img');
+        const capEl = el.querySelector('figcaption');
+        if (img) {
+          const safe = isSafeImageSrc(img.getAttribute('src') || '');
+          if (safe) {
+            const caption =
+              cleanInlineMarkdown(
+                capEl?.textContent || img.getAttribute('alt') || '',
+              ) || '會議紀錄附圖';
+            blocks.push({type: 'image', src: safe, caption});
+          }
+        }
+        return;
+      }
+
+      if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
+        const level = tag === 'h1' || tag === 'h2' ? 2 : 3;
+        const text = cleanInlineMarkdown(el.textContent || '');
+        if (text) {
+          blocks.push({type: 'heading', level, text});
+        }
+        return;
+      }
+
+      if (tag === 'blockquote') {
+        const text = cleanInlineMarkdown(el.textContent || '');
+        if (text) {
+          blocks.push({type: 'quote', text});
+        }
+        return;
+      }
+
+      if (tag === 'ul') {
+        Array.from(el.children).forEach((child) => {
+          if (child.tagName.toLowerCase() === 'li') {
+            walkListItem(child as HTMLElement, 'bullet');
+          }
+        });
+        return;
+      }
+
+      if (tag === 'ol') {
+        let count = 1;
+        Array.from(el.children).forEach((child) => {
+          if (child.tagName.toLowerCase() === 'li') {
+            walkListItem(child as HTMLElement, 'numbered', String(count++));
+          }
+        });
+        return;
+      }
+
+      if (tag === 'table') {
+        const allRows = Array.from(el.querySelectorAll('tr'));
+        if (allRows.length === 0) return;
+        const extractRowCells = (tr: HTMLTableRowElement) =>
+          Array.from(tr.querySelectorAll('th, td')).map((cell) =>
+            cleanInlineMarkdown(cell.textContent || ''),
+          );
+        const theadRow = el.querySelector('thead tr') as HTMLTableRowElement | null;
+        const headerTr = theadRow || (allRows[0] as HTMLTableRowElement);
+        const headers = extractRowCells(headerTr);
+        const dataRows = allRows
+          .filter((tr) => tr !== headerTr)
+          .map((tr) => extractRowCells(tr as HTMLTableRowElement))
+          .filter((cells) => cells.some(Boolean));
+        if (headers.length > 0) {
+          blocks.push({type: 'table', headers, rows: dataRows});
+        }
+        return;
+      }
+
+      if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article') {
+        const hasBlockChild = Array.from(el.children).some((child) =>
+          /^(p|div|section|article|h[1-6]|ul|ol|table|blockquote|figure|hr)$/i.test(
+            child.tagName,
+          ),
+        );
+        if (hasBlockChild) {
+          Array.from(el.childNodes).forEach((child) => {
+            if (child.nodeType === Node.ELEMENT_NODE) {
+              walkElement(child as HTMLElement);
+            } else if (child.nodeType === Node.TEXT_NODE) {
+              const txt = (child.textContent || '').trim();
+              if (txt) {
+                blocks.push(...parseMarkdownStringToMinutesBlocks(txt));
+              }
+            }
+          });
+          return;
+        }
+
+        const rawMarkdownish = serializeHtmlInlineToMarkdownish(el).trim();
+        if (!rawMarkdownish) return;
+
+        // If user wrote markdown lines inside <p> / <div>, honor markdown structure
+        if (
+          /^(?:#{1,4}\s+|[-*+•]\s+|\d+[.)、]\s*|>\s?)/m.test(rawMarkdownish)
+        ) {
+          blocks.push(...parseMarkdownStringToMinutesBlocks(rawMarkdownish));
+          return;
+        }
+        extractImagesFromSegment(rawMarkdownish, blocks, 'paragraph');
+        return;
+      }
+
+      // Fallback for other inline wrappers at top level
+      const text = cleanInlineMarkdown(el.textContent || '');
+      if (text) {
+        blocks.push({type: 'paragraph', text});
+      }
+    };
+
+    Array.from(doc.body.childNodes).forEach((node) => {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        walkElement(node as HTMLElement);
+      } else if (node.nodeType === Node.TEXT_NODE) {
+        const txt = (node.textContent || '').trim();
+        if (txt) {
+          blocks.push(...parseMarkdownStringToMinutesBlocks(txt));
+        }
+      }
+    });
+
+    return blocks;
+  } catch {
+    return parseMarkdownStringToMinutesBlocks(rawHtml);
+  }
+}
+
+export function parseJournalMarkdownToMinutesBlocks(
+  post: JournalPost,
+): MinutesBlock[] {
+  const raw = (post.content || '').replace(/\r\n/g, '\n').trim();
+  if (!raw) {
+    return post.summary
+      ? [{type: 'paragraph', text: cleanInlineMarkdown(post.summary)}]
+      : [];
+  }
+
+  const looksLikeHtmlDocument =
+    /<(?:p|div|section|article|h[1-6]|ul|ol|li|table|blockquote|figure|tr)\b/i.test(
+      raw,
+    );
+
+  if (looksLikeHtmlDocument) {
+    return parseHtmlContentToMinutesBlocks(raw);
+  }
+  return parseMarkdownStringToMinutesBlocks(raw);
+}
+
+function ensurePeriod(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  if (/[。！？.!?]$/.test(trimmed)) return trimmed;
+  return `${trimmed}。`;
+}
+
+const ORIGIN_HEADING_PATTERN =
+  /(討論緣起|會議緣起|緣起|活動背景|教學背景|共備背景|背景與動機|背景說明|目的與背景|計畫背景|社群願景|年度社群願景|共備核心目標|核心目標|為什麼|前言|引言|專題介紹|跨領域專題介紹|社群運作總覽|研習整理說明)/;
+
+const AGENDA_SKIP_HEADING_PATTERN =
+  /(會議時間|出席|簽到|決議|實施項目|實施步驟|細目|議程)/;
+
+export function organizeMeetingMinutesData(
+  post: JournalPost,
+  linkedMeeting?: MeetingSession | null,
+): OrganizedMeetingMinutesData {
+  const allBlocks = parseJournalMarkdownToMinutesBlocks(post);
+
+  // Collect inline images from parsed blocks
+  const inlineImages: MeetingMinutesAttachmentImage[] = [];
+  const seenKeys = new Set<string>();
+  let inlineCounter = 1;
+
+  for (const block of allBlocks) {
+    if (block.type === 'image') {
+      const key = getImageIdentityKey(block.src);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        inlineImages.push({
+          id: `inline-img-${inlineCounter++}`,
+          src: block.src,
+          caption: block.caption || `會議紀錄附圖 ${inlineImages.length + 1}`,
+          sourceType: 'inline',
+        });
+      }
+    }
+  }
+
+  // Collect explicit cover photo if not already present inside body images
+  const extraAttachmentImages: MeetingMinutesAttachmentImage[] = [];
+  const explicitCover = isSafeImageSrc(post.coverImageUrl);
+  if (explicitCover) {
+    const coverKey = getImageIdentityKey(explicitCover);
+    if (!seenKeys.has(coverKey)) {
+      seenKeys.add(coverKey);
+      extraAttachmentImages.push({
+        id: 'cover-img',
+        src: explicitCover,
+        caption: `${post.title}（主題與現場活動附圖）`,
+        sourceType: 'cover',
+      });
+    }
+  }
+
+  const allImages = [...inlineImages, ...extraAttachmentImages];
+
+  // Attempt to identify an opening origin/background section in body blocks
+  let originStartIdx = -1;
+  let originEndIdx = -1; // exclusive
+  const extractedOriginSentences: string[] = [];
+
+  for (let i = 0; i < Math.min(allBlocks.length, 8); i++) {
+    const b = allBlocks[i];
+    if (b.type === 'heading') {
+      if (
+        ORIGIN_HEADING_PATTERN.test(b.text) &&
+        !AGENDA_SKIP_HEADING_PATTERN.test(b.text)
+      ) {
+        originStartIdx = i;
+        let j = i + 1;
+        let collectedCount = 0;
+        while (j < allBlocks.length && collectedCount < 4) {
+          const nb = allBlocks[j];
+          if (
+            nb.type === 'heading' ||
+            nb.type === 'table' ||
+            nb.type === 'image' ||
+            nb.type === 'divider'
+          ) {
+            break;
+          }
+          if (nb.type === 'paragraph' || nb.type === 'quote') {
+            extractedOriginSentences.push(nb.text);
+            collectedCount++;
+          } else if (nb.type === 'bullet' || nb.type === 'numbered') {
+            const formattedItem = nb.leadIn
+              ? `${nb.leadIn}：${nb.text}`
+              : nb.text;
+            extractedOriginSentences.push(formattedItem);
+            collectedCount++;
+          }
+          j++;
+        }
+        originEndIdx = j;
+      }
+      break;
+    }
+    if (b.type === 'table' || b.type === 'image') break;
+  }
+
+  // Fallback: leading intro paragraph before any heading
+  if (
+    originStartIdx === -1 &&
+    allBlocks.length > 1 &&
+    allBlocks[0]?.type === 'paragraph'
+  ) {
+    const hasLaterStructuredBlocks = allBlocks
+      .slice(1)
+      .some((b) => b.type === 'heading' || b.type === 'table');
+    if (hasLaterStructuredBlocks) {
+      originStartIdx = 0;
+      originEndIdx = 1;
+      extractedOriginSentences.push(allBlocks[0].text);
+    }
+  }
+
+  // Only remove promoted origin blocks from bodyBlocks if meaningful body content remains
+  let bodyBlocks = allBlocks;
+  if (originStartIdx !== -1 && originEndIdx > originStartIdx) {
+    const candidateRemaining = [
+      ...allBlocks.slice(0, originStartIdx),
+      ...allBlocks.slice(originEndIdx),
+    ];
+    const hasSubstantiveRemainder = candidateRemaining.some(
+      (b) =>
+        b.type === 'heading' ||
+        b.type === 'table' ||
+        b.type === 'image' ||
+        b.type === 'paragraph' ||
+        b.type === 'bullet' ||
+        b.type === 'numbered',
+    );
+    if (hasSubstantiveRemainder) {
+      // Strip leading divider left behind right after extraction
+      while (candidateRemaining[0]?.type === 'divider') {
+        candidateRemaining.shift();
+      }
+      bodyBlocks = candidateRemaining;
+    }
+  }
+
+  // Collect concise agenda focus points from remaining headings & top items
+  const agendaHeadings = bodyBlocks
+    .filter((b): b is Extract<MinutesBlock, {type: 'heading'}> => b.type === 'heading')
+    .map((h) => h.text.replace(/^[壹貳參肆伍陸七八九十一二三四五\d]+[、.．]\s*/, '').trim())
+    .filter((t) => t.length >= 2 && t.length <= 42)
+    .slice(0, 4);
+
+  const rawCleanedSummary = cleanInlineMarkdown(post.summary || '');
+  const categoryLabel = formatCategoryDisplay(post.category);
+  const yearLabel = (post.academicYear || '').trim();
+  const authorLabel = (post.author || '領域教學團隊').trim();
+
+  // Build (一) 會議摘要
+  let defaultSummary = '';
+  if (rawCleanedSummary) {
+    defaultSummary = ensurePeriod(rawCleanedSummary);
+    if (rawCleanedSummary.length < 48 && agendaHeadings.length >= 2) {
+      defaultSummary += `本紀錄主要依序彙整「${agendaHeadings.slice(0, 3).join('」、「')}」等核心研討內容與後續實踐建議。`;
+    }
+  } else {
+    const firstProse = bodyBlocks.find(
+      (b): b is Extract<MinutesBlock, {type: 'paragraph'}> => b.type === 'paragraph',
+    );
+    if (firstProse && firstProse.text.length >= 20) {
+      const snippet = firstProse.text.slice(0, 120);
+      defaultSummary = ensurePeriod(
+        snippet.length < firstProse.text.length ? `${snippet}…` : snippet,
+      );
+    } else {
+      defaultSummary = `本次「${post.title}」由${authorLabel}紀錄彙整${
+        agendaHeadings.length > 0
+          ? `，重點討論包含「${agendaHeadings.slice(0, 3).join('」、「')}」`
+          : ''
+      }。`;
+    }
+  }
+
+  // Build (二) 討論緣起
+  const extractedOriginJoined = extractedOriginSentences
+    .map((s) => ensurePeriod(s))
+    .join(' ')
+    .trim();
+
+  let defaultOrigin = '';
+  const isDuplicateOfSummary =
+    extractedOriginJoined &&
+    rawCleanedSummary &&
+    extractedOriginJoined.replace(/[。，、\s]/g, '') ===
+      rawCleanedSummary.replace(/[。，、\s]/g, '');
+
+  const dateStr = linkedMeeting?.meetingDate || post.publishedAt || '';
+  const locationStr = linkedMeeting?.location?.trim();
+
+  if (extractedOriginJoined && !isDuplicateOfSummary) {
+    const introFrame = `${yearLabel ? `${yearLabel} ` : ''}為推動「${categoryLabel}」課室實踐與教師專業共備${
+      dateStr || locationStr
+        ? `（${[dateStr, locationStr].filter(Boolean).join(' · ')}）`
+        : ''
+    }：`;
+    const clippedOrigin =
+      extractedOriginJoined.length > 300
+        ? `${extractedOriginJoined.slice(0, 296).replace(/[，、\s]+$/, '')}…`
+        : extractedOriginJoined;
+    defaultOrigin = `${introFrame}${clippedOrigin}`;
+  } else {
+    const topicPart =
+      agendaHeadings.length > 0
+        ? `聚焦「${agendaHeadings.slice(0, 2).join('」與「')}」等現場教學課題`
+        : `針對「${post.title}」進行專業對話與教學策略彙整`;
+    defaultOrigin = `${yearLabel ? `因應 ${yearLabel}` : '因應本學年度'}「${categoryLabel}」社群發展與校本教學精進需求${
+      dateStr || locationStr
+        ? `（${[dateStr, locationStr].filter(Boolean).join(' · ')}）`
+        : ''
+    }，由${authorLabel}發起並紀錄本次共備研討，${topicPart}，期能凝聚領域共識並強化學生課堂學習成效。`;
+  }
+
+  return {
+    defaultSummary,
+    defaultOrigin,
+    bodyBlocks,
+    inlineImages,
+    extraAttachmentImages,
+    allImages,
+  };
+}
+
+// ============================================================================
+// Image Resolution for PDF Canvas & Word Export (Prevents CORS Tainted Canvas)
+// ============================================================================
+
+async function blobToDataUrl(blob: Blob): Promise<string | null> {
+  if (!blob || blob.size === 0) return null;
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () =>
+      resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function resolveSingleImageToDataUrl(
+  rawSrc: string,
+  accessToken?: string | null,
+): Promise<string | null> {
+  const safeSrc = isSafeImageSrc(rawSrc);
+  if (!safeSrc) return null;
+  if (safeSrc.startsWith('data:image/')) return safeSrc;
+
+  // 1. Same-origin or blob URL
+  if (typeof window !== 'undefined') {
+    try {
+      const resolved = new URL(safeSrc, document.baseURI || window.location.href);
+      if (
+        safeSrc.startsWith('blob:') ||
+        resolved.origin === window.location.origin
+      ) {
+        const res = await fetch(resolved.toString(), {
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const dataUrl = await blobToDataUrl(blob);
+          if (dataUrl) return dataUrl;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  // 2. Google Drive hosted image -> Drive API or public CDN with CORS
+  const driveId = extractGoogleDriveFileId(safeSrc);
+  if (driveId) {
+    const fromDrive = await fetchDriveFileAsDataUrl(driveId, accessToken);
+    if (fromDrive) return fromDrive;
+
+    const thumbUrl = getDriveThumbnailFallbackUrl(driveId, 'w1200');
+    if (thumbUrl) {
+      try {
+        const res = await fetch(thumbUrl, {mode: 'cors'});
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob.type.startsWith('image/')) {
+            const dataUrl = await blobToDataUrl(blob);
+            if (dataUrl) return dataUrl;
+          }
+        }
+      } catch {
+        // Ignore and continue
+      }
+    }
+  }
+
+  // 3. Direct CORS fetch for external HTTPS images
+  if (/^https?:\/\//i.test(safeSrc)) {
+    try {
+      const res = await fetch(safeSrc, {mode: 'cors'});
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.type.startsWith('image/')) {
+          const dataUrl = await blobToDataUrl(blob);
+          if (dataUrl) return dataUrl;
+        }
+      }
+    } catch {
+      // Could not fetch as CORS blob
+    }
+  }
+
+  return null;
+}
+
+export async function resolveMeetingImagesForExport(
+  images: MeetingMinutesAttachmentImage[],
+  accessToken?: string | null,
+): Promise<Record<string, string>> {
+  const uniqueSources = Array.from(
+    new Set(images.map((img) => img.src).filter(Boolean)),
+  );
+  const resolvedMap: Record<string, string> = {};
+  await Promise.all(
+    uniqueSources.map(async (src) => {
+      const dataUrl = await resolveSingleImageToDataUrl(src, accessToken);
+      if (dataUrl) {
+        resolvedMap[src] = dataUrl;
+      }
+    }),
+  );
+  return resolvedMap;
 }
 
 // ============================================================================
@@ -302,13 +1025,28 @@ function createA4Page(): {
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    if (src.startsWith('https://')) {
+    if (src.startsWith('https://') || src.startsWith('http://')) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+function isCanvasSafeImage(img: HTMLImageElement): boolean {
+  try {
+    const testCanvas = document.createElement('canvas');
+    testCanvas.width = 4;
+    testCanvas.height = 4;
+    const testCtx = testCanvas.getContext('2d');
+    if (!testCtx) return false;
+    testCtx.drawImage(img, 0, 0, 4, 4);
+    testCanvas.toDataURL('image/png');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function wrapTextUnbounded(
@@ -337,6 +1075,27 @@ export async function generateMeetingMinutesPdfBlob(
   post: JournalPost,
   config: MeetingMinutesConfig,
 ): Promise<Blob> {
+  const organized = organizeMeetingMinutesData(post, config.linkedMeeting);
+  const accessToken = getAccessToken();
+
+  // Pre-resolve attached images into CORS-safe canvas elements
+  const loadedImageElements = new Map<string, HTMLImageElement>();
+  if (config.includeImages && organized.allImages.length > 0) {
+    const resolvedMap = await resolveMeetingImagesForExport(
+      organized.allImages,
+      accessToken,
+    );
+    await Promise.all(
+      organized.allImages.map(async (imgMeta) => {
+        const candidateSrc = resolvedMap[imgMeta.src] || imgMeta.src;
+        const imgEl = await loadImage(candidateSrc);
+        if (imgEl && imgEl.width > 0 && imgEl.height > 0 && isCanvasSafeImage(imgEl)) {
+          loadedImageElements.set(imgMeta.src, imgEl);
+        }
+      }),
+    );
+  }
+
   const pages: HTMLCanvasElement[] = [];
   let {canvas, ctx} = createA4Page();
   let y = MARGIN_TOP;
@@ -385,7 +1144,6 @@ export async function generateMeetingMinutesPdfBlob(
   );
   y += 38;
 
-  // Double horizontal rule under header
   ctx.strokeStyle = '#1E3A8A';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -530,49 +1288,139 @@ export async function generateMeetingMinutesPdfBlob(
     ensureSpace(58);
     ctx.fillStyle = '#F5F2EB';
     ctx.fillRect(MARGIN_X, y, CONTENT_W, 40);
-    ctx.fillStyle = '#1E3A8A';
-    ctx.fillRect(MARGIN_X, y, 6, 40);
     ctx.strokeStyle = '#D6D3D1';
     ctx.lineWidth = 1;
     ctx.strokeRect(MARGIN_X, y, CONTENT_W, 40);
+    ctx.fillStyle = '#1E3A8A';
+    ctx.fillRect(MARGIN_X, y + 37, CONTENT_W, 3);
 
     ctx.fillStyle = '#1C1917';
     ctx.font = `700 20px ${FONT_FAMILY}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, MARGIN_X + 18, y + 20);
+    ctx.fillText(title, MARGIN_X + 14, y + 19);
     y += 54;
   };
 
-  // 3. Section I: Summary
-  if (post.summary && post.summary.trim()) {
-    drawSectionBanner('壹、會議摘要與討論緣起');
-    ctx.font = `400 19px ${FONT_FAMILY}`;
-    ctx.fillStyle = '#292524';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const sumLines = wrapTextUnbounded(
-      ctx,
-      cleanInlineMarkdown(post.summary),
-      CONTENT_W - 12,
-    );
-    for (const line of sumLines) {
-      ensureSpace(32);
-      ctx.fillText(line, MARGIN_X + 6, y);
-      y += 30;
+  let figureCounter = 0;
+  const drawAttachedFigure = (src: string, caption: string) => {
+    const imgEl = loadedImageElements.get(src);
+    figureCounter += 1;
+    const captionText = `圖 ${figureCounter}：${caption || '會議紀錄附圖'}`;
+
+    if (!imgEl) {
+      ctx.font = `500 17px ${FONT_FAMILY}`;
+      const capLines = wrapTextUnbounded(ctx, `${captionText}（請開啟原檔案檢視圖檔）`, CONTENT_W - 28);
+      const boxH = capLines.length * 24 + 22;
+      ensureSpace(boxH + 12);
+      ctx.fillStyle = '#FAF8F5';
+      ctx.fillRect(MARGIN_X, y, CONTENT_W, boxH);
+      ctx.strokeStyle = '#D6D3D1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(MARGIN_X, y, CONTENT_W, boxH);
+      ctx.fillStyle = '#57534E';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      capLines.forEach((ln, idx) => {
+        ctx.fillText(ln, MARGIN_X + 14, y + 11 + idx * 24);
+      });
+      y += boxH + 12;
+      return;
     }
-    y += 18;
+
+    const maxDrawW = CONTENT_W - 44;
+    const maxDrawH = 440;
+    const scale = Math.min(maxDrawW / imgEl.width, maxDrawH / imgEl.height, 1);
+    const drawW = Math.round(imgEl.width * scale);
+    const drawH = Math.round(imgEl.height * scale);
+
+    ctx.font = `500 17px ${FONT_FAMILY}`;
+    const capLines = wrapTextUnbounded(ctx, captionText, CONTENT_W - 44);
+    const totalBoxH = drawH + capLines.length * 24 + 34;
+
+    ensureSpace(totalBoxH + 14);
+    ctx.fillStyle = '#FAF8F5';
+    ctx.fillRect(MARGIN_X, y, CONTENT_W, totalBoxH);
+    ctx.strokeStyle = '#D6D3D1';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(MARGIN_X, y, CONTENT_W, totalBoxH);
+
+    const imgX = MARGIN_X + (CONTENT_W - drawW) / 2;
+    const imgY = y + 14;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(imgX - 2, imgY - 2, drawW + 4, drawH + 4);
+    ctx.drawImage(imgEl, imgX, imgY, drawW, drawH);
+
+    ctx.fillStyle = '#57534E';
+    ctx.font = `500 17px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    let capY = imgY + drawH + 10;
+    for (const ln of capLines) {
+      ctx.fillText(ln, PAGE_W / 2, capY);
+      capY += 24;
+    }
+    ctx.textAlign = 'left';
+    y += totalBoxH + 14;
+  };
+
+  const chineseSectionNumerals = ['壹', '貳', '參', '肆', '伍'];
+  let secIdx = 0;
+  const nextSectionPrefix = () => {
+    const label = chineseSectionNumerals[secIdx] || String(secIdx + 1);
+    secIdx += 1;
+    return `${label}、`;
+  };
+
+  // 3. Section I: Summary & Discussion Origin
+  const summaryClean = cleanInlineMarkdown(
+    config.meetingSummary || organized.defaultSummary || '',
+  );
+  const originClean = cleanInlineMarkdown(
+    config.discussionOrigin || organized.defaultOrigin || '',
+  );
+
+  if (summaryClean || originClean) {
+    drawSectionBanner(`${nextSectionPrefix()}會議摘要與討論緣起`);
+
+    const drawSubBlock = (subLabel: string, subBody: string) => {
+      if (!subBody) return;
+      ctx.font = `400 19px ${FONT_FAMILY}`;
+      const lines = wrapTextUnbounded(ctx, subBody, CONTENT_W - 40);
+      const boxH = 34 + lines.length * 29 + 20;
+      ensureSpace(boxH + 10);
+
+      ctx.fillStyle = '#FAF8F5';
+      ctx.fillRect(MARGIN_X, y, CONTENT_W, boxH);
+      ctx.strokeStyle = '#D6D3D1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(MARGIN_X, y, CONTENT_W, boxH);
+
+      ctx.fillStyle = '#1E3A8A';
+      ctx.font = `700 18px ${FONT_FAMILY}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(subLabel, MARGIN_X + 16, y + 12);
+
+      ctx.fillStyle = '#292524';
+      ctx.font = `400 19px ${FONT_FAMILY}`;
+      let ly = y + 42;
+      for (const line of lines) {
+        ctx.fillText(line, MARGIN_X + 16, ly);
+        ly += 29;
+      }
+      y += boxH + 12;
+    };
+
+    drawSubBlock('（一）會議摘要', summaryClean);
+    drawSubBlock('（二）討論緣起', originClean);
+    y += 10;
   }
 
   // 4. Section II: Content Blocks
-  drawSectionBanner(
-    post.summary && post.summary.trim()
-      ? '貳、會議內容與決議事項'
-      : '壹、會議內容與決議事項',
-  );
+  drawSectionBanner(`${nextSectionPrefix()}會議內容與決議事項`);
 
-  const blocks = parseJournalMarkdownToMinutesBlocks(post);
-  for (const block of blocks) {
+  for (const block of organized.bodyBlocks) {
     if (block.type === 'divider') {
       ensureSpace(22);
       ctx.strokeStyle = '#E7E5E4';
@@ -582,6 +1430,13 @@ export async function generateMeetingMinutesPdfBlob(
       ctx.lineTo(MARGIN_X + CONTENT_W, y + 8);
       ctx.stroke();
       y += 20;
+      continue;
+    }
+
+    if (block.type === 'image') {
+      if (config.includeImages) {
+        drawAttachedFigure(block.src, block.caption);
+      }
       continue;
     }
 
@@ -603,11 +1458,12 @@ export async function generateMeetingMinutesPdfBlob(
     }
 
     if (block.type === 'paragraph') {
+      const fullText = block.leadIn ? `${block.leadIn}：${block.text}` : block.text;
       ctx.font = `400 19px ${FONT_FAMILY}`;
       ctx.fillStyle = '#292524';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      const lines = wrapTextUnbounded(ctx, block.text, CONTENT_W - 12);
+      const lines = wrapTextUnbounded(ctx, fullText, CONTENT_W - 12);
       for (const line of lines) {
         ensureSpace(32);
         ctx.fillText(line, MARGIN_X + 6, y);
@@ -618,13 +1474,13 @@ export async function generateMeetingMinutesPdfBlob(
     }
 
     if (block.type === 'bullet' || block.type === 'numbered') {
-      const marker =
-        block.type === 'bullet' ? '•' : `${block.index}.`;
+      const marker = block.type === 'bullet' ? '•' : `${block.index}.`;
       const indent = 36;
+      const itemText = block.leadIn ? `${block.leadIn}：${block.text}` : block.text;
       ctx.font = `400 19px ${FONT_FAMILY}`;
       const lines = wrapTextUnbounded(
         ctx,
-        block.text,
+        itemText,
         CONTENT_W - indent - 8,
       );
       ensureSpace(Math.min(lines.length, 2) * 30 + 8);
@@ -717,13 +1573,17 @@ export async function generateMeetingMinutesPdfBlob(
     }
   }
 
-  // 5. Optional Attachment Link Section
+  // 5. Optional Extra Cover / Activity Attachment Photos Section
+  if (config.includeImages && organized.extraAttachmentImages.length > 0) {
+    drawSectionBanner(`${nextSectionPrefix()}會議相關附圖與紀錄照片`);
+    for (const imgMeta of organized.extraAttachmentImages) {
+      drawAttachedFigure(imgMeta.src, imgMeta.caption);
+    }
+  }
+
+  // 6. Optional Attachment Link Section
   if (post.embedUrl) {
-    const labelTitle =
-      post.summary && post.summary.trim()
-        ? '參、相關附件與參考連結'
-        : '貳、相關附件與參考連結';
-    drawSectionBanner(labelTitle);
+    drawSectionBanner(`${nextSectionPrefix()}相關附件與參考連結`);
     const linkText = `${post.embedLabel || '雲端附件 / 教材資料'}：${post.embedUrl}`;
     ctx.font = `400 17px ${FONT_FAMILY}`;
     ctx.fillStyle = '#1E3A8A';
@@ -738,7 +1598,7 @@ export async function generateMeetingMinutesPdfBlob(
     y += 12;
   }
 
-  // 6. Official Minutes Approval Stamp Block (紀錄、教學組長、教務主任、校長)
+  // 7. Official Minutes Approval Stamp Block (紀錄、教學組長、教務主任、校長)
   const stampHeaderH = 40;
   const stampBoxH = 104;
   const stampTotalH = stampHeaderH + stampBoxH;
@@ -777,7 +1637,7 @@ export async function generateMeetingMinutesPdfBlob(
   });
   ctx.textAlign = 'left';
 
-  // 7. Optional Attached Teacher Attendance & Leave Roster Page(s)
+  // 8. Optional Attached Teacher Attendance & Leave Roster Page(s)
   if (config.includeAttachmentSheet && config.linkedMeeting) {
     pages.push(canvas);
     const attPage = createA4Page();
@@ -787,7 +1647,6 @@ export async function generateMeetingMinutesPdfBlob(
 
     const mtg = config.linkedMeeting;
     const checkins = config.linkedCheckins;
-    const accessToken = getAccessToken();
     const loadedSigs = await Promise.all(
       checkins.map(async (rec) => {
         if (!isValidSignatureDataUrl(rec.signatureDataUrl)) return null;
@@ -977,7 +1836,6 @@ export async function generateMeetingMinutesPdfBlob(
       y += rowH;
     }
 
-    // Approval Stamp on Attachment Sheet too (教學組長、教務主任、校長)
     const attStampH = 140;
     if (y + attStampH + 24 > CONTENT_BOTTOM) {
       pages.push(canvas);
@@ -1066,10 +1924,41 @@ function escapeHtml(raw: string): string {
 export function buildPrintableMeetingMinutesHtml(
   post: JournalPost,
   config: MeetingMinutesConfig,
-  options?: {forWord?: boolean; resolvedSignatures?: Record<string, string>},
+  options?: {
+    forWord?: boolean;
+    resolvedSignatures?: Record<string, string>;
+    resolvedImages?: Record<string, string>;
+  },
 ): string {
   const forWord = Boolean(options?.forWord);
-  const blocks = parseJournalMarkdownToMinutesBlocks(post);
+  const organized = organizeMeetingMinutesData(post, config.linkedMeeting);
+  const blocks = organized.bodyBlocks;
+
+  const chineseNumerals = ['壹', '貳', '參', '肆', '伍'];
+  let secIdx = 0;
+  const nextSecPrefix = () => {
+    const label = chineseNumerals[secIdx] || String(secIdx + 1);
+    secIdx += 1;
+    return `${label}、`;
+  };
+
+  let figureCounter = 0;
+  const renderFigureHtml = (rawSrc: string, caption: string) => {
+    figureCounter += 1;
+    const finalSrc = options?.resolvedImages?.[rawSrc] || rawSrc;
+    const imgAttr = forWord
+      ? `style="max-width:520px;max-height:340px;height:auto;display:block;margin:0 auto;"`
+      : `class="minutes-figure-img" referrerpolicy="no-referrer"`;
+    return `<figure class="minutes-figure">
+      <img src="${escapeHtml(finalSrc)}" alt="${escapeHtml(caption)}" ${imgAttr} />
+      <figcaption class="minutes-figcaption">圖 ${figureCounter}：${escapeHtml(caption)}</figcaption>
+    </figure>`;
+  };
+
+  const renderLeadText = (item: {leadIn?: string; text: string}) =>
+    item.leadIn
+      ? `<strong>${escapeHtml(item.leadIn)}：</strong>${escapeHtml(item.text)}`
+      : escapeHtml(item.text);
 
   const renderBlocksHtml = () => {
     const parts: string[] = [];
@@ -1079,7 +1968,8 @@ export function buildPrintableMeetingMinutesHtml(
       if (b.type === 'bullet') {
         const items: string[] = [];
         while (i < blocks.length && blocks[i].type === 'bullet') {
-          items.push(`<li>${escapeHtml((blocks[i] as {type: 'bullet'; text: string}).text)}</li>`);
+          const item = blocks[i] as {type: 'bullet'; text: string; leadIn?: string};
+          items.push(`<li>${renderLeadText(item)}</li>`);
           i++;
         }
         parts.push(`<ul>${items.join('')}</ul>`);
@@ -1088,20 +1978,25 @@ export function buildPrintableMeetingMinutesHtml(
       if (b.type === 'numbered') {
         const items: string[] = [];
         while (i < blocks.length && blocks[i].type === 'numbered') {
-          items.push(`<li>${escapeHtml((blocks[i] as {type: 'numbered'; text: string}).text)}</li>`);
+          const item = blocks[i] as {type: 'numbered'; text: string; leadIn?: string};
+          items.push(`<li>${renderLeadText(item)}</li>`);
           i++;
         }
         parts.push(`<ol>${items.join('')}</ol>`);
         continue;
       }
-      if (b.type === 'heading') {
+      if (b.type === 'image') {
+        if (config.includeImages) {
+          parts.push(renderFigureHtml(b.src, b.caption));
+        }
+      } else if (b.type === 'heading') {
         parts.push(
           b.level === 2
             ? `<h3 class="sec-h2">${escapeHtml(b.text)}</h3>`
             : `<h4 class="sec-h3">${escapeHtml(b.text)}</h4>`,
         );
       } else if (b.type === 'paragraph') {
-        parts.push(`<p>${escapeHtml(b.text)}</p>`);
+        parts.push(`<p>${renderLeadText(b)}</p>`);
       } else if (b.type === 'quote') {
         parts.push(`<blockquote>${escapeHtml(b.text)}</blockquote>`);
       } else if (b.type === 'divider') {
@@ -1125,22 +2020,50 @@ export function buildPrintableMeetingMinutesHtml(
     return parts.join('\n');
   };
 
+  const summaryClean = cleanInlineMarkdown(
+    config.meetingSummary || organized.defaultSummary || '',
+  );
+  const originClean = cleanInlineMarkdown(
+    config.discussionOrigin || organized.defaultOrigin || '',
+  );
+
   const summaryHtml =
-    post.summary && post.summary.trim()
-      ? `<div class="section-banner">壹、會議摘要與討論緣起</div><p>${escapeHtml(cleanInlineMarkdown(post.summary))}</p>`
+    summaryClean || originClean
+      ? `<div class="section-banner">${escapeHtml(nextSecPrefix())}會議摘要與討論緣起</div>
+        <div class="intro-box">
+          ${
+            summaryClean
+              ? `<div class="intro-item">
+                  <div class="intro-label">（一）會議摘要</div>
+                  <p>${escapeHtml(summaryClean)}</p>
+                </div>`
+              : ''
+          }
+          ${
+            originClean
+              ? `<div class="intro-item${summaryClean ? ' intro-divider' : ''}">
+                  <div class="intro-label">（二）討論緣起</div>
+                  <p>${escapeHtml(originClean)}</p>
+                </div>`
+              : ''
+          }
+        </div>`
       : '';
 
-  const bodyBanner =
-    post.summary && post.summary.trim()
-      ? '貳、會議內容與決議事項'
-      : '壹、會議內容與決議事項';
+  const bodyBanner = `${nextSecPrefix()}會議內容與決議事項`;
+  const renderedBodyHtml = renderBlocksHtml();
+
+  const extraImagesHtml =
+    config.includeImages && organized.extraAttachmentImages.length > 0
+      ? `<div class="section-banner">${escapeHtml(nextSecPrefix())}會議相關附圖與紀錄照片</div>
+         ${organized.extraAttachmentImages
+           .map((img) => renderFigureHtml(img.src, img.caption))
+           .join('\n')}`
+      : '';
 
   const embedHtml = post.embedUrl
-    ? `<div class="section-banner">${
-        post.summary && post.summary.trim()
-          ? '參、相關附件與參考連結'
-          : '貳、相關附件與參考連結'
-      }</div><p>${escapeHtml(post.embedLabel || '雲端附件 / 教材資料')}：${escapeHtml(post.embedUrl)}</p>`
+    ? `<div class="section-banner">${escapeHtml(nextSecPrefix())}相關附件與參考連結</div>
+       <p>${escapeHtml(post.embedLabel || '雲端附件 / 教材資料')}：<a href="${escapeHtml(post.embedUrl)}">${escapeHtml(post.embedUrl)}</a></p>`
     : '';
 
   const attachmentHtml =
@@ -1233,7 +2156,7 @@ ${htmlOpen}
       background: ${forWord ? '#ffffff' : '#f5f5f4'};
       margin: 0;
       padding: ${forWord ? '0' : '20px'};
-      line-height: 1.7;
+      line-height: 1.75;
       font-size: 13px;
     }
     .toolbar {
@@ -1310,12 +2233,53 @@ ${htmlOpen}
     .section-banner {
       background: #f5f2eb;
       border: 1px solid #d6d3d1;
-      border-left: 5px solid #1e3a8a;
+      border-bottom: 2px solid #1e3a8a;
       padding: 6px 12px;
       font-weight: 700;
       font-size: 14px;
       color: #1c1917;
       margin: 18px 0 10px;
+    }
+    .intro-box {
+      border: 1px solid #d6d3d1;
+      background: #faf8f5;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+    }
+    .intro-item p {
+      margin: 4px 0 0;
+    }
+    .intro-divider {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #e7e5e4;
+    }
+    .intro-label {
+      font-weight: 700;
+      color: #1e3a8a;
+      font-size: 13px;
+    }
+    .minutes-figure {
+      margin: 14px 0;
+      padding: 10px 14px;
+      background: #faf8f5;
+      border: 1px solid #d6d3d1;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .minutes-figure-img {
+      max-width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+    .minutes-figcaption {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: #57534e;
+      font-style: italic;
     }
     h3.sec-h2 { font-size: 15px; color: #1e3a8a; margin: 14px 0 6px; }
     h4.sec-h3 { font-size: 13.5px; color: #1c1917; margin: 10px 0 4px; }
@@ -1434,7 +2398,8 @@ ${htmlOpen}
 
     ${summaryHtml}
     <div class="section-banner">${escapeHtml(bodyBanner)}</div>
-    ${renderBlocksHtml()}
+    ${renderedBodyHtml}
+    ${extraImagesHtml}
     ${embedHtml}
 
     <table class="approval-table">
