@@ -50,19 +50,19 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md bg-white border border-stone-200 rounded-xl shadow-xl overflow-hidden"
+        className="w-full max-w-md bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl shadow-xl overflow-hidden text-[var(--site-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 border-b border-stone-100">
+        <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 border-b border-[var(--site-divider)]">
           <div className="flex items-center gap-3">
             {state.isDestructive ? (
-              <AlertTriangle className="w-5 h-5 text-red-700 shrink-0" />
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 text-[#1E3A8A] shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-[var(--site-primary-text)] shrink-0" />
             )}
             <h3
               id="confirm-modal-title"
-              className="font-editorial text-lg font-semibold text-stone-900"
+              className="font-editorial text-lg font-semibold text-[var(--site-ink)]"
             >
               {state.title}
             </h3>
@@ -71,17 +71,17 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="p-1.5 text-stone-400 hover:text-stone-700 rounded-md transition-colors"
+            className="p-1.5 text-[var(--site-ink-muted)] hover:text-[var(--site-ink)] rounded-md transition-colors"
             aria-label="關閉確認視窗"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-6 py-5 space-y-3 text-sm text-stone-600 leading-relaxed">
+        <div className="px-6 py-5 space-y-3 text-sm text-[var(--site-ink-secondary)] leading-relaxed">
           <p>{state.description}</p>
           {state.details && state.details.length > 0 && (
-            <ul className="bg-[#FBF9F5] border border-stone-200 rounded-lg px-4 py-3 space-y-1.5 text-xs text-stone-700">
+            <ul className="bg-[var(--site-surface-alt)] border border-[var(--site-border)] rounded-lg px-4 py-3 space-y-1.5 text-xs text-[var(--site-ink)]">
               {state.details.map((item, idx) => (
                 <li key={idx} className="truncate">
                   • {item}
@@ -91,12 +91,12 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
           )}
         </div>
 
-        <div className="px-6 py-4 bg-[#F7F4EE] border-t border-stone-200 flex items-center justify-end gap-3">
+        <div className="px-6 py-4 bg-[var(--site-surface-alt)] border-t border-[var(--site-border)] flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="px-4 py-2 text-sm font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors whitespace-nowrap shrink-0"
+            className="px-4 py-2 text-sm font-medium text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg hover:bg-[var(--site-surface-hover)] transition-colors whitespace-nowrap shrink-0"
           >
             取消
           </button>
@@ -104,10 +104,10 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             type="button"
             onClick={handleConfirm}
             disabled={submitting}
-            className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
               state.isDestructive
-                ? 'bg-red-700 hover:bg-red-800 disabled:bg-red-400'
-                : 'bg-[#1E3A8A] hover:bg-[#172554] disabled:bg-stone-400'
+                ? 'bg-red-700 text-white hover:bg-red-800 disabled:bg-red-400'
+                : 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] hover:bg-[var(--site-primary-hover)] disabled:opacity-50'
             }`}
           >
             {submitting ? '處理中...' : state.confirmLabel}

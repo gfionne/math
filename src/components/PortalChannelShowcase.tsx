@@ -905,11 +905,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </div>
 
             <h3
-              className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary-text)] transition-colors ${
+              className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 ${
                 spotlightMode ? 'text-[22px] sm:text-xl' : 'text-[22px] sm:text-[19px]'
               }`}
             >
-              {res.title}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenResourcesHub(res);
+                }}
+                className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+              >
+                {res.title}
+              </button>
             </h3>
 
             <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
@@ -960,9 +969,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     onOpenDeckForResource(res);
                   }}
                   title="利用 AI 整理此場專題講座重點生成投影簡報"
-                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white bg-[#1E3A8A] border border-[#1E3A8A] hover:bg-[#172554] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] border border-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
                   <span>AI 簡報</span>
                 </button>
               )}
@@ -1068,11 +1077,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </div>
 
             <h3
-              className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary-text)] transition-colors ${
+              className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 ${
                 spotlightMode ? 'text-[22px] sm:text-xl' : 'text-[22px] sm:text-[19px]'
               }`}
             >
-              {topic.title}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpen();
+                }}
+                className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+              >
+                {topic.title}
+              </button>
             </h3>
 
             <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
@@ -1176,8 +1194,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-xs text-[var(--site-ink-muted)] truncate">{item.kicker}</div>
-              <h3 className="font-editorial text-[18px] font-bold text-[var(--site-ink)] leading-[1.35] group-hover:text-[var(--site-primary-text)] transition-colors">
-                {item.title}
+              <h3 className="font-editorial text-[18px] font-bold text-[var(--site-ink)] leading-[1.35]">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen();
+                  }}
+                  className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+                >
+                  {item.title}
+                </button>
               </h3>
             </div>
           </div>
@@ -1261,11 +1288,20 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             {q.questionType === 'single-choice' ? '單選題' : '建構反應題'}
           </div>
           <h3
-            className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.45] line-clamp-4 group-hover:text-[var(--site-primary-text)] transition-colors ${
+            className={`font-editorial font-bold text-[var(--site-ink)] leading-[1.45] line-clamp-4 ${
               spotlightMode ? 'text-lg' : 'text-[17px]'
             }`}
           >
-            {q.stem}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenAssessmentBank(q.grade, q.id);
+              }}
+              className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+            >
+              {q.stem}
+            </button>
           </h3>
         </div>
       </div>
@@ -1326,8 +1362,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               {cb.date} · 精選公開
             </span>
           </div>
-          <h3 className="font-editorial text-xl font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2 group-hover:text-[var(--site-primary-text)] transition-colors">
-            {cb.title}
+          <h3 className="font-editorial text-xl font-bold text-[var(--site-ink)] leading-[1.35] line-clamp-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenClassBoard?.(cb.category);
+              }}
+              className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+            >
+              {cb.title}
+            </button>
           </h3>
           <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-4">
             {cb.summary || cb.content || '點擊進入班級網頁檢視完整公告與附件內容。'}
@@ -2079,8 +2124,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                 共 {publishedAssessmentQuestions.length} 題
                               </span>
                             </div>
-                            <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35] group-hover:text-[var(--site-primary-text)] transition-colors">
-                              國小學力檢測跨年級互動挑戰
+                            <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35]">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenAssessmentBank(null);
+                                }}
+                                className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+                              >
+                                國小學力檢測跨年級互動挑戰
+                              </button>
                             </h3>
                             <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
                               涵蓋單選題與建構反應題，作答後立即獲得迷思診斷解析與錯題複習。
@@ -2129,8 +2183,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                                 各年級 5 題 · 共 {literacyAssessmentQuestions.length} 題
                               </span>
                             </div>
-                            <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35] group-hover:text-[var(--site-primary-text)] transition-colors">
-                              素養題（1–6 年級各 5 題）
+                            <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35]">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenAssessmentBank('素養題');
+                                }}
+                                className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+                              >
+                                素養題（1–6 年級各 5 題）
+                              </button>
                             </h3>
                             <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
                               特別收錄生活情境、閱讀理解與圖表推理等數學素養試題，一年級至六年級各安排 5 題分年級挑戰。
@@ -2191,8 +2254,17 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                               {grp.items.length} 題精選
                             </span>
                           </div>
-                          <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35] group-hover:text-[var(--site-primary-text)] transition-colors">
-                            {grp.grade}數學學力檢測題庫
+                          <h3 className="font-editorial text-[19px] font-bold text-[var(--site-ink)] leading-[1.35]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenAssessmentBank(grp.grade);
+                              }}
+                              className="text-left group-hover:text-[var(--site-primary-text)] transition-colors focus-visible:outline-none focus-visible:underline"
+                            >
+                              {grp.grade}數學學力檢測題庫
+                            </button>
                           </h3>
                           <p className="text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
                             {sampleUnits.length > 0

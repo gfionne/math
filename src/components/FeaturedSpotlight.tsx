@@ -135,6 +135,7 @@ export const FeaturedSpotlight: React.FC<FeaturedSpotlightProps> = ({
             <img
               src={normalizedCover}
               alt={currentPost.title}
+              decoding="async"
               draggable={false}
               referrerPolicy="no-referrer"
               onError={() =>

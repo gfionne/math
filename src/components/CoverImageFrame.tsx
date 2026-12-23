@@ -729,8 +729,8 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
 
   const containerClass =
     variant === 'detail'
-      ? `relative aspect-[16/9] w-full bg-stone-100 overflow-hidden rounded-xl border border-stone-200 shrink-0 ${className}`
-      : `relative max-md:aspect-[2/1] md:aspect-[16/9] w-full bg-stone-100 overflow-hidden border-b border-stone-200 shrink-0 ${className}`;
+      ? `relative aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden rounded-xl border border-[var(--site-border)] shrink-0 ${className}`
+      : `relative max-md:aspect-[2/1] md:aspect-[16/9] w-full bg-[var(--site-surface-alt)] overflow-hidden border-b border-[var(--site-border)] shrink-0 ${className}`;
 
   if (!normalizedCover || imgFailed) {
     if (!fallbackCover) return null;
@@ -842,6 +842,8 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
         src={currentImgSrc}
         alt=""
         aria-hidden="true"
+        loading={variant === 'card' ? 'lazy' : 'eager'}
+        decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
@@ -849,6 +851,8 @@ export const CoverImageFrame: React.FC<CoverImageFrameProps> = ({
       <img
         src={currentImgSrc}
         alt={alt}
+        loading={variant === 'card' ? 'lazy' : 'eager'}
+        decoding="async"
         draggable={false}
         referrerPolicy="no-referrer"
         onError={() => {

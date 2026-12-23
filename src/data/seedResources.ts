@@ -21,6 +21,7 @@ import {
   TAKE10_MATH_CANONICAL_SUMMARY,
   TAKE10_MATH_CANONICAL_TAGS,
 } from '../utils/ebookToc';
+import googleAiWorkshopCoverImg from '../assets/images/google_ai_workshop_cover_1797253188607.jpg';
 
 export const RESOURCE_GRADE_BANDS: ResourceGradeBand[] = [
   '低年級 (1-2)',
@@ -488,7 +489,7 @@ export const SEED_TEACHING_RESOURCES: TeachingResource[] = [
 2. **與會老師**：使用 Gemini Canvas（Vibe Coding）製作互動程式或教學輔助工具，並將雲端硬碟分享連結貼至 Google Classroom 進行分享。
 3. **與會老師**：至 Chrome 線上應用程式商店安裝「BananaNL」擴充功能，於 NotebookLM 選擇主題生成簡報，並可搭配 Canva 魔法圖層進行後製練習。`,
     resourceUrl: '',
-    coverImageUrl: '/src/assets/images/google_ai_workshop_cover_1797253188607.jpg',
+    coverImageUrl: googleAiWorkshopCoverImg,
     author: 'pes huang',
     publishedAt: '2026-12-14',
     isPublic: true,
