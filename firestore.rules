@@ -1000,7 +1000,7 @@ service cloud.firestore {
 
     match /meetingAnnouncements/{meetingId} {
       // PII-free public homepage meeting time announcements: open notices readable regardless of login state; zero roster or agenda secrets
-      allow get: if isValidId(meetingId) && (isAdmin() || existing().isOpen == true);
+      allow get: if isValidId(meetingId) && (resource == null || isAdmin() || existing().isOpen == true);
       allow list: if isAdmin() || resource.data.isOpen == true;
 
       allow create: if isAdmin() &&
@@ -1381,6 +1381,7 @@ service cloud.firestore {
     match /teacherSites/{siteSlug} {
       // Publicly readable single site doc when active; owner & admin can read any status; list restricted to owner or admin
       allow get: if isValidSiteSlug(siteSlug) && (
+        resource == null ||
         existing().status == 'active' ||
         isAdmin() ||
         (isVerifiedUser() && existing().ownerUid == request.auth.uid)
@@ -1579,9 +1580,11 @@ service cloud.firestore {
           isTenantSiteOwner(siteSlug) ||
           isSchoolMember()
         );
-        allow list: if isAdmin() ||
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
           (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
-          isSchoolMember();
+          isSchoolMember()
+        );
 
         allow create: if isValidSiteSlug(siteSlug) &&
           isValidId(meetingId) &&
@@ -1656,9 +1659,11 @@ service cloud.firestore {
           isTenantSiteOwner(siteSlug) ||
           ('audience' in existing() && existing().audience == 'parent')
         );
-        allow list: if isAdmin() ||
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
           (isVerifiedUser() && resource.data.createdByUid == request.auth.uid) ||
-          ('audience' in resource.data && resource.data.audience == 'parent');
+          ('audience' in resource.data && resource.data.audience == 'parent')
+        );
 
         allow create: if isValidSiteSlug(siteSlug) &&
           isValidId(meetingId) &&
@@ -1711,9 +1716,11 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/teacherSites/$(siteSlug)/meetings/$(existing().meetingId))
           )
         );
-        allow list: if isAdmin() ||
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
           (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
-          (isSchoolMember() && resource.data.userUid == request.auth.uid);
+          (isSchoolMember() && resource.data.userUid == request.auth.uid)
+        );
 
         allow create: if isValidSiteSlug(siteSlug) &&
           isValidId(checkinId) &&
@@ -1843,9 +1850,11 @@ service cloud.firestore {
           isAdmin() ||
           isTenantSiteOwner(siteSlug)
         );
-        allow list: if isAdmin() || (
-          isVerifiedUser() &&
-          resource.data.siteOwnerUid == request.auth.uid
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() || (
+            isVerifiedUser() &&
+            resource.data.siteOwnerUid == request.auth.uid
+          )
         );
 
         allow create: if isValidSiteSlug(siteSlug) &&

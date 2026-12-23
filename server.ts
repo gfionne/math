@@ -105,6 +105,8 @@ interface OrganizedAudioResult {
 
 const INLINE_AUDIO_THRESHOLD_BYTES = 14 * 1024 * 1024;
 const AUDIO_UPLOAD_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_AUDIO_UPLOAD_BYTES = 200 * 1024 * 1024;
+const MAX_ACTIVE_AUDIO_SESSIONS = 40;
 
 interface AudioUploadSession {
   id: string;
@@ -544,9 +546,13 @@ async function verifyAdminOrSiteOwnerRequest(
     const siteDoc = (await siteDocRes.json()) as {
       fields?: {
         ownerUid?: {stringValue?: string};
+        status?: {stringValue?: string};
       };
     };
-    if (siteDoc.fields?.ownerUid?.stringValue === uid) {
+    if (
+      siteDoc.fields?.ownerUid?.stringValue === uid &&
+      siteDoc.fields?.status?.stringValue === 'active'
+    ) {
       return {ok: true, email, uid};
     }
     return adminResult;
@@ -559,6 +565,13 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
+
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
 
   const audioUploadSessions = new Map<string, AudioUploadSession>();
 
@@ -596,6 +609,13 @@ async function startServer() {
         res.status(400).json({
           error:
             '不支援的音訊格式，請使用 MP3、M4A、WAV、WEBM、OGG、AAC 或 FLAC 音訊檔。',
+        });
+        return;
+      }
+
+      if (audioUploadSessions.size >= MAX_ACTIVE_AUDIO_SESSIONS) {
+        res.status(429).json({
+          error: '目前同時進行的錄音上傳作業過多，請稍後再試。',
         });
         return;
       }
@@ -653,6 +673,14 @@ async function startServer() {
       const chunk = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       if (chunk.byteLength === 0) {
         res.status(400).json({error: '接收到空的音訊資料分段。'});
+        return;
+      }
+      if (session.totalBytes + chunk.byteLength > MAX_AUDIO_UPLOAD_BYTES) {
+        audioUploadSessions.delete(uploadId);
+        void fs.promises.unlink(session.tmpPath).catch(() => {});
+        res.status(413).json({
+          error: '音訊檔案總容量超過 200 MB 上限，請剪輯或壓縮後再上傳。',
+        });
         return;
       }
 

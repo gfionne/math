@@ -2615,19 +2615,47 @@ function MainKnowledgeBaseApp() {
 
     document.title = nextTitle;
 
-    const setMeta = (selector: string, content: string) => {
-      const el = document.querySelector(selector);
-      if (el) el.setAttribute('content', content);
+    const upsertMeta = (
+      attr: 'name' | 'property',
+      key: string,
+      content: string,
+    ) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
     };
-    setMeta('meta[property="og:title"]', nextTitle);
-    setMeta('meta[name="description"]', nextDesc);
-    setMeta('meta[property="og:description"]', nextDesc);
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}${
+      isPersonalSite && activeSiteSlug
+        ? `?site=${encodeURIComponent(activeSiteSlug)}`
+        : ''
+    }${activePost ? `#post=${encodeURIComponent(activePost.slug)}` : ''}`;
+
+    upsertMeta('property', 'og:title', nextTitle);
+    upsertMeta('name', 'description', nextDesc);
+    upsertMeta('property', 'og:description', nextDesc);
+    upsertMeta('name', 'twitter:title', nextTitle);
+    upsertMeta('name', 'twitter:description', nextDesc);
+    upsertMeta('property', 'og:url', canonicalUrl);
+
+    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalUrl);
   }, [
     siteSettings,
     activePost,
     selectedCategory,
     selectedYear,
     searchQuery,
+    isPersonalSite,
+    activeSiteSlug,
   ]);
 
   // Deep-link hash support (#post=slug)
