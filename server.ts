@@ -2338,6 +2338,164 @@ async function startServer() {
     }
   });
 
+  app.post('/api/save-site-config', async (req: Request, res: Response) => {
+    const authCheck = await verifyAdminRequest(req);
+    if (!authCheck.ok) {
+      res.status(authCheck.status).json({error: authCheck.error});
+      return;
+    }
+
+    try {
+      const targetPath = path.resolve(__dirname, 'site-config.json');
+      const existing = fs.existsSync(targetPath)
+        ? (JSON.parse(fs.readFileSync(targetPath, 'utf-8')) as Record<string, unknown>)
+        : {};
+      const parsed = (req.body || {}) as Record<string, unknown>;
+
+      const normalizeStringArray = (
+        incomingVal: unknown,
+        fallbackVal: unknown,
+        maxItems: number,
+        maxLen: number,
+      ): string[] => {
+        const src = Array.isArray(incomingVal)
+          ? incomingVal
+          : Array.isArray(fallbackVal)
+            ? fallbackVal
+            : [];
+        const seen = new Set<string>();
+        const out: string[] = [];
+        for (const item of src) {
+          if (typeof item !== 'string') continue;
+          const clean = item.trim().slice(0, maxLen);
+          if (!clean || seen.has(clean)) continue;
+          seen.add(clean);
+          out.push(clean);
+          if (out.length >= maxItems) break;
+        }
+        return out;
+      };
+
+      const pickString = (key: string, fallback: string, maxLen = 500): string => {
+        if (parsed[key] !== undefined) {
+          return String(parsed[key] ?? '').trim().slice(0, maxLen) || fallback;
+        }
+        if (typeof existing[key] === 'string' && existing[key].trim()) {
+          return existing[key].trim().slice(0, maxLen);
+        }
+        return fallback;
+      };
+
+      const allowedTemplates = new Set([
+        'editorial',
+        'modern-nordic',
+        'campus-warm',
+        'classic-museum',
+        'dark-chalkboard',
+      ]);
+      const candidateTemplate = String(
+        parsed.siteTemplate !== undefined
+          ? parsed.siteTemplate
+          : existing.siteTemplate || '',
+      )
+        .trim()
+        .toLowerCase();
+      const siteTemplate = allowedTemplates.has(candidateTemplate)
+        ? candidateTemplate
+        : 'editorial';
+
+      const candidateColor = String(
+        parsed.sitePrimaryColor !== undefined
+          ? parsed.sitePrimaryColor
+          : existing.sitePrimaryColor || '',
+      ).trim();
+      const sitePrimaryColor = /^#[0-9a-fA-F]{6}$/.test(candidateColor)
+        ? candidateColor.toUpperCase()
+        : '#1E3A8A';
+
+      const optionalTrimmed = (key: string, maxLen: number): string | undefined => {
+        const raw =
+          parsed[key] !== undefined ? parsed[key] : existing[key];
+        if (typeof raw !== 'string') return undefined;
+        const clean = raw.trim().slice(0, maxLen);
+        return clean || undefined;
+      };
+
+      const footerTitle = optionalTrimmed('footerTitle', 4000);
+      const rawFooterTitleColor =
+        parsed.footerTitleColor !== undefined
+          ? String(parsed.footerTitleColor ?? '').trim()
+          : typeof existing.footerTitleColor === 'string'
+            ? existing.footerTitleColor.trim()
+            : '';
+      const footerTitleColor = /^#[0-9a-fA-F]{6}$/.test(rawFooterTitleColor)
+        ? rawFooterTitleColor.toUpperCase()
+        : undefined;
+      const footerCopyright = optionalTrimmed('footerCopyright', 4000);
+      const footerContactEmail = optionalTrimmed('footerContactEmail', 160);
+      const footerExtraNote = optionalTrimmed('footerExtraNote', 6000);
+
+      const nextConfig = {
+        spreadsheetId:
+          parsed.spreadsheetId !== undefined
+            ? String(parsed.spreadsheetId ?? '').trim().slice(0, 200)
+            : String(existing.spreadsheetId ?? '').trim().slice(0, 200),
+        tabName: pickString('tabName', 'Posts', 120),
+        siteTitle: pickString('siteTitle', 'PesMath 數學期刊', 200),
+        siteSubtitle: pickString(
+          'siteSubtitle',
+          'PesMath 數學教學社群 · 期刊與知識專欄',
+          300,
+        ),
+        heroHeading: pickString('heroHeading', 'AI領航 徜徉酷數', 200),
+        heroDescription: pickString(
+          'heroDescription',
+          '網站彙整pes在數學教育上的設計、開發與研究，結合數位學習工具、ＡＩ模組規劃而建立雲端教案資源；供西門社群教師及班級親師生使用為主。',
+          1000,
+        ),
+        sitePrimaryColor,
+        siteTemplate,
+        autoDynamicTitle:
+          typeof parsed.autoDynamicTitle === 'boolean'
+            ? parsed.autoDynamicTitle
+            : typeof existing.autoDynamicTitle === 'boolean'
+              ? existing.autoDynamicTitle
+              : true,
+        autoTitleFromSheet:
+          typeof parsed.autoTitleFromSheet === 'boolean'
+            ? parsed.autoTitleFromSheet
+            : typeof existing.autoTitleFromSheet === 'boolean'
+              ? existing.autoTitleFromSheet
+              : true,
+        lockedCategories: normalizeStringArray(
+          parsed.lockedCategories,
+          existing.lockedCategories,
+          40,
+          80,
+        ),
+        lockedNavOptions: normalizeStringArray(
+          parsed.lockedNavOptions,
+          existing.lockedNavOptions,
+          20,
+          60,
+        ),
+        ...(footerTitle ? {footerTitle} : {}),
+        ...(footerTitleColor ? {footerTitleColor} : {}),
+        ...(footerCopyright ? {footerCopyright} : {}),
+        ...(footerContactEmail ? {footerContactEmail} : {}),
+        ...(footerExtraNote ? {footerExtraNote} : {}),
+      };
+
+      const content = JSON.stringify(nextConfig, null, 2) + '\n';
+      await fs.promises.writeFile(targetPath, content, 'utf-8');
+      res.status(200).json({success: true, ...nextConfig});
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : '儲存 site-config.json 失敗';
+      res.status(500).json({error: message});
+    }
+  });
+
   const httpServer = http.createServer(app);
 
   if (!isProd) {

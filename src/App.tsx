@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   AlertTriangle,
@@ -36,39 +36,110 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import QRCode from 'qrcode';
-import {AdminSiteRequestsModal} from './components/AdminSiteRequestsModal';
-import {ArticleDeckModal} from './components/ArticleDeckModal';
-import {ArticleReaderModal} from './components/ArticleReaderModal';
-import {
-  AudioOrganizedPayload,
-  AudioOrganizerModal,
-} from './components/AudioOrganizerModal';
-import {ClassBoardModal} from './components/ClassBoardModal';
+import type {AudioOrganizedPayload} from './components/AudioOrganizerModal';
 import {ConfirmActionModal} from './components/ConfirmActionModal';
-import {
+import type {
   Class403Tab,
-  InteractiveEmbedModal,
   InteractiveStageTab,
   XimenScratchTab,
 } from './components/InteractiveEmbedModal';
-import {MeetingCheckinModal} from './components/MeetingCheckinModal';
-import {MeetingMinutesModal} from './components/MeetingMinutesModal';
 import {
   PORTAL_MAJOR_CHANNELS,
   PortalChannelShowcase,
   PortalMajorChannel,
 } from './components/PortalChannelShowcase';
-import {PresentationModeModal} from './components/PresentationModeModal';
-import {PostEditorModal} from './components/PostEditorModal';
-import {SchoolAccessModal} from './components/SchoolAccessModal';
-import {DrawerTab, SheetsCmsDrawer} from './components/SheetsCmsDrawer';
-import {StandaloneParentCheckinPage} from './components/StandaloneParentCheckinPage';
-import {TeachingResourcesHubModal} from './components/TeachingResourcesHubModal';
-import {InteractiveTopicsHubModal} from './components/InteractiveTopicsHubModal';
-import {AssessmentBankModal} from './components/AssessmentBankModal';
-import {DomainCommunityModal} from './components/DomainCommunityModal';
-import {EbookViewerModal} from './components/EbookViewerModal';
+import type {DrawerTab} from './components/SheetsCmsDrawer';
+
+const AdminSiteRequestsModal = lazy(() =>
+  import('./components/AdminSiteRequestsModal').then((m) => ({
+    default: m.AdminSiteRequestsModal,
+  })),
+);
+const ArticleDeckModal = lazy(() =>
+  import('./components/ArticleDeckModal').then((m) => ({
+    default: m.ArticleDeckModal,
+  })),
+);
+const ArticleReaderModal = lazy(() =>
+  import('./components/ArticleReaderModal').then((m) => ({
+    default: m.ArticleReaderModal,
+  })),
+);
+const AudioOrganizerModal = lazy(() =>
+  import('./components/AudioOrganizerModal').then((m) => ({
+    default: m.AudioOrganizerModal,
+  })),
+);
+const ClassBoardModal = lazy(() =>
+  import('./components/ClassBoardModal').then((m) => ({
+    default: m.ClassBoardModal,
+  })),
+);
+const InteractiveEmbedModal = lazy(() =>
+  import('./components/InteractiveEmbedModal').then((m) => ({
+    default: m.InteractiveEmbedModal,
+  })),
+);
+const MeetingCheckinModal = lazy(() =>
+  import('./components/MeetingCheckinModal').then((m) => ({
+    default: m.MeetingCheckinModal,
+  })),
+);
+const MeetingMinutesModal = lazy(() =>
+  import('./components/MeetingMinutesModal').then((m) => ({
+    default: m.MeetingMinutesModal,
+  })),
+);
+const PresentationModeModal = lazy(() =>
+  import('./components/PresentationModeModal').then((m) => ({
+    default: m.PresentationModeModal,
+  })),
+);
+const PostEditorModal = lazy(() =>
+  import('./components/PostEditorModal').then((m) => ({
+    default: m.PostEditorModal,
+  })),
+);
+const SchoolAccessModal = lazy(() =>
+  import('./components/SchoolAccessModal').then((m) => ({
+    default: m.SchoolAccessModal,
+  })),
+);
+const SheetsCmsDrawer = lazy(() =>
+  import('./components/SheetsCmsDrawer').then((m) => ({
+    default: m.SheetsCmsDrawer,
+  })),
+);
+const StandaloneParentCheckinPage = lazy(() =>
+  import('./components/StandaloneParentCheckinPage').then((m) => ({
+    default: m.StandaloneParentCheckinPage,
+  })),
+);
+const TeachingResourcesHubModal = lazy(() =>
+  import('./components/TeachingResourcesHubModal').then((m) => ({
+    default: m.TeachingResourcesHubModal,
+  })),
+);
+const InteractiveTopicsHubModal = lazy(() =>
+  import('./components/InteractiveTopicsHubModal').then((m) => ({
+    default: m.InteractiveTopicsHubModal,
+  })),
+);
+const AssessmentBankModal = lazy(() =>
+  import('./components/AssessmentBankModal').then((m) => ({
+    default: m.AssessmentBankModal,
+  })),
+);
+const DomainCommunityModal = lazy(() =>
+  import('./components/DomainCommunityModal').then((m) => ({
+    default: m.DomainCommunityModal,
+  })),
+);
+const EbookViewerModal = lazy(() =>
+  import('./components/EbookViewerModal').then((m) => ({
+    default: m.EbookViewerModal,
+  })),
+);
 import {
   enrichTeachingResourceMetadata,
   journalPostToEbookResource,
@@ -1533,27 +1604,49 @@ function MainKnowledgeBaseApp() {
       lastMeetingQrColorRef.current = activeThemeTokens.primary;
     }
 
-    targetSessions.forEach((session) => {
-      const cacheKey = `${activeSiteSlug || 'root'}:${session.id}`;
-      if (!colorChanged && meetingQrDataUrls[cacheKey]) return;
-      const directUrl = buildDirectCheckinUrl(
-        'teacher',
-        session.id,
-        activeSiteSlug,
-      );
-      void QRCode.toDataURL(directUrl, {
-        margin: 1,
-        width: 220,
-        errorCorrectionLevel: 'M',
-        color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
-      })
-        .then((dataUrl) => {
-          setMeetingQrDataUrls((prev) => ({...prev, [cacheKey]: dataUrl}));
-        })
-        .catch((err) => {
-          console.error('Failed to generate teacher meeting QR code:', err);
+    let cancelled = false;
+    void import('qrcode')
+      .then(({default: QRCode}) =>
+        Promise.all(
+          targetSessions.map(async (session) => {
+            const cacheKey = `${activeSiteSlug || 'root'}:${session.id}`;
+            if (!colorChanged && meetingQrDataUrls[cacheKey]) return null;
+            const directUrl = buildDirectCheckinUrl(
+              'teacher',
+              session.id,
+              activeSiteSlug,
+            );
+            const dataUrl = await QRCode.toDataURL(directUrl, {
+              margin: 1,
+              width: 220,
+              errorCorrectionLevel: 'M',
+              color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
+            });
+            return [cacheKey, dataUrl] as const;
+          }),
+        ),
+      )
+      .then((entries) => {
+        if (cancelled) return;
+        const valid = entries.filter(
+          (entry): entry is readonly [string, string] => Boolean(entry),
+        );
+        if (valid.length === 0) return;
+        setMeetingQrDataUrls((prev) => {
+          const next = {...prev};
+          for (const [k, v] of valid) {
+            next[k] = v;
+          }
+          return next;
         });
-    });
+      })
+      .catch((err) => {
+        console.error('Failed to generate teacher meeting QR code:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeOpenTeacherSessions,
     meetingQrDataUrls,
@@ -1835,12 +1928,15 @@ function MainKnowledgeBaseApp() {
   useEffect(() => {
     if (siteQrMode === 'closed' || !activeSiteShareUrl) return;
     let cancelled = false;
-    void QRCode.toDataURL(activeSiteShareUrl, {
-      margin: 2,
-      width: 360,
-      errorCorrectionLevel: 'M',
-      color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
-    })
+    void import('qrcode')
+      .then(({default: QRCode}) =>
+        QRCode.toDataURL(activeSiteShareUrl, {
+          margin: 2,
+          width: 360,
+          errorCorrectionLevel: 'M',
+          color: {dark: activeThemeTokens.primary, light: '#FFFFFF'},
+        }),
+      )
       .then((dataUrl) => {
         if (!cancelled) {
           setSiteQrDataUrl(dataUrl);
@@ -3879,11 +3975,15 @@ function MainKnowledgeBaseApp() {
       }
     }
 
-    const localRes = await saveSiteConfig({
-      spreadsheetId: activeId || undefined,
-      tabName: activeTab,
-      ...mergedSettings,
-    });
+    const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+    const localRes = await saveSiteConfig(
+      {
+        spreadsheetId: activeId || undefined,
+        tabName: activeTab,
+        ...mergedSettings,
+      },
+      {idToken},
+    );
 
     if (cloudSynced) {
       return {
@@ -7294,754 +7394,778 @@ function MainKnowledgeBaseApp() {
         )}
       </main>
 
-      {/* Article Full-Text Reader Modal */}
-      <ArticleReaderModal
-        post={activePost}
-        allPosts={filteredPosts}
-        canEdit={canEditJournalPosts}
-        isLocked={activePost ? checkPostLocked(activePost) : false}
-        requireXimenLock={isDomainCommunityLocked}
-        isSchoolAuthorized={isSchoolAuthorized}
-        onRequestSchoolSignIn={() =>
-          openSchoolAccessModal(
-            isDomainCommunityLocked
-              ? '登入西門教師帳號解鎖「領域社群」'
-              : '登入 Google 教師帳號解鎖文章',
-            isDomainCommunityLocked
-              ? activePost
-                ? `「${activePost.title}」屬於西門國小「領域社群」專區，請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖。`
-                : '請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖。'
-              : activePost
-                ? `即將解鎖限定文章：「${activePost.title}」`
-                : undefined,
-            false,
-            isDomainCommunityLocked,
-          )
-        }
-        onOpenMeetingCheckin={
-          canShowTeacherMeetingEntry
-            ? (linkedSlug) => {
-                setActivePost(null);
-                setMeetingCheckinState({
+      <Suspense fallback={null}>
+        {/* Article Full-Text Reader Modal */}
+        {activePost && (
+          <ArticleReaderModal
+            post={activePost}
+            allPosts={filteredPosts}
+            canEdit={canEditJournalPosts}
+            isLocked={checkPostLocked(activePost)}
+            requireXimenLock={isDomainCommunityLocked}
+            isSchoolAuthorized={isSchoolAuthorized}
+            onRequestSchoolSignIn={() =>
+              openSchoolAccessModal(
+                isDomainCommunityLocked
+                  ? '登入西門教師帳號解鎖「領域社群」'
+                  : '登入 Google 教師帳號解鎖文章',
+                isDomainCommunityLocked
+                  ? `「${activePost.title}」屬於西門國小「領域社群」專區，請使用 @hmes.tp.edu.tw 西門教師 Google 帳號登入解鎖。`
+                  : `即將解鎖限定文章：「${activePost.title}」`,
+                false,
+                isDomainCommunityLocked,
+              )
+            }
+            onOpenMeetingCheckin={
+              canShowTeacherMeetingEntry
+                ? (linkedSlug) => {
+                    setActivePost(null);
+                    setMeetingCheckinState({
+                      isOpen: true,
+                      linkedPostSlug: linkedSlug,
+                      audienceMode: 'teacher',
+                    });
+                  }
+                : undefined
+            }
+            onClose={() => {
+              setActivePost(null);
+              if (window.location.hash.startsWith('#post=')) {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+              }
+            }}
+            onSelectPost={(p) => setActivePost(p)}
+            onOpenPostEbook={handleOpenPostEbook}
+            onEditPost={(p) => openEditPostEditor(p)}
+            onDeletePost={canEditJournalPosts ? handleDeletePost : undefined}
+            onOpenFullEmbed={(url, title, tab = 'map') => {
+              setActivePost(null);
+              setInteractiveStage({
+                isOpen: true,
+                url,
+                title,
+                initialTab: tab,
+              });
+            }}
+            onOpenShareQr={() => {
+              setCustomQrTarget(null);
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            onGenerateDeck={
+              canManageCurrentSite ? (targetPost) => setDeckModalPost(targetPost) : undefined
+            }
+            onExportMeetingMinutes={
+              canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
+            }
+            disableEscapeClose={
+              Boolean(viewingPostEbook) ||
+              (canEditJournalPosts && postEditorState.isOpen) ||
+              Boolean(confirmState?.isOpen) ||
+              siteQrMode === 'modal' ||
+              Boolean(canManageCurrentSite && deckModalPost) ||
+              Boolean(canManageCurrentSite && minutesModalPost)
+            }
+          />
+        )}
+
+        {/* In-Place Rich Visual Article Editor Studio Modal */}
+        {canEditJournalPosts && postEditorState.isOpen && (
+          <PostEditorModal
+            isOpen={true}
+            initialPost={postEditorState.initialPost}
+            isNew={postEditorState.isNew}
+            posts={posts}
+            defaultAuthorName={
+              activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+            }
+            channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
+            isPersonalSite={isPersonalSite}
+            siteSlug={activeSiteSlug ?? undefined}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            hasAccessToken={hasAccessToken}
+            isSaving={isSavingPost}
+            onClose={() =>
+              setPostEditorState({
+                isOpen: false,
+                initialPost: null,
+                isNew: true,
+              })
+            }
+            onSavePost={handleSavePost}
+            onDeletePost={handleDeletePost}
+            onUploadAttachmentFile={handleUploadResourceFile}
+            onPreviewEbook={handleOpenPostEbook}
+            onOpenAudioOrganizer={
+              canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
+            }
+            externalAudioDraft={externalAudioDraft}
+            disableEscapeClose={
+              Boolean(viewingPostEbook) ||
+              Boolean(confirmState?.isOpen) ||
+              (canEditJournalPosts && audioOrganizerState.isOpen)
+            }
+          />
+        )}
+
+        {canEditJournalPosts && audioOrganizerState.isOpen && (
+          <AudioOrganizerModal
+            isOpen={true}
+            onClose={() =>
+              setAudioOrganizerState((prev) => ({...prev, isOpen: false}))
+            }
+            activeSiteSlug={activeSiteSlug}
+            targetKind={audioOrganizerState.target}
+            initialScenario={
+              audioOrganizerState.target === 'resource' ? 'workshop' : 'meeting'
+            }
+            applyButtonLabel={
+              audioOrganizerState.target === 'resource'
+                ? '匯入教學資源'
+                : postEditorState.isOpen
+                  ? '匯入目前文章'
+                  : '匯入文章編輯器'
+            }
+            onApplyToPost={handleApplyAudioOrganized}
+            onApplyToResource={
+              canManageCurrentSite ? handleApplyAudioToResource : undefined
+            }
+            disableEscapeClose={Boolean(confirmState?.isOpen)}
+          />
+        )}
+
+        {canManageCurrentSite && deckModalPost && (
+          <ArticleDeckModal
+            post={deckModalPost}
+            siteTitle={siteSettings.siteTitle}
+            onClose={() => setDeckModalPost(null)}
+          />
+        )}
+
+        {canManageCurrentSite && minutesModalPost && (
+          <MeetingMinutesModal
+            post={minutesModalPost}
+            onClose={() => setMinutesModalPost(null)}
+          />
+        )}
+
+        {/* Full-Viewport Interactive HTML Stage Modal (Root PesMath Only) */}
+        {!isPersonalSite && interactiveStage.isOpen && (
+          <InteractiveEmbedModal
+            isOpen={true}
+            url={interactiveStage.url}
+            title={interactiveStage.title}
+            initialTab={interactiveStage.initialTab}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setInteractiveStage((prev) => ({...prev, isOpen: false}));
+            }}
+            onOpenShareQr={(url, label) => {
+              setCustomQrTarget({url, title: label});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            disableEscapeClose={siteQrMode === 'modal'}
+            user={user}
+            isTeacher={isTeacherAdmin}
+            hasAccessToken={hasAccessToken}
+            isSigningIn={isSigningIn}
+            authError={galleryAuthError}
+            onClearAuthError={() => setGalleryAuthError(null)}
+            onTeacherSignIn={handleSignIn}
+            onStudentSignIn={handleStudentSignIn}
+            onSignOut={handleSignOut}
+            hiddenOfficialAssetIds={hiddenOfficialAssetIds}
+            onUpdateHiddenOfficialAssets={async (nextIds) => {
+              setHiddenOfficialAssetIds(nextIds);
+              try {
+                localStorage.setItem(
+                  HIDDEN_OFFICIAL_ASSETS_STORAGE_KEY,
+                  JSON.stringify(nextIds),
+                );
+              } catch {
+                // ignore storage error
+              }
+              if (auth.currentUser && isTeacherAdmin) {
+                try {
+                  const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
+                  const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
+                  await saveSharedSiteConfig({
+                    spreadsheetId: activeId,
+                    tabName: activeTab,
+                    ...siteSettings,
+                    hiddenOfficialAssetIds: nextIds,
+                  });
+                  return {synced: true};
+                } catch (err) {
+                  return {
+                    synced: false,
+                    errorMessage:
+                      err instanceof Error ? err.message : '雲端同步失敗',
+                  };
+                }
+              }
+              return {synced: false};
+            }}
+          />
+        )}
+
+        {/* Google Sheets CMS & Architecture Drawer */}
+        {isDrawerOpen && (
+          <SheetsCmsDrawer
+            isOpen={true}
+            initialTab={drawerInitialTab}
+            focusSection={drawerFocusSection}
+            onClose={() => {
+              setPreviewPrimaryColor(null);
+              setPreviewSiteTemplate(null);
+              setPreviewFooterDraft(null);
+              setDrawerFocusSection(null);
+              setIsDrawerOpen(false);
+            }}
+            user={user}
+            hasAccessToken={hasAccessToken}
+            isSigningIn={isSigningIn}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            dataSourceMode={dataSourceMode}
+            sheetMeta={sheetMeta}
+            publicSheetId={publicSheetId}
+            isSyncing={isSyncing}
+            syncError={syncError}
+            posts={posts}
+            onCreateNewSheet={handleCreateNewSheet}
+            onConnectSheetApi={handleConnectSheetApi}
+            onConnectPublicSheet={(id, tab) =>
+              loadPublicSheet(id, tab, {
+                persistRootStorage: !isPersonalSite,
+                classBoardTab: isPersonalSite ? classBoardTabName : undefined,
+              })
+            }
+            onSwitchSheetTab={handleSwitchSheetTab}
+            onRefreshSync={() => void handleRefreshSync(false)}
+            siteSettings={siteSettings}
+            onPreviewPrimaryColor={setPreviewPrimaryColor}
+            onPreviewSiteTemplate={setPreviewSiteTemplate}
+            onPreviewFooterDraft={setPreviewFooterDraft}
+            onSaveSiteSettings={handleSaveSiteSettings}
+            onSyncSettingsToSheet={handleSyncSettingsToSheet}
+            isPersonalSite={isPersonalSite}
+            activeSiteSlug={activeSiteSlug}
+            teacherSiteConfig={activeTeacherSite}
+            onSaveTeacherSiteChannels={handleSaveTeacherSiteChannels}
+            isSchoolAuthorized={isSchoolAuthorized}
+            mySiteRequest={mySiteRequest}
+            mySite={mySite}
+            onSubmitSiteRequest={submitTeacherSiteRequest}
+            onOpenMySite={navigateToSite}
+            onSchoolSignIn={handleSchoolSignIn}
+            isTeacherAdmin={isTeacherAdmin}
+            pendingSiteRequestsCount={pendingSiteRequestsCount}
+            onOpenAdminSiteRequests={() => setIsAdminSiteRequestsOpen(true)}
+            canManageCurrentSite={canManageCurrentSite}
+            canEditCurrentSiteSheets={canEditCurrentSiteSheets}
+            isMeetingsEnabled={canShowTeacherMeetingEntry}
+            onOpenMeetingCheckin={
+              canShowTeacherMeetingEntry
+                ? () => setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
+                : undefined
+            }
+            onOpenAudioOrganizer={
+              canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
+            }
+            onOpenSchoolAccess={() => openSchoolAccessModal()}
+            disableEscapeClose={
+              Boolean(viewingPostEbook) ||
+              postEditorState.isOpen ||
+              (canEditJournalPosts && audioOrganizerState.isOpen) ||
+              siteQrMode === 'modal' ||
+              Boolean(confirmState?.isOpen)
+            }
+          />
+        )}
+
+        {/* @hmes.tp.edu.tw Community Teacher & Admin Access Modal */}
+        {schoolAccessPrompt.isOpen && (
+          <SchoolAccessModal
+            isOpen={true}
+            reasonTitle={schoolAccessPrompt.reasonTitle}
+            reasonDescription={schoolAccessPrompt.reasonDescription}
+            user={user}
+            isSchoolAuthorized={isSchoolAuthorized}
+            isXimenAuthorized={isXimenAuthorized}
+            requireXimenDomain={Boolean(schoolAccessPrompt.requireXimenDomain)}
+            isTeacherAdmin={isTeacherAdmin}
+            hasAccessToken={hasAccessToken}
+            isSigningIn={isSigningIn}
+            authError={galleryAuthError}
+            onClearAuthError={() => setGalleryAuthError(null)}
+            onSchoolSignIn={handleSchoolSignIn}
+            onXimenSignIn={handleXimenSignIn}
+            onAdminSignIn={async () => {
+              const res = await handleSignIn();
+              if (res) {
+                setSchoolAccessPrompt((prev) => ({...prev, isOpen: false}));
+              }
+            }}
+            onSignOut={handleSignOut}
+            onClose={() => setSchoolAccessPrompt({isOpen: false})}
+            mySiteRequest={mySiteRequest}
+            mySite={mySite}
+            onSubmitSiteRequest={submitTeacherSiteRequest}
+            onOpenMySite={(slug) => {
+              setSchoolAccessPrompt({isOpen: false});
+              navigateToSite(slug);
+            }}
+            pendingSiteRequestsCount={pendingSiteRequestsCount}
+            onOpenAdminSiteRequests={() => {
+              setSchoolAccessPrompt({isOpen: false});
+              setIsAdminSiteRequestsOpen(true);
+            }}
+            focusSiteApplication={schoolAccessPrompt.focusSiteApplication}
+          />
+        )}
+
+        {/* Community Meeting Check-In Hub Modal */}
+        {meetingCheckinState.isOpen && (
+          <MeetingCheckinModal
+            isOpen={true}
+            initialLinkedPostSlug={meetingCheckinState.linkedPostSlug}
+            initialAudienceMode={meetingCheckinState.audienceMode}
+            initialMeetingId={meetingCheckinState.meetingId}
+            onClose={() => setMeetingCheckinState({isOpen: false})}
+            user={user}
+            isTeacherAdmin={canManageCurrentSite}
+            isSchoolAuthorized={isSchoolAuthorized}
+            isSigningIn={isSigningIn}
+            authError={galleryAuthError}
+            onClearAuthError={() => setGalleryAuthError(null)}
+            onSchoolSignIn={handleSchoolSignIn}
+            onAdminSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            posts={posts}
+            meetingScope={activeMeetingScope}
+            siteTitle={siteSettings.siteTitle}
+            siteSettings={siteSettings}
+            defaultSpreadsheetId={resolveActiveTargetSheetId()}
+            hasAccessToken={hasAccessToken}
+            onSaveSignatureStorageConfig={handleSaveSignatureStorageConfig}
+            onOpenLinkedPost={(slug) => {
+              const found = posts.find((p) => p.slug === slug);
+              if (found) {
+                setMeetingCheckinState({isOpen: false});
+                setActivePost(found);
+              }
+            }}
+          />
+        )}
+
+        {/* Personal Teacher Site Built-in ClassBoard Modal (聯絡簿 / 最新消息 / 行事曆 / 檔案下載) */}
+        {isClassBoardOpen && (
+          <ClassBoardModal
+            isOpen={true}
+            initialCategory={classBoardInitialTab}
+            onClose={() => setIsClassBoardOpen(false)}
+            siteTitle={siteSettings.siteTitle}
+            ownerName={activeTeacherSite?.ownerName || user?.displayName || '教師'}
+            items={classBoardItems}
+            canManage={canManageCurrentSite}
+            hasAccessToken={hasAccessToken}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            classBoardTabName={classBoardTabName}
+            hasClassBoardTab={hasClassBoardTab}
+            isSyncing={isSyncing}
+            onInitializeClassBoardTab={handleInitializeClassBoardTab}
+            onSaveItem={handleSaveClassBoardItem}
+            onDeleteItem={handleDeleteClassBoardItem}
+            onUploadFileToDrive={(file, folder) =>
+              handleUploadResourceFile(file, folder)
+            }
+            onConnectGoogleDrive={handleSignIn}
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            disableEscapeClose={
+              siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
+            }
+          />
+        )}
+
+        {/* Root Admin Approval Console for Teacher Personal Sites */}
+        {isAdminSiteRequestsOpen && (
+          <AdminSiteRequestsModal
+            isOpen={true}
+            onClose={() => setIsAdminSiteRequestsOpen(false)}
+            onOpenSite={(slug) => {
+              setIsAdminSiteRequestsOpen(false);
+              navigateToSite(slug);
+            }}
+            user={user}
+            isSchoolAuthorized={isSchoolAuthorized}
+            isSigningIn={isSigningIn}
+            mySiteRequest={mySiteRequest}
+            mySite={mySite}
+            onSubmitSiteRequest={submitTeacherSiteRequest}
+            onSchoolSignIn={handleSchoolSignIn}
+          />
+        )}
+
+        {/* Standalone Elementary Teaching Resources Platform Modal */}
+        {isResourcesHubOpen && (
+          <TeachingResourcesHubModal
+            isOpen={true}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setPendingOpenResource(null);
+              setPendingEditResource(null);
+              setIsResourcesHubOpen(false);
+              if (window.location.hash === '#resources') {
+                history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search,
+                );
+              }
+            }}
+            resources={resources}
+            posts={posts}
+            checkPostLocked={checkPostLocked}
+            hasRemoteResourcesTab={hasRemoteResourcesTab}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            isSyncing={isSyncing}
+            syncError={syncError}
+            isTeacherAdmin={canManageCurrentSite}
+            hasAccessToken={hasAccessToken}
+            defaultAuthorName={
+              activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+            }
+            onRefreshSync={handleRefreshSync}
+            onRequestSheetsAuth={handleSignIn}
+            onSyncSeedToSheet={handleSyncSeedResourcesToSheet}
+            onSaveResource={handleSaveResource}
+            onDeleteResource={handleDeleteResource}
+            onUploadResourceFile={handleUploadResourceFile}
+            onSyncResourcesToMyDrive={handleSyncResourcesToMyDriveAndSheet}
+            onOpenPost={(targetPost) => setActivePost(targetPost)}
+            onOpenEmbedStage={(url, title) => {
+              if (url.includes('ximen-scratch.html')) {
+                openXimenStage('map');
+              } else if (url.includes('class-403.html')) {
+                openClass403Stage('agenda');
+              } else {
+                setInteractiveStage({
                   isOpen: true,
-                  linkedPostSlug: linkedSlug,
-                  audienceMode: 'teacher',
+                  url,
+                  title,
+                  initialTab: 'map',
                 });
               }
-            : undefined
-        }
-        onClose={() => {
-          setActivePost(null);
-          if (window.location.hash.startsWith('#post=')) {
-            history.replaceState(null, '', window.location.pathname + window.location.search);
-          }
-        }}
-        onSelectPost={(p) => setActivePost(p)}
-        onOpenPostEbook={handleOpenPostEbook}
-        onEditPost={(p) => openEditPostEditor(p)}
-        onDeletePost={canEditJournalPosts ? handleDeletePost : undefined}
-        onOpenFullEmbed={(url, title, tab = 'map') => {
-          setActivePost(null);
-          setInteractiveStage({
-            isOpen: true,
-            url,
-            title,
-            initialTab: tab,
-          });
-        }}
-        onOpenShareQr={() => {
-          setCustomQrTarget(null);
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        onGenerateDeck={
-          canManageCurrentSite ? (targetPost) => setDeckModalPost(targetPost) : undefined
-        }
-        onExportMeetingMinutes={
-          canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
-        }
-        disableEscapeClose={
-          Boolean(viewingPostEbook) ||
-          (canEditJournalPosts && postEditorState.isOpen) ||
-          Boolean(confirmState?.isOpen) ||
-          siteQrMode === 'modal' ||
-          Boolean(canManageCurrentSite && deckModalPost) ||
-          Boolean(canManageCurrentSite && minutesModalPost)
-        }
-      />
-
-      {/* In-Place Rich Visual Article Editor Studio Modal */}
-      <PostEditorModal
-        isOpen={canEditJournalPosts && postEditorState.isOpen}
-        initialPost={postEditorState.initialPost}
-        isNew={postEditorState.isNew}
-        posts={posts}
-        defaultAuthorName={
-          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
-        }
-        channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
-        isPersonalSite={isPersonalSite}
-        siteSlug={activeSiteSlug ?? undefined}
-        spreadsheetId={resolveActiveTargetSheetId()}
-        hasAccessToken={hasAccessToken}
-        isSaving={isSavingPost}
-        onClose={() =>
-          setPostEditorState({
-            isOpen: false,
-            initialPost: null,
-            isNew: true,
-          })
-        }
-        onSavePost={handleSavePost}
-        onDeletePost={handleDeletePost}
-        onUploadAttachmentFile={handleUploadResourceFile}
-        onPreviewEbook={handleOpenPostEbook}
-        onOpenAudioOrganizer={
-          canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
-        }
-        externalAudioDraft={externalAudioDraft}
-        disableEscapeClose={
-          Boolean(viewingPostEbook) ||
-          Boolean(confirmState?.isOpen) ||
-          (canEditJournalPosts && audioOrganizerState.isOpen)
-        }
-      />
-
-      <AudioOrganizerModal
-        isOpen={canEditJournalPosts && audioOrganizerState.isOpen}
-        onClose={() =>
-          setAudioOrganizerState((prev) => ({...prev, isOpen: false}))
-        }
-        activeSiteSlug={activeSiteSlug}
-        targetKind={audioOrganizerState.target}
-        initialScenario={
-          audioOrganizerState.target === 'resource' ? 'workshop' : 'meeting'
-        }
-        applyButtonLabel={
-          audioOrganizerState.target === 'resource'
-            ? '匯入教學資源'
-            : postEditorState.isOpen
-              ? '匯入目前文章'
-              : '匯入文章編輯器'
-        }
-        onApplyToPost={handleApplyAudioOrganized}
-        onApplyToResource={
-          canManageCurrentSite ? handleApplyAudioToResource : undefined
-        }
-        disableEscapeClose={Boolean(confirmState?.isOpen)}
-      />
-
-      <ArticleDeckModal
-        post={canManageCurrentSite ? deckModalPost : null}
-        siteTitle={siteSettings.siteTitle}
-        onClose={() => setDeckModalPost(null)}
-      />
-
-      <MeetingMinutesModal
-        post={canManageCurrentSite ? minutesModalPost : null}
-        onClose={() => setMinutesModalPost(null)}
-      />
-
-      {/* Full-Viewport Interactive HTML Stage Modal (Root PesMath Only) */}
-      {!isPersonalSite && (
-      <InteractiveEmbedModal
-        isOpen={interactiveStage.isOpen}
-        url={interactiveStage.url}
-        title={interactiveStage.title}
-        initialTab={interactiveStage.initialTab}
-        onClose={() => {
-          setCustomQrTarget(null);
-          setInteractiveStage((prev) => ({...prev, isOpen: false}));
-        }}
-        onOpenShareQr={(url, label) => {
-          setCustomQrTarget({url, title: label});
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        disableEscapeClose={siteQrMode === 'modal'}
-        user={user}
-        isTeacher={isTeacherAdmin}
-        hasAccessToken={hasAccessToken}
-        isSigningIn={isSigningIn}
-        authError={galleryAuthError}
-        onClearAuthError={() => setGalleryAuthError(null)}
-        onTeacherSignIn={handleSignIn}
-        onStudentSignIn={handleStudentSignIn}
-        onSignOut={handleSignOut}
-        hiddenOfficialAssetIds={hiddenOfficialAssetIds}
-        onUpdateHiddenOfficialAssets={async (nextIds) => {
-          setHiddenOfficialAssetIds(nextIds);
-          try {
-            localStorage.setItem(
-              HIDDEN_OFFICIAL_ASSETS_STORAGE_KEY,
-              JSON.stringify(nextIds),
-            );
-          } catch {
-            // ignore storage error
-          }
-          if (auth.currentUser && isTeacherAdmin) {
-            try {
-              const activeId = sheetMeta?.spreadsheetId || publicSheetId || '';
-              const activeTab = sheetMeta?.activeTab || publicTabName || 'Posts';
-              await saveSharedSiteConfig({
-                spreadsheetId: activeId,
-                tabName: activeTab,
-                ...siteSettings,
-                hiddenOfficialAssetIds: nextIds,
-              });
-              return {synced: true};
-            } catch (err) {
-              return {
-                synced: false,
-                errorMessage:
-                  err instanceof Error ? err.message : '雲端同步失敗',
-              };
+            }}
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            initialOpenResource={pendingOpenResource}
+            onConsumeInitialResource={() => setPendingOpenResource(null)}
+            initialEditResource={pendingEditResource}
+            onConsumeInitialEditResource={() => setPendingEditResource(null)}
+            onOpenAudioOrganizer={
+              canManageCurrentSite
+                ? () => openAudioOrganizer('resource')
+                : undefined
             }
-          }
-          return {synced: false};
-        }}
-      />
-      )}
-
-      {/* Google Sheets CMS & Architecture Drawer */}
-      <SheetsCmsDrawer
-        isOpen={isDrawerOpen}
-        initialTab={drawerInitialTab}
-        focusSection={drawerFocusSection}
-        onClose={() => {
-          setPreviewPrimaryColor(null);
-          setPreviewSiteTemplate(null);
-          setPreviewFooterDraft(null);
-          setDrawerFocusSection(null);
-          setIsDrawerOpen(false);
-        }}
-        user={user}
-        hasAccessToken={hasAccessToken}
-        isSigningIn={isSigningIn}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-        dataSourceMode={dataSourceMode}
-        sheetMeta={sheetMeta}
-        publicSheetId={publicSheetId}
-        isSyncing={isSyncing}
-        syncError={syncError}
-        posts={posts}
-        onCreateNewSheet={handleCreateNewSheet}
-        onConnectSheetApi={handleConnectSheetApi}
-        onConnectPublicSheet={(id, tab) =>
-          loadPublicSheet(id, tab, {
-            persistRootStorage: !isPersonalSite,
-            classBoardTab: isPersonalSite ? classBoardTabName : undefined,
-          })
-        }
-        onSwitchSheetTab={handleSwitchSheetTab}
-        onRefreshSync={() => void handleRefreshSync(false)}
-        siteSettings={siteSettings}
-        onPreviewPrimaryColor={setPreviewPrimaryColor}
-        onPreviewSiteTemplate={setPreviewSiteTemplate}
-        onPreviewFooterDraft={setPreviewFooterDraft}
-        onSaveSiteSettings={handleSaveSiteSettings}
-        onSyncSettingsToSheet={handleSyncSettingsToSheet}
-        isPersonalSite={isPersonalSite}
-        activeSiteSlug={activeSiteSlug}
-        teacherSiteConfig={activeTeacherSite}
-        onSaveTeacherSiteChannels={handleSaveTeacherSiteChannels}
-        isSchoolAuthorized={isSchoolAuthorized}
-        mySiteRequest={mySiteRequest}
-        mySite={mySite}
-        onSubmitSiteRequest={submitTeacherSiteRequest}
-        onOpenMySite={navigateToSite}
-        onSchoolSignIn={handleSchoolSignIn}
-        isTeacherAdmin={isTeacherAdmin}
-        pendingSiteRequestsCount={pendingSiteRequestsCount}
-        onOpenAdminSiteRequests={() => setIsAdminSiteRequestsOpen(true)}
-        canManageCurrentSite={canManageCurrentSite}
-        canEditCurrentSiteSheets={canEditCurrentSiteSheets}
-        isMeetingsEnabled={canShowTeacherMeetingEntry}
-        onOpenMeetingCheckin={
-          canShowTeacherMeetingEntry
-            ? () => setMeetingCheckinState({isOpen: true, audienceMode: 'teacher'})
-            : undefined
-        }
-        onOpenAudioOrganizer={
-          canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
-        }
-        onOpenSchoolAccess={() => openSchoolAccessModal()}
-        disableEscapeClose={
-          Boolean(viewingPostEbook) ||
-          postEditorState.isOpen ||
-          (canEditJournalPosts && audioOrganizerState.isOpen) ||
-          siteQrMode === 'modal' ||
-          Boolean(confirmState?.isOpen)
-        }
-      />
-
-      {/* @hmes.tp.edu.tw Community Teacher & Admin Access Modal */}
-      <SchoolAccessModal
-        isOpen={schoolAccessPrompt.isOpen}
-        reasonTitle={schoolAccessPrompt.reasonTitle}
-        reasonDescription={schoolAccessPrompt.reasonDescription}
-        user={user}
-        isSchoolAuthorized={isSchoolAuthorized}
-        isXimenAuthorized={isXimenAuthorized}
-        requireXimenDomain={Boolean(schoolAccessPrompt.requireXimenDomain)}
-        isTeacherAdmin={isTeacherAdmin}
-        hasAccessToken={hasAccessToken}
-        isSigningIn={isSigningIn}
-        authError={galleryAuthError}
-        onClearAuthError={() => setGalleryAuthError(null)}
-        onSchoolSignIn={handleSchoolSignIn}
-        onXimenSignIn={handleXimenSignIn}
-        onAdminSignIn={async () => {
-          const res = await handleSignIn();
-          if (res) {
-            setSchoolAccessPrompt((prev) => ({...prev, isOpen: false}));
-          }
-        }}
-        onSignOut={handleSignOut}
-        onClose={() => setSchoolAccessPrompt({isOpen: false})}
-        mySiteRequest={mySiteRequest}
-        mySite={mySite}
-        onSubmitSiteRequest={submitTeacherSiteRequest}
-        onOpenMySite={(slug) => {
-          setSchoolAccessPrompt({isOpen: false});
-          navigateToSite(slug);
-        }}
-        pendingSiteRequestsCount={pendingSiteRequestsCount}
-        onOpenAdminSiteRequests={() => {
-          setSchoolAccessPrompt({isOpen: false});
-          setIsAdminSiteRequestsOpen(true);
-        }}
-        focusSiteApplication={schoolAccessPrompt.focusSiteApplication}
-      />
-
-      {/* Community Meeting Check-In Hub Modal */}
-      <MeetingCheckinModal
-        isOpen={meetingCheckinState.isOpen}
-        initialLinkedPostSlug={meetingCheckinState.linkedPostSlug}
-        initialAudienceMode={meetingCheckinState.audienceMode}
-        initialMeetingId={meetingCheckinState.meetingId}
-        onClose={() => setMeetingCheckinState({isOpen: false})}
-        user={user}
-        isTeacherAdmin={canManageCurrentSite}
-        isSchoolAuthorized={isSchoolAuthorized}
-        isSigningIn={isSigningIn}
-        authError={galleryAuthError}
-        onClearAuthError={() => setGalleryAuthError(null)}
-        onSchoolSignIn={handleSchoolSignIn}
-        onAdminSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-        posts={posts}
-        meetingScope={activeMeetingScope}
-        siteTitle={siteSettings.siteTitle}
-        siteSettings={siteSettings}
-        defaultSpreadsheetId={resolveActiveTargetSheetId()}
-        hasAccessToken={hasAccessToken}
-        onSaveSignatureStorageConfig={handleSaveSignatureStorageConfig}
-        onOpenLinkedPost={(slug) => {
-          const found = posts.find((p) => p.slug === slug);
-          if (found) {
-            setMeetingCheckinState({isOpen: false});
-            setActivePost(found);
-          }
-        }}
-      />
-
-      {/* Personal Teacher Site Built-in ClassBoard Modal (聯絡簿 / 最新消息 / 行事曆 / 檔案下載) */}
-      <ClassBoardModal
-        isOpen={isClassBoardOpen}
-        initialCategory={classBoardInitialTab}
-        onClose={() => setIsClassBoardOpen(false)}
-        siteTitle={siteSettings.siteTitle}
-        ownerName={activeTeacherSite?.ownerName || user?.displayName || '教師'}
-        items={classBoardItems}
-        canManage={canManageCurrentSite}
-        hasAccessToken={hasAccessToken}
-        spreadsheetId={resolveActiveTargetSheetId()}
-        classBoardTabName={classBoardTabName}
-        hasClassBoardTab={hasClassBoardTab}
-        isSyncing={isSyncing}
-        onInitializeClassBoardTab={handleInitializeClassBoardTab}
-        onSaveItem={handleSaveClassBoardItem}
-        onDeleteItem={handleDeleteClassBoardItem}
-        onUploadFileToDrive={(file, folder) =>
-          handleUploadResourceFile(file, folder)
-        }
-        onConnectGoogleDrive={handleSignIn}
-        onOpenShareQr={(url, title) => {
-          setCustomQrTarget({url, title});
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        disableEscapeClose={
-          siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
-        }
-      />
-
-      {/* Root Admin Approval Console for Teacher Personal Sites */}
-      <AdminSiteRequestsModal
-        isOpen={isAdminSiteRequestsOpen}
-        onClose={() => setIsAdminSiteRequestsOpen(false)}
-        onOpenSite={(slug) => {
-          setIsAdminSiteRequestsOpen(false);
-          navigateToSite(slug);
-        }}
-        user={user}
-        isSchoolAuthorized={isSchoolAuthorized}
-        isSigningIn={isSigningIn}
-        mySiteRequest={mySiteRequest}
-        mySite={mySite}
-        onSubmitSiteRequest={submitTeacherSiteRequest}
-        onSchoolSignIn={handleSchoolSignIn}
-      />
-
-      {/* Standalone Elementary Teaching Resources Platform Modal */}
-      <TeachingResourcesHubModal
-        isOpen={isResourcesHubOpen}
-        onClose={() => {
-          setCustomQrTarget(null);
-          setPendingOpenResource(null);
-          setPendingEditResource(null);
-          setIsResourcesHubOpen(false);
-          if (window.location.hash === '#resources') {
-            history.replaceState(
-              null,
-              '',
-              window.location.pathname + window.location.search,
-            );
-          }
-        }}
-        resources={resources}
-        posts={posts}
-        checkPostLocked={checkPostLocked}
-        hasRemoteResourcesTab={hasRemoteResourcesTab}
-        spreadsheetId={resolveActiveTargetSheetId()}
-        isSyncing={isSyncing}
-        syncError={syncError}
-        isTeacherAdmin={canManageCurrentSite}
-        hasAccessToken={hasAccessToken}
-        defaultAuthorName={
-          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
-        }
-        onRefreshSync={handleRefreshSync}
-        onRequestSheetsAuth={handleSignIn}
-        onSyncSeedToSheet={handleSyncSeedResourcesToSheet}
-        onSaveResource={handleSaveResource}
-        onDeleteResource={handleDeleteResource}
-        onUploadResourceFile={handleUploadResourceFile}
-        onSyncResourcesToMyDrive={handleSyncResourcesToMyDriveAndSheet}
-        onOpenPost={(targetPost) => setActivePost(targetPost)}
-        onOpenEmbedStage={(url, title) => {
-          if (url.includes('ximen-scratch.html')) {
-            openXimenStage('map');
-          } else if (url.includes('class-403.html')) {
-            openClass403Stage('agenda');
-          } else {
-            setInteractiveStage({
-              isOpen: true,
-              url,
-              title,
-              initialTab: 'map',
-            });
-          }
-        }}
-        onOpenShareQr={(url, title) => {
-          setCustomQrTarget({url, title});
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        initialOpenResource={pendingOpenResource}
-        onConsumeInitialResource={() => setPendingOpenResource(null)}
-        initialEditResource={pendingEditResource}
-        onConsumeInitialEditResource={() => setPendingEditResource(null)}
-        onOpenAudioOrganizer={
-          canManageCurrentSite
-            ? () => openAudioOrganizer('resource')
-            : undefined
-        }
-        onOpenDeckForResource={
-          canManageCurrentSite
-            ? (res) =>
-                setDeckModalPost({
-                  slug: `resource-${res.id}`,
-                  title: res.title,
-                  summary: res.summary,
-                  content: res.content || res.summary || res.title,
-                  category: res.resourceType,
-                  academicYear: res.gradeBand,
-                  publishedAt: res.publishedAt,
-                  author: res.author,
-                  isFeatured: Boolean(res.isPinned),
-                  status: res.isPublic ? 'Published' : 'Draft',
-                  coverImageUrl: res.coverImageUrl,
-                  embedUrl: res.resourceUrl,
-                })
-            : undefined
-        }
-        externalAudioDraft={externalAudioResourceDraft}
-        disableEscapeClose={
-          siteQrMode === 'modal' ||
-          Boolean(activePost) ||
-          interactiveStage.isOpen ||
-          Boolean(confirmState?.isOpen) ||
-          Boolean(canManageCurrentSite && deckModalPost) ||
-          (canManageCurrentSite && audioOrganizerState.isOpen)
-        }
-      />
-
-      {/* Standalone Extensible Interactive Topics Hub Modal */}
-      {!isPersonalSite && (
-        <InteractiveTopicsHubModal
-          isOpen={isInteractiveTopicsHubOpen}
-          onClose={() => {
-            setCustomQrTarget(null);
-            setPendingOpenInteractiveTopic(null);
-            setPendingEditInteractiveTopic(null);
-            setIsInteractiveTopicsHubOpen(false);
-            if (window.location.hash === '#interactive') {
-              history.replaceState(
-                null,
-                '',
-                window.location.pathname + window.location.search,
-              );
+            onOpenDeckForResource={
+              canManageCurrentSite
+                ? (res) =>
+                    setDeckModalPost({
+                      slug: `resource-${res.id}`,
+                      title: res.title,
+                      summary: res.summary,
+                      content: res.content || res.summary || res.title,
+                      category: res.resourceType,
+                      academicYear: res.gradeBand,
+                      publishedAt: res.publishedAt,
+                      author: res.author,
+                      isFeatured: Boolean(res.isPinned),
+                      status: res.isPublic ? 'Published' : 'Draft',
+                      coverImageUrl: res.coverImageUrl,
+                      embedUrl: res.resourceUrl,
+                    })
+                : undefined
             }
-          }}
-          topics={interactiveTopics}
-          checkTopicLocked={checkInteractiveTopicLocked}
-          hasRemoteTopicsTab={hasRemoteInteractiveTopicsTab}
-          spreadsheetId={resolveActiveTargetSheetId()}
-          isSyncing={isSyncing}
-          syncError={syncError}
-          isTeacherAdmin={canManageCurrentSite}
-          hasAccessToken={hasAccessToken}
-          defaultAuthorName={
-            activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
-          }
-          onRefreshSync={handleRefreshSync}
-          onRequestSheetsAuth={handleSignIn}
-          onSyncSeedToSheet={handleSyncSeedInteractiveTopicsToSheet}
-          onSaveTopic={handleSaveInteractiveTopic}
-          onDeleteTopic={handleDeleteInteractiveTopic}
-          onUploadTopicFile={handleUploadResourceFile}
-          onOpenTopicStage={(topic, ximenTab) =>
-            handleOpenInteractiveTopic(topic, ximenTab)
-          }
-          onOpenShareQr={(url, title) => {
-            setCustomQrTarget({url, title});
-            setSiteQrTargetMode('current');
-            setSiteQrMode('modal');
-          }}
-          initialOpenTopic={pendingOpenInteractiveTopic}
-          onConsumeInitialTopic={() => setPendingOpenInteractiveTopic(null)}
-          initialEditTopic={pendingEditInteractiveTopic}
-          onConsumeInitialEditTopic={() => setPendingEditInteractiveTopic(null)}
-          disableEscapeClose={
-            siteQrMode === 'modal' ||
-            interactiveStage.isOpen ||
-            Boolean(confirmState?.isOpen)
-          }
-        />
-      )}
-
-      {/* Interactive Elementary Math Assessment Question Bank Modal */}
-      <AssessmentBankModal
-        isOpen={isAssessmentBankOpen}
-        onClose={() => {
-          setCustomQrTarget(null);
-          setPendingAssessmentGrade(null);
-          setPendingAssessmentQuestionId(null);
-          setIsAssessmentBankOpen(false);
-          if (window.location.hash === '#assessment') {
-            history.replaceState(
-              null,
-              '',
-              window.location.pathname + window.location.search,
-            );
-          }
-        }}
-        questions={assessmentQuestions}
-        activeTabName={assessmentTabName}
-        availableTabs={sheetMeta?.tabs ?? []}
-        hasRemoteAssessmentTab={hasRemoteAssessmentTab}
-        spreadsheetId={resolveActiveTargetSheetId()}
-        spreadsheetTitle={sheetMeta?.title}
-        isSyncing={isSyncing}
-        syncError={syncError}
-        isTeacherAdmin={canManageCurrentSite}
-        hasAccessToken={hasAccessToken}
-        defaultAuthorName={
-          activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
-        }
-        onRefreshSync={handleRefreshSync}
-        onSelectAssessmentTab={handleSelectAssessmentTab}
-        onRequestSheetsAuth={handleSignIn}
-        onSyncSeedToSheet={handleSyncSeedAssessmentsToSheet}
-        onSaveQuestion={handleSaveAssessmentQuestion}
-        onDeleteQuestion={handleDeleteAssessmentQuestion}
-        onUploadDiagramFile={handleUploadResourceFile}
-        onOpenShareQr={(url, title) => {
-          setCustomQrTarget({url, title});
-          setSiteQrTargetMode('current');
-          setSiteQrMode('modal');
-        }}
-        initialGradeFilter={pendingAssessmentGrade}
-        initialQuestionId={pendingAssessmentQuestionId}
-        onConsumeInitialGrade={() => {
-          setPendingAssessmentGrade(null);
-          setPendingAssessmentQuestionId(null);
-        }}
-        disableEscapeClose={
-          siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
-        }
-      />
-
-      {/* Standalone Domain Community Block Page (Locked to @hmes.tp.edu.tw Ximen Teachers) */}
-      {!isPersonalSite && (
-        <DomainCommunityModal
-          isOpen={isDomainCommunityOpen}
-          onClose={() => {
-            setCustomQrTarget(null);
-            setIsDomainCommunityOpen(false);
-            if (window.location.hash === '#community') {
-              history.replaceState(
-                null,
-                '',
-                window.location.pathname + window.location.search,
-              );
+            externalAudioDraft={externalAudioResourceDraft}
+            disableEscapeClose={
+              siteQrMode === 'modal' ||
+              Boolean(activePost) ||
+              interactiveStage.isOpen ||
+              Boolean(confirmState?.isOpen) ||
+              Boolean(canManageCurrentSite && deckModalPost) ||
+              (canManageCurrentSite && audioOrganizerState.isOpen)
             }
-          }}
-          siteTitle={siteSettings.siteTitle}
-          channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
-          spreadsheetId={resolveActiveTargetSheetId()}
-          posts={posts}
-          filteredPosts={filteredPosts}
-          topicGroups={topicGroups}
-          availableCategories={availableCategories}
-          categoryCounts={categoryCounts}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          selectedYear={selectedYear}
-          onSelectYear={setSelectedYear}
-          availableYears={availableYears}
-          yearCounts={yearCounts}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          onResetFilters={() => {
-            setSearchQuery('');
-            setSelectedYear('全部年度');
-            setSelectedCategory('全部分類');
-          }}
-          includeDrafts={effectiveIncludeDrafts}
-          onToggleIncludeDrafts={setIncludeDrafts}
-          canShowDraftsToggle={canEditJournalPosts}
-          isLocked={isDomainCommunityLocked}
-          user={user}
-          isSigningIn={isSigningIn}
-          authError={galleryAuthError}
-          onClearAuthError={() => setGalleryAuthError(null)}
-          onRequestXimenSignIn={() => {
-            void handleXimenSignIn();
-          }}
-          onOpenMeetingCheckin={
-            canShowTeacherMeetingEntry
-              ? () =>
-                  setMeetingCheckinState({
-                    isOpen: true,
-                    audienceMode: 'teacher',
-                  })
-              : undefined
-          }
-          onSelectPost={(targetPost) => setActivePost(targetPost)}
-          onOpenPostEbook={handleOpenPostEbook}
-          checkPostLocked={checkPostLocked}
-          onOpenShareQr={(url, title) => {
-            setCustomQrTarget({url, title});
-            setSiteQrTargetMode('current');
-            setSiteQrMode('modal');
-          }}
-          canEdit={canEditJournalPosts}
-          hasAccessToken={hasAccessToken}
-          defaultAuthorName={
-            activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
-          }
-          onUploadAttachmentFile={
-            canEditJournalPosts ? handleUploadResourceFile : undefined
-          }
-          onQuickPublishPost={
-            canEditJournalPosts ? handleQuickPublishCommunityPost : undefined
-          }
-          onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
-          disableEscapeClose={
-            Boolean(viewingPostEbook) ||
-            postEditorState.isOpen ||
-            (canEditJournalPosts && audioOrganizerState.isOpen) ||
-            siteQrMode === 'modal' ||
-            Boolean(activePost) ||
-            meetingCheckinState.isOpen ||
-            isDrawerOpen ||
-            Boolean(confirmState?.isOpen)
-          }
-        />
-      )}
+          />
+        )}
 
-      {/* Standalone Ebook / PDF Flipbook Reader for Journal & Domain Community Posts */}
-      {viewingPostEbook && (
-        <EbookViewerModal
-          resource={journalPostToEbookResource(viewingPostEbook)}
-          onClose={() => {
-            setCustomQrTarget(null);
-            setViewingPostEbook(null);
-          }}
-          onOpenShareQr={(url, title) => {
-            setCustomQrTarget({url, title});
-            setSiteQrTargetMode('current');
-            setSiteQrMode('modal');
-          }}
-          hubShareUrl={
-            typeof window !== 'undefined'
-              ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(viewingPostEbook.slug)}`
-              : ''
-          }
-          onRequestSchoolSignIn={handleSignIn}
-        />
-      )}
+        {/* Standalone Extensible Interactive Topics Hub Modal */}
+        {!isPersonalSite && isInteractiveTopicsHubOpen && (
+          <InteractiveTopicsHubModal
+            isOpen={true}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setPendingOpenInteractiveTopic(null);
+              setPendingEditInteractiveTopic(null);
+              setIsInteractiveTopicsHubOpen(false);
+              if (window.location.hash === '#interactive') {
+                history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search,
+                );
+              }
+            }}
+            topics={interactiveTopics}
+            checkTopicLocked={checkInteractiveTopicLocked}
+            hasRemoteTopicsTab={hasRemoteInteractiveTopicsTab}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            isSyncing={isSyncing}
+            syncError={syncError}
+            isTeacherAdmin={canManageCurrentSite}
+            hasAccessToken={hasAccessToken}
+            defaultAuthorName={
+              activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+            }
+            onRefreshSync={handleRefreshSync}
+            onRequestSheetsAuth={handleSignIn}
+            onSyncSeedToSheet={handleSyncSeedInteractiveTopicsToSheet}
+            onSaveTopic={handleSaveInteractiveTopic}
+            onDeleteTopic={handleDeleteInteractiveTopic}
+            onUploadTopicFile={handleUploadResourceFile}
+            onOpenTopicStage={(topic, ximenTab) =>
+              handleOpenInteractiveTopic(topic, ximenTab)
+            }
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            initialOpenTopic={pendingOpenInteractiveTopic}
+            onConsumeInitialTopic={() => setPendingOpenInteractiveTopic(null)}
+            initialEditTopic={pendingEditInteractiveTopic}
+            onConsumeInitialEditTopic={() => setPendingEditInteractiveTopic(null)}
+            disableEscapeClose={
+              siteQrMode === 'modal' ||
+              interactiveStage.isOpen ||
+              Boolean(confirmState?.isOpen)
+            }
+          />
+        )}
 
-      <PresentationModeModal
-        isOpen={isPresentationModeOpen}
-        posts={
-          featuredSpotlightPosts.length > 0
-            ? featuredSpotlightPosts
-            : filteredPosts
-        }
-        spotlightItems={
-          featuredSpotlightItems.length > 0
-            ? featuredSpotlightItems
-            : undefined
-        }
-        siteTitle={siteSettings.siteTitle}
-        checkPostLocked={checkPostLocked}
-        onClose={() => setIsPresentationModeOpen(false)}
-        onSelectPost={(targetPost) => {
-          setIsPresentationModeOpen(false);
-          setActivePost(targetPost);
-        }}
-        onSelectResource={(targetRes) => {
-          setIsPresentationModeOpen(false);
-          handleOpenResourcesHub(targetRes);
-        }}
-        onSelectAssessment={(targetQuestion) => {
-          setIsPresentationModeOpen(false);
-          handleOpenAssessmentBank(targetQuestion.grade, targetQuestion.id);
-        }}
-        onSelectClassBoard={(targetItem) => {
-          setIsPresentationModeOpen(false);
-          handleOpenClassBoard(targetItem.category);
-        }}
-        onSelectInteractiveTopic={(targetTopic) => {
-          setIsPresentationModeOpen(false);
-          handleOpenInteractiveTopic(targetTopic);
-        }}
-      />
+        {/* Interactive Elementary Math Assessment Question Bank Modal */}
+        {isAssessmentBankOpen && (
+          <AssessmentBankModal
+            isOpen={true}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setPendingAssessmentGrade(null);
+              setPendingAssessmentQuestionId(null);
+              setIsAssessmentBankOpen(false);
+              if (window.location.hash === '#assessment') {
+                history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search,
+                );
+              }
+            }}
+            questions={assessmentQuestions}
+            activeTabName={assessmentTabName}
+            availableTabs={sheetMeta?.tabs ?? []}
+            hasRemoteAssessmentTab={hasRemoteAssessmentTab}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            spreadsheetTitle={sheetMeta?.title}
+            isSyncing={isSyncing}
+            syncError={syncError}
+            isTeacherAdmin={canManageCurrentSite}
+            hasAccessToken={hasAccessToken}
+            defaultAuthorName={
+              activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+            }
+            onRefreshSync={handleRefreshSync}
+            onSelectAssessmentTab={handleSelectAssessmentTab}
+            onRequestSheetsAuth={handleSignIn}
+            onSyncSeedToSheet={handleSyncSeedAssessmentsToSheet}
+            onSaveQuestion={handleSaveAssessmentQuestion}
+            onDeleteQuestion={handleDeleteAssessmentQuestion}
+            onUploadDiagramFile={handleUploadResourceFile}
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            initialGradeFilter={pendingAssessmentGrade}
+            initialQuestionId={pendingAssessmentQuestionId}
+            onConsumeInitialGrade={() => {
+              setPendingAssessmentGrade(null);
+              setPendingAssessmentQuestionId(null);
+            }}
+            disableEscapeClose={
+              siteQrMode === 'modal' || Boolean(confirmState?.isOpen)
+            }
+          />
+        )}
+
+        {/* Standalone Domain Community Block Page (Locked to @hmes.tp.edu.tw Ximen Teachers) */}
+        {!isPersonalSite && isDomainCommunityOpen && (
+          <DomainCommunityModal
+            isOpen={true}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setIsDomainCommunityOpen(false);
+              if (window.location.hash === '#community') {
+                history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search,
+                );
+              }
+            }}
+            siteTitle={siteSettings.siteTitle}
+            channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
+            spreadsheetId={resolveActiveTargetSheetId()}
+            posts={posts}
+            filteredPosts={filteredPosts}
+            topicGroups={topicGroups}
+            availableCategories={availableCategories}
+            categoryCounts={categoryCounts}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            selectedYear={selectedYear}
+            onSelectYear={setSelectedYear}
+            availableYears={availableYears}
+            yearCounts={yearCounts}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onResetFilters={() => {
+              setSearchQuery('');
+              setSelectedYear('全部年度');
+              setSelectedCategory('全部分類');
+            }}
+            includeDrafts={effectiveIncludeDrafts}
+            onToggleIncludeDrafts={setIncludeDrafts}
+            canShowDraftsToggle={canEditJournalPosts}
+            isLocked={isDomainCommunityLocked}
+            user={user}
+            isSigningIn={isSigningIn}
+            authError={galleryAuthError}
+            onClearAuthError={() => setGalleryAuthError(null)}
+            onRequestXimenSignIn={() => {
+              void handleXimenSignIn();
+            }}
+            onOpenMeetingCheckin={
+              canShowTeacherMeetingEntry
+                ? () =>
+                    setMeetingCheckinState({
+                      isOpen: true,
+                      audienceMode: 'teacher',
+                    })
+                : undefined
+            }
+            onSelectPost={(targetPost) => setActivePost(targetPost)}
+            onOpenPostEbook={handleOpenPostEbook}
+            checkPostLocked={checkPostLocked}
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            canEdit={canEditJournalPosts}
+            hasAccessToken={hasAccessToken}
+            defaultAuthorName={
+              activeTeacherSite?.ownerName || user?.displayName || '黃佩詩 老師'
+            }
+            onUploadAttachmentFile={
+              canEditJournalPosts ? handleUploadResourceFile : undefined
+            }
+            onQuickPublishPost={
+              canEditJournalPosts ? handleQuickPublishCommunityPost : undefined
+            }
+            onOpenEditor={canEditJournalPosts ? openNewPostEditor : () => {}}
+            disableEscapeClose={
+              Boolean(viewingPostEbook) ||
+              postEditorState.isOpen ||
+              (canEditJournalPosts && audioOrganizerState.isOpen) ||
+              siteQrMode === 'modal' ||
+              Boolean(activePost) ||
+              meetingCheckinState.isOpen ||
+              isDrawerOpen ||
+              Boolean(confirmState?.isOpen)
+            }
+          />
+        )}
+
+        {/* Standalone Ebook / PDF Flipbook Reader for Journal & Domain Community Posts */}
+        {viewingPostEbook && (
+          <EbookViewerModal
+            resource={journalPostToEbookResource(viewingPostEbook)}
+            onClose={() => {
+              setCustomQrTarget(null);
+              setViewingPostEbook(null);
+            }}
+            onOpenShareQr={(url, title) => {
+              setCustomQrTarget({url, title});
+              setSiteQrTargetMode('current');
+              setSiteQrMode('modal');
+            }}
+            hubShareUrl={
+              typeof window !== 'undefined'
+                ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(viewingPostEbook.slug)}`
+                : ''
+            }
+            onRequestSchoolSignIn={handleSignIn}
+          />
+        )}
+
+        {isPresentationModeOpen && (
+          <PresentationModeModal
+            isOpen={true}
+            posts={
+              featuredSpotlightPosts.length > 0
+                ? featuredSpotlightPosts
+                : filteredPosts
+            }
+            spotlightItems={
+              featuredSpotlightItems.length > 0
+                ? featuredSpotlightItems
+                : undefined
+            }
+            siteTitle={siteSettings.siteTitle}
+            checkPostLocked={checkPostLocked}
+            onClose={() => setIsPresentationModeOpen(false)}
+            onSelectPost={(targetPost) => {
+              setIsPresentationModeOpen(false);
+              setActivePost(targetPost);
+            }}
+            onSelectResource={(targetRes) => {
+              setIsPresentationModeOpen(false);
+              handleOpenResourcesHub(targetRes);
+            }}
+            onSelectAssessment={(targetQuestion) => {
+              setIsPresentationModeOpen(false);
+              handleOpenAssessmentBank(targetQuestion.grade, targetQuestion.id);
+            }}
+            onSelectClassBoard={(targetItem) => {
+              setIsPresentationModeOpen(false);
+              handleOpenClassBoard(targetItem.category);
+            }}
+            onSelectInteractiveTopic={(targetTopic) => {
+              setIsPresentationModeOpen(false);
+              handleOpenInteractiveTopic(targetTopic);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* Mandatory Explicit Confirmation Dialog for Mutating / Destructive Operations */}
       <ConfirmActionModal
@@ -8449,16 +8573,17 @@ export default function App() {
   }, []);
 
   if (initialRoute.isStandaloneParent) {
-    if (initialRoute.siteSlug) {
-      return (
-        <TenantStandaloneParentCheckinRoute
-          siteSlug={initialRoute.siteSlug}
-          initialMeetingId={initialRoute.meetingId}
-        />
-      );
-    }
     return (
-      <StandaloneParentCheckinPage initialMeetingId={initialRoute.meetingId} />
+      <Suspense fallback={null}>
+        {initialRoute.siteSlug ? (
+          <TenantStandaloneParentCheckinRoute
+            siteSlug={initialRoute.siteSlug}
+            initialMeetingId={initialRoute.meetingId}
+          />
+        ) : (
+          <StandaloneParentCheckinPage initialMeetingId={initialRoute.meetingId} />
+        )}
+      </Suspense>
     );
   }
 

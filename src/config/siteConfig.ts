@@ -427,6 +427,7 @@ export interface SaveSiteConfigPayload {
  */
 export async function saveSiteConfig(
   payload: SaveSiteConfigPayload,
+  options?: {idToken?: string},
 ): Promise<{success: boolean; persistedToRepo?: boolean; message: string}> {
   const nextConfig = {
     spreadsheetId: (
@@ -495,9 +496,16 @@ export async function saveSiteConfig(
   };
 
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (options?.idToken) {
+      headers.Authorization = `Bearer ${options.idToken}`;
+    }
+
     const res = await fetch('/api/save-site-config', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers,
       body: JSON.stringify(nextConfig),
     });
     const contentType = res.headers.get('content-type') || '';
@@ -511,6 +519,16 @@ export async function saveSiteConfig(
             '已直接寫入專案根目錄 site-config.json！在 AI Studio 點擊 Push to GitHub 即可一併部署上線。',
         };
       }
+    }
+    if ((res.status === 401 || res.status === 403) && contentType.includes('application/json')) {
+      const errData = await res.json().catch(() => null);
+      return {
+        success: true,
+        persistedToRepo: false,
+        message:
+          errData?.error ||
+          '已套用於目前瀏覽器預覽；若要寫入專案根目錄 site-config.json，請先以管理員身分登入。',
+      };
     }
     throw new Error(`Static hosting (${res.status})`);
   } catch (_err) {
