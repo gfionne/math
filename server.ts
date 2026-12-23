@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import express, {type Request, type Response} from 'express';
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -1782,6 +1784,557 @@ async function startServer() {
       if (!res.headersSent) {
         res.status(502).json({error: '代理讀取雲端 PDF 逾時或失敗。'});
       }
+    }
+  });
+
+  const IMAGE_RESOLVE_MAX_BYTES = 8 * 1024 * 1024;
+  const IMAGE_RESOLVE_HTML_MAX_BYTES = 1.5 * 1024 * 1024;
+  const ALLOWED_RASTER_IMAGE_MIMES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/avif',
+  ]);
+
+  const isPublicIpv4Address = (ip: string): boolean => {
+    const parts = ip.split('.').map((p) => Number(p));
+    if (
+      parts.length !== 4 ||
+      parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+    ) {
+      return false;
+    }
+    const [a, b, c] = parts;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a === 198 && b === 51 && c === 100) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    if (a >= 224) return false;
+    return true;
+  };
+
+  const expandIpv6Hextets = (rawIp: string): number[] | null => {
+    const clean = rawIp.split('%')[0].toLowerCase();
+    const halves = clean.split('::');
+    if (halves.length > 2) return null;
+
+    const parseGroupList = (segment: string): number[] | null => {
+      if (!segment) return [];
+      const tokens = segment.split(':');
+      const out: number[] = [];
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.includes('.')) {
+          if (i !== tokens.length - 1 || !net.isIPv4(tok)) return null;
+          const octets = tok.split('.').map(Number);
+          out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+        } else {
+          if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+          out.push(parseInt(tok, 16));
+        }
+      }
+      return out;
+    };
+
+    const left = parseGroupList(halves[0]);
+    const right = halves.length === 2 ? parseGroupList(halves[1]) : [];
+    if (!left || !right) return null;
+
+    if (halves.length === 1) {
+      return left.length === 8 ? left : null;
+    }
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    return [...left, ...Array<number>(missing).fill(0), ...right];
+  };
+
+  const isPublicIpAddress = (ip: string): boolean => {
+    if (net.isIPv4(ip)) {
+      return isPublicIpv4Address(ip);
+    }
+    if (net.isIPv6(ip)) {
+      const hextets = expandIpv6Hextets(ip);
+      if (!hextets) return false;
+      const isAllZero = hextets.every((h) => h === 0);
+      if (isAllZero) return false;
+      const isLoopback =
+        hextets.slice(0, 7).every((h) => h === 0) && hextets[7] === 1;
+      if (isLoopback) return false;
+      const isMappedV4 =
+        hextets.slice(0, 5).every((h) => h === 0) && hextets[5] === 0xffff;
+      if (isMappedV4) {
+        const ipv4 = [
+          hextets[6] >> 8,
+          hextets[6] & 0xff,
+          hextets[7] >> 8,
+          hextets[7] & 0xff,
+        ].join('.');
+        return isPublicIpv4Address(ipv4);
+      }
+      const h0 = hextets[0];
+      const h1 = hextets[1];
+      if ((h0 & 0xffc0) === 0xfe80) return false; // Link-local fe80::/10
+      if ((h0 & 0xffc0) === 0xfec0) return false; // Deprecated site-local fec0::/10
+      if ((h0 & 0xfe00) === 0xfc00) return false; // Unique local fc00::/7
+      if ((h0 & 0xff00) === 0xff00) return false; // Multicast ff00::/8
+      if (h0 === 0x2001 && h1 === 0x0db8) return false; // Documentation 2001:db8::/32
+      return true;
+    }
+    return false;
+  };
+
+  const resolvePinnedPublicTarget = async (
+    rawUrl: string,
+  ): Promise<{url: URL; address: string; family: 4 | 6}> => {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error('圖片網址格式無效，請確認包含完整 http:// 或 https:// 路徑。');
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('僅支援讀取 http:// 或 https:// 開頭的公開圖片網址。');
+    }
+    if (parsed.username || parsed.password) {
+      throw new Error('網址不可包含帳號或密碼憑證資訊。');
+    }
+
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      throw new Error('基於安全限制，不可讀取本機或內部網路位址。');
+    }
+
+    if (net.isIP(host)) {
+      if (!isPublicIpAddress(host)) {
+        throw new Error('基於安全限制，不可讀取私有網路或保留網段位址。');
+      }
+      return {
+        url: parsed,
+        address: host,
+        family: net.isIPv6(host) ? 6 : 4,
+      };
+    }
+
+    const records = await dns.promises.lookup(host, {all: true, verbatim: true});
+    if (!records || records.length === 0) {
+      throw new Error('找不到該網址對應的網域伺服器。');
+    }
+
+    for (const rec of records) {
+      if (!isPublicIpAddress(rec.address)) {
+        throw new Error('該網址解析至非公開網路位址，基於安全考量已攔截。');
+      }
+    }
+
+    const preferred =
+      records.find((r) => r.family === 4) ?? records[0];
+    return {
+      url: parsed,
+      address: preferred.address,
+      family: preferred.family === 6 ? 6 : 4,
+    };
+  };
+
+  const fetchPublicUrlBuffer = async (
+    initialUrl: string,
+    redirectsLeft = 5,
+    refererUrl?: string,
+  ): Promise<{
+    finalUrl: string;
+    status: number;
+    contentType: string;
+    buffer: Buffer;
+  }> => {
+    const pinned = await resolvePinnedPublicTarget(initialUrl);
+    const client = pinned.url.protocol === 'https:' ? https : http;
+
+    return new Promise((resolve, reject) => {
+      const headers: Record<string, string> = {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept:
+          'image/avif,image/webp,image/png,image/jpeg,image/gif,text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+      };
+      if (refererUrl) {
+        headers.Referer = refererUrl;
+      }
+
+      const req = client.request(
+        pinned.url,
+        {
+          method: 'GET',
+          headers,
+          timeout: 12000,
+          lookup: (_hostname, _opts, cb) => {
+            cb(null, pinned.address, pinned.family);
+          },
+        },
+        (upstream) => {
+          const status = upstream.statusCode || 502;
+          const location = upstream.headers.location;
+          if (
+            [301, 302, 303, 307, 308].includes(status) &&
+            location &&
+            redirectsLeft > 0
+          ) {
+            upstream.resume();
+            let nextUrl = '';
+            try {
+              nextUrl = new URL(location, pinned.url).toString();
+            } catch {
+              reject(new Error('來源網址重新導向格式無效。'));
+              return;
+            }
+            fetchPublicUrlBuffer(nextUrl, redirectsLeft - 1, pinned.url.origin)
+              .then(resolve)
+              .catch(reject);
+            return;
+          }
+
+          const contentType = String(
+            upstream.headers['content-type'] || '',
+          )
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+          const isHtml =
+            contentType.includes('text/html') ||
+            contentType.includes('application/xhtml+xml');
+          const maxBytes = isHtml
+            ? IMAGE_RESOLVE_HTML_MAX_BYTES
+            : IMAGE_RESOLVE_MAX_BYTES;
+          const declaredLen = Number(upstream.headers['content-length'] || 0);
+          if (declaredLen > maxBytes) {
+            upstream.destroy();
+            reject(
+              new Error(
+                isHtml
+                  ? '來源網頁內容過大，無法解析圖片。'
+                  : '目標圖片檔案超過 8 MB 上限，建議改從本機壓縮後上傳。',
+              ),
+            );
+            return;
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          let abortedForSize = false;
+
+          upstream.on('data', (chunk: Buffer) => {
+            totalBytes += chunk.byteLength;
+            if (totalBytes > maxBytes) {
+              abortedForSize = true;
+              upstream.destroy();
+              reject(
+                new Error(
+                  isHtml
+                    ? '來源網頁內容過大，無法解析圖片。'
+                    : '目標圖片檔案超過 8 MB 上限，建議改從本機壓縮後上傳。',
+                ),
+              );
+              return;
+            }
+            chunks.push(chunk);
+          });
+
+          upstream.on('end', () => {
+            if (abortedForSize) return;
+            resolve({
+              finalUrl: pinned.url.toString(),
+              status,
+              contentType,
+              buffer: Buffer.concat(chunks, totalBytes),
+            });
+          });
+
+          upstream.on('error', (err) => {
+            if (!abortedForSize) reject(err);
+          });
+        },
+      );
+
+      req.on('timeout', () => {
+        req.destroy(new Error('連線至圖片來源伺服器逾時，請稍後再試。'));
+      });
+      req.on('error', (err) => reject(err));
+      req.end();
+    });
+  };
+
+  const detectRasterImageMimeFromBuffer = (
+    buf: Buffer,
+    declaredMime: string,
+  ): string | null => {
+    if (buf.byteLength >= 4) {
+      if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+        return 'image/png';
+      }
+      if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+        return 'image/jpeg';
+      }
+      if (
+        buf.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+        buf.subarray(0, 6).toString('ascii') === 'GIF89a'
+      ) {
+        return 'image/gif';
+      }
+      if (
+        buf.byteLength >= 12 &&
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      ) {
+        return 'image/webp';
+      }
+    }
+    const cleanDeclared =
+      declaredMime === 'image/jpg' ? 'image/jpeg' : declaredMime;
+    if (ALLOWED_RASTER_IMAGE_MIMES.has(cleanDeclared)) {
+      return cleanDeclared;
+    }
+    return null;
+  };
+
+  const extractMetaImageCandidatesFromHtml = (
+    html: string,
+    pageUrl: string,
+  ): string[] => {
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    const pushCandidate = (raw?: string) => {
+      if (!raw) return;
+      const decoded = raw
+        .replace(/&amp;/gi, '&')
+        .replace(/\\u0026/gi, '&')
+        .replace(/\\u003d/gi, '=')
+        .replace(/\\\//g, '/')
+        .trim();
+      if (!decoded || decoded.startsWith('data:')) return;
+      try {
+        const abs = new URL(decoded, pageUrl).toString();
+        if (!/^https?:\/\//i.test(abs)) return;
+        if (!seen.has(abs)) {
+          seen.add(abs);
+          candidates.push(abs);
+        }
+      } catch {
+        // Ignore invalid URL
+      }
+    };
+
+    const metaPatterns = [
+      /<meta[^>]+(?:property|name)\s*=\s*["']og:image:secure_url["'][^>]*content\s*=\s*["']([^"']+)["']/gi,
+      /<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["']og:image:secure_url["']/gi,
+      /<meta[^>]+(?:property|name)\s*=\s*["']og:image["'][^>]*content\s*=\s*["']([^"']+)["']/gi,
+      /<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["']og:image["']/gi,
+      /<meta[^>]+(?:property|name)\s*=\s*["']twitter:image(?::src)?["'][^>]*content\s*=\s*["']([^"']+)["']/gi,
+      /<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*(?:property|name)\s*=\s*["']twitter:image(?::src)?["']/gi,
+      /<link[^>]+rel\s*=\s*["']image_src["'][^>]*href\s*=\s*["']([^"']+)["']/gi,
+    ];
+
+    for (const pattern of metaPatterns) {
+      let m: RegExpExecArray | null;
+      while ((m = pattern.exec(html)) !== null) {
+        pushCandidate(m[1]);
+      }
+    }
+
+    // For Google Photos shared links, try a full-width version of og:image before the thumbnail
+    const upgradedGooglePhotos: string[] = [];
+    for (const c of candidates) {
+      if (/googleusercontent\.com/i.test(c) && /=[whs]\d+/i.test(c)) {
+        upgradedGooglePhotos.push(c.replace(/=[^/?#]+$/, '=w1920-no'));
+      }
+    }
+    return [...upgradedGooglePhotos, ...candidates];
+  };
+
+  const suggestFilenameFromUrlAndMime = (
+    targetUrl: string,
+    mimeType: string,
+  ): string => {
+    const extMap: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+      'image/gif': '.gif',
+      'image/avif': '.avif',
+    };
+    const ext = extMap[mimeType] || '.jpg';
+    try {
+      const parsed = new URL(targetUrl);
+      const base = path.basename(parsed.pathname).replace(/[^\w.\-\u4e00-\u9fff]/g, '_');
+      if (base && /\.(jpe?g|png|webp|gif|avif)$/i.test(base)) {
+        return base.slice(0, 80);
+      }
+    } catch {
+      // Fallback name below
+    }
+    return `imported_image_${Date.now()}${ext}`;
+  };
+
+  app.post('/api/images/resolve-url', async (req: Request, res: Response) => {
+    const body = (req.body || {}) as {url?: string; siteSlug?: string};
+    const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+    if (!authCheck.ok) {
+      res.status(authCheck.status).json({error: authCheck.error});
+      return;
+    }
+
+    const rawUrl = String(body.url ?? '').trim();
+    if (!rawUrl) {
+      res.status(400).json({error: '請先輸入欲擷取的圖片或分享網址。'});
+      return;
+    }
+
+    let fetchTargetUrl = rawUrl;
+    const isDriveFolderOrDoc =
+      /drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|embeddedfolderview)/i.test(
+        rawUrl,
+      ) ||
+      /docs\.google\.com\/(?:document|spreadsheets|presentation|forms)\//i.test(
+        rawUrl,
+      );
+    if (!isDriveFolderOrDoc && /(?:drive\.google\.com|drive\.usercontent\.google\.com|docs\.google\.com)/i.test(rawUrl)) {
+      const driveIdMatch =
+        rawUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i) ||
+        rawUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+      if (driveIdMatch?.[1]) {
+        fetchTargetUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+          driveIdMatch[1],
+        )}&export=download&confirm=t`;
+      }
+    }
+
+    try {
+      const firstFetch = await fetchPublicUrlBuffer(fetchTargetUrl);
+
+      if (firstFetch.finalUrl.includes('accounts.google.com')) {
+        res.status(422).json({
+          error:
+            '此連結需要登入 Google 帳號才能存取。請將雲端檔案或相簿權限設為「知道連結的任何人均可檢視」，或改用「選擇本機圖片上傳」。',
+        });
+        return;
+      }
+
+      if (firstFetch.status === 401 || firstFetch.status === 403) {
+        res.status(422).json({
+          error:
+            '來源網站拒絕存取（HTTP ' +
+            firstFetch.status +
+            '），可能未設為公開權限或禁止外部下載，請改存至裝置後使用「選擇本機圖片上傳」。',
+        });
+        return;
+      }
+
+      if (firstFetch.status >= 400) {
+        res.status(422).json({
+          error: `無法開啟此網址（HTTP ${firstFetch.status}），請確認連結有效且為公開狀態。`,
+        });
+        return;
+      }
+
+      const directMime = detectRasterImageMimeFromBuffer(
+        firstFetch.buffer,
+        firstFetch.contentType,
+      );
+      if (directMime) {
+        res.status(200).json({
+          ok: true,
+          mimeType: directMime,
+          base64: firstFetch.buffer.toString('base64'),
+          suggestedName: suggestFilenameFromUrlAndMime(
+            firstFetch.finalUrl,
+            directMime,
+          ),
+          resolvedUrl: firstFetch.finalUrl,
+          resolvedFromPage: false,
+        });
+        return;
+      }
+
+      const isHtmlPage =
+        firstFetch.contentType.includes('text/html') ||
+        firstFetch.contentType.includes('application/xhtml+xml') ||
+        firstFetch.buffer
+          .subarray(0, 512)
+          .toString('utf8')
+          .toLowerCase()
+          .includes('<html');
+
+      if (isHtmlPage) {
+        const htmlText = firstFetch.buffer.toString('utf8');
+        if (
+          /accounts\.google\.com|ServiceLogin/i.test(htmlText) ||
+          /Access Denied|需要存取權|要求存取權/i.test(htmlText)
+        ) {
+          res.status(422).json({
+            error:
+              '此連結屬於未公開的私人檔案或相簿，系統無法代為讀取。請在原處開啟「知道連結的任何人均可檢視」後再試，或改用「選擇本機圖片上傳」。',
+          });
+          return;
+        }
+
+        const pageCandidates = extractMetaImageCandidatesFromHtml(
+          htmlText,
+          firstFetch.finalUrl,
+        );
+        for (const imgCandidate of pageCandidates.slice(0, 5)) {
+          try {
+            const subFetch = await fetchPublicUrlBuffer(
+              imgCandidate,
+              4,
+              firstFetch.finalUrl,
+            );
+            if (subFetch.status >= 400) continue;
+            const subMime = detectRasterImageMimeFromBuffer(
+              subFetch.buffer,
+              subFetch.contentType,
+            );
+            if (subMime) {
+              res.status(200).json({
+                ok: true,
+                mimeType: subMime,
+                base64: subFetch.buffer.toString('base64'),
+                suggestedName: suggestFilenameFromUrlAndMime(
+                  subFetch.finalUrl,
+                  subMime,
+                ),
+                resolvedUrl: subFetch.finalUrl,
+                resolvedFromPage: true,
+              });
+              return;
+            }
+          } catch {
+            // Try next og:image candidate
+          }
+        }
+      }
+
+      res.status(422).json({
+        error:
+          '無法從此網址擷取公開圖片（可能不是單張圖片連結，或受網站登入／防護限制）。建議先將圖片存入手機或電腦，再使用「選擇本機圖片上傳」。',
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : '擷取外部圖片時發生連線錯誤，請稍後再試。';
+      res.status(422).json({error: message});
     }
   });
 

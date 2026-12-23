@@ -18,6 +18,7 @@ import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   formatCategoryDisplay,
+  handleJournalImageError,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
@@ -511,12 +512,14 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
                   alt=""
                   aria-hidden="true"
                   referrerPolicy="no-referrer"
+                  onError={(e) => handleJournalImageError(e.currentTarget)}
                   className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
                 />
                 <img
                   src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                   alt={post.title}
                   referrerPolicy="no-referrer"
+                  onError={(e) => handleJournalImageError(e.currentTarget)}
                   className="relative z-10 w-full h-full object-contain object-center"
                 />
               </div>
@@ -625,6 +628,12 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
           >
             <div
               className="journal-prose journal-flipbook-prose w-full min-w-0"
+              onErrorCapture={(e) => {
+                const target = e.target;
+                if (target instanceof HTMLImageElement) {
+                  handleJournalImageError(target);
+                }
+              }}
               dangerouslySetInnerHTML={{__html: section.html}}
             />
           </div>

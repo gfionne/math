@@ -308,6 +308,86 @@ export function isPostLocked(
 }
 
 /**
+ * Cleans user-pasted raw image URLs (strips surrounding quotes/brackets, decodes &amp;,
+ * normalizes Dropbox share links to raw=1, and safely escapes spaces/parentheses for Markdown).
+ */
+export function cleanRawImageUrlInput(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  let trimmed = rawUrl
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!trimmed) return '';
+
+  if (
+    (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+
+  trimmed = trimmed.replace(/&amp;/gi, '&');
+
+  if (!trimmed) return '';
+
+  if (/^www\./i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
+  }
+
+  // Convert Dropbox viewer links (?dl=0 or ?dl=1) to direct raw image links (?raw=1)
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+      trimmed = parsed.toString();
+    } catch {
+      // Keep original if URL parsing fails
+    }
+  }
+
+  // Prevent spaces or unescaped parentheses from breaking Markdown ![alt](url) syntax
+  if (!trimmed.startsWith('data:')) {
+    trimmed = trimmed
+      .replace(/ /g, '%20')
+      .replace(/\(/g, '%28')
+      .replace(/\)/g, '%29');
+  }
+
+  return trimmed;
+}
+
+/**
+ * Detects Google Photos share page links that require webpage metadata extraction.
+ */
+export function isGooglePhotosShareUrl(rawUrl?: string): boolean {
+  const cleaned = cleanRawImageUrlInput(rawUrl);
+  if (!cleaned) return false;
+  return /(?:photos\.app\.goo\.gl|photos\.google\.com\/(?:share|album|photo))/i.test(
+    cleaned,
+  );
+}
+
+/**
+ * Detects common non-image webpage URLs that cannot render directly inside an <img> tag.
+ */
+export function detectNonDirectImageUrlReason(rawUrl?: string): string | null {
+  const cleaned = cleanRawImageUrlInput(rawUrl);
+  if (!cleaned) return null;
+
+  if (/drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|embeddedfolderview)/i.test(cleaned)) {
+    return '這是 Google 雲端硬碟「資料夾」連結，無法直接當作圖片顯示，請改貼單張圖片的分享連結或上傳圖片。';
+  }
+  if (/docs\.google\.com\/(?:document|spreadsheets|presentation|forms)\//i.test(cleaned)) {
+    return '這是 Google 文件／簡報／表單網頁連結，並非單張圖片網址；若要附於文中，請改用工具列的「連結」或「嵌入影片/連結」。';
+  }
+  if (isGooglePhotosShareUrl(cleaned)) {
+    return '這是 Google 相簿的「分享網頁連結」，無法直接以 <img> 顯示；可點擊下方「自動擷取並轉存至 Google Drive」，或先存入手機後改用「選擇本機圖片上傳」。';
+  }
+  return null;
+}
+
+/**
  * Extracts a Google Drive File ID from various Drive URL formats:
  * - https://drive.google.com/file/d/{id}/view...
  * - https://drive.google.com/file/d/{id}
@@ -315,6 +395,7 @@ export function isPostLocked(
  * - https://drive.google.com/uc?id={id}
  * - https://drive.google.com/uc?export=view&id={id}
  * - https://drive.google.com/thumbnail?id={id}
+ * - https://drive.usercontent.google.com/download?id={id}
  * - https://lh3.googleusercontent.com/d/{id}
  * - https://docs.google.com/file/d/{id}
  */
@@ -323,12 +404,19 @@ export function extractGoogleDriveFileId(url?: string): string | null {
   const str = url.trim();
   if (!str) return null;
 
+  if (
+    /drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|embeddedfolderview)/i.test(str) ||
+    /docs\.google\.com\/(?:document|spreadsheets|presentation|forms)\//i.test(str)
+  ) {
+    return null;
+  }
+
   // 1. /file/d/{id}
   const fileDMatch = str.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i);
   if (fileDMatch && fileDMatch[1]) return fileDMatch[1];
 
   // 2. lh3.googleusercontent.com/d/{id}
-  const lh3Match = str.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/i);
+  const lh3Match = str.match(/lh3\.googleusercontent\.com\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i);
   if (lh3Match && lh3Match[1]) return lh3Match[1];
 
   // 3. Query param id={id}
@@ -340,44 +428,149 @@ export function extractGoogleDriveFileId(url?: string): string | null {
 
 /**
  * Normalizes any image URL (especially Google Drive links) into a direct image CDN URL.
- * Google Drive viewer links (file/d/...) serve HTML which breaks <img> tags.
- * This converts them to Google's direct image CDN (lh3.googleusercontent.com/d/{id}).
+ * Preserves already-working thumbnail / usercontent direct URLs instead of forcing them back to lh3.
  */
 export function normalizeDriveImageUrl(url?: string): string {
-  if (!url) return '';
-  const trimmed = url.trim();
-  if (!trimmed) return '';
+  const cleaned = cleanRawImageUrlInput(url);
+  if (!cleaned) return '';
 
-  const fileId = extractGoogleDriveFileId(trimmed);
+  if (cleaned.startsWith('/src/assets/')) {
+    return `.${cleaned}`;
+  }
+
+  if (
+    /drive\.google\.com\/thumbnail\?/i.test(cleaned) ||
+    /drive\.usercontent\.google\.com\//i.test(cleaned)
+  ) {
+    return cleaned;
+  }
+
+  const fileId = extractGoogleDriveFileId(cleaned);
   if (fileId) {
     return `https://lh3.googleusercontent.com/d/${fileId}`;
   }
 
-  if (trimmed.startsWith('/src/assets/')) {
-    return `.${trimmed}`;
-  }
-
-  return trimmed;
+  return cleaned;
 }
 
 /**
  * Secondary fallback thumbnail URL for Google Drive images in case lh3 CDN is restricted.
  */
-export function getDriveThumbnailFallbackUrl(fileIdOrUrl: string, size = 'w1200'): string {
+export function getDriveThumbnailFallbackUrl(fileIdOrUrl: string, size = 'w1600'): string {
   const fileId = extractGoogleDriveFileId(fileIdOrUrl) || fileIdOrUrl.trim();
   if (!fileId) return '';
   return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=${size}`;
 }
 
+export interface ImageLoadCandidate {
+  url: string;
+  referrerPolicy: '' | 'no-referrer';
+}
+
 /**
- * Normalizes Google Drive file/d/... links inside Markdown content to direct image URLs.
+ * Generates an ordered list of image load strategies (Drive CDN -> Drive thumbnail -> Drive uc/usercontent,
+ * plus referrer policy & https upgrade fallbacks for external URLs).
+ */
+export function buildImageFallbackCandidates(rawUrl?: string): ImageLoadCandidate[] {
+  const cleaned = cleanRawImageUrlInput(rawUrl);
+  if (!cleaned) return [];
+
+  const primary = normalizeDriveImageUrl(cleaned);
+  const candidates: ImageLoadCandidate[] = [];
+  const seen = new Set<string>();
+
+  const pushCandidate = (url: string, referrerPolicy: '' | 'no-referrer') => {
+    if (!url) return;
+    const key = `${url}::${referrerPolicy}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({url, referrerPolicy});
+  };
+
+  pushCandidate(primary, 'no-referrer');
+
+  const driveId = extractGoogleDriveFileId(cleaned) || extractGoogleDriveFileId(primary);
+  if (driveId) {
+    pushCandidate(`https://lh3.googleusercontent.com/d/${driveId}`, 'no-referrer');
+    pushCandidate(`https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1600`, 'no-referrer');
+    pushCandidate(`https://drive.google.com/uc?export=view&id=${encodeURIComponent(driveId)}`, 'no-referrer');
+    pushCandidate(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=view`, 'no-referrer');
+  } else {
+    pushCandidate(primary, '');
+    if (/^http:\/\//i.test(primary)) {
+      const httpsUrl = primary.replace(/^http:\/\//i, 'https://');
+      pushCandidate(httpsUrl, 'no-referrer');
+      pushCandidate(httpsUrl, '');
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Automatically retries a failed <img> element against fallback URLs / referrer policies.
+ * Returns true if a fallback attempt was triggered, or false when all candidates are exhausted.
+ */
+export function handleJournalImageError(
+  img: HTMLImageElement,
+  onResolved?: (resolvedUrl: string) => void,
+): boolean {
+  const currentSrc = img.getAttribute('src') || '';
+  if (!currentSrc || currentSrc.startsWith('data:')) return false;
+
+  const originalSrc = img.dataset.origSrc || currentSrc;
+  img.dataset.origSrc = originalSrc;
+
+  const candidates = buildImageFallbackCandidates(originalSrc);
+  const prevIdx = Number(img.dataset.retryIdx ?? '0');
+  const currentRef = (img.getAttribute('referrerpolicy') || '') as '' | 'no-referrer';
+
+  for (let i = prevIdx; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    if (candidate.url === currentSrc && candidate.referrerPolicy === currentRef) {
+      continue;
+    }
+    img.dataset.retryIdx = String(i + 1);
+    if (candidate.referrerPolicy) {
+      img.setAttribute('referrerpolicy', candidate.referrerPolicy);
+    } else {
+      img.removeAttribute('referrerpolicy');
+    }
+    if (onResolved) {
+      img.addEventListener(
+        'load',
+        () => {
+          onResolved(candidate.url);
+        },
+        {once: true},
+      );
+    }
+    img.setAttribute('src', candidate.url);
+    return true;
+  }
+
+  img.dataset.imgFailed = 'true';
+  return false;
+}
+
+/**
+ * Normalizes Google Drive / Dropbox links inside Markdown and HTML image tags to direct image URLs.
  */
 export function normalizeMarkdownDriveImages(markdown: string): string {
   if (!markdown) return '';
-  return markdown.replace(
-    /!\[(.*?)\]\((https:\/\/(?:drive|docs)\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)[^)]*)\)/gi,
-    (_, alt, __, id) => `![${alt}](https://lh3.googleusercontent.com/d/${id})`
+  let out = markdown.replace(
+    /!\[([^\]]*)\]\(([^)\n]+?)(?:\s+"([^"]*)")?\)/gi,
+    (_, alt, rawUrl, title) => {
+      const normalized = normalizeDriveImageUrl(rawUrl);
+      return title ? `![${alt}](${normalized} "${title}")` : `![${alt}](${normalized})`;
+    },
   );
+  out = out.replace(
+    /(<img\b[^>]*\bsrc\s*=\s*["'])([^"']+)(["'][^>]*>)/gi,
+    (_, prefix, rawUrl, suffix) => `${prefix}${normalizeDriveImageUrl(rawUrl)}${suffix}`,
+  );
+  return out;
 }
+
 
 

@@ -30,6 +30,7 @@ import {
   formatCategories,
   formatCategoryDisplay,
   getDriveThumbnailFallbackUrl,
+  handleJournalImageError,
   normalizeAcademicYear,
   normalizeDriveImageUrl,
   parseCategories,
@@ -44,6 +45,7 @@ interface PostEditorModalProps {
   defaultAuthorName?: string;
   channelLabel?: string;
   isPersonalSite?: boolean;
+  siteSlug?: string;
   spreadsheetId?: string;
   hasAccessToken?: boolean;
   isSaving?: boolean;
@@ -92,6 +94,7 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
   defaultAuthorName = '黃佩詩 老師',
   channelLabel = '領域社群',
   isPersonalSite = false,
+  siteSlug,
   spreadsheetId = '',
   isSaving = false,
   onClose,
@@ -499,6 +502,7 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
                   setFormState((prev) => ({...prev, content: newContent}))
                 }
                 accessToken={getAccessToken()}
+                siteSlug={siteSlug}
                 onSetCoverImage={(coverUrl) =>
                   setFormState((prev) => ({...prev, coverImageUrl: coverUrl}))
                 }
@@ -846,10 +850,14 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
                     <div className="w-14 h-10 rounded-lg border border-stone-200 overflow-hidden shrink-0 bg-stone-100">
                       {!coverImgFailed ? (
                         <img
+                          key={displayCoverUrl}
                           src={displayCoverUrl}
                           alt="封面預覽"
                           referrerPolicy="no-referrer"
-                          onError={() => {
+                          onError={(e) => {
+                            if (handleJournalImageError(e.currentTarget)) {
+                              return;
+                            }
                             if (coverDriveId && !triedThumbnailFallback) {
                               setTriedThumbnailFallback(true);
                             } else {

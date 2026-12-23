@@ -7381,6 +7381,7 @@ function MainKnowledgeBaseApp() {
         }
         channelLabel={personalChannelLabelOverrides?.journal || '領域社群'}
         isPersonalSite={isPersonalSite}
+        siteSlug={activeSiteSlug ?? undefined}
         spreadsheetId={resolveActiveTargetSheetId()}
         hasAccessToken={hasAccessToken}
         isSaving={isSavingPost}

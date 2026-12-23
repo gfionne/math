@@ -28,6 +28,7 @@ import {inferEmbedProvider} from '../services/sheetsDb';
 import {
   extractGoogleDriveFileId,
   formatCategoryDisplay,
+  handleJournalImageError,
   normalizeDriveImageUrl,
   normalizeMarkdownDriveImages,
 } from '../utils/postFormatting';
@@ -89,6 +90,11 @@ function sanitizeHtml(
     doc.querySelectorAll('script, style, noscript').forEach((el) => el.remove());
 
     doc.querySelectorAll('img').forEach((img) => {
+      const rawSrc = img.getAttribute('src') || '';
+      const normalizedSrc = normalizeDriveImageUrl(rawSrc);
+      if (normalizedSrc) {
+        img.setAttribute('src', normalizedSrc);
+      }
       img.removeAttribute('width');
       img.removeAttribute('height');
       img.removeAttribute('style');
@@ -757,12 +763,14 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                       alt=""
                       aria-hidden="true"
                       referrerPolicy="no-referrer"
+                      onError={(e) => handleJournalImageError(e.currentTarget)}
                       className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-80 pointer-events-none select-none"
                     />
                     <img
                       src={normalizeDriveImageUrl(resolvePostCoverImageUrl(post))}
                       alt={post.title}
                       referrerPolicy="no-referrer"
+                      onError={(e) => handleJournalImageError(e.currentTarget)}
                       className="relative z-10 w-full h-full object-contain object-center"
                     />
                   </div>
@@ -776,6 +784,12 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               <div className="px-4 sm:px-12 py-6 sm:py-10 bg-white min-w-0">
                 <div
                   className="journal-prose max-w-2xl w-full min-w-0 mx-auto"
+                  onErrorCapture={(e) => {
+                    const target = e.target;
+                    if (target instanceof HTMLImageElement) {
+                      handleJournalImageError(target);
+                    }
+                  }}
                   onClick={(e) => {
                     const target = e.target as HTMLElement | null;
                     if (target?.closest('[data-school-signin-btn="true"]')) {

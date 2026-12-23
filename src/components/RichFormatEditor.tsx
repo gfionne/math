@@ -25,8 +25,15 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import {auth} from '../services/googleAuth';
 import {uploadImageToGoogleDrive} from '../services/driveUpload';
 import {
+  buildImageFallbackCandidates,
+  cleanRawImageUrlInput,
+  detectNonDirectImageUrlReason,
+  extractGoogleDriveFileId,
+  handleJournalImageError,
+  isGooglePhotosShareUrl,
   normalizeDriveImageUrl,
   normalizeMarkdownDriveImages,
 } from '../utils/postFormatting';
@@ -35,6 +42,7 @@ interface RichFormatEditorProps {
   value: string;
   onChange: (newValue: string) => void;
   accessToken?: string | null;
+  siteSlug?: string;
   onSetCoverImage?: (url: string) => void;
   placeholder?: string;
 }
@@ -110,6 +118,11 @@ function markdownToEditorHtml(md: string): string {
     const doc = new DOMParser().parseFromString(parsed, 'text/html');
     doc.querySelectorAll('script, style').forEach((el) => el.remove());
     doc.querySelectorAll('img').forEach((img) => {
+      const rawSrc = img.getAttribute('src') || '';
+      const normalizedSrc = normalizeDriveImageUrl(rawSrc);
+      if (normalizedSrc) {
+        img.setAttribute('src', normalizedSrc);
+      }
       img.setAttribute('referrerpolicy', 'no-referrer');
       img.removeAttribute('width');
       img.removeAttribute('height');
@@ -303,6 +316,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
   value,
   onChange,
   accessToken,
+  siteSlug,
   onSetCoverImage,
   placeholder = '直接在此處開始書寫文章內容，可使用上方工具列套用標題、清單、重點引言、表格或插入圖片與附件...',
 }) => {
@@ -321,9 +335,19 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
   const [imgUrl, setImgUrl] = useState('');
   const [imgAlt, setImgAlt] = useState('');
   const [isUploadingDrive, setIsUploadingDrive] = useState(false);
+  const [isResolvingExternalUrl, setIsResolvingExternalUrl] = useState(false);
   const [uploadProgressMsg, setUploadProgressMsg] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [resolveTransferSuccessMsg, setResolveTransferSuccessMsg] = useState<string | null>(null);
   const [setAsCoverToo, setSetAsCoverToo] = useState(true);
+  const [imgPreviewCandidateIdx, setImgPreviewCandidateIdx] = useState(0);
+  const [imgPreviewStatus, setImgPreviewStatus] = useState<
+    'idle' | 'loading' | 'ok' | 'error'
+  >('idle');
+  const [imgResolvedUrl, setImgResolvedUrl] = useState('');
+  const [imgResolvedRefPolicy, setImgResolvedRefPolicy] = useState<
+    '' | 'no-referrer'
+  >('no-referrer');
 
   // Link Insert State
   const [linkUrl, setLinkUrl] = useState('');
@@ -333,6 +357,47 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedLabel, setEmbedLabel] = useState('');
   const [embedType, setEmbedType] = useState<'drive' | 'youtube' | 'forms' | 'meet'>('drive');
+
+  const isStaticGithubPages =
+    typeof window !== 'undefined' &&
+    window.location.hostname.toLowerCase().endsWith('github.io');
+  const cleanedImgUrl = cleanRawImageUrlInput(imgUrl);
+  const isGooglePhotosUrl = isGooglePhotosShareUrl(cleanedImgUrl);
+  const nonDirectImageReason = detectNonDirectImageUrlReason(cleanedImgUrl);
+  const imageCandidates = React.useMemo(
+    () =>
+      nonDirectImageReason ? [] : buildImageFallbackCandidates(cleanedImgUrl),
+    [cleanedImgUrl, nonDirectImageReason],
+  );
+  const activePreviewCandidate =
+    imageCandidates[imgPreviewCandidateIdx] ?? null;
+  const canAttemptServerTransfer =
+    Boolean(cleanedImgUrl) &&
+    /^https?:\/\//i.test(cleanedImgUrl) &&
+    (isGooglePhotosUrl || (!nonDirectImageReason && imgPreviewStatus === 'error'));
+
+  useEffect(() => {
+    if (modalType !== 'image') {
+      setImgPreviewCandidateIdx(0);
+      setImgPreviewStatus('idle');
+      setImgResolvedUrl('');
+      setImgResolvedRefPolicy('no-referrer');
+      setUploadError(null);
+      setResolveTransferSuccessMsg(null);
+      return;
+    }
+    if (!cleanedImgUrl || nonDirectImageReason || imageCandidates.length === 0) {
+      setImgPreviewCandidateIdx(0);
+      setImgPreviewStatus(nonDirectImageReason ? 'error' : 'idle');
+      setImgResolvedUrl('');
+      setImgResolvedRefPolicy('no-referrer');
+      return;
+    }
+    setImgPreviewCandidateIdx(0);
+    setImgPreviewStatus('loading');
+    setImgResolvedUrl('');
+    setImgResolvedRefPolicy(imageCandidates[0].referrerPolicy);
+  }, [modalType, cleanedImgUrl, nonDirectImageReason, imageCandidates]);
 
   // Initialize / sync visual contentEditable when switching to visual mode or receiving external value changes
   useEffect(() => {
@@ -522,6 +587,70 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     onChange(nextValue);
   };
 
+  const insertImageNodeIntoVisualEditor = useCallback(
+    (
+      srcUrl: string,
+      altText: string,
+      referrerPolicy: '' | 'no-referrer' = 'no-referrer',
+    ) => {
+      const container = visualEditorRef.current;
+      if (!container) return;
+
+      const pImg = document.createElement('p');
+      const imgEl = document.createElement('img');
+      imgEl.src = srcUrl;
+      imgEl.alt = altText;
+      if (referrerPolicy) {
+        imgEl.setAttribute('referrerpolicy', referrerPolicy);
+      }
+      pImg.appendChild(imgEl);
+
+      const pSpacer = document.createElement('p');
+      pSpacer.appendChild(document.createElement('br'));
+
+      let anchorBlock: Node | null = null;
+      const savedRange = savedRangeRef.current;
+      if (savedRange && container.contains(savedRange.endContainer)) {
+        let cur: Node | null = savedRange.endContainer;
+        while (cur && cur.parentNode !== container) {
+          cur = cur.parentNode;
+        }
+        if (cur && cur.parentNode === container) {
+          anchorBlock = cur;
+        }
+      }
+
+      if (anchorBlock && anchorBlock.parentNode === container) {
+        const nextSibling = anchorBlock.nextSibling;
+        container.insertBefore(pImg, nextSibling);
+        container.insertBefore(pSpacer, nextSibling);
+      } else {
+        container.appendChild(pImg);
+        container.appendChild(pSpacer);
+      }
+
+      try {
+        const sel = window.getSelection();
+        if (sel) {
+          const newRange = document.createRange();
+          newRange.setStart(pSpacer, 0);
+          newRange.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(newRange);
+          savedRangeRef.current = newRange.cloneRange();
+        }
+      } catch {
+        // Ignore selection restoration failure on mobile browsers
+      }
+
+      syncFromVisualEditor();
+      requestAnimationFrame(() => {
+        imgEl.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      });
+    },
+    [syncFromVisualEditor],
+  );
+
   // Upload local image to Google Drive and insert into editor
   const handleFileUpload = async (file: File) => {
     if (!accessToken) {
@@ -535,21 +664,22 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
 
     try {
       const res = await uploadImageToGoogleDrive(file, accessToken);
-      if (viewMode === 'visual') {
-        insertHtmlIntoVisualEditor(
-          `<p><img src="${res.directImageUrl}" alt="${res.name.replace(/"/g, '&quot;')}" referrerpolicy="no-referrer"></p><p><br></p>`,
-        );
-      } else {
-        insertMarkdownText('', `\n![${res.name}](${res.directImageUrl})\n`, '');
-      }
-
-      if (setAsCoverToo && onSetCoverImage) {
-        onSetCoverImage(res.directImageUrl);
-      }
+      const safeUrl = res.directImageUrl;
+      const altName = res.name || '文章插圖';
 
       setModalType(null);
       setImgUrl('');
       setImgAlt('');
+
+      if (viewMode === 'visual') {
+        insertImageNodeIntoVisualEditor(safeUrl, altName, 'no-referrer');
+      } else {
+        insertMarkdownText('', `\n![${altName}](${safeUrl})\n`, '');
+      }
+
+      if (setAsCoverToo && onSetCoverImage) {
+        onSetCoverImage(safeUrl);
+      }
     } catch (err: any) {
       setUploadError(err?.message || '上傳至 Google Drive 失敗。');
     } finally {
@@ -558,15 +688,110 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     }
   };
 
+  const handleResolveAndTransferImageUrl = async () => {
+    if (!cleanedImgUrl || isResolvingExternalUrl || isUploadingDrive) return;
+    if (isStaticGithubPages) {
+      setUploadError(
+        '目前所在網址為靜態版網頁（github.io），不支援伺服器代為擷取外部網址；請改用「選擇本機圖片上傳」，或於網站後台主網址操作。',
+      );
+      return;
+    }
+    if (!accessToken) {
+      setUploadError(
+        '請先登入 Google 帳號並授權雲端硬碟存取，才能自動擷取外部圖片並轉存至 Google Drive。',
+      );
+      return;
+    }
+
+    setIsResolvingExternalUrl(true);
+    setUploadError(null);
+    setResolveTransferSuccessMsg(null);
+    setUploadProgressMsg('正在透過伺服器擷取公開圖片並轉存至 Google Drive...');
+
+    try {
+      const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (idToken) {
+        headers.Authorization = `Bearer ${idToken}`;
+      }
+
+      const res = await fetch('/api/images/resolve-url', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          url: cleanedImgUrl,
+          siteSlug,
+        }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          '目前環境未啟用即時圖片轉存服務，請改存至手機／電腦後使用「選擇本機圖片上傳」。',
+        );
+      }
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        mimeType?: string;
+        base64?: string;
+        suggestedName?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.base64 || !data.mimeType) {
+        throw new Error(data.error || '無法從該網址取得公開圖片。');
+      }
+
+      const binaryStr = atob(data.base64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const imageFile = new File(
+        [bytes],
+        data.suggestedName || `imported_${Date.now()}.jpg`,
+        {type: data.mimeType},
+      );
+
+      setUploadProgressMsg('已擷取圖片，正在上傳至 Google Drive 並設定公開檢視...');
+      const uploaded = await uploadImageToGoogleDrive(imageFile, accessToken);
+      setImgUrl(uploaded.directImageUrl);
+      setImgResolvedUrl(uploaded.directImageUrl);
+      setImgResolvedRefPolicy('no-referrer');
+      setImgPreviewStatus('ok');
+      setResolveTransferSuccessMsg(
+        '已自動擷取圖片並轉存至您的 Google Drive（公開檢視），預覽確認無誤後即可點擊「插入圖片」！',
+      );
+    } catch (err: unknown) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : '自動擷取圖片失敗，請改用本機圖片上傳。',
+      );
+    } finally {
+      setIsResolvingExternalUrl(false);
+      setUploadProgressMsg(null);
+    }
+  };
+
   const handleInsertImageUrl = () => {
-    if (!imgUrl.trim()) return;
-    const finalUrl = normalizeDriveImageUrl(imgUrl.trim());
+    const cleaned = cleanRawImageUrlInput(imgUrl);
+    if (!cleaned || nonDirectImageReason) return;
+
+    const finalUrl = imgResolvedUrl || normalizeDriveImageUrl(cleaned);
+    const finalRefPolicy = imgResolvedUrl ? imgResolvedRefPolicy : 'no-referrer';
     const alt = imgAlt.trim() || '文章插圖';
 
+    setModalType(null);
+    setImgUrl('');
+    setImgAlt('');
+    setResolveTransferSuccessMsg(null);
+
     if (viewMode === 'visual') {
-      insertHtmlIntoVisualEditor(
-        `<p><img src="${finalUrl.replace(/"/g, '&quot;')}" alt="${alt.replace(/"/g, '&quot;')}" referrerpolicy="no-referrer"></p><p><br></p>`,
-      );
+      insertImageNodeIntoVisualEditor(finalUrl, alt, finalRefPolicy);
     } else {
       insertMarkdownText('', `\n![${alt}](${finalUrl})\n`, '');
     }
@@ -574,10 +799,6 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     if (setAsCoverToo && onSetCoverImage) {
       onSetCoverImage(finalUrl);
     }
-
-    setModalType(null);
-    setImgUrl('');
-    setImgAlt('');
   };
 
   const handleInsertLink = () => {
@@ -980,6 +1201,14 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
               }}
               onKeyUp={saveVisualSelection}
               onMouseUp={saveVisualSelection}
+              onErrorCapture={(e) => {
+                const target = e.target;
+                if (target instanceof HTMLImageElement) {
+                  handleJournalImageError(target, () => {
+                    syncFromVisualEditor();
+                  });
+                }
+              }}
               onPaste={(e) => {
                 const files = e.clipboardData?.files;
                 if (files && files.length > 0 && files[0].type.startsWith('image/')) {
@@ -993,6 +1222,12 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
                   const doc = new DOMParser().parseFromString(htmlData, 'text/html');
                   doc.querySelectorAll('script, style, meta, link').forEach((n) => n.remove());
                   doc.querySelectorAll('[style]').forEach((n) => n.removeAttribute('style'));
+                  doc.querySelectorAll('img').forEach((img) => {
+                    const src = img.getAttribute('src') || '';
+                    const normalized = normalizeDriveImageUrl(src);
+                    if (normalized) img.setAttribute('src', normalized);
+                    img.setAttribute('referrerpolicy', 'no-referrer');
+                  });
                   document.execCommand('insertHTML', false, doc.body.innerHTML);
                   syncFromVisualEditor();
                 }
@@ -1025,6 +1260,12 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
           >
             <article
               className="journal-prose max-w-2xl mx-auto w-full text-stone-800"
+              onErrorCapture={(e) => {
+                const target = e.target;
+                if (target instanceof HTMLImageElement) {
+                  handleJournalImageError(target);
+                }
+              }}
               dangerouslySetInnerHTML={{__html: previewHtml}}
             />
           </div>
@@ -1126,7 +1367,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
           onClick={() => setModalType(null)}
         >
           <div
-            className="bg-white border border-stone-200 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4"
+            className="bg-white border border-stone-200 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
@@ -1153,8 +1394,14 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
 
             {uploadProgressMsg && (
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-center gap-2">
-                <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0" />
                 <span>{uploadProgressMsg}</span>
+              </div>
+            )}
+
+            {resolveTransferSuccessMsg && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 leading-relaxed">
+                {resolveTransferSuccessMsg}
               </div>
             )}
 
@@ -1162,10 +1409,10 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl space-y-2.5">
                 <div className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5 text-[#1E3A8A]" />
-                  <span>上傳電腦圖片至 Google Drive</span>
+                  <span>上傳裝置圖片至 Google Drive</span>
                 </div>
                 <p className="text-[11px] text-stone-500 leading-relaxed">
-                  上傳後將自動設定公開檢視並插入文章段落中。
+                  上傳後將自動設定公開檢視並插入文章段落中（手機、電腦皆適用）。
                 </p>
                 <input
                   type="file"
@@ -1180,9 +1427,9 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
                 />
                 <button
                   type="button"
-                  disabled={isUploadingDrive}
+                  disabled={isUploadingDrive || isResolvingExternalUrl}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full py-2 px-3 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-800 hover:bg-stone-50 inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2 px-3 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>
@@ -1193,12 +1440,16 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
 
               <div className="space-y-2 pt-1 border-t border-stone-100">
                 <span className="text-xs font-semibold text-stone-700 block">
-                  或貼上圖片網址
+                  或貼上圖片網址（支援圖片直連、Drive 分享連結、公開相簿／網頁）
                 </span>
                 <input
                   type="url"
                   value={imgUrl}
-                  onChange={(e) => setImgUrl(e.target.value)}
+                  onChange={(e) => {
+                    setImgUrl(e.target.value);
+                    setUploadError(null);
+                    setResolveTransferSuccessMsg(null);
+                  }}
                   placeholder="https://..."
                   className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                 />
@@ -1209,6 +1460,94 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
                   placeholder="圖片說明文字（選填）"
                   className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                 />
+
+                {imgUrl.trim() && (
+                  <div className="rounded-lg border border-stone-200 bg-[#FAF8F5] p-2.5 space-y-2">
+                    {nonDirectImageReason ? (
+                      <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2 leading-relaxed">
+                        {nonDirectImageReason}
+                      </div>
+                    ) : (
+                      <>
+                        {activePreviewCandidate && (
+                          <div className="relative flex items-center justify-center bg-white border border-stone-200 rounded-md overflow-hidden min-h-[88px] max-h-40 p-1.5">
+                            <img
+                              key={`${activePreviewCandidate.url}::${activePreviewCandidate.referrerPolicy}`}
+                              src={activePreviewCandidate.url}
+                              alt={imgAlt.trim() || '圖片網址預覽'}
+                              referrerPolicy={
+                                activePreviewCandidate.referrerPolicy || undefined
+                              }
+                              onLoad={() => {
+                                setImgPreviewStatus('ok');
+                                setImgResolvedUrl(activePreviewCandidate.url);
+                                setImgResolvedRefPolicy(
+                                  activePreviewCandidate.referrerPolicy,
+                                );
+                              }}
+                              onError={() => {
+                                if (
+                                  imgPreviewCandidateIdx + 1 <
+                                  imageCandidates.length
+                                ) {
+                                  setImgPreviewCandidateIdx(
+                                    imgPreviewCandidateIdx + 1,
+                                  );
+                                } else {
+                                  setImgPreviewStatus('error');
+                                  setImgResolvedUrl('');
+                                }
+                              }}
+                              className={`max-h-36 w-auto max-w-full object-contain ${
+                                imgPreviewStatus === 'ok'
+                                  ? 'opacity-100'
+                                  : 'opacity-0 absolute'
+                              }`}
+                            />
+                            {imgPreviewStatus === 'loading' && (
+                              <span className="text-[11px] text-stone-500">
+                                正在驗證圖片網址並自動測試相容路徑...
+                              </span>
+                            )}
+                            {imgPreviewStatus === 'error' && (
+                              <span className="text-[11px] text-rose-700 text-center px-2 leading-relaxed">
+                                {extractGoogleDriveFileId(imgUrl)
+                                  ? '瀏覽器無法直接讀取此 Google 雲端硬碟圖檔（常見原因為權限未開放「知道連結的任何人均可檢視」或瀏覽器阻擋跨站讀取）。'
+                                  : '瀏覽器無法直接載入此網址（可能受網站防盜連、http 混合內容封鎖，或此網址為包含圖片的網頁）。'}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {imgPreviewStatus === 'ok' && (
+                          <div className="text-[11px] text-emerald-800 font-medium">
+                            圖片預覽成功，點擊「插入圖片」即可顯示於文章中
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {canAttemptServerTransfer && (
+                      <div className="pt-1 space-y-1.5">
+                        {isStaticGithubPages ? (
+                          <div className="text-[11px] text-stone-600 bg-white border border-stone-200 rounded-md px-2.5 py-2 leading-relaxed">
+                            您目前位於 GitHub 靜態展示網址（github.io），無法使用伺服器自動跨站轉存；請改按上方「選擇本機圖片上傳」，或於主站編輯器中使用自動轉存功能。
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isResolvingExternalUrl || isUploadingDrive}
+                            onClick={() => void handleResolveAndTransferImageUrl()}
+                            className="w-full py-2 px-3 bg-[#1E3A8A] text-white text-xs font-medium rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors inline-flex items-center justify-center gap-1.5"
+                          >
+                            {isResolvingExternalUrl
+                              ? '正在擷取並轉存至 Google Drive...'
+                              : '自動擷取網址圖片並轉存 Drive'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {onSetCoverImage && (
@@ -1235,7 +1574,11 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
               <button
                 type="button"
                 onClick={handleInsertImageUrl}
-                disabled={!imgUrl.trim()}
+                disabled={
+                  !imgUrl.trim() ||
+                  Boolean(nonDirectImageReason) ||
+                  isResolvingExternalUrl
+                }
                 className="px-4 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors"
               >
                 插入圖片
