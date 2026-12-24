@@ -97,6 +97,7 @@ interface DomainCommunityModalProps {
   ) => Promise<DriveUploadResult>;
   onQuickPublishPost?: (post: JournalPost) => Promise<void>;
   onOpenEditor: () => void;
+  customCategories?: string[];
   disableEscapeClose?: boolean;
 }
 
@@ -122,6 +123,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   spreadsheetId,
   posts,
   availableCategories,
+  customCategories,
   selectedCategory,
   onSelectCategory,
   selectedYear,
@@ -274,12 +276,15 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   );
 
   const quickCategoryOptions = useMemo(() => {
+    if (customCategories !== undefined) {
+      return customCategories;
+    }
     const set = new Set<string>(CATEGORY_OPTIONS);
     availableCategories.forEach((c) => {
       if (c && c !== '全部分類') set.add(c);
     });
     return Array.from(set);
-  }, [availableCategories]);
+  }, [customCategories, availableCategories]);
 
   const handleOpenQuickPdfModal = useCallback(() => {
     if (!canEdit) return;

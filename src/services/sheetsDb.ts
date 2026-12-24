@@ -943,6 +943,34 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
     } else if (rawKey === 'footerextranote' || rawKey === '頁尾補充' || rawKey === '頁尾備註') {
       parsed.footerExtraNote = sanitizeRichInlineHtml(rawVal, true).slice(0, 6000);
       hasAny = true;
+    } else if (
+      rawKey === 'customcategories' ||
+      rawKey === '自訂分類' ||
+      rawKey === '文章分類'
+    ) {
+      let list: string[] | null = null;
+      if (rawVal.startsWith('[')) {
+        try {
+          const decoded = JSON.parse(rawVal);
+          if (Array.isArray(decoded)) {
+            list = decoded
+              .map((item) => String(item ?? '').trim().slice(0, 40))
+              .filter(Boolean);
+          }
+        } catch {
+          list = null;
+        }
+      }
+      if (list === null) {
+        list = rawVal
+          ? rawVal
+              .split(/[,，、\n]+/)
+              .map((item) => item.trim().slice(0, 40))
+              .filter(Boolean)
+          : [];
+      }
+      parsed.customCategories = Array.from(new Set(list)).slice(0, 30);
+      hasAny = true;
     }
   }
 
@@ -1122,6 +1150,22 @@ export async function saveSiteSettingsToSheet(
       : []),
     ...(settings.footerExtraNote !== undefined
       ? [['footerExtraNote', sanitizeRichInlineHtml(settings.footerExtraNote, true).slice(0, 6000)]]
+      : []),
+    ...(settings.customCategories !== undefined
+      ? [
+          [
+            'customCategories',
+            JSON.stringify(
+              Array.from(
+                new Set(
+                  settings.customCategories
+                    .map((c) => String(c).trim().slice(0, 40))
+                    .filter(Boolean),
+                ),
+              ).slice(0, 30),
+            ),
+          ],
+        ]
       : []),
   ];
 

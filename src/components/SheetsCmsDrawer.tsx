@@ -430,12 +430,16 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
   }, [isOpen, disableEscapeClose, onClose]);
 
   const availableEditorCategories = React.useMemo(() => {
-    const set = new Set<string>(CATEGORY_OPTIONS);
+    const base =
+      siteSettings.customCategories !== undefined
+        ? siteSettings.customCategories
+        : CATEGORY_OPTIONS;
+    const set = new Set<string>(base);
     posts.forEach((p) => {
       parseCategories(p.category).forEach((cat) => set.add(cat));
     });
     return Array.from(set);
-  }, [posts]);
+  }, [siteSettings.customCategories, posts]);
 
   if (!isOpen) return null;
 

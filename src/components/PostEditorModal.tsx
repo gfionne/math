@@ -6,11 +6,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Edit3,
   ExternalLink,
   Globe,
   Image as ImageIcon,
   Loader2,
   Mic,
+  Plus,
+  RotateCcw,
   Save,
   Trash2,
   Upload,
@@ -65,16 +68,23 @@ interface PostEditorModalProps {
     summary: string;
     contentMarkdown: string;
   } | null;
+  customCategories?: string[];
+  onSaveCustomCategories?: (
+    nextCategories: string[],
+  ) => Promise<{success: boolean; message?: string} | void> | void;
   disableEscapeClose?: boolean;
 }
 
-function createEmptyPost(defaultAuthor = '黃佩詩 老師'): JournalPost {
+function createEmptyPost(
+  defaultAuthor = '黃佩詩 老師',
+  defaultCategory = '領域會議',
+): JournalPost {
   return {
     slug: '',
     title: '',
     summary: '',
     content: '',
-    category: '領域會議',
+    category: defaultCategory,
     academicYear: '113 學年度',
     publishedAt: new Date().toISOString().slice(0, 10),
     author: defaultAuthor,
@@ -104,17 +114,36 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
   onPreviewEbook,
   onOpenAudioOrganizer,
   externalAudioDraft = null,
+  customCategories,
+  onSaveCustomCategories,
   disableEscapeClose = false,
 }) => {
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
   const lastAudioPatchNonceRef = useRef<number>(0);
 
+  const defaultNewCategory =
+    customCategories !== undefined
+      ? customCategories[0] || ''
+      : CATEGORY_OPTIONS[1] || CATEGORY_OPTIONS[0] || '領域會議';
+  const defaultNewCategoryRef = useRef(defaultNewCategory);
+  defaultNewCategoryRef.current = defaultNewCategory;
+
   const [formState, setFormState] = useState<JournalPost>(() =>
-    createEmptyPost(defaultAuthorName),
+    createEmptyPost(defaultAuthorName, defaultNewCategory),
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
+
+  // Inline category preset editor states
+  const [isManagingCategories, setIsManagingCategories] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [editingCatIndex, setEditingCatIndex] = useState<number | null>(null);
+  const [editingCatValue, setEditingCatValue] = useState('');
+  const [isSavingCategories, setIsSavingCategories] = useState(false);
+  const [categoryFeedbackMsg, setCategoryFeedbackMsg] = useState<string | null>(
+    null,
+  );
 
   // Cover upload state
   const [isUploadingCover, setIsUploadingCover] = useState(false);
@@ -130,17 +159,18 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const fallbackCat = defaultNewCategoryRef.current;
     if (initialPost) {
       const normalizedCover = initialPost.coverImageUrl
         ? normalizeDriveImageUrl(initialPost.coverImageUrl)
         : '';
       setFormState({
-        ...createEmptyPost(defaultAuthorName),
+        ...createEmptyPost(defaultAuthorName, fallbackCat),
         ...initialPost,
         coverImageUrl: normalizedCover,
       });
     } else {
-      setFormState(createEmptyPost(defaultAuthorName));
+      setFormState(createEmptyPost(defaultAuthorName, fallbackCat));
     }
     setFormError(null);
     setCoverUploadMsg(null);
@@ -149,6 +179,11 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
     setAttachmentMsg(null);
     setAttachmentError(null);
     setShowAdvancedFields(false);
+    setIsManagingCategories(false);
+    setNewCategoryInput('');
+    setEditingCatIndex(null);
+    setEditingCatValue('');
+    setCategoryFeedbackMsg(null);
   }, [isOpen, initialPost, defaultAuthorName]);
 
   useEffect(() => {
@@ -188,12 +223,15 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
   }, [isOpen, disableEscapeClose, onClose]);
 
   const availableCategories = useMemo(() => {
+    if (customCategories !== undefined) {
+      return customCategories;
+    }
     const set = new Set<string>(CATEGORY_OPTIONS);
     posts.forEach((p) => {
       parseCategories(p.category).forEach((c) => set.add(c));
     });
     return Array.from(set);
-  }, [posts]);
+  }, [customCategories, posts]);
 
   const selectedCategories = useMemo(
     () => parseCategories(formState.category),
@@ -217,6 +255,79 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
       ...prev,
       category: formatCategories(next),
     }));
+  };
+
+  const persistCategoryPresets = async (
+    rawList: string[],
+    feedbackLabel: string,
+  ) => {
+    if (!onSaveCustomCategories) return;
+    const normalized = Array.from(
+      new Set(rawList.map((c) => c.trim().slice(0, 40)).filter(Boolean)),
+    ).slice(0, 30);
+    setIsSavingCategories(true);
+    setCategoryFeedbackMsg(null);
+    try {
+      const res = await onSaveCustomCategories(normalized);
+      if (res && typeof res === 'object' && res.success === false) {
+        setCategoryFeedbackMsg(res.message || '儲存分類選項失敗');
+      } else {
+        setCategoryFeedbackMsg(feedbackLabel);
+      }
+    } catch (err: any) {
+      setCategoryFeedbackMsg(err?.message || '儲存分類選項失敗');
+    } finally {
+      setIsSavingCategories(false);
+    }
+  };
+
+  const handleAddCategoryPreset = async () => {
+    const additions = parseCategories(newCategoryInput)
+      .map((c) => c.trim().slice(0, 40))
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    const nextList = Array.from(new Set([...availableCategories, ...additions]));
+    setNewCategoryInput('');
+    await persistCategoryPresets(nextList, `已新增「${additions.join('、')}」`);
+  };
+
+  const handleCommitRenameCategory = async (idx: number) => {
+    const oldName = availableCategories[idx];
+    const nextName = editingCatValue.trim().slice(0, 40);
+    setEditingCatIndex(null);
+    setEditingCatValue('');
+    if (!oldName || !nextName || nextName === oldName) return;
+
+    const nextList = availableCategories.map((item, i) =>
+      i === idx ? nextName : item,
+    );
+    const currentSelected = parseCategories(formState.category);
+    if (currentSelected.includes(oldName)) {
+      const updatedSelected = Array.from(
+        new Set(
+          currentSelected.map((c) => (c === oldName ? nextName : c)),
+        ),
+      );
+      setFormState((prev) => ({
+        ...prev,
+        category: formatCategories(updatedSelected),
+      }));
+    }
+    await persistCategoryPresets(nextList, `已更名為「${nextName}」`);
+  };
+
+  const handleDeleteCategoryPreset = async (targetCat: string) => {
+    const nextList = availableCategories.filter((c) => c !== targetCat);
+    await persistCategoryPresets(nextList, `已移除「${targetCat}」`);
+  };
+
+  const handleResetDefaultCategories = async () => {
+    setEditingCatIndex(null);
+    setEditingCatValue('');
+    await persistCategoryPresets(
+      [...CATEGORY_OPTIONS],
+      '已恢復系統預設分類選項',
+    );
   };
 
   const handleUploadCoverToDrive = async (file: File) => {
@@ -518,35 +629,213 @@ export const PostEditorModal: React.FC<PostEditorModalProps> = ({
                 </h3>
 
                 <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1.5">
-                    主題分類（可複選）
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {availableCategories.map((cat) => {
-                      const active = selectedCategories.includes(cat);
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => toggleCategory(cat)}
-                          className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                            active
-                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                              : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-300'
-                          }`}
-                        >
-                          {active ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Check className="w-3 h-3" />
-                              {cat}
-                            </span>
-                          ) : (
-                            `+ ${cat}`
-                          )}
-                        </button>
-                      );
-                    })}
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-medium text-stone-700">
+                      主題分類（可複選）
+                    </label>
+                    {onSaveCustomCategories && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsManagingCategories((v) => !v);
+                          setEditingCatIndex(null);
+                          setEditingCatValue('');
+                          setCategoryFeedbackMsg(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        {isManagingCategories ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>完成</span>
+                          </>
+                        ) : (
+                          <>
+                            <Edit3 className="w-3 h-3" />
+                            <span>編輯選項</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
+
+                  {isManagingCategories ? (
+                    <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 space-y-2.5 mb-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={newCategoryInput}
+                          onChange={(e) => setNewCategoryInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleAddCategoryPreset();
+                            }
+                          }}
+                          placeholder="輸入新分類名稱..."
+                          maxLength={40}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            isSavingCategories || !newCategoryInput.trim()
+                          }
+                          onClick={() => void handleAddCategoryPreset()}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-45 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>新增</span>
+                        </button>
+                      </div>
+
+                      {availableCategories.length > 0 ? (
+                        <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                          {availableCategories.map((cat, idx) => {
+                            const isEditingRow = editingCatIndex === idx;
+                            return (
+                              <div
+                                key={`${idx}-${cat}`}
+                                className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg"
+                              >
+                                {isEditingRow ? (
+                                  <>
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={editingCatValue}
+                                      onChange={(e) =>
+                                        setEditingCatValue(e.target.value)
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          void handleCommitRenameCategory(idx);
+                                        } else if (e.key === 'Escape') {
+                                          e.stopPropagation();
+                                          setEditingCatIndex(null);
+                                        }
+                                      }}
+                                      maxLength={40}
+                                      className="flex-1 min-w-0 px-2 py-1 text-xs border border-[#1E3A8A] rounded focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleCommitRenameCategory(idx)
+                                      }
+                                      className="px-2 py-1 rounded bg-[#1E3A8A] text-white text-[11px] font-semibold shrink-0"
+                                    >
+                                      套用
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingCatIndex(null)}
+                                      className="p-1 text-stone-400 hover:text-stone-700 shrink-0"
+                                      aria-label="取消改名"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="text-xs font-medium text-stone-800 truncate">
+                                      {cat}
+                                    </span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        disabled={isSavingCategories}
+                                        onClick={() => {
+                                          setEditingCatIndex(idx);
+                                          setEditingCatValue(cat);
+                                        }}
+                                        title="重新命名"
+                                        className="p-1 text-stone-500 hover:text-[#1E3A8A] rounded"
+                                        aria-label={`重新命名 ${cat}`}
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isSavingCategories}
+                                        onClick={() =>
+                                          void handleDeleteCategoryPreset(cat)
+                                        }
+                                        title="移除此分類選項"
+                                        className="p-1 text-stone-400 hover:text-rose-600 rounded"
+                                        aria-label={`移除 ${cat}`}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-stone-500 py-2 text-center">
+                          目前無快速分類選項，可直接於上方新增
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80 text-[11px]">
+                        <button
+                          type="button"
+                          disabled={isSavingCategories}
+                          onClick={() => void handleResetDefaultCategories()}
+                          className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 font-medium"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>恢復系統預設</span>
+                        </button>
+                        {isSavingCategories ? (
+                          <span className="inline-flex items-center gap-1 text-[#1E3A8A]">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>同步中...</span>
+                          </span>
+                        ) : (
+                          categoryFeedbackMsg && (
+                            <span className="text-emerald-700 font-medium truncate">
+                              {categoryFeedbackMsg}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    availableCategories.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {availableCategories.map((cat) => {
+                          const active = selectedCategories.includes(cat);
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => toggleCategory(cat)}
+                              className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                                active
+                                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                  : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-300'
+                              }`}
+                            >
+                              {active ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <Check className="w-3 h-3" />
+                                  {cat}
+                                </span>
+                              ) : (
+                                `+ ${cat}`
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )
+                  )}
+
                   <input
                     type="text"
                     value={formState.category}

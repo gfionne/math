@@ -76,6 +76,10 @@
           "type": "array",
           "description": "Optional bounded list of journal categories restricted to verified signed-in Google teachers/members and admins."
         },
+        "customCategories": {
+          "type": "array",
+          "description": "Optional bounded custom quick-select category presets configured by the site owner or admin."
+        },
         "lockedNavOptions": {
           "type": "array",
           "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins (including 'meeting-checkin' and 'domain-community' which restricts main-site 領域社群 to @hmes.tp.edu.tw Ximen teachers)."
@@ -877,6 +881,10 @@
         "lockedCategories": {
           "type": "array",
           "description": "Optional bounded list of categories restricted to school members."
+        },
+        "customCategories": {
+          "type": "array",
+          "description": "Optional bounded custom quick-select category presets configured by the teacher site owner."
         },
         "lockedNavOptions": {
           "type": "array",

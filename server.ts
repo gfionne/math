@@ -2675,6 +2675,17 @@ async function startServer() {
           40,
           80,
         ),
+        ...(Array.isArray(parsed.customCategories) ||
+        Array.isArray(existing.customCategories)
+          ? {
+              customCategories: normalizeStringArray(
+                parsed.customCategories,
+                existing.customCategories,
+                30,
+                40,
+              ),
+            }
+          : {}),
         lockedNavOptions: normalizeStringArray(
           parsed.lockedNavOptions,
           existing.lockedNavOptions,

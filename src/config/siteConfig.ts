@@ -337,6 +337,7 @@ const rawConfig = siteConfig as Partial<{
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories: string[];
+  customCategories: string[];
   lockedNavOptions: string[];
   footerTitle?: string;
   footerTitleColor?: string;
@@ -378,6 +379,17 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   lockedCategories: Array.isArray(rawConfig.lockedCategories)
     ? rawConfig.lockedCategories
     : DEFAULT_SITE_SETTINGS.lockedCategories,
+  ...(Array.isArray(rawConfig.customCategories)
+    ? {
+        customCategories: Array.from(
+          new Set(
+            rawConfig.customCategories
+              .map((c) => String(c).trim().slice(0, 40))
+              .filter(Boolean),
+          ),
+        ).slice(0, 30),
+      }
+    : {}),
   lockedNavOptions: Array.isArray(rawConfig.lockedNavOptions)
     ? rawConfig.lockedNavOptions
     : DEFAULT_SITE_SETTINGS.lockedNavOptions,
@@ -414,6 +426,7 @@ export interface SaveSiteConfigPayload {
   autoDynamicTitle?: boolean;
   autoTitleFromSheet?: boolean;
   lockedCategories?: string[];
+  customCategories?: string[];
   lockedNavOptions?: string[];
   footerTitle?: string;
   footerTitleColor?: string;
@@ -461,6 +474,19 @@ export async function saveSiteConfig(
       payload.autoTitleFromSheet ?? INITIAL_SITE_SETTINGS.autoTitleFromSheet,
     lockedCategories:
       payload.lockedCategories ?? INITIAL_SITE_SETTINGS.lockedCategories ?? [],
+    ...(payload.customCategories !== undefined
+      ? {
+          customCategories: Array.from(
+            new Set(
+              payload.customCategories
+                .map((c) => String(c).trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30),
+        }
+      : INITIAL_SITE_SETTINGS.customCategories !== undefined
+        ? {customCategories: INITIAL_SITE_SETTINGS.customCategories}
+        : {}),
     lockedNavOptions:
       payload.lockedNavOptions ?? INITIAL_SITE_SETTINGS.lockedNavOptions ?? [],
     ...(payload.footerTitle !== undefined

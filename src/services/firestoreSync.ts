@@ -215,6 +215,17 @@ export function subscribeSharedSiteConfig(
             .slice(0, 20)
         : undefined;
 
+      const customCats = Array.isArray(d.customCategories)
+        ? Array.from(
+            new Set(
+              d.customCategories
+                .filter((c): c is string => typeof c === 'string')
+                .map((c) => c.trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30)
+        : undefined;
+
       const lockedNavs = Array.isArray(d.lockedNavOptions)
         ? d.lockedNavOptions
             .filter((n): n is string => typeof n === 'string')
@@ -255,6 +266,7 @@ export function subscribeSharedSiteConfig(
         autoTitleFromSheet: Boolean(d.autoTitleFromSheet ?? true),
         ...(hiddenIds !== undefined ? {hiddenOfficialAssetIds: hiddenIds} : {}),
         ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
+        ...(customCats !== undefined ? {customCategories: customCats} : {}),
         ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
         ...(rawSigTarget ? {signatureStorageTarget: rawSigTarget} : {}),
         ...(typeof d.signatureSheetId === 'string'
@@ -343,6 +355,16 @@ export async function saveSharedSiteConfig(
       ).slice(0, 20)
     : undefined;
 
+  const sanitizedCustomCategories = Array.isArray(config.customCategories)
+    ? Array.from(
+        new Set(
+          config.customCategories
+            .map((c) => String(c).trim().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 30)
+    : undefined;
+
   const sanitizedLockedNavOptions = Array.isArray(config.lockedNavOptions)
     ? Array.from(
         new Set(
@@ -379,6 +401,9 @@ export async function saveSharedSiteConfig(
   }
   if (sanitizedLockedCategories !== undefined) {
     payload.lockedCategories = sanitizedLockedCategories;
+  }
+  if (sanitizedCustomCategories !== undefined) {
+    payload.customCategories = sanitizedCustomCategories;
   }
   if (sanitizedLockedNavOptions !== undefined) {
     payload.lockedNavOptions = sanitizedLockedNavOptions;

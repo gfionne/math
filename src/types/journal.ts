@@ -79,6 +79,7 @@ export interface SiteSettings {
   autoDynamicTitle: boolean;
   autoTitleFromSheet: boolean;
   lockedCategories?: string[];
+  customCategories?: string[];
   lockedNavOptions?: string[];
   signatureStorageTarget?: SignatureStorageTarget;
   signatureSheetId?: string;

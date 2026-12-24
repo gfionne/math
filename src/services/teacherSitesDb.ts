@@ -242,6 +242,16 @@ function mapDocToTeacherSiteConfig(
         .filter(Boolean)
         .slice(0, 20)
     : undefined;
+  const customCats = Array.isArray(d.customCategories)
+    ? Array.from(
+        new Set(
+          d.customCategories
+            .filter((c): c is string => typeof c === 'string')
+            .map((c) => c.trim().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 30)
+    : undefined;
   const lockedNavs = Array.isArray(d.lockedNavOptions)
     ? d.lockedNavOptions
         .filter((n): n is string => typeof n === 'string')
@@ -275,6 +285,7 @@ function mapDocToTeacherSiteConfig(
     autoTitleFromSheet: Boolean(d.autoTitleFromSheet ?? false),
     enabledChannels: sanitizeEnabledChannels(d.enabledChannels),
     ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
+    ...(customCats !== undefined ? {customCategories: customCats} : {}),
     ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
     ...(d.signatureStorageTarget === 'drive' ||
     d.signatureStorageTarget === 'sheet'
@@ -981,6 +992,17 @@ export async function saveTeacherSiteConfig(
     autoTitleFromSheet: Boolean(config.autoTitleFromSheet),
     enabledChannels: sanitizeEnabledChannels(config.enabledChannels),
     lockedCategories: sanitizedLockedCategories,
+    ...(Array.isArray(config.customCategories)
+      ? {
+          customCategories: Array.from(
+            new Set(
+              config.customCategories
+                .map((c) => String(c).trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30),
+        }
+      : {}),
     lockedNavOptions: sanitizedLockedNavOptions,
     updatedAt: serverTimestamp(),
     updatedByUid: uid,

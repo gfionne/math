@@ -107,6 +107,7 @@ service cloud.firestore {
         'siteTemplate',
         'hiddenOfficialAssetIds',
         'lockedCategories',
+        'customCategories',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -154,6 +155,15 @@ service cloud.firestore {
           data.lockedCategories[0] is string &&
           data.lockedCategories[0].size() >= 1 &&
           data.lockedCategories[0].size() <= 60
+        ))
+      )) &&
+      (!('customCategories' in data) || (
+        data.customCategories is list &&
+        data.customCategories.size() <= 30 &&
+        (data.customCategories.size() == 0 || (
+          data.customCategories[0] is string &&
+          data.customCategories[0].size() >= 1 &&
+          data.customCategories[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -303,6 +313,7 @@ service cloud.firestore {
         'autoTitleFromSheet',
         'enabledChannels',
         'lockedCategories',
+        'customCategories',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -346,6 +357,15 @@ service cloud.firestore {
           data.lockedCategories[0] is string &&
           data.lockedCategories[0].size() >= 1 &&
           data.lockedCategories[0].size() <= 60
+        ))
+      )) &&
+      (!('customCategories' in data) || (
+        data.customCategories is list &&
+        data.customCategories.size() <= 30 &&
+        (data.customCategories.size() == 0 || (
+          data.customCategories[0] is string &&
+          data.customCategories[0].size() >= 1 &&
+          data.customCategories[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -874,6 +894,7 @@ service cloud.firestore {
           'updatedByUid',
           'hiddenOfficialAssetIds',
           'lockedCategories',
+          'customCategories',
           'lockedNavOptions',
           'signatureStorageTarget',
           'signatureSheetId',
@@ -1425,6 +1446,7 @@ service cloud.firestore {
               'autoTitleFromSheet',
               'enabledChannels',
               'lockedCategories',
+              'customCategories',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',
@@ -1457,6 +1479,7 @@ service cloud.firestore {
               'autoTitleFromSheet',
               'enabledChannels',
               'lockedCategories',
+              'customCategories',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',

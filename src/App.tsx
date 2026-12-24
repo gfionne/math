@@ -1002,6 +1002,9 @@ function MainKnowledgeBaseApp() {
       autoDynamicTitle: activeTeacherSite.autoDynamicTitle,
       autoTitleFromSheet: activeTeacherSite.autoTitleFromSheet,
       lockedCategories: activeTeacherSite.lockedCategories ?? [],
+      ...(activeTeacherSite.customCategories !== undefined
+        ? {customCategories: activeTeacherSite.customCategories}
+        : {}),
       lockedNavOptions: [],
       signatureStorageTarget: activeTeacherSite.signatureStorageTarget,
       signatureSheetId: activeTeacherSite.signatureSheetId,
@@ -2479,6 +2482,9 @@ function MainKnowledgeBaseApp() {
           autoDynamicTitle: cloudCfg.autoDynamicTitle,
           autoTitleFromSheet: cloudCfg.autoTitleFromSheet,
           lockedCategories: cloudCfg.lockedCategories ?? [],
+          ...(cloudCfg.customCategories !== undefined
+            ? {customCategories: cloudCfg.customCategories}
+            : {}),
           lockedNavOptions: cloudCfg.lockedNavOptions
             ? Array.from(
                 new Set([...cloudCfg.lockedNavOptions, 'domain-community']),
@@ -3948,6 +3954,9 @@ function MainKnowledgeBaseApp() {
           autoDynamicTitle: mergedSettings.autoDynamicTitle,
           autoTitleFromSheet: mergedSettings.autoTitleFromSheet,
           lockedCategories: mergedSettings.lockedCategories ?? [],
+          ...(mergedSettings.customCategories !== undefined
+            ? {customCategories: mergedSettings.customCategories}
+            : {}),
           signatureStorageTarget: mergedSettings.signatureStorageTarget,
           signatureSheetId: mergedSettings.signatureSheetId,
           signatureSheetTabName: mergedSettings.signatureSheetTabName,
@@ -4175,6 +4184,9 @@ function MainKnowledgeBaseApp() {
               autoDynamicTitle: nextSettings.autoDynamicTitle,
               autoTitleFromSheet: nextSettings.autoTitleFromSheet,
               lockedCategories: nextSettings.lockedCategories ?? [],
+              ...(nextSettings.customCategories !== undefined
+                ? {customCategories: nextSettings.customCategories}
+                : {}),
               footerTitle: nextSettings.footerTitle,
               footerTitleColor: nextSettings.footerTitleColor,
               footerCopyright: nextSettings.footerCopyright,
@@ -7623,6 +7635,13 @@ function MainKnowledgeBaseApp() {
               isTeacherAdmin ? () => openAudioOrganizer('post') : undefined
             }
             externalAudioDraft={externalAudioDraft}
+            customCategories={siteSettings.customCategories}
+            onSaveCustomCategories={(nextCategories) =>
+              handleSaveSiteSettings({
+                ...siteSettings,
+                customCategories: nextCategories,
+              })
+            }
             disableEscapeClose={
               Boolean(viewingPostEbook) ||
               Boolean(confirmState?.isOpen) ||
@@ -8162,6 +8181,7 @@ function MainKnowledgeBaseApp() {
             filteredPosts={filteredPosts}
             topicGroups={topicGroups}
             availableCategories={availableCategories}
+            customCategories={siteSettings.customCategories}
             categoryCounts={categoryCounts}
             selectedCategory={selectedCategory}
             onSelectCategory={setSelectedCategory}
