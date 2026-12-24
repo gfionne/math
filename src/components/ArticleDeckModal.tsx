@@ -44,9 +44,16 @@ interface ArticleDeckModalProps {
 }
 
 const STYLE_OPTIONS: Array<{id: AudienceStyle; label: string; hint: string}> = [
-  {id: 'teaching', label: '公開授課分享', hint: '單元脈絡、課堂流程與評量總結'},
-  {id: 'co-prep', label: '領域共備精華', hint: '教材分析、迷思概念與教學設計'},
-  {id: 'executive', label: '精簡摘要報告', hint: '5～6 頁高效率核心重點總覽'},
+  {
+    id: 'teaching',
+    label: '現場投影模式',
+    hint: '大字精簡版：每頁最多 3 條短重點，適合教室大螢幕遠距閱讀',
+  },
+  {
+    id: 'co-prep',
+    label: '共備說課模式',
+    hint: '詳細手冊版：保留完整教學脈絡、學生迷思與關鍵提問',
+  },
 ];
 
 export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
@@ -65,7 +72,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showNotes, setShowNotes] = useState(true);
+  const [showNotes, setShowNotes] = useState(false);
   const [showCornerQr, setShowCornerQr] = useState(false);
   const [isEditingSlide, setIsEditingSlide] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -503,7 +510,13 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     if (!deck) return;
     setIsExportingPdf(true);
     try {
-      await exportArticleDeckPdf(deck, post, siteTitle, qrDataUrl);
+      await exportArticleDeckPdf(
+        deck,
+        post,
+        siteTitle,
+        qrDataUrl,
+        audienceStyle,
+      );
     } finally {
       setIsExportingPdf(false);
     }
@@ -515,6 +528,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     deck,
     siteTitle,
     qrDataUrl,
+    audienceStyle,
   ]);
 
   if (!post) return null;
@@ -614,9 +628,12 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     key={opt.id}
                     type="button"
                     disabled={isLoading}
-                    onClick={() => setAudienceStyle(opt.id)}
+                    onClick={() => {
+                      setAudienceStyle(opt.id);
+                      setShowNotes(opt.id === 'co-prep');
+                    }}
                     title={opt.hint}
-                    className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-3 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#FDE68A] text-[#081433] font-bold'
                         : 'text-blue-100/85 hover:text-white hover:bg-white/10'
@@ -949,10 +966,14 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               </div>
               <div className="space-y-1.5">
                 <h3 className="font-editorial text-xl font-bold text-white">
-                  AI 正在整理期刊為簡報結構
+                  {audienceStyle === 'co-prep'
+                    ? '正在整理共備說課手冊'
+                    : '正在編排現場投影大字簡報'}
                 </h3>
                 <p className="text-sm text-blue-200/85 leading-relaxed">
-                  正在分析「{post.title}」的教學脈絡、重點步驟與課堂亮點，自動編排為適合現場投影的簡報...
+                  {audienceStyle === 'co-prep'
+                    ? `正在剖析「${post.title}」的教材脈絡、學生迷思概念與關鍵提問...`
+                    : `正在提煉「${post.title}」的核心精簡短句，編排適合大螢幕閱讀的投影頁...`}
                 </p>
               </div>
             </div>
@@ -1188,24 +1209,106 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     </div>
                   </footer>
                 </section>
+              ) : audienceStyle === 'teaching' ? (
+                /* Stage Projection Content Slide: Dark high-contrast canvas, large type, max 3 concise points */
+                <section className="relative shrink-0 rounded-2xl border border-white/15 bg-[#0B193E] text-[#F8FAFC] shadow-2xl overflow-hidden sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-14">
+                  <div className="space-y-3 pb-5 border-b border-white/12">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs sm:text-sm font-bold tracking-wide text-[#FDE68A]">
+                        {currentSlide.kicker}
+                      </span>
+                      <span className="text-xs font-mono-tabular text-blue-200/75">
+                        現場投影 · {post.academicYear}
+                      </span>
+                    </div>
+                    <h2 className="font-editorial text-2xl sm:text-4xl lg:text-[40px] font-bold text-white leading-[1.24] text-balance">
+                      {currentSlide.heading}
+                    </h2>
+                  </div>
+
+                  <div className="my-auto py-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div
+                      className={
+                        showCornerQr && qrDataUrl
+                          ? 'lg:col-span-9 space-y-6'
+                          : 'lg:col-span-12 space-y-6'
+                      }
+                    >
+                      <ul className="space-y-5 sm:space-y-6">
+                        {currentSlide.bullets
+                          .filter(Boolean)
+                          .slice(0, 3)
+                          .map((bullet, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-4 text-xl sm:text-2xl lg:text-[28px] font-semibold text-white leading-[1.42]"
+                            >
+                              {currentSlide.slideType === 'steps' ? (
+                                <span className="mt-1 w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#FDE68A] text-[#081433] text-sm sm:text-base font-mono-tabular font-extrabold flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-3 w-2.5 h-2.5 rounded-full bg-[#FDE68A] shrink-0"
+                                />
+                              )}
+                              <span>{bullet}</span>
+                            </li>
+                          ))}
+                      </ul>
+
+                      {currentSlide.highlightBox && (
+                        <div className="px-5 py-3.5 rounded-xl bg-[#FDE68A]/12 border border-[#FDE68A]/35 text-base sm:text-lg font-semibold text-[#FDE68A]">
+                          {currentSlide.highlightBox}
+                        </div>
+                      )}
+                    </div>
+
+                    {showCornerQr && qrDataUrl && (
+                      <div className="hidden lg:flex lg:col-span-3 justify-end self-end">
+                        <div className="bg-white rounded-xl p-2.5 text-center shadow-lg w-36 space-y-1.5">
+                          <img
+                            src={qrDataUrl}
+                            alt="文章原文 QR Code"
+                            className="w-28 h-28 mx-auto object-contain"
+                          />
+                          <div className="text-[10px] font-bold text-[#1E3A8A]">
+                            掃碼看原文與附件
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <footer className="pt-3.5 border-t border-white/12 flex items-center justify-between gap-3 text-xs sm:text-sm text-blue-200/80">
+                    <span className="truncate">
+                      {siteTitle} · {post.title}
+                    </span>
+                    <span className="font-mono-tabular font-bold text-[#FDE68A] shrink-0">
+                      {String(activeIndex + 1).padStart(2, '0')} /{' '}
+                      {String(totalSlides).padStart(2, '0')}
+                    </span>
+                  </footer>
+                </section>
               ) : (
-                /* Content Slide Layout */
+                /* Co-Prep Handbook Content Slide: Warm editorial paper, full structure, misconceptions & key questions */
                 <section className="relative shrink-0 rounded-2xl border border-stone-200 bg-[#FBF9F5] text-stone-950 shadow-2xl overflow-hidden sm:min-h-[500px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-5 sm:p-10 lg:p-12">
-                  <div className="space-y-3 pb-4 border-b border-stone-200">
+                  <div className="space-y-2.5 pb-4 border-b border-stone-200">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs sm:text-sm font-bold tracking-wide text-[#1E3A8A]">
-                        {currentSlide.kicker}
+                        共備說課 · {currentSlide.kicker}
                       </span>
                       <span className="text-xs font-mono-tabular text-stone-500">
                         {post.academicYear} · {categoryText}
                       </span>
                     </div>
-                    <h2 className="font-editorial text-xl sm:text-3xl lg:text-[34px] font-bold text-stone-950 leading-[1.28] text-balance">
+                    <h2 className="font-editorial text-xl sm:text-3xl lg:text-[32px] font-bold text-stone-950 leading-[1.28] text-balance">
                       {currentSlide.heading}
                     </h2>
                   </div>
 
-                  <div className="my-auto py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="my-auto py-4 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     <div
                       className={
                         showCornerQr && qrDataUrl
@@ -1213,13 +1316,14 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                           : 'lg:col-span-12 space-y-4'
                       }
                     >
-                      <ul className="space-y-3.5 sm:space-y-4">
+                      <ul className="space-y-3 sm:space-y-3.5">
                         {currentSlide.bullets
                           .filter(Boolean)
+                          .slice(0, 5)
                           .map((bullet, idx) => (
                             <li
                               key={idx}
-                              className="flex items-start gap-3 text-base sm:text-lg lg:text-[20px] text-stone-800 leading-[1.55]"
+                              className="flex items-start gap-3 text-sm sm:text-base lg:text-[18px] text-stone-800 leading-[1.58]"
                             >
                               {currentSlide.slideType === 'steps' ? (
                                 <span className="mt-0.5 w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#1E3A8A] text-white text-xs sm:text-sm font-mono-tabular font-bold flex items-center justify-center shrink-0">
@@ -1237,9 +1341,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                       </ul>
 
                       {currentSlide.highlightBox && (
-                        <div className="mt-4 p-4 sm:p-5 rounded-xl bg-[#F2EDE4] border border-stone-200 space-y-1">
+                        <div className="mt-3 p-4 sm:p-5 rounded-xl bg-[#F2EDE4] border border-stone-200 space-y-1">
                           <div className="text-xs font-bold text-[#92400E]">
-                            教學亮點與思考提問
+                            共備焦點 · 學生迷思與關鍵提問
                           </div>
                           <p className="text-sm sm:text-base font-semibold text-stone-900 leading-relaxed">
                             {currentSlide.highlightBox}
@@ -1281,7 +1385,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 {showNotes && currentSlide.speakerNotes ? (
                   <div className="flex-1 bg-[#0F2354] border border-[#2B4B9E] rounded-xl px-4 py-2.5 text-xs sm:text-sm text-blue-100 leading-relaxed">
                     <span className="font-bold text-[#FDE68A] mr-2">
-                      講者備忘：
+                      {audienceStyle === 'co-prep'
+                        ? '說課備忘：'
+                        : '講者備忘：'}
                     </span>
                     <span>{currentSlide.speakerNotes}</span>
                   </div>

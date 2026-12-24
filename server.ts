@@ -14,7 +14,7 @@ import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-type AudienceStyle = 'teaching' | 'co-prep' | 'executive';
+type AudienceStyle = 'teaching' | 'co-prep';
 
 interface GenerateSlidesRequestBody {
   title?: string;
@@ -63,12 +63,20 @@ function stripNoisyHtmlToReadableText(raw: string): string {
 function getStyleDirective(style: AudienceStyle): string {
   switch (style) {
     case 'co-prep':
-      return '對象為「校內數學領域共備教師社群」。請特別強調教材單元脈絡、學生常見迷思概念、教學策略設計理由與課堂觀察重點，產出 6 至 8 張投影片。';
-    case 'executive':
-      return '對象為「快速瀏覽與會後重點回顧」。請濃縮為 5 至 6 張高密度重點投影片，條理分明呈現核心主軸、關鍵做法與成果亮點。';
+      return [
+        '【共備說課模式（教師同儕共備手冊版）】',
+        '對象為「校內數學領域共備與議課教師」。',
+        '請產出 6 至 8 張結構完整、具教學深度的投影片（封面 → 單元脈絡與學習目標 → 教材結構與設計理由 → 學生常見迷思概念預測 → 課堂任務與關鍵提問設計 → 觀課焦點與評量檢核）。',
+        '內容密度規則：每張內容頁放入 3 至 5 條具體教學要點（每條約 16 至 36 字），保留關鍵教學做法與判斷依據；highlightBox 務必填寫「學生迷思概念」或「教師關鍵提問話術」（例如「關鍵提問：……｜常見迷思：……」）；speakerNotes 撰寫 2 至 3 句說課理由與共備討論引導。',
+      ].join('\n');
     case 'teaching':
     default:
-      return '對象為「公開授課觀課教師／教學分享現場」。請依序整理為 6 至 8 張投影片，涵蓋：單元主題封面、教學脈絡與目標、課堂教學流程拆解、學生互動與任務設計、評量檢核與課堂省思總結。';
+      return [
+        '【現場投影模式（大字精簡版）】',
+        '對象為「教室現場大螢幕／電子白板遠距投影」。',
+        '請濃縮為 5 至 6 張高視覺張力、一眼看懂的投影投影片（封面 → 核心概念 → 關鍵步驟／操作 → 現場互動焦點 → 本節帶走一句話）。',
+        '極簡大字規則：每張內容頁最多只放 3 條極精簡重點，每條嚴格控制在 8 至 18 個中文字內（短句口訣、動詞開頭、禁止長句或完整段落）；highlightBox 僅放 1 句 20 字以內的核心提問或金句（不需時留空）；把補充細節放到 speakerNotes 給主講者看，畫面保持乾淨好讀。',
+      ].join('\n');
   }
 }
 
@@ -1313,9 +1321,7 @@ async function startServer() {
     const publishedAt = String(body.publishedAt ?? '').trim();
     const embedLabel = String(body.embedLabel ?? '').trim();
     const audienceStyle: AudienceStyle =
-      body.audienceStyle === 'co-prep' || body.audienceStyle === 'executive'
-        ? body.audienceStyle
-        : 'teaching';
+      body.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
 
     if (!title && !cleanedContent && !summary) {
       res.status(400).json({
@@ -1368,14 +1374,13 @@ async function startServer() {
                 : {}),
               systemInstruction:
                 '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-                '請使用繁體中文（台灣教育用語），將提供的單篇教學期刊內容，提煉成適合現場大螢幕投影的教學簡報結構。' +
-                '規則：\n' +
-                '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個關鍵核心聚焦詞句（不要冗長句子）。\n' +
+                '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）來決定字數密度與結構，將單篇教學期刊內容轉化為投影片。' +
+                '共通規則：\n' +
+                '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
                 '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
-                '3. 每張投影片的 bullets 陣列放 3 至 5 條重點，每條建議控制在 12 至 34 個中文字內，適合教室與研習現場從遠處投影閱讀，切忌直接複製貼上大段文章。\n' +
-                '4. 若原文有具體課堂流程、分組任務、教具／數位工具或評量方式，請務必轉化為條理清晰的步驟與亮點。\n' +
-                '5. highlightBox 請填入一句畫龍點睛的教學提問、核心概念或課堂金句（若該頁不需特別框選可留空字串）。\n' +
-                '6. speakerNotes 提供 2 至 3 句給主講者在講台上口頭說明的提示講稿。',
+                '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
+                '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
+                '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
               responseMimeType: 'application/json',
               responseSchema: {
                 type: Type.OBJECT,
