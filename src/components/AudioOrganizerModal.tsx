@@ -895,9 +895,7 @@ export const AudioOrganizerModal: React.FC<AudioOrganizerModalProps> = ({
     setSuccessMessage(null);
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      showValidationError(
-        '請先登入管理者或網站擁有者帳號，再使用錄音整理功能。',
-      );
+      showValidationError('請先登入網站管理者帳號，再使用錄音整理功能。');
       return;
     }
 

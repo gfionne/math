@@ -5753,8 +5753,8 @@ function MainKnowledgeBaseApp() {
   };
 
   const openAudioOrganizer = (target: 'post' | 'resource' = 'post') => {
-    if (!canManageCurrentSite) {
-      setSyncError('僅限管理者或網站擁有者可使用錄音整理功能。');
+    if (!isTeacherAdmin) {
+      setSyncError('僅限網站管理者可使用錄音整理功能。');
       return;
     }
     setAudioOrganizerState({isOpen: true, target});
@@ -7468,7 +7468,7 @@ function MainKnowledgeBaseApp() {
               canManageCurrentSite ? handleEditResourceFromShowcase : undefined
             }
             onOpenDeckForResource={
-              canManageCurrentSite
+              isTeacherAdmin
                 ? (res) =>
                     setDeckModalPost({
                       slug: `resource-${res.id}`,
@@ -7567,7 +7567,7 @@ function MainKnowledgeBaseApp() {
               setSiteQrMode('modal');
             }}
             onGenerateDeck={
-              canManageCurrentSite ? (targetPost) => setDeckModalPost(targetPost) : undefined
+              isTeacherAdmin ? (targetPost) => setDeckModalPost(targetPost) : undefined
             }
             onExportMeetingMinutes={
               canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
@@ -7577,7 +7577,7 @@ function MainKnowledgeBaseApp() {
               (canEditJournalPosts && postEditorState.isOpen) ||
               Boolean(confirmState?.isOpen) ||
               siteQrMode === 'modal' ||
-              Boolean(canManageCurrentSite && deckModalPost) ||
+              Boolean(isTeacherAdmin && deckModalPost) ||
               Boolean(canManageCurrentSite && minutesModalPost)
             }
           />
@@ -7611,18 +7611,18 @@ function MainKnowledgeBaseApp() {
             onUploadAttachmentFile={handleUploadResourceFile}
             onPreviewEbook={handleOpenPostEbook}
             onOpenAudioOrganizer={
-              canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
+              isTeacherAdmin ? () => openAudioOrganizer('post') : undefined
             }
             externalAudioDraft={externalAudioDraft}
             disableEscapeClose={
               Boolean(viewingPostEbook) ||
               Boolean(confirmState?.isOpen) ||
-              (canEditJournalPosts && audioOrganizerState.isOpen)
+              (isTeacherAdmin && audioOrganizerState.isOpen)
             }
           />
         )}
 
-        {canEditJournalPosts && audioOrganizerState.isOpen && (
+        {isTeacherAdmin && audioOrganizerState.isOpen && (
           <AudioOrganizerModal
             isOpen={true}
             onClose={() =>
@@ -7642,13 +7642,13 @@ function MainKnowledgeBaseApp() {
             }
             onApplyToPost={handleApplyAudioOrganized}
             onApplyToResource={
-              canManageCurrentSite ? handleApplyAudioToResource : undefined
+              isTeacherAdmin ? handleApplyAudioToResource : undefined
             }
             disableEscapeClose={Boolean(confirmState?.isOpen)}
           />
         )}
 
-        {canManageCurrentSite && deckModalPost && (
+        {isTeacherAdmin && deckModalPost && (
           <ArticleDeckModal
             post={deckModalPost}
             siteTitle={siteSettings.siteTitle}
@@ -7659,6 +7659,7 @@ function MainKnowledgeBaseApp() {
         {canManageCurrentSite && minutesModalPost && (
           <MeetingMinutesModal
             post={minutesModalPost}
+            canUseAi={isTeacherAdmin}
             onClose={() => setMinutesModalPost(null)}
           />
         )}
@@ -7786,13 +7787,13 @@ function MainKnowledgeBaseApp() {
                 : undefined
             }
             onOpenAudioOrganizer={
-              canEditJournalPosts ? () => openAudioOrganizer('post') : undefined
+              isTeacherAdmin ? () => openAudioOrganizer('post') : undefined
             }
             onOpenSchoolAccess={() => openSchoolAccessModal()}
             disableEscapeClose={
               Boolean(viewingPostEbook) ||
               postEditorState.isOpen ||
-              (canEditJournalPosts && audioOrganizerState.isOpen) ||
+              (isTeacherAdmin && audioOrganizerState.isOpen) ||
               siteQrMode === 'modal' ||
               Boolean(confirmState?.isOpen)
             }
@@ -7987,12 +7988,12 @@ function MainKnowledgeBaseApp() {
             initialEditResource={pendingEditResource}
             onConsumeInitialEditResource={() => setPendingEditResource(null)}
             onOpenAudioOrganizer={
-              canManageCurrentSite
+              isTeacherAdmin
                 ? () => openAudioOrganizer('resource')
                 : undefined
             }
             onOpenDeckForResource={
-              canManageCurrentSite
+              isTeacherAdmin
                 ? (res) =>
                     setDeckModalPost({
                       slug: `resource-${res.id}`,
@@ -8016,8 +8017,8 @@ function MainKnowledgeBaseApp() {
               Boolean(activePost) ||
               interactiveStage.isOpen ||
               Boolean(confirmState?.isOpen) ||
-              Boolean(canManageCurrentSite && deckModalPost) ||
-              (canManageCurrentSite && audioOrganizerState.isOpen)
+              Boolean(isTeacherAdmin && deckModalPost) ||
+              (isTeacherAdmin && audioOrganizerState.isOpen)
             }
           />
         )}

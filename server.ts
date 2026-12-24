@@ -667,7 +667,7 @@ async function verifyAdminRequest(
       return {
         ok: false,
         status: 403,
-        error: '帳號尚未完成電子郵件驗證，無權使用管理者 AI 簡報生成功能。',
+        error: '帳號尚未完成電子郵件驗證，無權使用管理者 AI 輔助功能。',
       };
     }
 
@@ -687,7 +687,7 @@ async function verifyAdminRequest(
     return {
       ok: false,
       status: 403,
-      error: '目前登入的帳號不具管理者權限，僅限網站管理者使用 AI 生成簡報功能。',
+      error: '目前登入的帳號不具管理者權限，僅限網站管理者使用 AI 輔助功能。',
     };
   } catch {
     return {
@@ -798,11 +798,10 @@ async function startServer() {
     async (req: Request, res: Response) => {
       cleanupExpiredAudioSessions();
       const body = (req.body || {}) as {
-        siteSlug?: string;
         mimeType?: string;
         fileName?: string;
       };
-      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      const authCheck = await verifyAdminRequest(req);
       if (!authCheck.ok) {
         res.status(authCheck.status).json({error: authCheck.error});
         return;
@@ -857,13 +856,7 @@ async function startServer() {
       const uploadId = String(
         req.query.uploadId || req.headers['x-upload-id'] || '',
       ).trim();
-      const siteSlug = String(
-        req.query.siteSlug || req.headers['x-site-slug'] || '',
-      ).trim();
-      const authCheck = await verifyAdminOrSiteOwnerRequest(
-        req,
-        siteSlug || undefined,
-      );
+      const authCheck = await verifyAdminRequest(req);
       if (!authCheck.ok) {
         res.status(authCheck.status).json({error: authCheck.error});
         return;
@@ -905,8 +898,8 @@ async function startServer() {
     '/api/ai/organize-audio/upload-abort',
     express.json({limit: '64kb'}),
     async (req: Request, res: Response) => {
-      const body = (req.body || {}) as {uploadId?: string; siteSlug?: string};
-      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      const body = (req.body || {}) as {uploadId?: string};
+      const authCheck = await verifyAdminRequest(req);
       if (!authCheck.ok) {
         res.status(authCheck.status).json({error: authCheck.error});
         return;
@@ -927,14 +920,13 @@ async function startServer() {
     async (req: Request, res: Response) => {
       const body = (req.body || {}) as {
         uploadId?: string;
-        siteSlug?: string;
         scenario?: AudioOrganizeScenario;
         contextHint?: string;
         fileIndex?: number;
         totalFiles?: number;
         fileName?: string;
       };
-      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      const authCheck = await verifyAdminRequest(req);
       if (!authCheck.ok) {
         res.status(authCheck.status).json({error: authCheck.error});
         return;
@@ -1020,7 +1012,7 @@ async function startServer() {
     express.json({limit: '16mb'}),
     async (req: Request, res: Response) => {
       const body = (req.body || {}) as OrganizeAudioRequestBody;
-      const authCheck = await verifyAdminOrSiteOwnerRequest(req, body.siteSlug);
+      const authCheck = await verifyAdminRequest(req);
       if (!authCheck.ok) {
         res.status(authCheck.status).json({error: authCheck.error});
         return;

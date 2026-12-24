@@ -44,6 +44,7 @@ import {
 
 interface MeetingMinutesModalProps {
   post: JournalPost | null;
+  canUseAi?: boolean;
   onClose: () => void;
 }
 
@@ -101,6 +102,7 @@ const MinutesFigureCard: React.FC<{
 
 export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
   post,
+  canUseAi = false,
   onClose,
 }) => {
   const [sessions, setSessions] = useState<MeetingSession[]>([]);
@@ -142,6 +144,7 @@ export const MeetingMinutesModal: React.FC<MeetingMinutesModalProps> = ({
   } | null>(null);
 
   const canUseAiOrganize =
+    Boolean(canUseAi) &&
     typeof window !== 'undefined' &&
     !window.location.hostname.toLowerCase().endsWith('github.io');
 

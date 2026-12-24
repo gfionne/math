@@ -571,7 +571,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
             </button>
           )}
 
-          {canManageCurrentSite && onOpenAudioOrganizer && (
+          {isTeacherAdmin && onOpenAudioOrganizer && (
             <button
               type="button"
               onClick={() => {
