@@ -198,26 +198,68 @@ export function getNestedTopicTheme(category?: string): NestedTopicTheme {
   }
 }
 
+export function extractReadablePlainText(content: string): string {
+  const raw = (content || '').trim();
+  if (!raw) return '';
+
+  return raw
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(
+      /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[a-z0-9+/=\s]+/gi,
+      ' ',
+    )
+    .replace(/data:[^\s"'`<>()]+/gi, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#\d+;/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/```[^\n]*\n?|```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_>|~-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function estimateReadMinutes(content: string): number {
   const raw = (content || '').trim();
   if (!raw) return 1;
 
+  const cleanForStructure = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/data:[^\s"'`<>()]+/gi, ' ');
+
   const tableRows = (
-    raw.match(/^\|(?!\s*:?-+:?\s*\|).*\|$/gm) || []
+    cleanForStructure.match(/^\|(?!\s*:?-+:?\s*\|).*\|$/gm) || []
   ).length;
-  const headingCount = (raw.match(/^#{1,6}\s+/gm) || []).length;
+  const headingCount = (cleanForStructure.match(/^#{1,6}\s+/gm) || []).length;
 
-  const plainChars = raw
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/https?:\/\/\S+/gi, '')
-    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?|```/g, ''))
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/[*_>|~-]+/g, '')
-    .replace(/\s+/g, '').length;
+  const readable = extractReadablePlainText(raw);
+  if (!readable) return 1;
 
-  const effectiveChars = plainChars + tableRows * 40 + headingCount * 25;
-  return Math.max(1, Math.round(effectiveChars / 220));
+  const cjkChars = (
+    readable.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []
+  ).length;
+  const latinWords = (readable.match(/[A-Za-z0-9]+/g) || []).length;
+  const effectiveChars =
+    cjkChars + latinWords * 2 + tableRows * 12 + headingCount * 8;
+
+  const normalizedUnits =
+    effectiveChars > 0 ? effectiveChars : readable.replace(/\s+/g, '').length;
+
+  return Math.max(1, Math.round(normalizedUnits / 400));
 }
 
 export function cleanMarkdownPlainText(raw?: string): string {

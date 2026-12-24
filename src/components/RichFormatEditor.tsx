@@ -31,7 +31,9 @@ import {
   buildImageFallbackCandidates,
   cleanRawImageUrlInput,
   detectNonDirectImageUrlReason,
+  estimateReadMinutes,
   extractGoogleDriveFileId,
+  extractReadablePlainText,
   handleJournalImageError,
   isGooglePhotosShareUrl,
   normalizeDriveImageUrl,
@@ -873,11 +875,11 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     {async: false, gfm: true, breaks: true},
   ) as string;
 
-  const plainTextLength = value
-    .replace(/<[^>]+>/g, '')
-    .replace(/[#*_`~>\-|[\]()]/g, '')
-    .trim().length;
-  const readingTimeMin = Math.max(1, Math.ceil(plainTextLength / 400));
+  const plainTextLength = extractReadablePlainText(value).replace(
+    /\s+/g,
+    '',
+  ).length;
+  const readingTimeMin = estimateReadMinutes(value);
 
   return (
     <div
