@@ -23,6 +23,7 @@ import {
   Plus,
   Presentation,
   QrCode,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -136,6 +137,10 @@ interface TeachingResourcesHubModalProps {
     topicTags: string;
     resourceType?: ResourceType;
   } | null;
+  customTopicTags?: string[];
+  onSaveCustomTopicTags?: (
+    nextTags: string[],
+  ) => Promise<{success: boolean; message?: string} | void> | void;
   disableEscapeClose?: boolean;
 }
 
@@ -451,6 +456,8 @@ export const TeachingResourcesHubModal: React.FC<
   onOpenAudioOrganizer,
   onOpenDeckForResource,
   externalAudioDraft = null,
+  customTopicTags,
+  onSaveCustomTopicTags,
   disableEscapeClose = false,
 }) => {
   const lastAudioPatchNonceRef = useRef<number>(0);
@@ -491,6 +498,14 @@ export const TeachingResourcesHubModal: React.FC<
     isNew: true,
     draft: createEmptyResourceForm(defaultAuthorName),
   });
+  const [isManagingTopicTags, setIsManagingTopicTags] = useState(false);
+  const [newTopicTagInput, setNewTopicTagInput] = useState('');
+  const [editingTagIndex, setEditingTagIndex] = useState<number | null>(null);
+  const [editingTagValue, setEditingTagValue] = useState('');
+  const [isSavingTopicTags, setIsSavingTopicTags] = useState(false);
+  const [topicTagFeedbackMsg, setTopicTagFeedbackMsg] = useState<string | null>(
+    null,
+  );
   const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [isDraggingModalDrop, setIsDraggingModalDrop] = useState(false);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
@@ -1038,6 +1053,11 @@ export const TeachingResourcesHubModal: React.FC<
         );
       }
     }
+    setIsManagingTopicTags(false);
+    setNewTopicTagInput('');
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    setTopicTagFeedbackMsg(null);
     setEditorState({
       isOpen: true,
       isNew: true,
@@ -1052,6 +1072,11 @@ export const TeachingResourcesHubModal: React.FC<
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
     setStagedFile(null);
+    setIsManagingTopicTags(false);
+    setNewTopicTagInput('');
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    setTopicTagFeedbackMsg(null);
     setShowAdvancedFields(
       Boolean(res.content?.trim() || res.topicTags?.trim()),
     );
@@ -1116,6 +1141,83 @@ export const TeachingResourcesHubModal: React.FC<
     e.target.value = '';
     if (!file) return;
     stageSelectedFileIntoDraft(file);
+  };
+
+  const availableTopicTags = useMemo(
+    () =>
+      customTopicTags !== undefined ? customTopicTags : SUGGESTED_TOPIC_TAGS,
+    [customTopicTags],
+  );
+
+  const persistTopicTagPresets = async (
+    rawList: string[],
+    feedbackLabel: string,
+  ) => {
+    if (!onSaveCustomTopicTags) return;
+    const normalized = Array.from(
+      new Set(rawList.map((t) => t.trim().slice(0, 40)).filter(Boolean)),
+    ).slice(0, 30);
+    setIsSavingTopicTags(true);
+    setTopicTagFeedbackMsg(null);
+    try {
+      const res = await onSaveCustomTopicTags(normalized);
+      if (res && typeof res === 'object' && res.success === false) {
+        setTopicTagFeedbackMsg(res.message || '儲存標籤選項失敗');
+      } else {
+        setTopicTagFeedbackMsg(feedbackLabel);
+      }
+    } catch (err: any) {
+      setTopicTagFeedbackMsg(err?.message || '儲存標籤選項失敗');
+    } finally {
+      setIsSavingTopicTags(false);
+    }
+  };
+
+  const handleAddTopicTagPreset = async () => {
+    const additions = parseTopicTags(newTopicTagInput)
+      .map((t) => t.trim().slice(0, 40))
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    const nextList = Array.from(new Set([...availableTopicTags, ...additions]));
+    setNewTopicTagInput('');
+    await persistTopicTagPresets(nextList, `已新增「${additions.join('、')}」`);
+  };
+
+  const handleCommitRenameTopicTag = async (idx: number) => {
+    const oldName = availableTopicTags[idx];
+    const nextName = editingTagValue.trim().slice(0, 40);
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    if (!oldName || !nextName || nextName === oldName) return;
+
+    const nextList = availableTopicTags.map((item, i) =>
+      i === idx ? nextName : item,
+    );
+    const currentSelected = parseTopicTags(editorState.draft.topicTags);
+    if (currentSelected.includes(oldName)) {
+      const updatedSelected = Array.from(
+        new Set(currentSelected.map((t) => (t === oldName ? nextName : t))),
+      );
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {...prev.draft, topicTags: updatedSelected.join(', ')},
+      }));
+    }
+    await persistTopicTagPresets(nextList, `已更名為「${nextName}」`);
+  };
+
+  const handleDeleteTopicTagPreset = async (targetTag: string) => {
+    const nextList = availableTopicTags.filter((t) => t !== targetTag);
+    await persistTopicTagPresets(nextList, `已移除「${targetTag}」`);
+  };
+
+  const handleResetDefaultTopicTags = async () => {
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    await persistTopicTagPresets(
+      [...SUGGESTED_TOPIC_TAGS],
+      '已恢復系統預設標籤',
+    );
   };
 
   const handleToggleTagInDraft = (tag: string) => {
@@ -3588,9 +3690,35 @@ export const TeachingResourcesHubModal: React.FC<
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-stone-700 mb-1">
-                        數學單元標籤
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="text-xs font-medium text-stone-700">
+                          數學單元標籤
+                        </label>
+                        {onSaveCustomTopicTags && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsManagingTopicTags((v) => !v);
+                              setEditingTagIndex(null);
+                              setEditingTagValue('');
+                              setTopicTagFeedbackMsg(null);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0"
+                          >
+                            {isManagingTopicTags ? (
+                              <>
+                                <Check className="w-3 h-3" />
+                                <span>完成</span>
+                              </>
+                            ) : (
+                              <>
+                                <Edit3 className="w-3 h-3" />
+                                <span>編輯選項</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="text"
                         value={editorState.draft.topicTags}
@@ -3603,28 +3731,189 @@ export const TeachingResourcesHubModal: React.FC<
                         placeholder="逗號分隔，例如：分數與小數, 學習單"
                         className="w-full min-h-[38px] px-3 py-1.5 text-xs border border-stone-300 rounded-lg"
                       />
-                      <div className="flex flex-wrap gap-1.5 mt-1.5">
-                        {SUGGESTED_TOPIC_TAGS.map((tag) => {
-                          const selected = parseTopicTags(
-                            editorState.draft.topicTags,
-                          ).includes(tag);
-                          return (
+
+                      {isManagingTopicTags ? (
+                        <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 space-y-2.5 mt-2">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={newTopicTagInput}
+                              onChange={(e) =>
+                                setNewTopicTagInput(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleAddTopicTagPreset();
+                                }
+                              }}
+                              placeholder="輸入新單元標籤名稱..."
+                              maxLength={40}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                            />
                             <button
-                              key={tag}
                               type="button"
-                              onClick={() => handleToggleTagInDraft(tag)}
-                              className={`px-2 py-1 text-[11px] rounded border transition-colors ${
-                                selected
-                                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                  : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-400'
-                              }`}
+                              disabled={
+                                isSavingTopicTags || !newTopicTagInput.trim()
+                              }
+                              onClick={() => void handleAddTopicTagPreset()}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-45 whitespace-nowrap shrink-0"
                             >
-                              {selected ? '✓ ' : '+ '}
-                              {tag}
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>新增</span>
                             </button>
-                          );
-                        })}
-                      </div>
+                          </div>
+
+                          {availableTopicTags.length > 0 ? (
+                            <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                              {availableTopicTags.map((tag, idx) => {
+                                const isEditingRow = editingTagIndex === idx;
+                                return (
+                                  <div
+                                    key={`${idx}-${tag}`}
+                                    className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg"
+                                  >
+                                    {isEditingRow ? (
+                                      <>
+                                        <input
+                                          type="text"
+                                          autoFocus
+                                          value={editingTagValue}
+                                          onChange={(e) =>
+                                            setEditingTagValue(e.target.value)
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              void handleCommitRenameTopicTag(
+                                                idx,
+                                              );
+                                            } else if (e.key === 'Escape') {
+                                              e.stopPropagation();
+                                              setEditingTagIndex(null);
+                                            }
+                                          }}
+                                          maxLength={40}
+                                          className="flex-1 min-w-0 px-2 py-1 text-xs border border-[#1E3A8A] rounded focus:outline-none"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleCommitRenameTopicTag(idx)
+                                          }
+                                          className="px-2 py-1 rounded bg-[#1E3A8A] text-white text-[11px] font-semibold shrink-0"
+                                        >
+                                          套用
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEditingTagIndex(null)
+                                          }
+                                          className="p-1 text-stone-400 hover:text-stone-700 shrink-0"
+                                          aria-label="取消改名"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="text-xs font-medium text-stone-800 truncate">
+                                          {tag}
+                                        </span>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          <button
+                                            type="button"
+                                            disabled={isSavingTopicTags}
+                                            onClick={() => {
+                                              setEditingTagIndex(idx);
+                                              setEditingTagValue(tag);
+                                            }}
+                                            title="重新命名"
+                                            className="p-1 text-stone-500 hover:text-[#1E3A8A] rounded"
+                                            aria-label={`重新命名 ${tag}`}
+                                          >
+                                            <Edit3 className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={isSavingTopicTags}
+                                            onClick={() =>
+                                              void handleDeleteTopicTagPreset(
+                                                tag,
+                                              )
+                                            }
+                                            title="移除此標籤選項"
+                                            className="p-1 text-stone-400 hover:text-rose-600 rounded"
+                                            aria-label={`移除 ${tag}`}
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="text-xs text-stone-500 py-2 text-center">
+                              目前無快速單元標籤，可直接於上方新增
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80 text-[11px]">
+                            <button
+                              type="button"
+                              disabled={isSavingTopicTags}
+                              onClick={() =>
+                                void handleResetDefaultTopicTags()
+                              }
+                              className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 font-medium"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>恢復系統預設</span>
+                            </button>
+                            {isSavingTopicTags ? (
+                              <span className="inline-flex items-center gap-1 text-[#1E3A8A]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>同步中...</span>
+                              </span>
+                            ) : (
+                              topicTagFeedbackMsg && (
+                                <span className="text-emerald-700 font-medium truncate">
+                                  {topicTagFeedbackMsg}
+                                </span>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        availableTopicTags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {availableTopicTags.map((tag) => {
+                              const selected = parseTopicTags(
+                                editorState.draft.topicTags,
+                              ).includes(tag);
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() => handleToggleTagInDraft(tag)}
+                                  className={`px-2 py-1 text-[11px] rounded border transition-colors ${
+                                    selected
+                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                      : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-400'
+                                  }`}
+                                >
+                                  {selected ? '✓ ' : '+ '}
+                                  {tag}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )
+                      )}
                     </div>
 
                     <div>

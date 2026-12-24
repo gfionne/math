@@ -80,6 +80,7 @@ export interface SiteSettings {
   autoTitleFromSheet: boolean;
   lockedCategories?: string[];
   customCategories?: string[];
+  customTopicTags?: string[];
   lockedNavOptions?: string[];
   signatureStorageTarget?: SignatureStorageTarget;
   signatureSheetId?: string;

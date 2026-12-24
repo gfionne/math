@@ -1005,6 +1005,9 @@ function MainKnowledgeBaseApp() {
       ...(activeTeacherSite.customCategories !== undefined
         ? {customCategories: activeTeacherSite.customCategories}
         : {}),
+      ...(activeTeacherSite.customTopicTags !== undefined
+        ? {customTopicTags: activeTeacherSite.customTopicTags}
+        : {}),
       lockedNavOptions: [],
       signatureStorageTarget: activeTeacherSite.signatureStorageTarget,
       signatureSheetId: activeTeacherSite.signatureSheetId,
@@ -2485,6 +2488,9 @@ function MainKnowledgeBaseApp() {
           ...(cloudCfg.customCategories !== undefined
             ? {customCategories: cloudCfg.customCategories}
             : {}),
+          ...(cloudCfg.customTopicTags !== undefined
+            ? {customTopicTags: cloudCfg.customTopicTags}
+            : {}),
           lockedNavOptions: cloudCfg.lockedNavOptions
             ? Array.from(
                 new Set([...cloudCfg.lockedNavOptions, 'domain-community']),
@@ -3957,6 +3963,9 @@ function MainKnowledgeBaseApp() {
           ...(mergedSettings.customCategories !== undefined
             ? {customCategories: mergedSettings.customCategories}
             : {}),
+          ...(mergedSettings.customTopicTags !== undefined
+            ? {customTopicTags: mergedSettings.customTopicTags}
+            : {}),
           signatureStorageTarget: mergedSettings.signatureStorageTarget,
           signatureSheetId: mergedSettings.signatureSheetId,
           signatureSheetTabName: mergedSettings.signatureSheetTabName,
@@ -4186,6 +4195,9 @@ function MainKnowledgeBaseApp() {
               lockedCategories: nextSettings.lockedCategories ?? [],
               ...(nextSettings.customCategories !== undefined
                 ? {customCategories: nextSettings.customCategories}
+                : {}),
+              ...(nextSettings.customTopicTags !== undefined
+                ? {customTopicTags: nextSettings.customTopicTags}
                 : {}),
               footerTitle: nextSettings.footerTitle,
               footerTitleColor: nextSettings.footerTitleColor,
@@ -8038,6 +8050,13 @@ function MainKnowledgeBaseApp() {
                       embedUrl: res.resourceUrl,
                     })
                 : undefined
+            }
+            customTopicTags={siteSettings.customTopicTags}
+            onSaveCustomTopicTags={(nextTags) =>
+              handleSaveSiteSettings({
+                ...siteSettings,
+                customTopicTags: nextTags,
+              })
             }
             externalAudioDraft={externalAudioResourceDraft}
             disableEscapeClose={

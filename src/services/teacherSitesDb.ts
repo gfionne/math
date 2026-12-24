@@ -252,6 +252,16 @@ function mapDocToTeacherSiteConfig(
         ),
       ).slice(0, 30)
     : undefined;
+  const customTags = Array.isArray(d.customTopicTags)
+    ? Array.from(
+        new Set(
+          d.customTopicTags
+            .filter((c): c is string => typeof c === 'string')
+            .map((c) => c.trim().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 30)
+    : undefined;
   const lockedNavs = Array.isArray(d.lockedNavOptions)
     ? d.lockedNavOptions
         .filter((n): n is string => typeof n === 'string')
@@ -286,6 +296,7 @@ function mapDocToTeacherSiteConfig(
     enabledChannels: sanitizeEnabledChannels(d.enabledChannels),
     ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
     ...(customCats !== undefined ? {customCategories: customCats} : {}),
+    ...(customTags !== undefined ? {customTopicTags: customTags} : {}),
     ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
     ...(d.signatureStorageTarget === 'drive' ||
     d.signatureStorageTarget === 'sheet'
@@ -997,6 +1008,17 @@ export async function saveTeacherSiteConfig(
           customCategories: Array.from(
             new Set(
               config.customCategories
+                .map((c) => String(c).trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30),
+        }
+      : {}),
+    ...(Array.isArray(config.customTopicTags)
+      ? {
+          customTopicTags: Array.from(
+            new Set(
+              config.customTopicTags
                 .map((c) => String(c).trim().slice(0, 40))
                 .filter(Boolean),
             ),

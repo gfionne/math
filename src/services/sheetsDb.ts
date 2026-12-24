@@ -971,6 +971,34 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
       }
       parsed.customCategories = Array.from(new Set(list)).slice(0, 30);
       hasAny = true;
+    } else if (
+      rawKey === 'customtopictags' ||
+      rawKey === '數學單元標籤' ||
+      rawKey === '資源標籤'
+    ) {
+      let list: string[] | null = null;
+      if (rawVal.startsWith('[')) {
+        try {
+          const decoded = JSON.parse(rawVal);
+          if (Array.isArray(decoded)) {
+            list = decoded
+              .map((item) => String(item ?? '').trim().slice(0, 40))
+              .filter(Boolean);
+          }
+        } catch {
+          list = null;
+        }
+      }
+      if (list === null) {
+        list = rawVal
+          ? rawVal
+              .split(/[,，、\n]+/)
+              .map((item) => item.trim().slice(0, 40))
+              .filter(Boolean)
+          : [];
+      }
+      parsed.customTopicTags = Array.from(new Set(list)).slice(0, 30);
+      hasAny = true;
     }
   }
 
@@ -1159,6 +1187,22 @@ export async function saveSiteSettingsToSheet(
               Array.from(
                 new Set(
                   settings.customCategories
+                    .map((c) => String(c).trim().slice(0, 40))
+                    .filter(Boolean),
+                ),
+              ).slice(0, 30),
+            ),
+          ],
+        ]
+      : []),
+    ...(settings.customTopicTags !== undefined
+      ? [
+          [
+            'customTopicTags',
+            JSON.stringify(
+              Array.from(
+                new Set(
+                  settings.customTopicTags
                     .map((c) => String(c).trim().slice(0, 40))
                     .filter(Boolean),
                 ),

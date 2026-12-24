@@ -80,6 +80,10 @@
           "type": "array",
           "description": "Optional bounded custom quick-select category presets configured by the site owner or admin."
         },
+        "customTopicTags": {
+          "type": "array",
+          "description": "Optional bounded custom quick-select math unit tag presets for teaching resources."
+        },
         "lockedNavOptions": {
           "type": "array",
           "description": "Optional bounded list of feature/navigation option IDs restricted to verified signed-in Google teachers/members and admins (including 'meeting-checkin' and 'domain-community' which restricts main-site 領域社群 to @hmes.tp.edu.tw Ximen teachers)."
@@ -885,6 +889,10 @@
         "customCategories": {
           "type": "array",
           "description": "Optional bounded custom quick-select category presets configured by the teacher site owner."
+        },
+        "customTopicTags": {
+          "type": "array",
+          "description": "Optional bounded custom quick-select math unit tag presets for teaching resources."
         },
         "lockedNavOptions": {
           "type": "array",

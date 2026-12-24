@@ -108,6 +108,7 @@ service cloud.firestore {
         'hiddenOfficialAssetIds',
         'lockedCategories',
         'customCategories',
+        'customTopicTags',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -164,6 +165,15 @@ service cloud.firestore {
           data.customCategories[0] is string &&
           data.customCategories[0].size() >= 1 &&
           data.customCategories[0].size() <= 40
+        ))
+      )) &&
+      (!('customTopicTags' in data) || (
+        data.customTopicTags is list &&
+        data.customTopicTags.size() <= 30 &&
+        (data.customTopicTags.size() == 0 || (
+          data.customTopicTags[0] is string &&
+          data.customTopicTags[0].size() >= 1 &&
+          data.customTopicTags[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -314,6 +324,7 @@ service cloud.firestore {
         'enabledChannels',
         'lockedCategories',
         'customCategories',
+        'customTopicTags',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -366,6 +377,15 @@ service cloud.firestore {
           data.customCategories[0] is string &&
           data.customCategories[0].size() >= 1 &&
           data.customCategories[0].size() <= 40
+        ))
+      )) &&
+      (!('customTopicTags' in data) || (
+        data.customTopicTags is list &&
+        data.customTopicTags.size() <= 30 &&
+        (data.customTopicTags.size() == 0 || (
+          data.customTopicTags[0] is string &&
+          data.customTopicTags[0].size() >= 1 &&
+          data.customTopicTags[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -895,6 +915,7 @@ service cloud.firestore {
           'hiddenOfficialAssetIds',
           'lockedCategories',
           'customCategories',
+          'customTopicTags',
           'lockedNavOptions',
           'signatureStorageTarget',
           'signatureSheetId',
@@ -1447,6 +1468,7 @@ service cloud.firestore {
               'enabledChannels',
               'lockedCategories',
               'customCategories',
+              'customTopicTags',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',
@@ -1480,6 +1502,7 @@ service cloud.firestore {
               'enabledChannels',
               'lockedCategories',
               'customCategories',
+              'customTopicTags',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',
