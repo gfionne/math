@@ -189,20 +189,24 @@ async function transcribeAudioFileWithGemini(params: {
 
   if (fileSize <= INLINE_AUDIO_THRESHOLD_BYTES) {
     const audioBuffer = await fs.promises.readFile(filePath);
-    const transcribeRes = await ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: audioBuffer.toString('base64'),
-            },
+    const transcribeRes = await runWithTransientRetry(
+      'transcribe-inline',
+      () =>
+        ai.models.generateContent({
+          model: 'gemini-3.5-transcribe',
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: audioBuffer.toString('base64'),
+                },
+              },
+              {text: transcribePrompt},
+            ],
           },
-          {text: transcribePrompt},
-        ],
-      },
-    });
+        }),
+    );
     return (transcribeRes.text ?? '').trim();
   }
 
@@ -236,20 +240,24 @@ async function transcribeAudioFileWithGemini(params: {
       throw new Error('音訊檔案上傳逾時或未取得檔案位址，請稍後再試。');
     }
 
-    const transcribeRes = await ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          {
-            fileData: {
-              fileUri: activeFile.uri,
-              mimeType: activeFile.mimeType || mimeType,
-            },
+    const transcribeRes = await runWithTransientRetry(
+      'transcribe-file',
+      () =>
+        ai.models.generateContent({
+          model: 'gemini-3.5-transcribe',
+          contents: {
+            parts: [
+              {
+                fileData: {
+                  fileUri: activeFile.uri,
+                  mimeType: activeFile.mimeType || mimeType,
+                },
+              },
+              {text: transcribePrompt},
+            ],
           },
-          {text: transcribePrompt},
-        ],
-      },
-    });
+        }),
+    );
     return (transcribeRes.text ?? '').trim();
   } finally {
     if (uploadedName) {
@@ -280,6 +288,205 @@ function parseGeminiJsonPayload<T>(rawText: string): T | null {
     }
   }
   return null;
+}
+
+const TEXT_MODEL_FALLBACK_CHAIN: Array<{
+  model: string;
+  useThinkingLow: boolean;
+}> = [
+  {model: 'gemini-helium', useThinkingLow: true},
+  {model: 'gemini-4-hydrogen', useThinkingLow: true},
+  {model: 'gemini-3.5-flash-lite', useThinkingLow: false},
+];
+
+const sleepMs = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function extractGeminiErrorInfo(err: unknown): {
+  status: number;
+  code: string;
+  message: string;
+} {
+  const errorObj = err as {
+    status?: unknown;
+    code?: unknown;
+    message?: unknown;
+  };
+  let status =
+    typeof errorObj?.status === 'number' && errorObj.status >= 400
+      ? errorObj.status
+      : 500;
+  let code = typeof errorObj?.code === 'string' ? errorObj.code : '';
+  let message =
+    typeof errorObj?.message === 'string'
+      ? errorObj.message
+      : 'AI 雲端服務發生未知錯誤';
+
+  const trimmed = message.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: {code?: unknown; message?: unknown; status?: unknown};
+      };
+      if (typeof parsed?.error?.code === 'number' && parsed.error.code >= 400) {
+        status = parsed.error.code;
+      }
+      if (typeof parsed?.error?.status === 'string') {
+        code = parsed.error.status;
+      }
+      if (typeof parsed?.error?.message === 'string' && parsed.error.message) {
+        message = parsed.error.message;
+      }
+    } catch {
+      // keep original message
+    }
+  }
+
+  return {status, code: code.toUpperCase(), message};
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const {status, code, message} = extractGeminiErrorInfo(err);
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  if (
+    code === 'UNAVAILABLE' ||
+    code === 'RESOURCE_EXHAUSTED' ||
+    code === 'INTERNAL' ||
+    code === 'DEADLINE_EXCEEDED'
+  ) {
+    return true;
+  }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('temporarily') ||
+    lower.includes('unavailable') ||
+    lower.includes('try again later') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('econnreset') ||
+    lower.includes('etimedout') ||
+    lower.includes('fetch failed') ||
+    lower.includes('timeout')
+  );
+}
+
+function formatFriendlyGeminiError(
+  err: unknown,
+  actionLabel: string,
+): {status: number; error: string} {
+  const {status, code, message} = extractGeminiErrorInfo(err);
+  const lower = message.toLowerCase();
+
+  if (
+    status === 403 ||
+    status === 401 ||
+    code === 'PERMISSION_DENIED' ||
+    message.includes('API_KEY')
+  ) {
+    return {
+      status,
+      error:
+        'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。',
+    };
+  }
+  if (status === 429 || code === 'RESOURCE_EXHAUSTED') {
+    return {
+      status: 429,
+      error: '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。',
+    };
+  }
+  if (
+    status === 503 ||
+    code === 'UNAVAILABLE' ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    return {
+      status: 503,
+      error:
+        '目前 AI 雲端模型正值流量尖峰（系統暫時忙碌中），請稍候幾秒後點擊「再試一次」。',
+    };
+  }
+  if (
+    status === 502 ||
+    status === 504 ||
+    lower.includes('timeout') ||
+    lower.includes('etimedout') ||
+    lower.includes('econnreset')
+  ) {
+    return {
+      status: status >= 500 ? status : 504,
+      error: 'AI 雲端服務連線暫時逾時，請稍候幾秒後再試一次。',
+    };
+  }
+
+  return {
+    status,
+    error: `${actionLabel}失敗：${message}`,
+  };
+}
+
+async function runWithTransientRetry<T>(
+  taskLabel: string,
+  fn: () => Promise<T>,
+  maxAttempts = 3,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastError = err;
+      if (attempt >= maxAttempts || !isTransientGeminiError(err)) {
+        throw err;
+      }
+      const jitter = Math.floor(Math.random() * 300);
+      const delay = 800 * Math.pow(2, attempt - 1) + jitter;
+      console.warn(
+        `[Gemini retry] ${taskLabel} attempt ${attempt}/${maxAttempts} failed transiently; retrying in ${delay}ms`,
+      );
+      await sleepMs(delay);
+    }
+  }
+  throw lastError;
+}
+
+async function runTextModelWithFallback<T>(
+  taskLabel: string,
+  invoke: (candidate: {model: string; useThinkingLow: boolean}) => Promise<T>,
+): Promise<T> {
+  let lastError: unknown;
+  for (let idx = 0; idx < TEXT_MODEL_FALLBACK_CHAIN.length; idx += 1) {
+    const candidate = TEXT_MODEL_FALLBACK_CHAIN[idx];
+    const attemptsForModel = idx === 0 ? 2 : 1;
+    for (let attempt = 1; attempt <= attemptsForModel; attempt += 1) {
+      try {
+        return await invoke(candidate);
+      } catch (err: unknown) {
+        lastError = err;
+        if (!isTransientGeminiError(err)) {
+          throw err;
+        }
+        if (attempt < attemptsForModel) {
+          const delay = 750 + Math.floor(Math.random() * 300);
+          console.warn(
+            `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} hit transient error; retrying in ${delay}ms`,
+          );
+          await sleepMs(delay);
+        } else if (idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length) {
+          const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
+          console.warn(
+            `[Gemini fallback] ${taskLabel} (${candidate.model}) unavailable; falling back to ${nextModel}`,
+          );
+          await sleepMs(350);
+        }
+      }
+    }
+  }
+  throw lastError;
 }
 
 function normalizeAudioMimeType(
@@ -799,22 +1006,9 @@ async function startServer() {
 
         res.status(200).json({transcript});
       } catch (err: unknown) {
-        const errorObj = err as {status?: number; message?: string};
-        const status =
-          typeof errorObj?.status === 'number' && errorObj.status >= 400
-            ? errorObj.status
-            : 500;
-        const rawMessage = errorObj?.message || '語音轉錄時發生未知錯誤';
-        let friendlyError = `語音轉錄失敗：${rawMessage}`;
-        if (status === 403 || rawMessage.includes('API_KEY')) {
-          friendlyError =
-            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
-        } else if (status === 429) {
-          friendlyError =
-            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
-        }
+        const formatted = formatFriendlyGeminiError(err, '語音轉錄');
         console.error('Gemini transcribe-upload error:', err);
-        res.status(status).json({error: friendlyError});
+        res.status(formatted.status).json({error: formatted.error});
       } finally {
         await fs.promises.unlink(session.tmpPath).catch(() => {});
       }
@@ -901,20 +1095,24 @@ async function startServer() {
             contextHint,
           });
 
-          const transcribeRes = await ai.models.generateContent({
-            model: 'gemini-3.5-transcribe',
-            contents: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: cleanMimeType,
-                    data: rawBase64,
-                  },
+          const transcribeRes = await runWithTransientRetry(
+            'organize-audio-transcribe',
+            () =>
+              ai.models.generateContent({
+                model: 'gemini-3.5-transcribe',
+                contents: {
+                  parts: [
+                    {
+                      inlineData: {
+                        mimeType: cleanMimeType,
+                        data: rawBase64,
+                      },
+                    },
+                    {text: transcribePrompt},
+                  ],
                 },
-                {text: transcribePrompt},
-              ],
-            },
-          });
+              }),
+          );
 
           transcript = (transcribeRes.text ?? '').trim();
           if (!transcript) {
@@ -952,68 +1150,76 @@ async function startServer() {
           .filter(Boolean)
           .join('\n');
 
-        const organizeRes = await ai.models.generateContent({
-          model: 'gemini-helium',
-          contents: organizePrompt,
-          config: {
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
-            },
-            systemInstruction:
-              '你是一位專精於台灣國小數學教育社群、公開觀議課與教師共備紀錄的資深編輯。' +
-              '請將提供的語音逐字稿（或筆記草稿）整理成可直接發布於教師教學社群網站的結構化文章與會議／課堂重點紀錄。' +
-              '一律使用繁體中文（台灣教育用語），語氣專業、清晰、具體，不可憑空捏造逐字稿中不存在的數字或決議。' +
-              scenarioMeta.instruction +
-              '\n補充格式規範：\n' +
-              '1. suggestedTitle：提供 1 個精煉、具體、適合刊登的標題（12 至 32 字內）。\n' +
-              '2. suggestedCategory：從「領域會議、公開授課、教學實踐、教師研習、數位工具、素養評量」中選出最適合的 1 至 2 個分類，若兩個請以半形逗號分隔。\n' +
-              '3. summary：以 40 至 90 字簡明概括本次錄音核心重點。\n' +
-              '4. keyHighlights：提煉 3 至 6 條最關鍵的教學發現、概念共識或課堂亮點。\n' +
-              '5. actionItems：整理 2 至 5 條具體可執行的後續待辦事項或教學調整（若逐字稿無明確分工，可寫成具體追蹤建議）。\n' +
-              '6. organizedMarkdown：產出排版美觀、條理分明的完整 Markdown 文章正文（使用 `##` 次標題、條列與重點粗體），可直接放入網站編輯器發布。',
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                suggestedTitle: {
-                  type: Type.STRING,
-                  description: '建議的文章或會議紀錄標題',
-                },
-                suggestedCategory: {
-                  type: Type.STRING,
-                  description:
-                    '建議分類，例如「領域會議」、「公開授課」、「教師研習」或「教學實踐」',
-                },
-                summary: {
-                  type: Type.STRING,
-                  description: '40 至 90 字的核心摘要',
-                },
-                keyHighlights: {
-                  type: Type.ARRAY,
-                  items: {type: Type.STRING},
-                  description: '3 至 6 條核心重點與亮點',
-                },
-                actionItems: {
-                  type: Type.ARRAY,
-                  items: {type: Type.STRING},
-                  description: '2 至 5 條後續行動事項或教學建議',
-                },
-                organizedMarkdown: {
-                  type: Type.STRING,
-                  description: '可直接發布的完整繁體中文 Markdown 整理正文',
+        const organizeRes = await runTextModelWithFallback(
+          'organize-audio',
+          ({model, useThinkingLow}) =>
+            ai.models.generateContent({
+              model,
+              contents: organizePrompt,
+              config: {
+                ...(useThinkingLow
+                  ? {
+                      thinkingConfig: {
+                        thinkingLevel: ThinkingLevel.LOW,
+                      },
+                    }
+                  : {}),
+                systemInstruction:
+                  '你是一位專精於台灣國小數學教育社群、公開觀議課與教師共備紀錄的資深編輯。' +
+                  '請將提供的語音逐字稿（或筆記草稿）整理成可直接發布於教師教學社群網站的結構化文章與會議／課堂重點紀錄。' +
+                  '一律使用繁體中文（台灣教育用語），語氣專業、清晰、具體，不可憑空捏造逐字稿中不存在的數字或決議。' +
+                  scenarioMeta.instruction +
+                  '\n補充格式規範：\n' +
+                  '1. suggestedTitle：提供 1 個精煉、具體、適合刊登的標題（12 至 32 字內）。\n' +
+                  '2. suggestedCategory：從「領域會議、公開授課、教學實踐、教師研習、數位工具、素養評量」中選出最適合的 1 至 2 個分類，若兩個請以半形逗號分隔。\n' +
+                  '3. summary：以 40 至 90 字簡明概括本次錄音核心重點。\n' +
+                  '4. keyHighlights：提煉 3 至 6 條最關鍵的教學發現、概念共識或課堂亮點。\n' +
+                  '5. actionItems：整理 2 至 5 條具體可執行的後續待辦事項或教學調整（若逐字稿無明確分工，可寫成具體追蹤建議）。\n' +
+                  '6. organizedMarkdown：產出排版美觀、條理分明的完整 Markdown 文章正文（使用 `##` 次標題、條列與重點粗體），可直接放入網站編輯器發布。',
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    suggestedTitle: {
+                      type: Type.STRING,
+                      description: '建議的文章或會議紀錄標題',
+                    },
+                    suggestedCategory: {
+                      type: Type.STRING,
+                      description:
+                        '建議分類，例如「領域會議」、「公開授課」、「教師研習」或「教學實踐」',
+                    },
+                    summary: {
+                      type: Type.STRING,
+                      description: '40 至 90 字的核心摘要',
+                    },
+                    keyHighlights: {
+                      type: Type.ARRAY,
+                      items: {type: Type.STRING},
+                      description: '3 至 6 條核心重點與亮點',
+                    },
+                    actionItems: {
+                      type: Type.ARRAY,
+                      items: {type: Type.STRING},
+                      description: '2 至 5 條後續行動事項或教學建議',
+                    },
+                    organizedMarkdown: {
+                      type: Type.STRING,
+                      description: '可直接發布的完整繁體中文 Markdown 整理正文',
+                    },
+                  },
+                  required: [
+                    'suggestedTitle',
+                    'suggestedCategory',
+                    'summary',
+                    'keyHighlights',
+                    'actionItems',
+                    'organizedMarkdown',
+                  ],
                 },
               },
-              required: [
-                'suggestedTitle',
-                'suggestedCategory',
-                'summary',
-                'keyHighlights',
-                'actionItems',
-                'organizedMarkdown',
-              ],
-            },
-          },
-        });
+            }),
+        );
 
         const rawJson = (organizeRes.text ?? '').trim();
         if (!rawJson) {
@@ -1078,24 +1284,9 @@ async function startServer() {
 
         res.status(200).json({transcript, organized});
       } catch (err: unknown) {
-        const errorObj = err as {status?: number; message?: string};
-        const status =
-          typeof errorObj?.status === 'number' && errorObj.status >= 400
-            ? errorObj.status
-            : 500;
-        const rawMessage = errorObj?.message || '錄音整理時發生未知錯誤';
-
-        let friendlyError = `錄音整理失敗：${rawMessage}`;
-        if (status === 403 || rawMessage.includes('API_KEY')) {
-          friendlyError =
-            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
-        } else if (status === 429) {
-          friendlyError =
-            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
-        }
-
+        const formatted = formatFriendlyGeminiError(err, '錄音整理');
         console.error('Gemini organize-audio error:', err);
-        res.status(status).json({error: friendlyError});
+        res.status(formatted.status).json({error: formatted.error});
       }
     },
   );
@@ -1169,84 +1360,92 @@ async function startServer() {
       .join('\n');
 
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-helium',
-        contents: userPrompt,
-        config: {
-          thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
-          },
-          systemInstruction:
-            '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-            '請使用繁體中文（台灣教育用語），將提供的單篇教學期刊內容，提煉成適合現場大螢幕投影的教學簡報結構。' +
-            '規則：\n' +
-            '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個關鍵核心聚焦詞句（不要冗長句子）。\n' +
-            '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
-            '3. 每張投影片的 bullets 陣列放 3 至 5 條重點，每條建議控制在 12 至 34 個中文字內，適合教室與研習現場從遠處投影閱讀，切忌直接複製貼上大段文章。\n' +
-            '4. 若原文有具體課堂流程、分組任務、教具／數位工具或評量方式，請務必轉化為條理清晰的步驟與亮點。\n' +
-            '5. highlightBox 請填入一句畫龍點睛的教學提問、核心概念或課堂金句（若該頁不需特別框選可留空字串）。\n' +
-            '6. speakerNotes 提供 2 至 3 句給主講者在講台上口頭說明的提示講稿。',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              deckTitle: {
-                type: Type.STRING,
-                description: '整份簡報的精簡主標題',
-              },
-              deckSubtitle: {
-                type: Type.STRING,
-                description: '簡報副標題，點出單元對象或核心教學主軸',
-              },
-              slides: {
-                type: Type.ARRAY,
-                description: '依照報告順序排列的投影片陣列（5 至 8 張）',
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    slideType: {
-                      type: Type.STRING,
-                      description:
-                        '投影片版型類型，必須為 cover, overview, steps, highlights, takeaway 其一',
+      const response = await runTextModelWithFallback(
+        'generate-slides',
+        ({model, useThinkingLow}) =>
+          ai.models.generateContent({
+            model,
+            contents: userPrompt,
+            config: {
+              ...(useThinkingLow
+                ? {
+                    thinkingConfig: {
+                      thinkingLevel: ThinkingLevel.LOW,
                     },
-                    kicker: {
-                      type: Type.STRING,
-                      description: '投影片頂部的簡短段落標籤（2 至 8 字）',
-                    },
-                    heading: {
-                      type: Type.STRING,
-                      description: '該張投影片的清晰大標題',
-                    },
-                    bullets: {
-                      type: Type.ARRAY,
-                      items: {type: Type.STRING},
-                      description: '3 至 5 條精簡投影重點，每條不超過 36 字',
-                    },
-                    highlightBox: {
-                      type: Type.STRING,
-                      description:
-                        '該頁的一句核心提示、教學金句或學生思考提問（選填，可為空字串）',
-                    },
-                    speakerNotes: {
-                      type: Type.STRING,
-                      description: '給主講者參考的 2 至 3 句口頭講稿',
+                  }
+                : {}),
+              systemInstruction:
+                '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
+                '請使用繁體中文（台灣教育用語），將提供的單篇教學期刊內容，提煉成適合現場大螢幕投影的教學簡報結構。' +
+                '規則：\n' +
+                '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個關鍵核心聚焦詞句（不要冗長句子）。\n' +
+                '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
+                '3. 每張投影片的 bullets 陣列放 3 至 5 條重點，每條建議控制在 12 至 34 個中文字內，適合教室與研習現場從遠處投影閱讀，切忌直接複製貼上大段文章。\n' +
+                '4. 若原文有具體課堂流程、分組任務、教具／數位工具或評量方式，請務必轉化為條理清晰的步驟與亮點。\n' +
+                '5. highlightBox 請填入一句畫龍點睛的教學提問、核心概念或課堂金句（若該頁不需特別框選可留空字串）。\n' +
+                '6. speakerNotes 提供 2 至 3 句給主講者在講台上口頭說明的提示講稿。',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  deckTitle: {
+                    type: Type.STRING,
+                    description: '整份簡報的精簡主標題',
+                  },
+                  deckSubtitle: {
+                    type: Type.STRING,
+                    description: '簡報副標題，點出單元對象或核心教學主軸',
+                  },
+                  slides: {
+                    type: Type.ARRAY,
+                    description: '依照報告順序排列的投影片陣列（5 至 8 張）',
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        slideType: {
+                          type: Type.STRING,
+                          description:
+                            '投影片版型類型，必須為 cover, overview, steps, highlights, takeaway 其一',
+                        },
+                        kicker: {
+                          type: Type.STRING,
+                          description: '投影片頂部的簡短段落標籤（2 至 8 字）',
+                        },
+                        heading: {
+                          type: Type.STRING,
+                          description: '該張投影片的清晰大標題',
+                        },
+                        bullets: {
+                          type: Type.ARRAY,
+                          items: {type: Type.STRING},
+                          description: '3 至 5 條精簡投影重點，每條不超過 36 字',
+                        },
+                        highlightBox: {
+                          type: Type.STRING,
+                          description:
+                            '該頁的一句核心提示、教學金句或學生思考提問（選填，可為空字串）',
+                        },
+                        speakerNotes: {
+                          type: Type.STRING,
+                          description: '給主講者參考的 2 至 3 句口頭講稿',
+                        },
+                      },
+                      required: [
+                        'slideType',
+                        'kicker',
+                        'heading',
+                        'bullets',
+                        'highlightBox',
+                        'speakerNotes',
+                      ],
                     },
                   },
-                  required: [
-                    'slideType',
-                    'kicker',
-                    'heading',
-                    'bullets',
-                    'highlightBox',
-                    'speakerNotes',
-                  ],
                 },
+                required: ['deckTitle', 'deckSubtitle', 'slides'],
               },
             },
-            required: ['deckTitle', 'deckSubtitle', 'slides'],
-          },
-        },
-      });
+          }),
+      );
 
       const rawJson = (response.text ?? '').trim();
       if (!rawJson) {
@@ -1306,24 +1505,9 @@ async function startServer() {
 
       res.status(200).json(result);
     } catch (err: unknown) {
-      const errorObj = err as {status?: number; message?: string};
-      const status =
-        typeof errorObj?.status === 'number' && errorObj.status >= 400
-          ? errorObj.status
-          : 500;
-      const rawMessage = errorObj?.message || 'AI 生成簡報時發生未知錯誤';
-
-      let friendlyError = `生成簡報失敗：${rawMessage}`;
-      if (status === 403 || rawMessage.includes('API_KEY')) {
-        friendlyError =
-          'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
-      } else if (status === 429) {
-        friendlyError =
-          '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
-      }
-
+      const formatted = formatFriendlyGeminiError(err, '生成簡報');
       console.error('Gemini generate-slides error:', err);
-      res.status(status).json({error: friendlyError});
+      res.status(formatted.status).json({error: formatted.error});
     }
   });
 
@@ -1401,39 +1585,47 @@ async function startServer() {
         .join('\n');
 
       try {
-        const interaction = await ai.interactions.create({
-          model: 'gemini-helium',
-          input: userPrompt,
-          store: false,
-          system_instruction:
-            '你是一位任職於台灣國小教務處與數學教學研究會的資深行政與課程編輯。' +
-            '請嚴格依據提供的資料，整理成可正式歸檔呈核的公文體會議記錄前置段落，使用繁體中文（台灣教育公文慣用語），語氣精煉、客觀、流暢。' +
-            '絕對不可憑空捏造原文沒有的人名、日期、班級、量化成績或具體決議。' +
-            '\n欄位撰寫規範：\n' +
-            '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
-            '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
-          generation_config: {
-            thinking_level: 'low',
-          },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: {
-              type: 'object',
-              properties: {
-                meetingSummary: {
-                  type: 'string',
-                  description: '60至120字的正式公文體會議摘要（純文字）',
-                },
-                discussionOrigin: {
-                  type: 'string',
-                  description: '70至140字的正式公文體討論緣起（純文字）',
+        const interaction = await runTextModelWithFallback(
+          'organize-meeting-minutes',
+          ({model, useThinkingLow}) =>
+            ai.interactions.create({
+              model,
+              input: userPrompt,
+              store: false,
+              system_instruction:
+                '你是一位任職於台灣國小教務處與數學教學研究會的資深行政與課程編輯。' +
+                '請嚴格依據提供的資料，整理成可正式歸檔呈核的公文體會議記錄前置段落，使用繁體中文（台灣教育公文慣用語），語氣精煉、客觀、流暢。' +
+                '絕對不可憑空捏造原文沒有的人名、日期、班級、量化成績或具體決議。' +
+                '\n欄位撰寫規範：\n' +
+                '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
+                '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
+              ...(useThinkingLow
+                ? {
+                    generation_config: {
+                      thinking_level: 'low',
+                    },
+                  }
+                : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    meetingSummary: {
+                      type: 'string',
+                      description: '60至120字的正式公文體會議摘要（純文字）',
+                    },
+                    discussionOrigin: {
+                      type: 'string',
+                      description: '70至140字的正式公文體討論緣起（純文字）',
+                    },
+                  },
+                  required: ['meetingSummary', 'discussionOrigin'],
                 },
               },
-              required: ['meetingSummary', 'discussionOrigin'],
-            },
-          },
-        });
+            }),
+        );
 
         const rawJson = (interaction.output_text ?? '').trim();
         const parsed = parseGeminiJsonPayload<{
@@ -1453,24 +1645,9 @@ async function startServer() {
 
         res.status(200).json({meetingSummary, discussionOrigin});
       } catch (err: unknown) {
-        const errorObj = err as {status?: number; message?: string};
-        const status =
-          typeof errorObj?.status === 'number' && errorObj.status >= 400
-            ? errorObj.status
-            : 500;
-        const rawMessage = errorObj?.message || 'AI 整理會議摘要時發生未知錯誤';
-
-        let friendlyError = `AI 潤飾整理失敗：${rawMessage}`;
-        if (status === 403 || rawMessage.includes('API_KEY')) {
-          friendlyError =
-            'Gemini API 金鑰權限驗證失敗，請在 AI Studio 的 Settings > Secrets 檢查 GEMINI_API_KEY。';
-        } else if (status === 429) {
-          friendlyError =
-            '目前 AI 請求次數已達暫時上限，請稍候幾秒後再試一次。';
-        }
-
+        const formatted = formatFriendlyGeminiError(err, 'AI 潤飾整理');
         console.error('Gemini organize-meeting-minutes error:', err);
-        res.status(status).json({error: friendlyError});
+        res.status(formatted.status).json({error: formatted.error});
       }
     },
   );

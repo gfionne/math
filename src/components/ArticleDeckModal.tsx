@@ -287,6 +287,10 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         return;
       }
 
+      if (!forceRefresh) {
+        setDeck(null);
+      }
+
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -430,6 +434,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       const bounded = Math.max(0, Math.min(totalSlides - 1, nextIdx));
       setActiveIndex(bounded);
       setIsEditingSlide(false);
+      setErrorMsg(null);
     },
     [totalSlides],
   );
@@ -964,7 +969,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   {errorMsg}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void generateDeck(post, audienceStyle, true)}
@@ -973,6 +978,15 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>再試一次</span>
                 </button>
+                {deck && (
+                  <button
+                    type="button"
+                    onClick={() => setErrorMsg(null)}
+                    className="px-4 py-2 rounded-lg bg-white/15 text-white border border-white/25 text-xs font-semibold hover:bg-white/25 transition-colors"
+                  >
+                    繼續檢視目前簡報
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleClose}
