@@ -643,6 +643,8 @@ function MainKnowledgeBaseApp() {
   const [interactiveStage, setInteractiveStage] = useState<{
     isOpen: boolean;
     url: string;
+    htmlCode?: string;
+    shareUrl?: string;
     title: string;
     initialTab: InteractiveStageTab;
   }>({
@@ -818,6 +820,7 @@ function MainKnowledgeBaseApp() {
     null,
   );
   const handledQueryStageRef = useRef(false);
+  const pendingQueryTopicIdRef = useRef<string | null>(null);
   const dismissedSeedAssessmentIdsRef = useRef<Set<string>>(new Set());
   const dismissedSeedResourceIdsRef = useRef<Set<string>>(new Set());
 
@@ -1205,11 +1208,31 @@ function MainKnowledgeBaseApp() {
         openXimenStage(ximenTab);
         return;
       }
+      if (topic.htmlCode?.trim()) {
+        const activeSheet = sheetMeta?.spreadsheetId || publicSheetId;
+        const sheetQuery = activeSheet
+          ? `?sheet=${encodeURIComponent(activeSheet)}&tab=interactive&topic=${encodeURIComponent(topic.id)}`
+          : `?tab=interactive&topic=${encodeURIComponent(topic.id)}`;
+        setInteractiveStage({
+          isOpen: true,
+          url: '',
+          htmlCode: topic.htmlCode,
+          shareUrl:
+            typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}${sheetQuery}`
+              : '',
+          title: topic.title,
+          initialTab: 'map',
+        });
+        return;
+      }
       const resolvedUrl = normalizeInteractiveTopicEmbedUrl(topic.topicUrl);
       if (resolvedUrl) {
         setInteractiveStage({
           isOpen: true,
           url: resolvedUrl,
+          htmlCode: undefined,
+          shareUrl: undefined,
           title: topic.title,
           initialTab: 'map',
         });
@@ -1223,6 +1246,8 @@ function MainKnowledgeBaseApp() {
       checkInteractiveTopicLocked,
       openSchoolAccessModal,
       openXimenStage,
+      sheetMeta?.spreadsheetId,
+      publicSheetId,
     ],
   );
 
@@ -1714,8 +1739,10 @@ function MainKnowledgeBaseApp() {
       ? customQrTarget.url
       : activePost
         ? `${window.location.origin}${window.location.pathname}${window.location.search}#post=${encodeURIComponent(activePost.slug)}`
-        : interactiveStage.isOpen && interactiveStage.url
-          ? new URL(interactiveStage.url, window.location.href).toString()
+        : interactiveStage.isOpen && interactiveStage.shareUrl
+          ? interactiveStage.shareUrl
+          : interactiveStage.isOpen && interactiveStage.url
+            ? new URL(interactiveStage.url, window.location.href).toString()
           : isAssessmentBankOpen
             ? assessmentUrl
             : isResourcesHubOpen
@@ -1740,6 +1767,7 @@ function MainKnowledgeBaseApp() {
     activePost,
     interactiveStage.isOpen,
     interactiveStage.url,
+    interactiveStage.shareUrl,
     isAssessmentBankOpen,
     isResourcesHubOpen,
     isInteractiveTopicsHubOpen,
@@ -2245,6 +2273,10 @@ function MainKnowledgeBaseApp() {
       const checkinParam = params.get('checkin');
       const meetingParam = params.get('meeting');
       const tabParam = params.get('tab');
+      const topicParam = params.get('topic');
+      if (!activeSiteSlug && topicParam) {
+        pendingQueryTopicIdRef.current = topicParam;
+      }
       if (
         !activeSiteSlug &&
         ximenParam &&
@@ -2315,6 +2347,16 @@ function MainKnowledgeBaseApp() {
       }
     }
   }, [activeSiteSlug, loadPublicSheet, openXimenStage, openClass403Stage]);
+
+  useEffect(() => {
+    if (activeSiteSlug) return;
+    const targetTopicId = pendingQueryTopicIdRef.current;
+    if (!targetTopicId) return;
+    const matched = interactiveTopics.find((t) => t.id === targetTopicId);
+    if (!matched) return;
+    pendingQueryTopicIdRef.current = null;
+    handleOpenInteractiveTopic(matched);
+  }, [activeSiteSlug, interactiveTopics, handleOpenInteractiveTopic]);
 
   // Isolated Loader for Personal Teacher Site (?site=<slug>)
   useEffect(() => {
@@ -7709,6 +7751,8 @@ function MainKnowledgeBaseApp() {
           <InteractiveEmbedModal
             isOpen={true}
             url={interactiveStage.url}
+            htmlCode={interactiveStage.htmlCode}
+            shareUrl={interactiveStage.shareUrl}
             title={interactiveStage.title}
             initialTab={interactiveStage.initialTab}
             onClose={() => {

@@ -242,6 +242,7 @@ export interface InteractiveTopic {
   summary: string;
   content?: string;
   topicUrl: string;
+  htmlCode?: string;
   actionLabel?: string;
   coverImageUrl?: string;
   author: string;

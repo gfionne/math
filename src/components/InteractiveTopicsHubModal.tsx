@@ -7,8 +7,10 @@ import {
   ChevronDown,
   ChevronUp,
   CloudUpload,
+  Code2,
   Edit3,
   ExternalLink,
+  Eye,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -29,6 +31,7 @@ import {
 import {
   INTERACTIVE_TOPIC_CATEGORIES,
   normalizeInteractiveTopicEmbedUrl,
+  prepareInteractiveHtmlSrcDoc,
 } from '../data/seedInteractiveTopics';
 import {formatResourceGradeBand, RESOURCE_GRADE_BANDS} from '../data/seedResources';
 import {
@@ -36,6 +39,7 @@ import {
   uploadImageToGoogleDrive,
 } from '../services/driveUpload';
 import {getAccessToken} from '../services/googleAuth';
+import {MAX_INTERACTIVE_TOPIC_HTML_LENGTH} from '../services/interactiveTopicsDb';
 import {InteractiveTopic, ResourceGradeBand} from '../types/journal';
 import {
   extractGoogleDriveFileId,
@@ -298,6 +302,7 @@ const createEmptyTopicForm = (
   summary: '',
   content: '',
   topicUrl: '',
+  htmlCode: '',
   actionLabel: '開啟互動專題',
   coverImageUrl: '',
   author: defaultAuthor,
@@ -354,6 +359,8 @@ export const InteractiveTopicsHubModal: React.FC<
     draft: createEmptyTopicForm(defaultAuthorName),
   });
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
+  const [topicSourceMode, setTopicSourceMode] = useState<'url' | 'html'>('url');
+  const [showHtmlPreview, setShowHtmlPreview] = useState(false);
   const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -365,6 +372,7 @@ export const InteractiveTopicsHubModal: React.FC<
   const [isSyncingSeedBatch, setIsSyncingSeedBatch] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
@@ -542,6 +550,8 @@ export const InteractiveTopicsHubModal: React.FC<
     setCoverUploadMsg(null);
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
+    setTopicSourceMode('url');
+    setShowHtmlPreview(false);
     setShowAdvancedFields(false);
     setEditorState({
       isOpen: true,
@@ -557,6 +567,8 @@ export const InteractiveTopicsHubModal: React.FC<
     setCoverUploadMsg(null);
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
+    setTopicSourceMode(topic.htmlCode?.trim() ? 'html' : 'url');
+    setShowHtmlPreview(false);
     setShowAdvancedFields(
       Boolean(
         topic.content?.trim() ||
@@ -567,7 +579,7 @@ export const InteractiveTopicsHubModal: React.FC<
     setEditorState({
       isOpen: true,
       isNew: false,
-      draft: {...topic},
+      draft: {...topic, htmlCode: topic.htmlCode || ''},
     });
   };
 
@@ -643,6 +655,34 @@ export const InteractiveTopicsHubModal: React.FC<
     }));
   };
 
+  const handleImportHtmlFile = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setFormError('HTML 檔案超過 1MB，建議改切換至「網頁網址／雲端檔案」上傳至 Google Drive。');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
+      setFormError(null);
+      setShowHtmlPreview(false);
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {
+          ...prev.draft,
+          title: prev.draft.title.trim() ? prev.draft.title : cleanName,
+          htmlCode: text,
+        },
+      }));
+    } catch {
+      setFormError('讀取 HTML 檔案失敗，請確認檔案格式為 UTF-8 編碼的 .html 檔。');
+    }
+  };
+
   const handleSubmitTopic = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -653,30 +693,49 @@ export const InteractiveTopicsHubModal: React.FC<
       return;
     }
 
-    let cleanUrl = (editorState.draft.topicUrl || '').trim();
-    if (!stagedFile && !cleanUrl) {
-      setFormError('請填寫互動專題網址（如 Scratch / GeoGebra / HTML 網頁）或選取檔案上傳。');
-      return;
-    }
-
-    if (cleanUrl && !isSafeExternalOrLocalUrl(cleanUrl)) {
-      setFormError('專題網址須以 https://、http:// 或站內相對路徑（./）開頭。');
-      return;
-    }
-
     const cleanCover = (editorState.draft.coverImageUrl || '').trim();
     if (cleanCover && !isSafeExternalOrLocalUrl(cleanCover)) {
       setFormError('封面圖片網址須以 https://、http:// 或站內相對路徑（./）開頭。');
       return;
     }
 
+    let finalUrl = '';
+    let finalHtmlCode: string | undefined;
+
+    if (topicSourceMode === 'html') {
+      const cleanHtml = (editorState.draft.htmlCode || '').trim();
+      if (!cleanHtml) {
+        setFormError('請填入 HTML 網頁程式碼，或改切換至「網頁網址／雲端檔案」。');
+        return;
+      }
+      if (cleanHtml.length > MAX_INTERACTIVE_TOPIC_HTML_LENGTH) {
+        setFormError(
+          `HTML 程式碼長度（${cleanHtml.length.toLocaleString()} 字元）超過試算表儲存上限（${MAX_INTERACTIVE_TOPIC_HTML_LENGTH.toLocaleString()} 字元），請精簡程式或切換至「網頁網址／雲端檔案」上傳 .html 檔。`,
+        );
+        return;
+      }
+      finalHtmlCode = cleanHtml;
+      finalUrl = '';
+    } else {
+      let cleanUrl = (editorState.draft.topicUrl || '').trim();
+      if (!stagedFile && !cleanUrl) {
+        setFormError('請填寫互動專題網址（如 Scratch / GeoGebra / 網站連結）或選取檔案上傳。');
+        return;
+      }
+      if (cleanUrl && !isSafeExternalOrLocalUrl(cleanUrl)) {
+        setFormError('專題網址須以 https://、http:// 或站內相對路徑（./）開頭。');
+        return;
+      }
+      finalUrl = cleanUrl;
+    }
+
     setIsSavingDraft(true);
     try {
-      if (stagedFile && onUploadTopicFile) {
+      if (topicSourceMode === 'url' && stagedFile && onUploadTopicFile) {
         setIsUploadingFile(true);
         try {
           const uploaded = await onUploadTopicFile(stagedFile, '互動專題');
-          cleanUrl = uploaded.webViewLink;
+          finalUrl = uploaded.webViewLink;
           setStagedFile(null);
           setUploadNotice(null);
         } finally {
@@ -684,9 +743,12 @@ export const InteractiveTopicsHubModal: React.FC<
         }
       }
 
-      const normalizedUrl = cleanUrl.includes('ximen-scratch.html')
-        ? './ximen-scratch.html'
-        : normalizeInteractiveTopicEmbedUrl(cleanUrl);
+      const normalizedUrl =
+        topicSourceMode === 'html'
+          ? ''
+          : finalUrl.includes('ximen-scratch.html')
+            ? './ximen-scratch.html'
+            : normalizeInteractiveTopicEmbedUrl(finalUrl);
 
       const cleanCategory =
         editorState.draft.category.trim() || '跨領域 STEAM';
@@ -698,8 +760,9 @@ export const InteractiveTopicsHubModal: React.FC<
       const cleanId =
         editorState.draft.id.trim() || `topic-${Date.now().toString(36)}`;
       const isXimenBuiltIn =
-        editorState.draft.builtInKind === 'ximen-scratch' ||
-        normalizedUrl.includes('ximen-scratch.html');
+        topicSourceMode === 'url' &&
+        (editorState.draft.builtInKind === 'ximen-scratch' ||
+          normalizedUrl.includes('ximen-scratch.html'));
 
       const payload: InteractiveTopic = {
         ...editorState.draft,
@@ -710,6 +773,7 @@ export const InteractiveTopicsHubModal: React.FC<
         summary: cleanSummary,
         content: editorState.draft.content?.trim() || undefined,
         topicUrl: normalizedUrl,
+        ...(finalHtmlCode ? {htmlCode: finalHtmlCode} : {htmlCode: undefined}),
         actionLabel:
           editorState.draft.actionLabel?.trim() || '開啟互動專題',
         coverImageUrl: editorState.draft.coverImageUrl?.trim() || undefined,
@@ -720,7 +784,7 @@ export const InteractiveTopicsHubModal: React.FC<
         isPublic:
           editorState.draft.isPublic || Boolean(editorState.draft.isFeatured),
         isFeatured: Boolean(editorState.draft.isFeatured),
-        ...(isXimenBuiltIn ? {builtInKind: 'ximen-scratch' as const} : {}),
+        ...(isXimenBuiltIn ? {builtInKind: 'ximen-scratch' as const} : {builtInKind: undefined}),
       };
 
       await onSaveTopic(payload, editorState.isNew);
@@ -750,6 +814,13 @@ export const InteractiveTopicsHubModal: React.FC<
   const resolveShareUrlForTopic = (topic: InteractiveTopic): string => {
     if (topic.builtInKind === 'ximen-scratch' && typeof window !== 'undefined') {
       return `${window.location.origin}${window.location.pathname}?ximen=map`;
+    }
+    if (topic.htmlCode?.trim() && !topic.topicUrl && typeof window !== 'undefined') {
+      return `${window.location.origin}${window.location.pathname}${
+        spreadsheetId
+          ? `?sheet=${encodeURIComponent(spreadsheetId)}&tab=interactive&topic=${encodeURIComponent(topic.id)}`
+          : `?tab=interactive&topic=${encodeURIComponent(topic.id)}`
+      }`;
     }
     if (isSafeExternalOrLocalUrl(topic.topicUrl) && typeof window !== 'undefined') {
       return new URL(topic.topicUrl, window.location.href).toString();
@@ -1785,49 +1856,208 @@ export const InteractiveTopicsHubModal: React.FC<
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-stone-800">
-                    互動專題網址 / 嵌入連結 *
+                    專題內容來源 *
                   </label>
-                  {onUploadTopicFile && (
-                    <>
+                  <div
+                    className="inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5"
+                    role="group"
+                    aria-label="選擇互動專題來源方式"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopicSourceMode('url');
+                        setShowHtmlPreview(false);
+                        setFormError(null);
+                      }}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                        topicSourceMode === 'url'
+                          ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-950'
+                      }`}
+                    >
+                      <Globe className="w-3.5 h-3.5 shrink-0" />
+                      <span>網頁網址／雲端檔案</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopicSourceMode('html');
+                        setFormError(null);
+                      }}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                        topicSourceMode === 'html'
+                          ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-950'
+                      }`}
+                    >
+                      <Code2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>直接填入 HTML 程式</span>
+                    </button>
+                  </div>
+                </div>
+
+                {topicSourceMode === 'url' ? (
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] font-medium text-stone-600">
+                        互動專題網址 / 嵌入連結
+                      </span>
+                      {onUploadTopicFile && (
+                        <>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".html,.htm,.pdf,.epub"
+                            onChange={handleTopicFileChange}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="text-xs font-semibold text-[#1E3A8A] hover:underline inline-flex items-center gap-1"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>上傳檔案至雲端硬碟</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <Globe className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept=".html,.htm,.pdf,.epub"
-                        onChange={handleTopicFileChange}
-                        className="hidden"
+                        type="text"
+                        value={editorState.draft.topicUrl}
+                        onChange={(e) =>
+                          setEditorState((prev) => ({
+                            ...prev,
+                            draft: {...prev.draft, topicUrl: e.target.value},
+                          }))
+                        }
+                        placeholder="https://scratch.mit.edu/projects/... 或 GeoGebra / 網站連結"
+                        className="w-full min-h-[40px] pl-10 pr-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="text-xs font-semibold text-[#1E3A8A] hover:underline inline-flex items-center gap-1"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>上傳檔案至雲端硬碟</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={editorState.draft.topicUrl}
-                    onChange={(e) =>
-                      setEditorState((prev) => ({
-                        ...prev,
-                        draft: {...prev.draft, topicUrl: e.target.value},
-                      }))
-                    }
-                    placeholder="https://scratch.mit.edu/projects/... 或 GeoGebra / 網站連結"
-                    className="w-full min-h-[40px] pl-10 pr-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                  />
-                </div>
-                {uploadNotice && (
-                  <div className="mt-1.5 text-[11px] text-emerald-900 font-medium">
-                    {uploadNotice}
+                    </div>
+                    {uploadNotice && (
+                      <div className="mt-1.5 text-[11px] text-emerald-900 font-medium">
+                        {uploadNotice}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-stone-600">
+                        貼上完整單頁 HTML（含 CSS 與 JavaScript，將在安全沙盒中直接執行）
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={htmlFileInputRef}
+                          type="file"
+                          accept=".html,.htm,text/html"
+                          onChange={(e) => void handleImportHtmlFile(e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => htmlFileInputRef.current?.click()}
+                          className="px-2 py-1 text-[11px] font-semibold text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-md hover:bg-stone-200/70 inline-flex items-center gap-1"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>讀取本機 .html</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!(editorState.draft.htmlCode || '').trim()}
+                          onClick={() => setShowHtmlPreview((v) => !v)}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border inline-flex items-center gap-1 transition-colors disabled:opacity-45 ${
+                            showHtmlPreview
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-[#1E3A8A] border-[#1E3A8A]/35 hover:bg-[#EFF4FA]'
+                          }`}
+                        >
+                          {showHtmlPreview ? (
+                            <>
+                              <Code2 className="w-3 h-3" />
+                              <span>回到程式碼</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3 h-3" />
+                              <span>預覽執行效果</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showHtmlPreview ? (
+                      <div className="rounded-xl border border-stone-300 overflow-hidden bg-white">
+                        <div className="px-3 py-1.5 bg-[#F7F4EE] border-b border-stone-200 text-[11px] font-medium text-stone-600 flex items-center justify-between">
+                          <span>安全沙盒即時預覽</span>
+                          <span>實際執行與全螢幕開啟時相同</span>
+                        </div>
+                        <iframe
+                          title="HTML 專題即時預覽"
+                          srcDoc={prepareInteractiveHtmlSrcDoc(
+                            editorState.draft.htmlCode || '',
+                          )}
+                          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+                          className="w-full h-72 border-0 bg-white"
+                        />
+                      </div>
+                    ) : (
+                      <textarea
+                        rows={10}
+                        spellCheck={false}
+                        value={editorState.draft.htmlCode || ''}
+                        onChange={(e) =>
+                          setEditorState((prev) => ({
+                            ...prev,
+                            draft: {...prev.draft, htmlCode: e.target.value},
+                          }))
+                        }
+                        placeholder={
+                          '<!DOCTYPE html>\n<html lang="zh-Hant">\n<head>\n  <meta charset="utf-8" />\n  <title>我的互動小工具</title>\n</head>\n<body>\n  ...\n</body>\n</html>'
+                        }
+                        className="w-full px-3.5 py-2.5 text-xs font-mono-tabular leading-relaxed bg-[#FBF9F5] text-stone-900 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      />
+                    )}
+
+                    {(() => {
+                      const charLen = (editorState.draft.htmlCode || '').length;
+                      const isOverLimit =
+                        charLen > MAX_INTERACTIVE_TOPIC_HTML_LENGTH;
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span
+                            className={
+                              isOverLimit
+                                ? 'text-red-700 font-semibold'
+                                : 'text-stone-500'
+                            }
+                          >
+                            {isOverLimit
+                              ? '已超過試算表單格上限，請精簡程式或改切換左側「網頁網址／雲端檔案」上傳 .html 檔。'
+                              : '可將 AI 產生的單頁 HTML 程式直接貼上，儲存後點選專題即可全螢幕執行。'}
+                          </span>
+                          <span
+                            className={`font-mono-tabular shrink-0 ${
+                              isOverLimit
+                                ? 'text-red-700 font-bold'
+                                : 'text-stone-500'
+                            }`}
+                          >
+                            {charLen.toLocaleString()} /{' '}
+                            {MAX_INTERACTIVE_TOPIC_HTML_LENGTH.toLocaleString()}{' '}
+                            字元
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

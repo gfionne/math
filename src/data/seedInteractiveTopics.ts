@@ -68,3 +68,27 @@ export function normalizeInteractiveTopicEmbedUrl(rawUrl: string): string {
 
   return trimmed;
 }
+
+const SANDBOX_STORAGE_SHIM =
+  '<script>(function(){try{var s=window.localStorage;if(s)s.getItem("__pes_chk");}catch(_e){var mk=function(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null;},setItem:function(k,v){d[String(k)]=String(v);},removeItem:function(k){delete d[String(k)];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};};try{Object.defineProperty(window,"localStorage",{value:mk(),configurable:true});}catch(_){}try{Object.defineProperty(window,"sessionStorage",{value:mk(),configurable:true});}catch(_){}}})();</script>';
+
+export function prepareInteractiveHtmlSrcDoc(rawHtml: string): string {
+  const trimmed = rawHtml.trim();
+  if (!trimmed) return '';
+
+  const hasFullDoc = /<!doctype|<html[\s>]/i.test(trimmed);
+  const baseDoc = hasFullDoc
+    ? trimmed
+    : `<!DOCTYPE html>\n<html lang="zh-Hant">\n<head>\n<meta charset="utf-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n</head>\n<body>\n${trimmed}\n</body>\n</html>`;
+
+  if (/<head(\s[^>]*)?>/i.test(baseDoc)) {
+    return baseDoc.replace(/<head(\s[^>]*)?>/i, `$&\n${SANDBOX_STORAGE_SHIM}`);
+  }
+  if (/<html(\s[^>]*)?>/i.test(baseDoc)) {
+    return baseDoc.replace(
+      /<html(\s[^>]*)?>/i,
+      `$&\n<head>${SANDBOX_STORAGE_SHIM}</head>`,
+    );
+  }
+  return `${SANDBOX_STORAGE_SHIM}\n${baseDoc}`;
+}

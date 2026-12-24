@@ -2,6 +2,8 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   ArrowLeft,
+  Code2,
+  Download,
   ExternalLink,
   GraduationCap,
   MonitorPlay,
@@ -9,6 +11,7 @@ import {
   QrCode,
   X,
 } from 'lucide-react';
+import {prepareInteractiveHtmlSrcDoc} from '../data/seedInteractiveTopics';
 import {isClass403AdminEmail} from '../services/googleAuth';
 import {
   createXimenCustomTab,
@@ -73,6 +76,8 @@ const isClass403Tab = (tab: string): tab is Class403Tab =>
 interface InteractiveEmbedModalProps {
   isOpen: boolean;
   url: string;
+  htmlCode?: string;
+  shareUrl?: string;
   title: string;
   initialTab?: InteractiveStageTab;
   onClose: () => void;
@@ -125,6 +130,8 @@ function buildTabbedUrl(
 export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   isOpen,
   url,
+  htmlCode,
+  shareUrl,
   title,
   initialTab = 'map',
   onClose,
@@ -142,8 +149,33 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   onOpenShareQr,
   disableEscapeClose = false,
 }) => {
-  const isXimenSite = useMemo(() => url.includes('ximen-scratch.html'), [url]);
-  const isClass403Site = useMemo(() => url.includes('class-403.html'), [url]);
+  const hasHtmlCode = Boolean(htmlCode && htmlCode.trim());
+  const isXimenSite = useMemo(
+    () => !hasHtmlCode && url.includes('ximen-scratch.html'),
+    [hasHtmlCode, url],
+  );
+  const isClass403Site = useMemo(
+    () => !hasHtmlCode && url.includes('class-403.html'),
+    [hasHtmlCode, url],
+  );
+  const preparedSrcDoc = useMemo(
+    () => (hasHtmlCode ? prepareInteractiveHtmlSrcDoc(htmlCode || '') : ''),
+    [hasHtmlCode, htmlCode],
+  );
+  const [htmlDownloadUrl, setHtmlDownloadUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen || !hasHtmlCode || !htmlCode) {
+      setHtmlDownloadUrl('');
+      return;
+    }
+    const blob = new Blob([htmlCode], {type: 'text/html;charset=utf-8'});
+    const objectUrl = URL.createObjectURL(blob);
+    setHtmlDownloadUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [isOpen, hasHtmlCode, htmlCode]);
 
   const [activeTab, setActiveTab] = useState<XimenScratchTab>(
     isXimenTab(initialTab) ? initialTab : 'map',
@@ -449,7 +481,11 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     return url;
   }, [isXimenSite, isClass403Site, activeTab, activeClassTab, url, customMapBg]);
 
-  if (!isOpen || !url) return null;
+  if (!isOpen || (!url && !hasHtmlCode)) return null;
+
+  const safeDownloadFilename = `${
+    title.replace(/[\\/:*?"<>|]/g, '_').trim() || 'interactive-topic'
+  }.html`;
 
   return (
     <div
@@ -472,7 +508,9 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
             </button>
 
             <div className="min-w-0 flex items-center gap-2">
-              {isClass403Site ? (
+              {hasHtmlCode ? (
+                <Code2 className="w-4 h-4 text-[var(--site-primary)] shrink-0 hidden sm:block" />
+              ) : isClass403Site ? (
                 <GraduationCap className="w-4 h-4 text-[var(--site-primary)] shrink-0 hidden sm:block" />
               ) : (
                 <MonitorPlay className="w-4 h-4 text-[var(--site-primary)] shrink-0 hidden sm:block" />
@@ -489,39 +527,59 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {onOpenShareQr && (!isXimenSite || activeTab !== 'gallery') && (
-              <button
-                type="button"
-                onClick={() => {
-                  const absoluteUrl = new URL(
-                    standaloneHref,
-                    window.location.href,
-                  ).toString();
-                  const tabLabel = isClass403Site
-                    ? CLASS403_TABS.find((t) => t.id === activeClassTab)?.label
-                    : activeCustomTab
-                      ? activeCustomTab.label
-                      : XIMEN_TABS.find((t) => t.id === activeTab)?.label;
-                  const shareTitle = tabLabel ? `${title} · ${tabLabel}` : title;
-                  onOpenShareQr(absoluteUrl, shareTitle);
-                }}
-                title="產生此頁面的 QR Code"
-                className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <QrCode className="w-4 h-4 shrink-0" />
-                <span className="hidden md:inline">網頁 QR</span>
-              </button>
-            )}
-            {(!isXimenSite || activeTab !== 'gallery') && (
-              <a
-                href={standaloneHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>獨立分頁開啟</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
+            {onOpenShareQr &&
+              (!isXimenSite || activeTab !== 'gallery') &&
+              (!hasHtmlCode || Boolean(shareUrl)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetHref = hasHtmlCode
+                      ? shareUrl || window.location.href
+                      : standaloneHref;
+                    const absoluteUrl = new URL(
+                      targetHref,
+                      window.location.href,
+                    ).toString();
+                    const tabLabel = isClass403Site
+                      ? CLASS403_TABS.find((t) => t.id === activeClassTab)?.label
+                      : activeCustomTab
+                        ? activeCustomTab.label
+                        : isXimenSite
+                          ? XIMEN_TABS.find((t) => t.id === activeTab)?.label
+                          : undefined;
+                    const shareTitle = tabLabel ? `${title} · ${tabLabel}` : title;
+                    onOpenShareQr(absoluteUrl, shareTitle);
+                  }}
+                  title="產生此頁面的 QR Code"
+                  className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <QrCode className="w-4 h-4 shrink-0" />
+                  <span className="hidden md:inline">網頁 QR</span>
+                </button>
+              )}
+            {hasHtmlCode ? (
+              htmlDownloadUrl && (
+                <a
+                  href={htmlDownloadUrl}
+                  download={safeDownloadFilename}
+                  className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>下載 HTML</span>
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                </a>
+              )
+            ) : (
+              (!isXimenSite || activeTab !== 'gallery') && (
+                <a
+                  href={standaloneHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>獨立分頁開啟</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </a>
+              )
             )}
             <button
               type="button"
@@ -675,24 +733,35 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
             />
           </div>
         )}
-        <iframe
-          ref={iframeRef}
-          key={iframeSrc}
-          src={iframeSrc}
-          title={title}
-          onLoad={() => {
-            if (isXimenSite) {
-              syncXimenIframeState();
-            } else if (isClass403Site) {
-              void syncParentAuthToClass403();
+        {hasHtmlCode ? (
+          <iframe
+            ref={iframeRef}
+            key={`srcdoc-${title}-${preparedSrcDoc.length}`}
+            srcDoc={preparedSrcDoc}
+            sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+            title={title}
+            className="w-full h-full border-0 bg-white"
+          />
+        ) : (
+          <iframe
+            ref={iframeRef}
+            key={iframeSrc}
+            src={iframeSrc}
+            title={title}
+            onLoad={() => {
+              if (isXimenSite) {
+                syncXimenIframeState();
+              } else if (isClass403Site) {
+                void syncParentAuthToClass403();
+              }
+            }}
+            className={
+              isXimenSite && activeTab === 'gallery'
+                ? 'hidden'
+                : 'w-full h-full border-0 bg-white'
             }
-          }}
-          className={
-            isXimenSite && activeTab === 'gallery'
-              ? 'hidden'
-              : 'w-full h-full border-0 bg-white'
-          }
-        />
+          />
+        )}
       </div>
 
       {isXimenSite && (
