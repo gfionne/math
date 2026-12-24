@@ -490,7 +490,11 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
     setSettingsStatusMsg(null);
     try {
       if (isPersonalSite && onSaveTeacherSiteChannels) {
-        await onSaveTeacherSiteChannels(channelsDraft);
+        await onSaveTeacherSiteChannels({
+          ...channelsDraft,
+          resources: false,
+          assessment: false,
+        });
       }
       const res = await onSaveSiteSettings(settingsDraft);
       if (res?.message) {
@@ -1147,14 +1151,14 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                     />
                   </div>
 
-                  {/* Personal Site Channel Toggles: Crisp compact grid directly after basic info */}
+                  {/* Personal Site Channel Toggles: Only real functional channels */}
                   {isPersonalSite && (
-                    <div className="pt-3 border-t border-stone-100 space-y-2.5">
+                    <div className="pt-3 border-t border-stone-100 space-y-2">
                       <div className="text-xs font-semibold text-stone-900">
                         顯示頻道開關
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <label className="px-3 py-2.5 bg-white border border-stone-200 rounded-lg flex items-start gap-2.5 cursor-pointer hover:border-stone-300 transition-colors">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        <label className="px-3 py-2 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer hover:border-stone-300 transition-colors">
                           <input
                             type="checkbox"
                             checked={channelsDraft.journal}
@@ -1171,12 +1175,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               教學專欄
                             </strong>
                             <span className="text-[11px] text-stone-500">
-                              教學文章與學習紀錄
+                              文章與教學紀錄
                             </span>
                           </span>
                         </label>
 
-                        <label className="px-3 py-2.5 bg-white border border-stone-200 rounded-lg flex items-start gap-2.5 cursor-pointer hover:border-stone-300 transition-colors">
+                        <label className="px-3 py-2 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer hover:border-stone-300 transition-colors">
                           <input
                             type="checkbox"
                             checked={channelsDraft.classBoard}
@@ -1193,12 +1197,12 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               班級聯絡網
                             </strong>
                             <span className="text-[11px] text-stone-500">
-                              聯絡簿、消息與行事曆
+                              聯絡簿與行事曆
                             </span>
                           </span>
                         </label>
 
-                        <label className="px-3 py-2.5 bg-white border border-stone-200 rounded-lg flex items-start gap-2.5 cursor-pointer hover:border-stone-300 transition-colors">
+                        <label className="px-3 py-2 bg-white border border-stone-200 rounded-lg flex items-start gap-2 cursor-pointer hover:border-stone-300 transition-colors">
                           <input
                             type="checkbox"
                             checked={channelsDraft.meetings}
@@ -1215,51 +1219,7 @@ export const SheetsCmsDrawer: React.FC<SheetsCmsDrawerProps> = ({
                               會議簽到與紀錄
                             </strong>
                             <span className="text-[11px] text-stone-500">
-                              學校日與會議 QR 簽到
-                            </span>
-                          </span>
-                        </label>
-
-                        <label className="px-3 py-2.5 bg-white border border-stone-200 rounded-lg flex items-start gap-2.5 cursor-pointer hover:border-stone-300 transition-colors">
-                          <input
-                            type="checkbox"
-                            checked={channelsDraft.resources}
-                            onChange={(e) =>
-                              setChannelsDraft((prev) => ({
-                                ...prev,
-                                resources: e.target.checked,
-                              }))
-                            }
-                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
-                          />
-                          <span>
-                            <strong className="text-stone-900 block">
-                              教學資源與電子書
-                            </strong>
-                            <span className="text-[11px] text-stone-500">
-                              資源清單與教材連結
-                            </span>
-                          </span>
-                        </label>
-
-                        <label className="px-3 py-2.5 bg-white border border-stone-200 rounded-lg flex items-start gap-2.5 cursor-pointer hover:border-stone-300 transition-colors">
-                          <input
-                            type="checkbox"
-                            checked={channelsDraft.assessment}
-                            onChange={(e) =>
-                              setChannelsDraft((prev) => ({
-                                ...prev,
-                                assessment: e.target.checked,
-                              }))
-                            }
-                            className="mt-0.5 rounded border-stone-300 accent-[var(--site-primary)] text-[var(--site-primary)]"
-                          />
-                          <span>
-                            <strong className="text-stone-900 block">
-                              學力檢測互動題庫
-                            </strong>
-                            <span className="text-[11px] text-stone-500">
-                              線上測驗與題庫練習
+                              會議／家長 QR 簽到
                             </span>
                           </span>
                         </label>

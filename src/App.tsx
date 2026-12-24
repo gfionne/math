@@ -855,11 +855,16 @@ function MainKnowledgeBaseApp() {
     const list: PortalMajorChannel[] = ['all'];
     if (ch.journal !== false) list.push('journal');
     if (ch.classBoard !== false) list.push('classboard');
-    if (ch.resources === true) list.push('resources');
-    if (ch.assessment === true) list.push('assessment');
+    if (ch.resources === true && hasRemoteResourcesTab) list.push('resources');
+    if (ch.assessment === true && hasRemoteAssessmentTab) list.push('assessment');
     // 個人網站絕不開放百年西門互動網 ('ximen') 與 403 班級網站 ('class403')
     return list;
-  }, [isPersonalSite, activeTeacherSite?.enabledChannels]);
+  }, [
+    isPersonalSite,
+    activeTeacherSite?.enabledChannels,
+    hasRemoteResourcesTab,
+    hasRemoteAssessmentTab,
+  ]);
 
   const personalChannelLabelOverrides = useMemo<
     Partial<Record<PortalMajorChannel, string>> | undefined
