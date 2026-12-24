@@ -5252,10 +5252,14 @@ function MainKnowledgeBaseApp() {
         };
 
         if (activeMeta) {
+          const normTitle = updatedItem.title.replace(/\s+/g, '').toLowerCase();
           const matchedRow =
             updatedItem.rowIndex ||
-            existingRemoteResources.find((r) => r.id === updatedItem.id)
-              ?.rowIndex;
+            existingRemoteResources.find(
+              (r) =>
+                r.id === updatedItem.id ||
+                r.title.replace(/\s+/g, '').toLowerCase() === normTitle,
+            )?.rowIndex;
           if (matchedRow) {
             await updateResourceInSheet(
               activeMeta.spreadsheetId,

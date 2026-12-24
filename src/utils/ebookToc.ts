@@ -2335,9 +2335,6 @@ export function enrichTeachingResourceMetadata(
     const isKnownStalePdfUrl =
       !rawResourceUrl ||
       rawResourceUrl.includes('12so5bcWti0VuhWyN44c9x2jW6CtvJAlu') ||
-      rawResourceUrl.includes('drive.google.com') ||
-      rawResourceUrl.includes('drive.usercontent.google.com') ||
-      rawResourceUrl.includes('docs.google.com') ||
       (rawResourceUrl.includes('ntue-lecture-1131128.pdf') &&
         !rawResourceUrl.includes('v=4'));
 
