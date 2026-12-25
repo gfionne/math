@@ -118,6 +118,7 @@ import {
 import {ACADEMIC_YEAR_OPTIONS} from '../data/seedPosts';
 
 const TEACHER_NOTE_STORAGE_KEY = 'pesmath_teacher_checkin_note_v1';
+const TEACHER_IDENTITY_STORAGE_PREFIX = 'pesmath_teacher_identity_v2_';
 const PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
 const PARENT_RELATION_PRESETS = ['爸爸', '媽媽', '阿公 / 阿嬤', '監護人'] as const;
 const LEAVE_NOTE_PRESETS = [
@@ -196,6 +197,51 @@ function readSavedTeacherNote(): string {
 function saveTeacherNote(note: string): void {
   try {
     localStorage.setItem(TEACHER_NOTE_STORAGE_KEY, note);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readSavedTeacherIdentity(
+  uid?: string | null,
+  fallbackDisplayName?: string | null,
+): {name: string; note: string} {
+  const fallbackName = (fallbackDisplayName || '').trim();
+  try {
+    if (uid) {
+      const raw = localStorage.getItem(`${TEACHER_IDENTITY_STORAGE_PREFIX}${uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {name?: unknown; note?: unknown};
+        const savedName = typeof parsed.name === 'string' ? parsed.name : '';
+        const savedNote = typeof parsed.note === 'string' ? parsed.note : '';
+        return {
+          name: savedName.trim() ? savedName : fallbackName,
+          note: savedNote,
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    name: fallbackName,
+    note: readSavedTeacherNote(),
+  };
+}
+
+function saveTeacherIdentity(
+  uid: string | null | undefined,
+  name: string,
+  note: string,
+): void {
+  saveTeacherNote(note);
+  try {
+    if (uid) {
+      localStorage.setItem(
+        `${TEACHER_IDENTITY_STORAGE_PREFIX}${uid}`,
+        JSON.stringify({name, note}),
+      );
+    }
   } catch {
     // ignore storage errors
   }
@@ -318,10 +364,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   // Teacher check-in inputs
-  const [teacherNoteInput, setTeacherNoteInput] = useState<string>(() =>
-    readSavedTeacherNote(),
+  const [teacherNoteInput, setTeacherNoteInput] = useState<string>(
+    () => readSavedTeacherIdentity(user?.uid, user?.displayName).note,
   );
-  const [customNameInput, setCustomNameInput] = useState<string>('');
+  const [customNameInput, setCustomNameInput] = useState<string>(
+    () => readSavedTeacherIdentity(user?.uid, user?.displayName).name,
+  );
   const [submittingMeetingId, setSubmittingMeetingId] = useState<string | null>(
     null,
   );
@@ -638,10 +686,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   }, [readyPdfDownload]);
 
   useEffect(() => {
-    if (user?.displayName && !customNameInput) {
-      setCustomNameInput(user.displayName);
-    }
-  }, [user?.displayName]);
+    const saved = readSavedTeacherIdentity(user?.uid, user?.displayName);
+    setCustomNameInput(saved.name);
+    setTeacherNoteInput(saved.note);
+  }, [user?.uid, user?.displayName]);
 
   // One-time migration when a root admin loads the root modal to move any legacy parent session out of /meetings
   useEffect(() => {
@@ -1324,7 +1372,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setSubmittingMeetingId(meeting.id);
     try {
       if (!pickedSelfName) {
-        saveTeacherNote(teacherNoteInput.trim());
+        saveTeacherIdentity(
+          user?.uid,
+          customNameInput.trim() || user?.displayName?.trim() || '',
+          teacherNoteInput.trim(),
+        );
       }
       let finalSigUrl = sigUrl;
       let sigStorageType: 'firestore' | 'drive' | 'sheet' = 'firestore';
@@ -1816,7 +1868,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         },
         meetingScope,
       );
-      saveTeacherNote(editingNoteDraft.trim());
+      saveTeacherIdentity(
+        user?.uid,
+        customNameInput.trim() || user?.displayName?.trim() || '',
+        editingNoteDraft.trim(),
+      );
       setEditingCheckinId(null);
       setEditingSignatureDraft(null);
       setShowEditSignaturePad(false);
@@ -5078,6 +5134,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     const effectiveNote = teacherNoteInput.trim();
                     const isEditorOpen =
                       showIdentityEditor || !customNameInput.trim() && !user?.displayName?.trim();
+                    const commitIdentityEditor = () => {
+                      const nextName =
+                        customNameInput.trim() ||
+                        user?.displayName?.trim() ||
+                        '';
+                      const nextNote = teacherNoteInput.trim();
+                      setCustomNameInput(nextName);
+                      setTeacherNoteInput(nextNote);
+                      saveTeacherIdentity(user?.uid, nextName, nextNote);
+                      setShowIdentityEditor(false);
+                    };
                     return (
                       <div className="bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -5099,7 +5166,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           </div>
                           <button
                             type="button"
-                            onClick={() => setShowIdentityEditor((prev) => !prev)}
+                            onClick={() => {
+                              if (isEditorOpen) {
+                                commitIdentityEditor();
+                              } else {
+                                setShowIdentityEditor(true);
+                              }
+                            }}
                             className="px-2.5 py-1 text-xs font-medium text-[#1E3A8A] bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 shrink-0"
                           >
                             {isEditorOpen ? '完成' : '修改'}
@@ -5120,7 +5193,21 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 type="text"
                                 maxLength={100}
                                 value={customNameInput}
-                                onChange={(e) => setCustomNameInput(e.target.value)}
+                                onChange={(e) => {
+                                  const nextName = e.target.value;
+                                  setCustomNameInput(nextName);
+                                  saveTeacherIdentity(
+                                    user?.uid,
+                                    nextName,
+                                    teacherNoteInput,
+                                  );
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    commitIdentityEditor();
+                                  }
+                                }}
                                 placeholder={user?.displayName || '請輸入老師姓名'}
                                 className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
                               />
@@ -5137,7 +5224,21 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 type="text"
                                 maxLength={120}
                                 value={teacherNoteInput}
-                                onChange={(e) => setTeacherNoteInput(e.target.value)}
+                                onChange={(e) => {
+                                  const nextNote = e.target.value;
+                                  setTeacherNoteInput(nextNote);
+                                  saveTeacherIdentity(
+                                    user?.uid,
+                                    customNameInput,
+                                    nextNote,
+                                  );
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    commitIdentityEditor();
+                                  }
+                                }}
                                 placeholder="例如：403 導師"
                                 className="w-full h-9 px-3 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] focus:bg-white"
                               />
