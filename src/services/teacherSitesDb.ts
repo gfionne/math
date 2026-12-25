@@ -262,6 +262,16 @@ function mapDocToTeacherSiteConfig(
         ),
       ).slice(0, 30)
     : undefined;
+  const customInteractiveTags = Array.isArray(d.customInteractiveTags)
+    ? Array.from(
+        new Set(
+          d.customInteractiveTags
+            .filter((c): c is string => typeof c === 'string')
+            .map((c) => c.trim().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 30)
+    : undefined;
   const lockedNavs = Array.isArray(d.lockedNavOptions)
     ? d.lockedNavOptions
         .filter((n): n is string => typeof n === 'string')
@@ -297,6 +307,7 @@ function mapDocToTeacherSiteConfig(
     ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
     ...(customCats !== undefined ? {customCategories: customCats} : {}),
     ...(customTags !== undefined ? {customTopicTags: customTags} : {}),
+    ...(customInteractiveTags !== undefined ? {customInteractiveTags} : {}),
     ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
     ...(d.signatureStorageTarget === 'drive' ||
     d.signatureStorageTarget === 'sheet'
@@ -1019,6 +1030,17 @@ export async function saveTeacherSiteConfig(
           customTopicTags: Array.from(
             new Set(
               config.customTopicTags
+                .map((c) => String(c).trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30),
+        }
+      : {}),
+    ...(Array.isArray(config.customInteractiveTags)
+      ? {
+          customInteractiveTags: Array.from(
+            new Set(
+              config.customInteractiveTags
                 .map((c) => String(c).trim().slice(0, 40))
                 .filter(Boolean),
             ),

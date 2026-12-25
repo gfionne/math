@@ -109,6 +109,7 @@ service cloud.firestore {
         'lockedCategories',
         'customCategories',
         'customTopicTags',
+        'customInteractiveTags',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -174,6 +175,15 @@ service cloud.firestore {
           data.customTopicTags[0] is string &&
           data.customTopicTags[0].size() >= 1 &&
           data.customTopicTags[0].size() <= 40
+        ))
+      )) &&
+      (!('customInteractiveTags' in data) || (
+        data.customInteractiveTags is list &&
+        data.customInteractiveTags.size() <= 30 &&
+        (data.customInteractiveTags.size() == 0 || (
+          data.customInteractiveTags[0] is string &&
+          data.customInteractiveTags[0].size() >= 1 &&
+          data.customInteractiveTags[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -325,6 +335,7 @@ service cloud.firestore {
         'lockedCategories',
         'customCategories',
         'customTopicTags',
+        'customInteractiveTags',
         'lockedNavOptions',
         'signatureStorageTarget',
         'signatureSheetId',
@@ -386,6 +397,15 @@ service cloud.firestore {
           data.customTopicTags[0] is string &&
           data.customTopicTags[0].size() >= 1 &&
           data.customTopicTags[0].size() <= 40
+        ))
+      )) &&
+      (!('customInteractiveTags' in data) || (
+        data.customInteractiveTags is list &&
+        data.customInteractiveTags.size() <= 30 &&
+        (data.customInteractiveTags.size() == 0 || (
+          data.customInteractiveTags[0] is string &&
+          data.customInteractiveTags[0].size() >= 1 &&
+          data.customInteractiveTags[0].size() <= 40
         ))
       )) &&
       (!('lockedNavOptions' in data) || (
@@ -916,6 +936,7 @@ service cloud.firestore {
           'lockedCategories',
           'customCategories',
           'customTopicTags',
+          'customInteractiveTags',
           'lockedNavOptions',
           'signatureStorageTarget',
           'signatureSheetId',
@@ -1469,6 +1490,7 @@ service cloud.firestore {
               'lockedCategories',
               'customCategories',
               'customTopicTags',
+              'customInteractiveTags',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',
@@ -1503,6 +1525,7 @@ service cloud.firestore {
               'lockedCategories',
               'customCategories',
               'customTopicTags',
+              'customInteractiveTags',
               'lockedNavOptions',
               'signatureStorageTarget',
               'signatureSheetId',

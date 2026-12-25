@@ -339,6 +339,7 @@ const rawConfig = siteConfig as Partial<{
   lockedCategories: string[];
   customCategories: string[];
   customTopicTags: string[];
+  customInteractiveTags: string[];
   lockedNavOptions: string[];
   footerTitle?: string;
   footerTitleColor?: string;
@@ -402,6 +403,17 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
         ).slice(0, 30),
       }
     : {}),
+  ...(Array.isArray(rawConfig.customInteractiveTags)
+    ? {
+        customInteractiveTags: Array.from(
+          new Set(
+            rawConfig.customInteractiveTags
+              .map((c) => String(c).trim().slice(0, 40))
+              .filter(Boolean),
+          ),
+        ).slice(0, 30),
+      }
+    : {}),
   lockedNavOptions: Array.isArray(rawConfig.lockedNavOptions)
     ? rawConfig.lockedNavOptions
     : DEFAULT_SITE_SETTINGS.lockedNavOptions,
@@ -440,6 +452,7 @@ export interface SaveSiteConfigPayload {
   lockedCategories?: string[];
   customCategories?: string[];
   customTopicTags?: string[];
+  customInteractiveTags?: string[];
   lockedNavOptions?: string[];
   footerTitle?: string;
   footerTitleColor?: string;
@@ -512,6 +525,19 @@ export async function saveSiteConfig(
         }
       : INITIAL_SITE_SETTINGS.customTopicTags !== undefined
         ? {customTopicTags: INITIAL_SITE_SETTINGS.customTopicTags}
+        : {}),
+    ...(payload.customInteractiveTags !== undefined
+      ? {
+          customInteractiveTags: Array.from(
+            new Set(
+              payload.customInteractiveTags
+                .map((c) => String(c).trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30),
+        }
+      : INITIAL_SITE_SETTINGS.customInteractiveTags !== undefined
+        ? {customInteractiveTags: INITIAL_SITE_SETTINGS.customInteractiveTags}
         : {}),
     lockedNavOptions:
       payload.lockedNavOptions ?? INITIAL_SITE_SETTINGS.lockedNavOptions ?? [],

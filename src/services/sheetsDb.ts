@@ -999,6 +999,33 @@ function parseSettingsKeyValues(rows: unknown[][]): Partial<SiteSettings> | null
       }
       parsed.customTopicTags = Array.from(new Set(list)).slice(0, 30);
       hasAny = true;
+    } else if (
+      rawKey === 'custominteractivetags' ||
+      rawKey === '互動專題標籤'
+    ) {
+      let list: string[] | null = null;
+      if (rawVal.startsWith('[')) {
+        try {
+          const decoded = JSON.parse(rawVal);
+          if (Array.isArray(decoded)) {
+            list = decoded
+              .map((item) => String(item ?? '').trim().slice(0, 40))
+              .filter(Boolean);
+          }
+        } catch {
+          list = null;
+        }
+      }
+      if (list === null) {
+        list = rawVal
+          ? rawVal
+              .split(/[,，、\n]+/)
+              .map((item) => item.trim().slice(0, 40))
+              .filter(Boolean)
+          : [];
+      }
+      parsed.customInteractiveTags = Array.from(new Set(list)).slice(0, 30);
+      hasAny = true;
     }
   }
 
@@ -1019,7 +1046,7 @@ export async function fetchSiteSettingsFromSheetsApi(
   if (!settingsTab) return null;
 
   try {
-    const range = encodeURIComponent(`${escapeA1SheetName(settingsTab.title)}!A1:B20`);
+    const range = encodeURIComponent(`${escapeA1SheetName(settingsTab.title)}!A1:B30`);
     const res = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
         spreadsheetId,
@@ -1203,6 +1230,22 @@ export async function saveSiteSettingsToSheet(
               Array.from(
                 new Set(
                   settings.customTopicTags
+                    .map((c) => String(c).trim().slice(0, 40))
+                    .filter(Boolean),
+                ),
+              ).slice(0, 30),
+            ),
+          ],
+        ]
+      : []),
+    ...(settings.customInteractiveTags !== undefined
+      ? [
+          [
+            'customInteractiveTags',
+            JSON.stringify(
+              Array.from(
+                new Set(
+                  settings.customInteractiveTags
                     .map((c) => String(c).trim().slice(0, 40))
                     .filter(Boolean),
                 ),

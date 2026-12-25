@@ -10,11 +10,37 @@ export const INTERACTIVE_TOPIC_CATEGORIES: string[] = [
   '校本特色課程',
 ];
 
+export const SUGGESTED_INTERACTIVE_TOPIC_TAGS: string[] = [
+  'AI 輔助學習',
+  '課堂投影操作',
+  '數學教具',
+  '幾何探索',
+  '空間座標',
+  '程式積木',
+  '遊戲化闖關',
+  '自主練習',
+  '小組共備實作',
+  '數位評量',
+];
+
+export function parseInteractiveTopicList(raw?: string): string[] {
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,，、\n]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
 export const SEED_INTERACTIVE_TOPICS: InteractiveTopic[] = [
   {
     id: 'topic-ximen-scratch',
     title: '百年西門 Scratch 舞台秀互動學習網',
-    category: '跨領域 STEAM',
+    category: '跨領域 STEAM, Scratch 程式專題',
+    tags: '程式積木, 空間座標, 課堂投影操作',
     gradeBand: '中年級 (3-4)',
     kicker: '互動商圈地圖 × 標準圖庫中心 × Scratch 積木教學 × 補充教材',
     summary:

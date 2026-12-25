@@ -1011,6 +1011,9 @@ function MainKnowledgeBaseApp() {
       ...(activeTeacherSite.customTopicTags !== undefined
         ? {customTopicTags: activeTeacherSite.customTopicTags}
         : {}),
+      ...(activeTeacherSite.customInteractiveTags !== undefined
+        ? {customInteractiveTags: activeTeacherSite.customInteractiveTags}
+        : {}),
       lockedNavOptions: [],
       signatureStorageTarget: activeTeacherSite.signatureStorageTarget,
       signatureSheetId: activeTeacherSite.signatureSheetId,
@@ -2533,6 +2536,9 @@ function MainKnowledgeBaseApp() {
           ...(cloudCfg.customTopicTags !== undefined
             ? {customTopicTags: cloudCfg.customTopicTags}
             : {}),
+          ...(cloudCfg.customInteractiveTags !== undefined
+            ? {customInteractiveTags: cloudCfg.customInteractiveTags}
+            : {}),
           lockedNavOptions: cloudCfg.lockedNavOptions
             ? Array.from(
                 new Set([...cloudCfg.lockedNavOptions, 'domain-community']),
@@ -4008,6 +4014,9 @@ function MainKnowledgeBaseApp() {
           ...(mergedSettings.customTopicTags !== undefined
             ? {customTopicTags: mergedSettings.customTopicTags}
             : {}),
+          ...(mergedSettings.customInteractiveTags !== undefined
+            ? {customInteractiveTags: mergedSettings.customInteractiveTags}
+            : {}),
           signatureStorageTarget: mergedSettings.signatureStorageTarget,
           signatureSheetId: mergedSettings.signatureSheetId,
           signatureSheetTabName: mergedSettings.signatureSheetTabName,
@@ -4240,6 +4249,9 @@ function MainKnowledgeBaseApp() {
                 : {}),
               ...(nextSettings.customTopicTags !== undefined
                 ? {customTopicTags: nextSettings.customTopicTags}
+                : {}),
+              ...(nextSettings.customInteractiveTags !== undefined
+                ? {customInteractiveTags: nextSettings.customInteractiveTags}
                 : {}),
               footerTitle: nextSettings.footerTitle,
               footerTitleColor: nextSettings.footerTitleColor,
@@ -8160,6 +8172,13 @@ function MainKnowledgeBaseApp() {
             onConsumeInitialTopic={() => setPendingOpenInteractiveTopic(null)}
             initialEditTopic={pendingEditInteractiveTopic}
             onConsumeInitialEditTopic={() => setPendingEditInteractiveTopic(null)}
+            customInteractiveTags={siteSettings.customInteractiveTags}
+            onSaveCustomInteractiveTags={(nextTags) =>
+              handleSaveSiteSettings({
+                ...siteSettings,
+                customInteractiveTags: nextTags,
+              })
+            }
             disableEscapeClose={
               siteQrMode === 'modal' ||
               interactiveStage.isOpen ||

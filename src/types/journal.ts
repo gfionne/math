@@ -81,6 +81,7 @@ export interface SiteSettings {
   lockedCategories?: string[];
   customCategories?: string[];
   customTopicTags?: string[];
+  customInteractiveTags?: string[];
   lockedNavOptions?: string[];
   signatureStorageTarget?: SignatureStorageTarget;
   signatureSheetId?: string;
@@ -237,6 +238,7 @@ export interface InteractiveTopic {
   id: string;
   title: string;
   category: string;
+  tags?: string;
   gradeBand: ResourceGradeBand;
   kicker: string;
   summary: string;

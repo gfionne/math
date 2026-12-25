@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
+import {parseInteractiveTopicList} from '../data/seedInteractiveTopics';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
   AssessmentQuestion,
@@ -326,12 +327,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }
     if (currentSlide.kind === 'interactive') {
       const t = currentSlide.topic;
+      const cats = parseInteractiveTopicList(t.category);
+      const displayCategory = cats.join(' · ') || '跨領域 STEAM';
+      const firstTag = parseInteractiveTopicList(t.tags)[0];
       return {
         key: currentSlide.id,
         title: t.title,
         summary: t.summary || '點擊開啟互動專題網頁與課程操作導引。',
-        categoryText: `互動專題 · ${t.category}`,
-        tagText: formatResourceGradeBand(t.gradeBand),
+        categoryText: `互動專題 · ${displayCategory}`,
+        tagText: firstTag
+          ? `${formatResourceGradeBand(t.gradeBand)} · #${firstTag}`
+          : formatResourceGradeBand(t.gradeBand),
         author: t.author,
         date: t.publishedAt,
         readLabel: '公開免登入體驗',

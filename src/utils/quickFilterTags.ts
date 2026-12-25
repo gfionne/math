@@ -37,6 +37,7 @@ export function matchesInteractiveTopicQuickTag(
   return matchesQuickFilterTagText(tag, [
     topic.title,
     topic.category,
+    topic.tags,
     topic.kicker,
     topic.summary,
     topic.content,

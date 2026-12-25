@@ -23,6 +23,7 @@ export const INTERACTIVE_TOPIC_SHEET_HEADERS = [
   'IsFeatured',
   'BuiltInKind',
   'HtmlCode',
+  'Tags',
 ] as const;
 
 export const MAX_INTERACTIVE_TOPIC_HTML_LENGTH = 48000;
@@ -79,6 +80,7 @@ function topicToRow(topic: InteractiveTopic): string[] {
     topic.isFeatured ? 'TRUE' : 'FALSE',
     topic.builtInKind || '',
     topic.htmlCode || '',
+    topic.tags || '',
   ];
 }
 
@@ -141,6 +143,9 @@ function getTopicFieldForNormalizedHeader(
   if (['htmlcode', 'html', 'html程式碼', '網頁程式', '網頁程式碼'].includes(normHeader)) {
     return topic.htmlCode || '';
   }
+  if (['tags', 'tag', '標籤', '專題標籤'].includes(normHeader)) {
+    return topic.tags || '';
+  }
   return null;
 }
 
@@ -189,6 +194,8 @@ function isInteractiveTopicHeaderMap(headerMap: Record<string, number>): boolean
       'kicker',
       'htmlcode',
       'html程式碼',
+      'tags',
+      '專題標籤',
     ].includes(k),
   );
 }
@@ -235,6 +242,7 @@ function rowToInteractiveTopic(
     '網頁程式',
     '網頁程式碼',
   ]);
+  const tagsRaw = getCell(['tags', 'tag', '標籤', '專題標籤']);
   const builtInKind: InteractiveTopic['builtInKind'] =
     rawBuiltIn === 'ximen-scratch' || topicUrl.includes('ximen-scratch.html')
       ? 'ximen-scratch'
@@ -244,6 +252,7 @@ function rowToInteractiveTopic(
     id,
     title,
     category: getCell(['category', '分類', '專題分類', '類別']) || '跨領域 STEAM',
+    ...(tagsRaw ? {tags: tagsRaw} : {}),
     gradeBand: parseGradeBand(
       getCell(['gradeband', '年段', '適用年段', '年級']),
     ),
@@ -536,7 +545,7 @@ export async function ensureInteractiveTopicsTabExists(
     });
   }
 
-  const headerRange = encodeURIComponent(`${escapeA1SheetName(createdTabName)}!A1:P1`);
+  const headerRange = encodeURIComponent(`${escapeA1SheetName(createdTabName)}!A1:Q1`);
   const writeHeaderRes = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId,
@@ -571,7 +580,7 @@ function validateTopicHtmlSize(topics: InteractiveTopic[]) {
   }
 }
 
-async function ensureHtmlCodeHeaderColumn(
+async function ensureInteractiveTopicExtraColumns(
   spreadsheetId: string,
   tabName: string,
   accessToken: string,
@@ -579,19 +588,31 @@ async function ensureHtmlCodeHeaderColumn(
   topics: InteractiveTopic[],
 ): Promise<unknown[] | undefined> {
   if (!headerRow || headerRow.length === 0) return headerRow;
-  const needsHtmlCol = topics.some((t) => Boolean(t.htmlCode?.trim()));
-  if (!needsHtmlCol) return headerRow;
   const normalized = headerRow.map((h) => normalizeHeaderKey(String(h ?? '')));
-  if (
-    normalized.some((k) =>
-      ['htmlcode', 'html', 'html程式碼', '網頁程式', '網頁程式碼'].includes(k),
-    )
-  ) {
-    return headerRow;
-  }
-  const nextColIndex = headerRow.length;
-  const colLetter = getColumnLetter(nextColIndex);
-  const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!${colLetter}1`);
+  const needsHtmlCol = topics.some((t) => Boolean(t.htmlCode?.trim()));
+  const needsTagsCol = topics.some((t) => Boolean(t.tags?.trim()));
+
+  const hasHtmlHeader = normalized.some((k) =>
+    ['htmlcode', 'html', 'html程式碼', '網頁程式', '網頁程式碼'].includes(k),
+  );
+  const hasTagsHeader = normalized.some((k) =>
+    ['tags', 'tag', '標籤', '專題標籤'].includes(k),
+  );
+
+  const missingHeaders: string[] = [];
+  if (needsHtmlCol && !hasHtmlHeader) missingHeaders.push('HtmlCode');
+  if (needsTagsCol && !hasTagsHeader) missingHeaders.push('Tags');
+  if (missingHeaders.length === 0) return headerRow;
+
+  const startColIndex = headerRow.length;
+  const endColIndex = startColIndex + missingHeaders.length - 1;
+  const startLetter = getColumnLetter(startColIndex);
+  const endLetter = getColumnLetter(endColIndex);
+  const rangeSpec =
+    startLetter === endLetter
+      ? `${startLetter}1`
+      : `${startLetter}1:${endLetter}1`;
+  const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!${rangeSpec}`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId,
@@ -602,11 +623,11 @@ async function ensureHtmlCodeHeaderColumn(
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({values: [['HtmlCode']]}),
+      body: JSON.stringify({values: [missingHeaders]}),
     },
   );
   if (!res.ok) return headerRow;
-  return [...headerRow, 'HtmlCode'];
+  return [...headerRow, ...missingHeaders];
 }
 
 export async function appendInteractiveTopicToSheet(
@@ -620,7 +641,7 @@ export async function appendInteractiveTopicToSheet(
   const baseHeaders =
     headerRow ??
     (await fetchInteractiveTopicsHeaderRow(spreadsheetId, tabName, accessToken));
-  const resolvedHeaders = await ensureHtmlCodeHeaderColumn(
+  const resolvedHeaders = await ensureInteractiveTopicExtraColumns(
     spreadsheetId,
     tabName,
     accessToken,
@@ -628,7 +649,7 @@ export async function appendInteractiveTopicToSheet(
     [topic],
   );
   const row = topicToAlignedRow(topic, resolvedHeaders);
-  const endCol = getColumnLetter(Math.max(row.length - 1, 15));
+  const endCol = getColumnLetter(Math.max(row.length - 1, 16));
   const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!A:${endCol}`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -666,7 +687,7 @@ export async function batchAppendInteractiveTopicsToSheet(
   const baseHeaders =
     headerRow ??
     (await fetchInteractiveTopicsHeaderRow(spreadsheetId, tabName, accessToken));
-  const resolvedHeaders = await ensureHtmlCodeHeaderColumn(
+  const resolvedHeaders = await ensureInteractiveTopicExtraColumns(
     spreadsheetId,
     tabName,
     accessToken,
@@ -674,7 +695,7 @@ export async function batchAppendInteractiveTopicsToSheet(
     topics,
   );
   const rows = topics.map((t) => topicToAlignedRow(t, resolvedHeaders));
-  const endCol = getColumnLetter(Math.max((rows[0]?.length ?? 16) - 1, 15));
+  const endCol = getColumnLetter(Math.max((rows[0]?.length ?? 17) - 1, 16));
   const range = encodeURIComponent(`${escapeA1SheetName(tabName)}!A:${endCol}`);
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
@@ -712,7 +733,7 @@ export async function updateInteractiveTopicInSheet(
   const baseHeaders =
     headerRow ??
     (await fetchInteractiveTopicsHeaderRow(spreadsheetId, tabName, accessToken));
-  const resolvedHeaders = await ensureHtmlCodeHeaderColumn(
+  const resolvedHeaders = await ensureInteractiveTopicExtraColumns(
     spreadsheetId,
     tabName,
     accessToken,
@@ -720,7 +741,7 @@ export async function updateInteractiveTopicInSheet(
     [topic],
   );
   const row = topicToAlignedRow(topic, resolvedHeaders);
-  const endCol = getColumnLetter(Math.max(row.length - 1, 15));
+  const endCol = getColumnLetter(Math.max(row.length - 1, 16));
   const range = encodeURIComponent(
     `${escapeA1SheetName(tabName)}!A${rowIndex}:${endCol}${rowIndex}`,
   );

@@ -2697,6 +2697,17 @@ async function startServer() {
               ),
             }
           : {}),
+        ...(Array.isArray(parsed.customInteractiveTags) ||
+        Array.isArray(existing.customInteractiveTags)
+          ? {
+              customInteractiveTags: normalizeStringArray(
+                parsed.customInteractiveTags,
+                existing.customInteractiveTags,
+                30,
+                40,
+              ),
+            }
+          : {}),
         lockedNavOptions: normalizeStringArray(
           parsed.lockedNavOptions,
           existing.lockedNavOptions,

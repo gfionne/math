@@ -237,6 +237,17 @@ export function subscribeSharedSiteConfig(
           ).slice(0, 30)
         : undefined;
 
+      const customInteractiveTags = Array.isArray(d.customInteractiveTags)
+        ? Array.from(
+            new Set(
+              d.customInteractiveTags
+                .filter((c): c is string => typeof c === 'string')
+                .map((c) => c.trim().slice(0, 40))
+                .filter(Boolean),
+            ),
+          ).slice(0, 30)
+        : undefined;
+
       const lockedNavs = Array.isArray(d.lockedNavOptions)
         ? d.lockedNavOptions
             .filter((n): n is string => typeof n === 'string')
@@ -279,6 +290,9 @@ export function subscribeSharedSiteConfig(
         ...(lockedCats !== undefined ? {lockedCategories: lockedCats} : {}),
         ...(customCats !== undefined ? {customCategories: customCats} : {}),
         ...(customTags !== undefined ? {customTopicTags: customTags} : {}),
+        ...(customInteractiveTags !== undefined
+          ? {customInteractiveTags}
+          : {}),
         ...(lockedNavs !== undefined ? {lockedNavOptions: lockedNavs} : {}),
         ...(rawSigTarget ? {signatureStorageTarget: rawSigTarget} : {}),
         ...(typeof d.signatureSheetId === 'string'
@@ -387,6 +401,18 @@ export async function saveSharedSiteConfig(
       ).slice(0, 30)
     : undefined;
 
+  const sanitizedCustomInteractiveTags = Array.isArray(
+    config.customInteractiveTags,
+  )
+    ? Array.from(
+        new Set(
+          config.customInteractiveTags
+            .map((c) => String(c).trim().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ).slice(0, 30)
+    : undefined;
+
   const sanitizedLockedNavOptions = Array.isArray(config.lockedNavOptions)
     ? Array.from(
         new Set(
@@ -429,6 +455,9 @@ export async function saveSharedSiteConfig(
   }
   if (sanitizedCustomTopicTags !== undefined) {
     payload.customTopicTags = sanitizedCustomTopicTags;
+  }
+  if (sanitizedCustomInteractiveTags !== undefined) {
+    payload.customInteractiveTags = sanitizedCustomInteractiveTags;
   }
   if (sanitizedLockedNavOptions !== undefined) {
     payload.lockedNavOptions = sanitizedLockedNavOptions;

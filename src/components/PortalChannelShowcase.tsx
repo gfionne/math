@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
+import {parseInteractiveTopicList} from '../data/seedInteractiveTopics';
 import {
   ASSESSMENT_LITERACY_COVER,
   getAssessmentGradeCover,
@@ -1000,6 +1001,9 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       : topic.builtInKind === 'ximen-scratch' &&
         !topic.isFeatured &&
         isXimenLocked;
+    const topicCategories = parseInteractiveTopicList(topic.category);
+    const displayCategory = topicCategories.join(' · ') || '跨領域 STEAM';
+    const topicTags = parseInteractiveTopicList(topic.tags);
     const handleOpen = () => {
       if (onOpenInteractiveTopic) {
         onOpenInteractiveTopic(topic);
@@ -1040,13 +1044,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             hoverZoom
             fallbackCover={{
               title: topic.title,
-              kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${topic.category}`,
+              kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${displayCategory}`,
               subtitle: topic.summary,
               footerLeft: topic.author,
               footerRight: topic.publishedAt,
               theme: resolveResourceCoverTheme({
                 id: topic.id,
-                resourceType: topic.category,
+                resourceType: topicCategories[0] || topic.category,
                 title: topic.title,
               }),
             }}
@@ -1055,8 +1059,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--site-divider)] text-[13px] sm:text-xs">
               <span className="font-bold text-[var(--site-primary-text)] truncate">
                 {spotlightMode
-                  ? `互動專題 · ${topic.category}`
-                  : topic.category}
+                  ? `互動專題 · ${displayCategory}`
+                  : displayCategory}
               </span>
               <span className="font-mono-tabular text-[var(--site-ink-muted)] whitespace-nowrap shrink-0 inline-flex items-center gap-1">
                 {isLocked && <Lock className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-amber-600" />}
@@ -1096,6 +1100,19 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
               {topic.summary || '點擊立即進入互動專題網頁與操作指引。'}
             </p>
+
+            {topicTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {topicTags.slice(0, 4).map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-1.5 py-0.5 text-[11px] font-medium bg-[var(--site-surface-alt)] border border-[var(--site-border)] rounded text-[var(--site-ink-secondary)]"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

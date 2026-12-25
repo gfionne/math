@@ -22,15 +22,19 @@ import {
   MonitorPlay,
   Plus,
   QrCode,
+  RotateCcw,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
   INTERACTIVE_TOPIC_CATEGORIES,
+  SUGGESTED_INTERACTIVE_TOPIC_TAGS,
   normalizeInteractiveTopicEmbedUrl,
+  parseInteractiveTopicList,
   prepareInteractiveHtmlSrcDoc,
 } from '../data/seedInteractiveTopics';
 import {formatResourceGradeBand, RESOURCE_GRADE_BANDS} from '../data/seedResources';
@@ -95,6 +99,10 @@ interface InteractiveTopicsHubModalProps {
   onConsumeInitialTopic?: () => void;
   initialEditTopic?: InteractiveTopic | null;
   onConsumeInitialEditTopic?: () => void;
+  customInteractiveTags?: string[];
+  onSaveCustomInteractiveTags?: (
+    nextTags: string[],
+  ) => Promise<{success: boolean; message?: string} | void>;
   disableEscapeClose?: boolean;
 }
 
@@ -297,6 +305,7 @@ const createEmptyTopicForm = (
   id: '',
   title: '',
   category: '跨領域 STEAM',
+  tags: '',
   gradeBand: '跨年級通用',
   kicker: '互動操作 × 探究學習',
   summary: '',
@@ -336,10 +345,13 @@ export const InteractiveTopicsHubModal: React.FC<
   onConsumeInitialTopic,
   initialEditTopic = null,
   onConsumeInitialEditTopic,
+  customInteractiveTags,
+  onSaveCustomInteractiveTags,
   disableEscapeClose = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('全部分類');
+  const [selectedTag, setSelectedTag] = useState<string>('全部標籤');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('全部年段');
   const [quickTagFilter, setQuickTagFilter] =
     useState<QuickTopicFilterTag | null>(null);
@@ -371,6 +383,14 @@ export const InteractiveTopicsHubModal: React.FC<
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSyncingSeedBatch, setIsSyncingSeedBatch] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isManagingTopicTags, setIsManagingTopicTags] = useState(false);
+  const [newTopicTagInput, setNewTopicTagInput] = useState('');
+  const [editingTagIndex, setEditingTagIndex] = useState<number | null>(null);
+  const [editingTagValue, setEditingTagValue] = useState('');
+  const [isSavingTopicTags, setIsSavingTopicTags] = useState(false);
+  const [topicTagFeedbackMsg, setTopicTagFeedbackMsg] = useState<string | null>(
+    null,
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -429,6 +449,14 @@ export const InteractiveTopicsHubModal: React.FC<
       });
   }, [topics, isTeacherAdmin]);
 
+  const availableTopicTags = useMemo(
+    () =>
+      customInteractiveTags !== undefined
+        ? customInteractiveTags
+        : SUGGESTED_INTERACTIVE_TOPIC_TAGS,
+    [customInteractiveTags],
+  );
+
   const topicsAfterGradeAndSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleTopics.filter((t) => {
@@ -439,6 +467,7 @@ export const InteractiveTopicsHubModal: React.FC<
         const haystack = [
           t.title,
           t.category,
+          t.tags || '',
           t.gradeBand,
           t.kicker,
           t.summary,
@@ -458,12 +487,17 @@ export const InteractiveTopicsHubModal: React.FC<
       'ai-module': 0,
       steam: 0,
     };
-    const pool =
-      selectedCategory === '全部分類'
-        ? topicsAfterGradeAndSearch
-        : topicsAfterGradeAndSearch.filter(
-            (t) => (t.category || '其他專題') === selectedCategory,
-          );
+    const pool = topicsAfterGradeAndSearch.filter((t) => {
+      if (selectedCategory !== '全部分類') {
+        const cats = parseInteractiveTopicList(t.category || '其他專題');
+        if (!cats.includes(selectedCategory)) return false;
+      }
+      if (selectedTag !== '全部標籤') {
+        const tags = parseInteractiveTopicList(t.tags);
+        if (!tags.includes(selectedTag)) return false;
+      }
+      return true;
+    });
     for (const topic of pool) {
       for (const opt of QUICK_TOPIC_FILTER_OPTIONS) {
         if (matchesInteractiveTopicQuickTag(topic, opt.id)) {
@@ -472,24 +506,35 @@ export const InteractiveTopicsHubModal: React.FC<
       }
     }
     return counts;
-  }, [topicsAfterGradeAndSearch, selectedCategory]);
+  }, [topicsAfterGradeAndSearch, selectedCategory, selectedTag]);
 
-  const topicsBeforeCategory = useMemo(() => {
+  const topicsAfterQuickTag = useMemo(() => {
     if (!quickTagFilter) return topicsAfterGradeAndSearch;
     return topicsAfterGradeAndSearch.filter((t) =>
       matchesInteractiveTopicQuickTag(t, quickTagFilter),
     );
   }, [topicsAfterGradeAndSearch, quickTagFilter]);
 
+  const topicsBeforeCategory = useMemo(() => {
+    if (selectedTag === '全部標籤') return topicsAfterQuickTag;
+    return topicsAfterQuickTag.filter((t) =>
+      parseInteractiveTopicList(t.tags).includes(selectedTag),
+    );
+  }, [topicsAfterQuickTag, selectedTag]);
+
   const categoryOptions = useMemo(() => {
     const baseCounts = new Map<string, number>();
     for (const t of visibleTopics) {
-      const cat = t.category || '其他專題';
-      if (!baseCounts.has(cat)) baseCounts.set(cat, 0);
+      const cats = parseInteractiveTopicList(t.category);
+      for (const cat of cats.length > 0 ? cats : ['其他專題']) {
+        if (!baseCounts.has(cat)) baseCounts.set(cat, 0);
+      }
     }
     for (const t of topicsBeforeCategory) {
-      const cat = t.category || '其他專題';
-      baseCounts.set(cat, (baseCounts.get(cat) ?? 0) + 1);
+      const cats = parseInteractiveTopicList(t.category);
+      for (const cat of cats.length > 0 ? cats : ['其他專題']) {
+        baseCounts.set(cat, (baseCounts.get(cat) ?? 0) + 1);
+      }
     }
     return Array.from(baseCounts.entries()).map(([name, count]) => ({
       name,
@@ -497,26 +542,58 @@ export const InteractiveTopicsHubModal: React.FC<
     }));
   }, [visibleTopics, topicsBeforeCategory]);
 
+  const tagOptions = useMemo(() => {
+    const baseCounts = new Map<string, number>();
+    for (const t of visibleTopics) {
+      for (const tag of parseInteractiveTopicList(t.tags)) {
+        if (!baseCounts.has(tag)) baseCounts.set(tag, 0);
+      }
+    }
+    const pool =
+      selectedCategory === '全部分類'
+        ? topicsAfterQuickTag
+        : topicsAfterQuickTag.filter((t) =>
+            parseInteractiveTopicList(t.category || '其他專題').includes(
+              selectedCategory,
+            ),
+          );
+    for (const t of pool) {
+      for (const tag of parseInteractiveTopicList(t.tags)) {
+        baseCounts.set(tag, (baseCounts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(baseCounts.entries()).map(([name, count]) => ({
+      name,
+      count,
+    }));
+  }, [visibleTopics, topicsAfterQuickTag, selectedCategory]);
+
   const filteredTopics = useMemo(() => {
     if (selectedCategory === '全部分類') return topicsBeforeCategory;
-    return topicsBeforeCategory.filter(
-      (t) => (t.category || '其他專題') === selectedCategory,
+    return topicsBeforeCategory.filter((t) =>
+      parseInteractiveTopicList(t.category || '其他專題').includes(
+        selectedCategory,
+      ),
     );
   }, [topicsBeforeCategory, selectedCategory]);
 
   const groupedTopicSections = useMemo(() => {
     const map = new Map<string, InteractiveTopic[]>();
     for (const topic of filteredTopics) {
-      const cat = topic.category || '其他專題';
-      const list = map.get(cat);
+      const cats = parseInteractiveTopicList(topic.category);
+      const secCat =
+        selectedCategory !== '全部分類' && cats.includes(selectedCategory)
+          ? selectedCategory
+          : cats[0] || '其他專題';
+      const list = map.get(secCat);
       if (list) list.push(topic);
-      else map.set(cat, [topic]);
+      else map.set(secCat, [topic]);
     }
     return Array.from(map.entries()).map(([category, items]) => ({
       category,
       items,
     }));
-  }, [filteredTopics]);
+  }, [filteredTopics, selectedCategory]);
 
   if (!isOpen) return null;
 
@@ -531,16 +608,113 @@ export const InteractiveTopicsHubModal: React.FC<
 
   const hasActiveFilters =
     selectedCategory !== '全部分類' ||
+    selectedTag !== '全部標籤' ||
     gradeFilter !== '全部年段' ||
     quickTagFilter !== null ||
     searchQuery.trim() !== '';
 
   const resetAllFilters = () => {
     setSelectedCategory('全部分類');
+    setSelectedTag('全部標籤');
     setGradeFilter('全部年段');
     setQuickTagFilter(null);
     setSearchQuery('');
     scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+  };
+
+  const persistTopicTagPresets = async (
+    rawList: string[],
+    feedbackLabel: string,
+  ) => {
+    if (!onSaveCustomInteractiveTags) return;
+    const normalized = Array.from(
+      new Set(rawList.map((t) => t.trim().slice(0, 40)).filter(Boolean)),
+    ).slice(0, 30);
+    setIsSavingTopicTags(true);
+    setTopicTagFeedbackMsg(null);
+    try {
+      const res = await onSaveCustomInteractiveTags(normalized);
+      if (res && typeof res === 'object' && res.success === false) {
+        setTopicTagFeedbackMsg(res.message || '儲存標籤選項失敗');
+      } else {
+        setTopicTagFeedbackMsg(feedbackLabel);
+      }
+    } catch (err: any) {
+      setTopicTagFeedbackMsg(err?.message || '儲存標籤選項失敗');
+    } finally {
+      setIsSavingTopicTags(false);
+    }
+  };
+
+  const handleAddTopicTagPreset = async () => {
+    const additions = parseInteractiveTopicList(newTopicTagInput)
+      .map((t) => t.trim().slice(0, 40))
+      .filter(Boolean);
+    if (additions.length === 0) return;
+    const nextList = Array.from(new Set([...availableTopicTags, ...additions]));
+    setNewTopicTagInput('');
+    await persistTopicTagPresets(nextList, `已新增「${additions.join('、')}」`);
+  };
+
+  const handleCommitRenameTopicTag = async (idx: number) => {
+    const oldName = availableTopicTags[idx];
+    const nextName = editingTagValue.trim().slice(0, 40);
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    if (!oldName || !nextName || nextName === oldName) return;
+
+    const nextList = availableTopicTags.map((item, i) =>
+      i === idx ? nextName : item,
+    );
+    const currentSelected = parseInteractiveTopicList(editorState.draft.tags);
+    if (currentSelected.includes(oldName)) {
+      const updatedSelected = Array.from(
+        new Set(currentSelected.map((t) => (t === oldName ? nextName : t))),
+      );
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {...prev.draft, tags: updatedSelected.join(', ')},
+      }));
+    }
+    await persistTopicTagPresets(nextList, `已更名為「${nextName}」`);
+  };
+
+  const handleDeleteTopicTagPreset = async (targetTag: string) => {
+    const nextList = availableTopicTags.filter((t) => t !== targetTag);
+    await persistTopicTagPresets(nextList, `已移除「${targetTag}」`);
+  };
+
+  const handleResetDefaultTopicTags = async () => {
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    await persistTopicTagPresets(
+      [...SUGGESTED_INTERACTIVE_TOPIC_TAGS],
+      '已恢復系統預設標籤',
+    );
+  };
+
+  const handleToggleCategoryInDraft = (cat: string) => {
+    const existing = parseInteractiveTopicList(editorState.draft.category);
+    const exists = existing.includes(cat);
+    const next = exists
+      ? existing.filter((c) => c !== cat)
+      : [...existing, cat];
+    setEditorState((prev) => ({
+      ...prev,
+      draft: {...prev.draft, category: next.join(', ')},
+    }));
+  };
+
+  const handleToggleTagInDraft = (tag: string) => {
+    const existing = parseInteractiveTopicList(editorState.draft.tags);
+    const exists = existing.includes(tag);
+    const next = exists
+      ? existing.filter((t) => t !== tag)
+      : [...existing, tag];
+    setEditorState((prev) => ({
+      ...prev,
+      draft: {...prev.draft, tags: next.join(', ')},
+    }));
   };
 
   const handleOpenCreateModal = () => {
@@ -553,6 +727,11 @@ export const InteractiveTopicsHubModal: React.FC<
     setTopicSourceMode('url');
     setShowHtmlPreview(false);
     setShowAdvancedFields(false);
+    setIsManagingTopicTags(false);
+    setNewTopicTagInput('');
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    setTopicTagFeedbackMsg(null);
     setEditorState({
       isOpen: true,
       isNew: true,
@@ -569,6 +748,11 @@ export const InteractiveTopicsHubModal: React.FC<
     setTriedCoverFallback(false);
     setTopicSourceMode(topic.htmlCode?.trim() ? 'html' : 'url');
     setShowHtmlPreview(false);
+    setIsManagingTopicTags(false);
+    setNewTopicTagInput('');
+    setEditingTagIndex(null);
+    setEditingTagValue('');
+    setTopicTagFeedbackMsg(null);
     setShowAdvancedFields(
       Boolean(
         topic.content?.trim() ||
@@ -579,7 +763,11 @@ export const InteractiveTopicsHubModal: React.FC<
     setEditorState({
       isOpen: true,
       isNew: false,
-      draft: {...topic, htmlCode: topic.htmlCode || ''},
+      draft: {
+        ...topic,
+        tags: topic.tags || '',
+        htmlCode: topic.htmlCode || '',
+      },
     });
   };
 
@@ -750,8 +938,16 @@ export const InteractiveTopicsHubModal: React.FC<
             ? './ximen-scratch.html'
             : normalizeInteractiveTopicEmbedUrl(finalUrl);
 
+      const normalizedCategories = parseInteractiveTopicList(
+        editorState.draft.category,
+      );
       const cleanCategory =
-        editorState.draft.category.trim() || '跨領域 STEAM';
+        normalizedCategories.length > 0
+          ? normalizedCategories.join(', ')
+          : '跨領域 STEAM';
+      const normalizedTags = parseInteractiveTopicList(editorState.draft.tags);
+      const cleanTags =
+        normalizedTags.length > 0 ? normalizedTags.join(', ') : undefined;
       const cleanKicker =
         editorState.draft.kicker.trim() || `${cleanCategory} × 互動學習`;
       const cleanSummary =
@@ -769,6 +965,7 @@ export const InteractiveTopicsHubModal: React.FC<
         id: cleanId,
         title: cleanTitle,
         category: cleanCategory,
+        tags: cleanTags,
         kicker: cleanKicker,
         summary: cleanSummary,
         content: editorState.draft.content?.trim() || undefined,
@@ -961,7 +1158,7 @@ export const InteractiveTopicsHubModal: React.FC<
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0">
               <select
                 aria-label="篩選互動專題分類"
                 value={selectedCategory}
@@ -969,7 +1166,7 @@ export const InteractiveTopicsHubModal: React.FC<
                   setSelectedCategory(e.target.value);
                   scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
                 }}
-                className={`flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                className={`flex-1 md:flex-initial md:w-40 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
                   selectedCategory !== '全部分類'
                     ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
                     : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
@@ -985,6 +1182,29 @@ export const InteractiveTopicsHubModal: React.FC<
                 ))}
               </select>
 
+              {tagOptions.length > 0 && (
+                <select
+                  aria-label="篩選專題標籤"
+                  value={selectedTag}
+                  onChange={(e) => {
+                    setSelectedTag(e.target.value);
+                    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+                  }}
+                  className={`flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                    selectedTag !== '全部標籤'
+                      ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                      : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+                  }`}
+                >
+                  <option value="全部標籤">全部標籤</option>
+                  {tagOptions.map(({name, count}) => (
+                    <option key={name} value={name}>
+                      #{name} ({count})
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <select
                 aria-label="篩選年段"
                 value={gradeFilter}
@@ -992,7 +1212,7 @@ export const InteractiveTopicsHubModal: React.FC<
                   setGradeFilter(e.target.value as GradeFilter);
                   scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
                 }}
-                className={`flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                className={`flex-1 md:flex-initial md:w-28 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
                   gradeFilter !== '全部年段'
                     ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
                     : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
@@ -1190,8 +1410,16 @@ export const InteractiveTopicsHubModal: React.FC<
                       items={sec.items}
                       getKey={(topic) => topic.id}
                       ariaLabel={`${sec.category}滑動卡片列表`}
-                      renderCard={(topic) => {
+                    renderCard={(topic) => {
                         const locked = checkTopicLocked(topic);
+                        const topicCategories = parseInteractiveTopicList(
+                          topic.category,
+                        );
+                        const displayCategoryText =
+                          topicCategories.join(' · ') || '跨領域 STEAM';
+                        const topicTagList = parseInteractiveTopicList(
+                          topic.tags,
+                        );
                         return (
                           <article
                             onClick={() => setReadingTopic(topic)}
@@ -1206,13 +1434,14 @@ export const InteractiveTopicsHubModal: React.FC<
                                 hoverZoom
                                 fallbackCover={{
                                   title: topic.title,
-                                  kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${topic.category}`,
+                                  kicker: `${formatResourceGradeBand(topic.gradeBand)} · ${displayCategoryText}`,
                                   subtitle: topic.summary,
                                   footerLeft: topic.author,
                                   footerRight: topic.publishedAt,
                                   theme: resolveResourceCoverTheme({
                                     id: topic.id,
-                                    resourceType: topic.category,
+                                    resourceType:
+                                      topicCategories[0] || topic.category,
                                     title: topic.title,
                                   }),
                                 }}
@@ -1221,7 +1450,7 @@ export const InteractiveTopicsHubModal: React.FC<
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
                                   <span className="font-semibold text-[var(--site-primary)]">
                                     <HighlightedText
-                                      text={topic.category}
+                                      text={displayCategoryText}
                                       query={searchQuery}
                                     />
                                   </span>
@@ -1269,11 +1498,48 @@ export const InteractiveTopicsHubModal: React.FC<
                                     query={searchQuery}
                                   />
                                 </p>
+
+                                {topicTagList.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    {topicTagList.map((tag) => (
+                                      <button
+                                        key={tag}
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSelectedTag((prev) =>
+                                            prev === tag ? '全部標籤' : tag,
+                                          );
+                                          scrollAreaRef.current?.scrollTo({
+                                            top: 0,
+                                            behavior: 'smooth',
+                                          });
+                                        }}
+                                        className={`px-1.5 py-0.5 text-[11px] font-medium rounded border transition-colors ${
+                                          selectedTag === tag
+                                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                            : 'bg-[#F7F4EE] text-stone-600 border-stone-200 hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A]'
+                                        }`}
+                                      >
+                                        #
+                                        <HighlightedText
+                                          text={tag}
+                                          query={searchQuery}
+                                        />
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+
                                 {searchQuery.trim() !== '' &&
                                   !doesTextMatchQuery(
-                                    [topic.title, topic.summary, topic.category, topic.author].join(
-                                      ' ',
-                                    ),
+                                    [
+                                      topic.title,
+                                      topic.summary,
+                                      topic.category,
+                                      topic.tags || '',
+                                      topic.author,
+                                    ].join(' '),
                                     searchQuery,
                                   ) &&
                                   (() => {
@@ -1406,6 +1672,14 @@ export const InteractiveTopicsHubModal: React.FC<
                     <div className="divide-y divide-stone-100">
                       {sec.items.map((topic) => {
                         const locked = checkTopicLocked(topic);
+                        const topicCategories = parseInteractiveTopicList(
+                          topic.category,
+                        );
+                        const displayCategoryText =
+                          topicCategories.join(' · ') || '跨領域 STEAM';
+                        const topicTagList = parseInteractiveTopicList(
+                          topic.tags,
+                        );
                         return (
                           <div
                             key={topic.id}
@@ -1417,6 +1691,16 @@ export const InteractiveTopicsHubModal: React.FC<
                                 <span className="text-xs font-semibold text-[var(--site-primary)] shrink-0">
                                   {getShortGradeLabel(topic.gradeBand)}
                                 </span>
+                                {topicCategories.length > 1 && (
+                                  <>
+                                    <span className="text-stone-300 text-xs">
+                                      ·
+                                    </span>
+                                    <span className="text-xs font-medium text-stone-600 shrink-0">
+                                      {displayCategoryText}
+                                    </span>
+                                  </>
+                                )}
                                 <span className="text-stone-300 text-xs">·</span>
                                 <span className="text-xs font-mono-tabular text-stone-500 shrink-0">
                                   {topic.publishedAt}
@@ -1445,7 +1729,7 @@ export const InteractiveTopicsHubModal: React.FC<
                                   />
                                 </span>
                               </div>
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-stone-500">
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-500">
                                 <span className="line-clamp-1 text-stone-600">
                                   <HighlightedText
                                     text={topic.summary}
@@ -1461,6 +1745,22 @@ export const InteractiveTopicsHubModal: React.FC<
                                     query={searchQuery}
                                   />
                                 </span>
+                                {topicTagList.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {topicTagList.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className="px-1.5 py-0.5 text-[11px] font-medium bg-[#F7F4EE] border border-stone-200 rounded text-stone-600"
+                                      >
+                                        #
+                                        <HighlightedText
+                                          text={tag}
+                                          query={searchQuery}
+                                        />
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
@@ -1561,7 +1861,11 @@ export const InteractiveTopicsHubModal: React.FC<
               <div className="text-xs font-medium text-stone-500 truncate">
                 <span className="text-[#1E3A8A] font-semibold">
                   <HighlightedText
-                    text={readingTopic.category}
+                    text={
+                      parseInteractiveTopicList(readingTopic.category).join(
+                        ' · ',
+                      ) || '跨領域 STEAM'
+                    }
                     query={searchQuery}
                   />
                 </span>
@@ -1593,13 +1897,15 @@ export const InteractiveTopicsHubModal: React.FC<
                 variant="detail"
                 fallbackCover={{
                   title: readingTopic.title,
-                  kicker: `${formatResourceGradeBand(readingTopic.gradeBand)} · ${readingTopic.category}`,
+                  kicker: `${formatResourceGradeBand(readingTopic.gradeBand)} · ${parseInteractiveTopicList(readingTopic.category).join(' · ') || '跨領域 STEAM'}`,
                   subtitle: readingTopic.summary,
                   footerLeft: readingTopic.author,
                   footerRight: readingTopic.publishedAt,
                   theme: resolveResourceCoverTheme({
                     id: readingTopic.id,
-                    resourceType: readingTopic.category,
+                    resourceType:
+                      parseInteractiveTopicList(readingTopic.category)[0] ||
+                      readingTopic.category,
                     title: readingTopic.title,
                   }),
                 }}
@@ -1623,7 +1929,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 </h2>
               </div>
 
-              <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 border-b border-stone-100">
+              <div className="text-xs text-stone-500 flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-3 border-b border-stone-100">
                 <span>
                   設計者：
                   <HighlightedText
@@ -1634,6 +1940,20 @@ export const InteractiveTopicsHubModal: React.FC<
                 <span className="font-mono-tabular">
                   更新日期：{readingTopic.publishedAt}
                 </span>
+                {parseInteractiveTopicList(readingTopic.tags).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 w-full pt-0.5">
+                    <Tag className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                    {parseInteractiveTopicList(readingTopic.tags).map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-2 py-0.5 text-[11px] font-medium bg-[#F7F4EE] border border-stone-200 rounded text-stone-700"
+                      >
+                        #
+                        <HighlightedText text={tag} query={searchQuery} />
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
@@ -2064,27 +2384,26 @@ export const InteractiveTopicsHubModal: React.FC<
 
               <div>
                 <label className="block text-xs font-bold text-stone-800 mb-1.5">
-                  專題分類 *
+                  專題分類 *（可複選，亦可自訂）
                 </label>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {INTERACTIVE_TOPIC_CATEGORIES.map((cat) => {
-                    const active = editorState.draft.category === cat;
+                    const active = parseInteractiveTopicList(
+                      editorState.draft.category,
+                    ).includes(cat);
                     return (
                       <button
                         key={cat}
                         type="button"
-                        onClick={() =>
-                          setEditorState((prev) => ({
-                            ...prev,
-                            draft: {...prev.draft, category: cat},
-                          }))
-                        }
+                        aria-pressed={active}
+                        onClick={() => handleToggleCategoryInDraft(cat)}
                         className={`min-h-[34px] px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
                           active
                             ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
                             : 'bg-white text-stone-700 border-stone-300 hover:border-stone-500'
                         }`}
                       >
+                        {active ? '✓ ' : '+ '}
                         {cat}
                       </button>
                     );
@@ -2099,9 +2418,226 @@ export const InteractiveTopicsHubModal: React.FC<
                       draft: {...prev.draft, category: e.target.value},
                     }))
                   }
-                  placeholder="亦可直接輸入自訂分類名稱"
+                  placeholder="可複選多個分類或自行輸入，以逗號分隔"
                   className="w-full min-h-[36px] px-3 py-1.5 text-xs border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                 />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold text-stone-800">
+                    專題標籤（可複選，可自由新增或刪除選項）
+                  </label>
+                  {onSaveCustomInteractiveTags && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsManagingTopicTags((prev) => !prev);
+                        setEditingTagIndex(null);
+                        setTopicTagFeedbackMsg(null);
+                      }}
+                      className="text-[11px] font-semibold text-[#1E3A8A] hover:underline inline-flex items-center gap-1"
+                    >
+                      {isManagingTopicTags ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>完成</span>
+                        </>
+                      ) : (
+                        <>
+                          <Edit3 className="w-3 h-3" />
+                          <span>編輯標籤</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={editorState.draft.tags || ''}
+                  onChange={(e) =>
+                    setEditorState((prev) => ({
+                      ...prev,
+                      draft: {...prev.draft, tags: e.target.value},
+                    }))
+                  }
+                  placeholder="逗號分隔，例如：AI 輔助學習, 課堂投影操作"
+                  className="w-full min-h-[36px] px-3 py-1.5 text-xs border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+
+                {isManagingTopicTags ? (
+                  <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 space-y-2.5 mt-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={newTopicTagInput}
+                        onChange={(e) => setNewTopicTagInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleAddTopicTagPreset();
+                          }
+                        }}
+                        placeholder="輸入新專題標籤名稱..."
+                        maxLength={40}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          isSavingTopicTags || !newTopicTagInput.trim()
+                        }
+                        onClick={() => void handleAddTopicTagPreset()}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-45 whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>新增</span>
+                      </button>
+                    </div>
+
+                    {availableTopicTags.length > 0 ? (
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                        {availableTopicTags.map((tag, idx) => {
+                          const isEditingRow = editingTagIndex === idx;
+                          return (
+                            <div
+                              key={`${idx}-${tag}`}
+                              className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg"
+                            >
+                              {isEditingRow ? (
+                                <>
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={editingTagValue}
+                                    onChange={(e) =>
+                                      setEditingTagValue(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void handleCommitRenameTopicTag(idx);
+                                      } else if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setEditingTagIndex(null);
+                                      }
+                                    }}
+                                    maxLength={40}
+                                    className="flex-1 min-w-0 px-2 py-1 text-xs border border-[#1E3A8A] rounded focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCommitRenameTopicTag(idx)
+                                    }
+                                    className="px-2 py-1 rounded bg-[#1E3A8A] text-white text-[11px] font-semibold shrink-0"
+                                  >
+                                    套用
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingTagIndex(null)}
+                                    className="p-1 text-stone-400 hover:text-stone-700 shrink-0"
+                                    aria-label="取消改名"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="text-xs font-medium text-stone-800 truncate">
+                                    {tag}
+                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={isSavingTopicTags}
+                                      onClick={() => {
+                                        setEditingTagIndex(idx);
+                                        setEditingTagValue(tag);
+                                      }}
+                                      title="重新命名"
+                                      className="p-1 text-stone-500 hover:text-[#1E3A8A] rounded"
+                                      aria-label={`重新命名 ${tag}`}
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingTopicTags}
+                                      onClick={() =>
+                                        void handleDeleteTopicTagPreset(tag)
+                                      }
+                                      title="移除此標籤選項"
+                                      className="p-1 text-stone-400 hover:text-rose-600 rounded"
+                                      aria-label={`移除 ${tag}`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-stone-500 py-2 text-center">
+                        目前無快速專題標籤，可直接於上方新增
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/80 text-[11px]">
+                      <button
+                        type="button"
+                        disabled={isSavingTopicTags}
+                        onClick={() => void handleResetDefaultTopicTags()}
+                        className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 font-medium"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>恢復系統預設</span>
+                      </button>
+                      {isSavingTopicTags ? (
+                        <span className="inline-flex items-center gap-1 text-[#1E3A8A]">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>同步中...</span>
+                        </span>
+                      ) : (
+                        topicTagFeedbackMsg && (
+                          <span className="text-emerald-700 font-medium truncate">
+                            {topicTagFeedbackMsg}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  availableTopicTags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {availableTopicTags.map((tag) => {
+                        const selected = parseInteractiveTopicList(
+                          editorState.draft.tags,
+                        ).includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => handleToggleTagInDraft(tag)}
+                            className={`px-2 py-1 text-[11px] rounded border transition-colors ${
+                              selected
+                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                : 'bg-[#F7F4EE] text-stone-700 border-stone-200 hover:border-stone-400'
+                            }`}
+                          >
+                            {selected ? '✓ ' : '+ '}
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
+                )}
               </div>
 
               <div>
