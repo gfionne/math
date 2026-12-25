@@ -72,6 +72,7 @@ import {
   ParentCheckin,
   parsePresetTeacherEntry,
   parseTeacherRosterTextInput,
+  reassignAdminCheckinToProxy,
   saveDefaultTeacherRosterPreset,
   saveMeetingRoster,
   submitAdminProxyTeacherAttendance,
@@ -490,6 +491,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [isSavingMeetingRoster, setIsSavingMeetingRoster] = useState(false);
   const [selectedSelfPresetByMeeting, setSelectedSelfPresetByMeeting] =
     useState<Record<string, string>>({});
+  const [selectedSelfRoleByMeeting, setSelectedSelfRoleByMeeting] =
+    useState<Record<string, string>>({});
+  const [reassigningCheckinId, setReassigningCheckinId] = useState<string | null>(
+    null,
+  );
+  const [confirmReassignCheckinId, setConfirmReassignCheckinId] = useState<
+    string | null
+  >(null);
   const [proxyRosterSearch, setProxyRosterSearch] = useState('');
   const [proxyManualModeByMeeting, setProxyManualModeByMeeting] = useState<
     Record<string, boolean>
@@ -568,6 +577,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setExpandedAdminToolsMeetingId(null);
     setShowIdentityEditor(false);
     setConfirmDeleteMeetingId(null);
+    setConfirmReassignCheckinId(null);
     setProxyLastSuccessBanner(null);
     setProxyRosterSearch('');
 
@@ -1271,8 +1281,49 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     const sigUrl = isLeave ? '' : signatureDraftByMeeting[meeting.id] || '';
     const leaveNote = (leaveNoteByMeeting[meeting.id] || '').trim();
 
-    const selectedDisplayName =
-      (selectedSelfPresetByMeeting[meeting.id] || customNameInput).trim();
+    const pickedSelfName = (selectedSelfPresetByMeeting[meeting.id] || '').trim();
+    const pickedSelfRole = (selectedSelfRoleByMeeting[meeting.id] ?? '').trim();
+    const selectedDisplayName = (pickedSelfName || customNameInput).trim();
+    const effectiveRoleOrNote = pickedSelfName
+      ? pickedRoleOrFallback(pickedSelfRole, teacherNoteInput)
+      : teacherNoteInput.trim();
+
+    function pickedRoleOrFallback(picked: string, fallback: string) {
+      return (picked || fallback).trim();
+    }
+
+    const rosterEntries = (meetingRostersById[meeting.id] || []).map(
+      parsePresetTeacherEntry,
+    );
+    const pickedPresetEntry = pickedSelfName
+      ? rosterEntries.find(
+          (e) =>
+            e.name.trim().toLowerCase() === pickedSelfName.toLowerCase(),
+        )
+      : undefined;
+    const myEmailLower = (user?.email || '').trim().toLowerCase();
+    const myAccountNames = new Set(
+      [
+        customNameInput.trim(),
+        user?.displayName?.trim() || '',
+        user?.email?.split('@')[0]?.trim() || '',
+        ...rosterEntries
+          .filter((e) => e.email && myEmailLower && e.email.toLowerCase() === myEmailLower)
+          .map((e) => e.name.trim()),
+      ]
+        .filter(Boolean)
+        .map((s) => s.toLowerCase()),
+    );
+    const isAdminSigningForColleague = Boolean(
+      isTeacherAdmin &&
+        pickedSelfName &&
+        !isLeave &&
+        ((pickedPresetEntry?.email &&
+          myEmailLower &&
+          pickedPresetEntry.email.toLowerCase() !== myEmailLower) ||
+          (myAccountNames.size > 0 &&
+            !myAccountNames.has(pickedSelfName.toLowerCase()))),
+    );
 
     if (!isLeave && !isValidSignatureDataUrl(sigUrl)) {
       setActiveSigningMeetingId(meeting.id);
@@ -1284,7 +1335,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setStatusBanner(null);
     setSubmittingMeetingId(meeting.id);
     try {
-      saveTeacherNote(teacherNoteInput.trim());
+      if (!pickedSelfName) {
+        saveTeacherNote(teacherNoteInput.trim());
+      }
       let finalSigUrl = sigUrl;
       let sigStorageType: 'firestore' | 'drive' | 'sheet' = 'firestore';
       let sigDriveFileId = '';
@@ -1292,57 +1345,108 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       let sigSheetTab = '';
       let archivedExternally = false;
 
-      if (!isLeave && canDirectArchiveToWorkspace && workspaceAccessToken && user?.uid) {
-        const expectedCheckinId = `${meeting.id.trim().slice(0, 90)}_${user.uid}`;
-        const signerDisplay =
-          selectedDisplayName ||
-          user.displayName ||
-          user.email?.split('@')[0] ||
-          '社群教師';
-        try {
-          const archived = await archiveSingleSignatureToWorkspace({
-            audience: 'teacher',
-            checkinId: expectedCheckinId,
+      if (isAdminSigningForColleague) {
+        const rand = Math.random().toString(36).slice(2, 8);
+        const proxyCheckinId = `${meeting.id.trim().slice(0, 90)}_proxy_${Date.now()}_${rand}`;
+        if (canDirectArchiveToWorkspace && workspaceAccessToken) {
+          try {
+            const archived = await archiveSingleSignatureToWorkspace({
+              audience: 'teacher',
+              checkinId: proxyCheckinId,
+              meetingId: meeting.id,
+              meetingTitle: meeting.title,
+              signerName: pickedSelfName,
+              signerMeta:
+                pickedPresetEntry?.email || effectiveRoleOrNote || '',
+              attendanceStatus: '出席',
+              checkedInAtMs: Date.now(),
+              signatureDataUrl: sigUrl,
+              storageConfig: effectiveStorageConfig,
+              accessToken: workspaceAccessToken,
+            });
+            finalSigUrl = archived.signatureDataUrl;
+            sigStorageType = archived.signatureStorageType;
+            sigDriveFileId = archived.signatureDriveFileId || '';
+            sigSheetId = archived.signatureSheetId || '';
+            sigSheetTab = archived.signatureSheetTab || '';
+            archivedExternally = true;
+          } catch (archiveErr) {
+            console.warn(
+              'Proxy direct signature archive failed; falling back to Firestore staging:',
+              archiveErr,
+            );
+          }
+        }
+        await submitAdminProxyTeacherAttendance(
+          {
             meetingId: meeting.id,
             meetingTitle: meeting.title,
-            signerName: signerDisplay,
-            signerMeta: user.email || teacherNoteInput.trim(),
-            attendanceStatus: selectedStatus,
-            checkedInAtMs: Date.now(),
-            signatureDataUrl: sigUrl,
-            storageConfig: effectiveStorageConfig,
-            accessToken: workspaceAccessToken,
-          });
-          finalSigUrl = archived.signatureDataUrl;
-          sigStorageType = archived.signatureStorageType;
-          sigDriveFileId = archived.signatureDriveFileId || '';
-          sigSheetId = archived.signatureSheetId || '';
-          sigSheetTab = archived.signatureSheetTab || '';
-          archivedExternally = true;
-        } catch (archiveErr) {
-          console.warn(
-            'Direct signature archive failed; falling back to Firestore staging:',
-            archiveErr,
-          );
+            teacherName: pickedSelfName,
+            teacherEmail: pickedPresetEntry?.email || '',
+            roleOrNote: effectiveRoleOrNote,
+            attendanceNote: leaveNote || '現場簽到',
+            signatureDataUrl: finalSigUrl,
+            signatureStorageType: sigStorageType,
+            signatureDriveFileId: sigDriveFileId,
+            signatureSheetId: sigSheetId,
+            signatureSheetTab: sigSheetTab,
+            presetCheckinId: proxyCheckinId,
+          },
+          meetingScope,
+        );
+      } else {
+        if (!isLeave && canDirectArchiveToWorkspace && workspaceAccessToken && user?.uid) {
+          const expectedCheckinId = `${meeting.id.trim().slice(0, 90)}_${user.uid}`;
+          const signerDisplay =
+            selectedDisplayName ||
+            user.displayName ||
+            user.email?.split('@')[0] ||
+            '社群教師';
+          try {
+            const archived = await archiveSingleSignatureToWorkspace({
+              audience: 'teacher',
+              checkinId: expectedCheckinId,
+              meetingId: meeting.id,
+              meetingTitle: meeting.title,
+              signerName: signerDisplay,
+              signerMeta: user.email || effectiveRoleOrNote,
+              attendanceStatus: selectedStatus,
+              checkedInAtMs: Date.now(),
+              signatureDataUrl: sigUrl,
+              storageConfig: effectiveStorageConfig,
+              accessToken: workspaceAccessToken,
+            });
+            finalSigUrl = archived.signatureDataUrl;
+            sigStorageType = archived.signatureStorageType;
+            sigDriveFileId = archived.signatureDriveFileId || '';
+            sigSheetId = archived.signatureSheetId || '';
+            sigSheetTab = archived.signatureSheetTab || '';
+            archivedExternally = true;
+          } catch (archiveErr) {
+            console.warn(
+              'Direct signature archive failed; falling back to Firestore staging:',
+              archiveErr,
+            );
+          }
         }
-      }
 
-      await submitMeetingCheckin(
-        {
-          meetingId: meeting.id,
-          meetingTitle: meeting.title,
-          attendanceStatus: selectedStatus,
-          leaveNote,
-          roleOrNote: teacherNoteInput.trim(),
-          signatureDataUrl: finalSigUrl,
-          signatureStorageType: sigStorageType,
-          signatureDriveFileId: sigDriveFileId,
-          signatureSheetId: sigSheetId,
-          signatureSheetTab: sigSheetTab,
-          customDisplayName: selectedDisplayName || undefined,
-        },
-        meetingScope,
-      );
+        await submitMeetingCheckin(
+          {
+            meetingId: meeting.id,
+            meetingTitle: meeting.title,
+            attendanceStatus: selectedStatus,
+            leaveNote,
+            roleOrNote: effectiveRoleOrNote,
+            signatureDataUrl: finalSigUrl,
+            signatureStorageType: sigStorageType,
+            signatureDriveFileId: sigDriveFileId,
+            signatureSheetId: sigSheetId,
+            signatureSheetTab: sigSheetTab,
+            customDisplayName: selectedDisplayName || undefined,
+          },
+          meetingScope,
+        );
+      }
       setSignatureDraftByMeeting((prev) => {
         const next = {...prev};
         delete next[meeting.id];
@@ -1358,17 +1462,24 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         delete next[meeting.id];
         return next;
       });
+      setSelectedSelfRoleByMeeting((prev) => {
+        const next = {...prev};
+        delete next[meeting.id];
+        return next;
+      });
       setActiveSigningMeetingId(null);
       setStatusBanner(
-        isLeave
-          ? `已完成「${meeting.title}」請假登記（${selectedStatus}）！`
-          : archivedExternally
-            ? `已完成「${meeting.title}」手寫簽名並直接轉存至 ${
-                sigStorageType === 'sheet'
-                  ? `Google Sheet 分頁「${sigSheetTab}」`
-                  : 'Google 雲端硬碟'
-              }！`
-            : `已完成「${meeting.title}」手寫簽名與出席簽到！`,
+        isAdminSigningForColleague
+          ? `已為「${pickedSelfName}」獨立記錄現場簽名（不覆蓋您的個人簽到狀態）！`
+          : isLeave
+            ? `已完成「${meeting.title}」請假登記（${selectedStatus}）！`
+            : archivedExternally
+              ? `已完成「${meeting.title}」手寫簽名並直接轉存至 ${
+                  sigStorageType === 'sheet'
+                    ? `Google Sheet 分頁「${sigSheetTab}」`
+                    : 'Google 雲端硬碟'
+                }！`
+              : `已完成「${meeting.title}」手寫簽名與出席簽到！`,
       );
     } catch (err: any) {
       setDbError(err?.message || '簽到失敗，請再試一次。');
@@ -1742,6 +1853,65 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     } catch (err: any) {
       setDbError(err?.message || '取消簽到失敗。');
     }
+  };
+
+  const handleReassignMistakenCheckin = async (
+    meeting: MeetingSession,
+    checkin: MeetingCheckin,
+  ) => {
+    if (!isTeacherAdmin) return;
+    setDbError(null);
+    setStatusBanner(null);
+    setReassigningCheckinId(checkin.id);
+    try {
+      const rosterEntries = (meetingRostersById[meeting.id] || []).map(
+        parsePresetTeacherEntry,
+      );
+      const matchedEntry = rosterEntries.find(
+        (entry) =>
+          entry.name.trim().toLowerCase() ===
+          checkin.userName.trim().toLowerCase(),
+      );
+      const myEmailLower = (user?.email || '').trim().toLowerCase();
+      const safeMatchedEmail =
+        matchedEntry?.email &&
+        matchedEntry.email.trim().toLowerCase() !== myEmailLower
+          ? matchedEntry.email.trim()
+          : '';
+      await reassignAdminCheckinToProxy(
+        {
+          record: checkin,
+          matchedTeacherEmail: safeMatchedEmail,
+        },
+        meetingScope,
+      );
+      setConfirmReassignCheckinId(null);
+      setStatusBanner(
+        `已將「${checkin.userName}」轉存為獨立教師紀錄，並解除與您帳號的綁定！`,
+      );
+    } catch (err: any) {
+      setDbError(err?.message || '轉存為獨立紀錄失敗，請稍後再試。');
+    } finally {
+      setReassigningCheckinId(null);
+    }
+  };
+
+  const openAdminProxyFormForMeeting = (meetingId: string) => {
+    setExpandedRosterMeetingId(meetingId);
+    setAdminLeaveFormMeetingId(null);
+    setProxyLastSuccessBanner(null);
+    setProxyRosterSearch('');
+    setAdminProxyFormMeetingId(meetingId);
+    setAdminProxyName('');
+    setAdminProxyEmail('');
+    setAdminProxyRoleNote('');
+    setAdminProxyNote('');
+    setAdminProxySigDataUrl(null);
+    setAdminProxyPadNonce((n) => n + 1);
+    setProxyManualModeByMeeting((prev) => ({
+      ...prev,
+      [meetingId]: false,
+    }));
   };
 
   const handleDeleteParentCheckin = async (rec: ParentCheckin) => {
@@ -5364,35 +5534,90 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     isTeacherOnLeaveStatus(editingStatusDraft);
                                   const canUseLeave =
                                     meeting.allowLeaveReport !== false;
+                                  const parsedRoster = (
+                                    meetingRostersById[meeting.id] || []
+                                  ).map(parsePresetTeacherEntry);
+                                  const myEmailLower = (user?.email || '')
+                                    .trim()
+                                    .toLowerCase();
+                                  const recordNameLower = myRecord.userName
+                                    .trim()
+                                    .toLowerCase();
+                                  const matchedByRecordName = parsedRoster.find(
+                                    (entry) =>
+                                      entry.name.trim().toLowerCase() ===
+                                      recordNameLower,
+                                  );
+                                  const recordBelongsToOtherEmail = Boolean(
+                                    matchedByRecordName?.email &&
+                                      myEmailLower &&
+                                      matchedByRecordName.email
+                                        .trim()
+                                        .toLowerCase() !== myEmailLower,
+                                  );
+                                  const myKnownNames = new Set(
+                                    [
+                                      customNameInput.trim(),
+                                      user?.displayName?.trim() || '',
+                                      user?.email?.split('@')[0]?.trim() || '',
+                                      ...parsedRoster
+                                        .filter(
+                                          (entry) =>
+                                            entry.email &&
+                                            myEmailLower &&
+                                            entry.email.trim().toLowerCase() ===
+                                              myEmailLower,
+                                        )
+                                        .map((entry) => entry.name.trim()),
+                                    ]
+                                      .filter(Boolean)
+                                      .map((s) => s.toLowerCase()),
+                                  );
+                                  const isIdentityMismatch = Boolean(
+                                    recordBelongsToOtherEmail ||
+                                      (myKnownNames.size > 0 &&
+                                        recordNameLower &&
+                                        !myKnownNames.has(recordNameLower)),
+                                  );
 
                                   return (
                                     <div className="space-y-3">
                                       <div
                                         className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl p-3.5 border ${
-                                          myIsLeave
-                                            ? 'bg-amber-50/50 border-amber-200/80'
-                                            : 'bg-emerald-50/60 border-emerald-200/80'
+                                          isIdentityMismatch
+                                            ? 'bg-amber-50/70 border-amber-300'
+                                            : myIsLeave
+                                              ? 'bg-amber-50/50 border-amber-200/80'
+                                              : 'bg-emerald-50/60 border-emerald-200/80'
                                         }`}
                                       >
                                         <div className="space-y-1.5 min-w-0">
                                           <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold text-stone-900">
-                                            <CheckCircle2
-                                              className={`w-4 h-4 shrink-0 ${
-                                                myIsLeave
-                                                  ? 'text-amber-700'
-                                                  : 'text-emerald-700'
-                                              }`}
-                                            />
+                                            {isIdentityMismatch ? (
+                                              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700" />
+                                            ) : (
+                                              <CheckCircle2
+                                                className={`w-4 h-4 shrink-0 ${
+                                                  myIsLeave
+                                                    ? 'text-amber-700'
+                                                    : 'text-emerald-700'
+                                                }`}
+                                              />
+                                            )}
                                             <span
                                               className={
-                                                myIsLeave
+                                                isIdentityMismatch
                                                   ? 'text-amber-950'
-                                                  : 'text-emerald-900'
+                                                  : myIsLeave
+                                                    ? 'text-amber-950'
+                                                    : 'text-emerald-900'
                                               }
                                             >
-                                              {myIsLeave
-                                                ? `您已登記此場次請假（${myStatus}）`
-                                                : '您已完成此場次出席簽到'}
+                                              {isIdentityMismatch
+                                                ? `非本人紀錄（曾以本帳號代送「${myRecord.userName}」）`
+                                                : myIsLeave
+                                                  ? `您已登記此場次請假（${myStatus}）`
+                                                  : '您已完成此場次出席簽到'}
                                             </span>
                                             <span
                                               className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border ${getAttendanceBadgeClasses(myStatus)}`}
@@ -5425,77 +5650,155 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             )}
                                           </div>
 
-                                          {!isEditingThis &&
-                                            isCurrentlySignable && (
-                                              <div className="flex flex-wrap items-center gap-3 text-xs pt-0.5">
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setEditingCheckinId(
-                                                      myRecord.id,
-                                                    );
-                                                    setEditingStatusDraft(
-                                                      myStatus,
-                                                    );
-                                                    setEditingLeaveNoteDraft(
-                                                      myRecord.leaveNote || '',
-                                                    );
-                                                    setEditingNoteDraft(
-                                                      myRecord.roleOrNote,
-                                                    );
-                                                    setEditingSignatureDraft(
-                                                      null,
-                                                    );
-                                                    setShowEditSignaturePad(
-                                                      !myIsLeave &&
-                                                        !isValidSignatureDataUrl(
-                                                          myRecord.signatureDataUrl,
-                                                        ),
-                                                    );
-                                                  }}
-                                                  className="text-[#1E3A8A] hover:underline font-semibold"
-                                                >
-                                                  修改出席 / 請假狀態與備註
-                                                </button>
-                                                {confirmCancelId ===
+                                          {isIdentityMismatch && (
+                                            <p className="text-[11px] text-amber-900/90">
+                                              這筆紀錄與您目前登入的身分不符，可直接轉為「{myRecord.userName}」的獨立現場紀錄，不影響名單與簽名。
+                                            </p>
+                                          )}
+
+                                          {!isEditingThis && (
+                                            <div className="flex flex-wrap items-center gap-3 text-xs pt-0.5">
+                                              {isTeacherAdmin &&
+                                                (confirmReassignCheckinId ===
                                                 myRecord.id ? (
-                                                  <span className="inline-flex items-center gap-1.5">
+                                                  <span className="inline-flex flex-wrap items-center gap-2">
                                                     <button
                                                       type="button"
+                                                      disabled={
+                                                        reassigningCheckinId ===
+                                                        myRecord.id
+                                                      }
                                                       onClick={() =>
-                                                        handleCancelCheckin(
+                                                        handleReassignMistakenCheckin(
+                                                          meeting,
                                                           myRecord,
                                                         )
                                                       }
-                                                      className="text-red-700 font-semibold hover:underline"
+                                                      className="px-2.5 py-1 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md disabled:opacity-50"
                                                     >
-                                                      確認取消紀錄
+                                                      {reassigningCheckinId ===
+                                                      myRecord.id
+                                                        ? '轉存中...'
+                                                        : `確認轉存「${myRecord.userName}」並解除綁定`}
                                                     </button>
                                                     <button
                                                       type="button"
                                                       onClick={() =>
-                                                        setConfirmCancelId(null)
+                                                        setConfirmReassignCheckinId(
+                                                          null,
+                                                        )
                                                       }
-                                                      className="text-stone-500 hover:underline"
+                                                      className="text-stone-600 hover:underline"
                                                     >
-                                                      保留
+                                                      取消
                                                     </button>
                                                   </span>
                                                 ) : (
                                                   <button
                                                     type="button"
                                                     onClick={() =>
-                                                      setConfirmCancelId(
-                                                        myRecord.id,
-                                                      )
+                                                      isIdentityMismatch
+                                                        ? void handleReassignMistakenCheckin(
+                                                            meeting,
+                                                            myRecord,
+                                                          )
+                                                        : setConfirmReassignCheckinId(
+                                                            myRecord.id,
+                                                          )
                                                     }
-                                                    className="text-stone-500 hover:text-red-700 hover:underline"
+                                                    disabled={
+                                                      reassigningCheckinId ===
+                                                      myRecord.id
+                                                    }
+                                                    className={
+                                                      isIdentityMismatch
+                                                        ? 'px-2.5 py-1 text-xs font-semibold text-amber-950 bg-white border border-amber-400 hover:bg-amber-100 rounded-lg transition-colors'
+                                                        : 'text-stone-500 hover:text-amber-900 hover:underline'
+                                                    }
                                                   >
-                                                    取消紀錄
+                                                    {reassigningCheckinId ===
+                                                    myRecord.id
+                                                      ? '轉存中...'
+                                                      : isIdentityMismatch
+                                                        ? `這不是我・轉存為「${myRecord.userName}」獨立紀錄`
+                                                        : '這不是我？'}
                                                   </button>
-                                                )}
-                                              </div>
-                                            )}
+                                                ))}
+
+                                              {isCurrentlySignable && (
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setEditingCheckinId(
+                                                        myRecord.id,
+                                                      );
+                                                      setEditingStatusDraft(
+                                                        myStatus,
+                                                      );
+                                                      setEditingLeaveNoteDraft(
+                                                        myRecord.leaveNote || '',
+                                                      );
+                                                      setEditingNoteDraft(
+                                                        myRecord.roleOrNote,
+                                                      );
+                                                      setEditingSignatureDraft(
+                                                        null,
+                                                      );
+                                                      setShowEditSignaturePad(
+                                                        !myIsLeave &&
+                                                          !isValidSignatureDataUrl(
+                                                            myRecord.signatureDataUrl,
+                                                          ),
+                                                      );
+                                                    }}
+                                                    className="text-[#1E3A8A] hover:underline font-semibold"
+                                                  >
+                                                    修改出席 / 請假狀態與備註
+                                                  </button>
+                                                  {confirmCancelId ===
+                                                  myRecord.id ? (
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          handleCancelCheckin(
+                                                            myRecord,
+                                                          )
+                                                        }
+                                                        className="text-red-700 font-semibold hover:underline"
+                                                      >
+                                                        確認取消紀錄
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          setConfirmCancelId(
+                                                            null,
+                                                          )
+                                                        }
+                                                        className="text-stone-500 hover:underline"
+                                                      >
+                                                        保留
+                                                      </button>
+                                                    </span>
+                                                  ) : (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        setConfirmCancelId(
+                                                          myRecord.id,
+                                                        )
+                                                      }
+                                                      className="text-stone-500 hover:text-red-700 hover:underline"
+                                                    >
+                                                      取消紀錄
+                                                    </button>
+                                                  )}
+                                                </>
+                                              )}
+                                            </div>
+                                          )}
                                         </div>
 
                                         {isValidSignatureDataUrl(
@@ -5714,6 +6017,33 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                      .filter(
                                        (p) => !isWildcardPresetTeacherEntry(p),
                                      );
+                                   const myEmailLower = (user?.email || '')
+                                     .trim()
+                                     .toLowerCase();
+                                   const myOwnNamesSet = new Set(
+                                     [
+                                       customNameInput.trim(),
+                                       user?.displayName?.trim() || '',
+                                       user?.email?.split('@')[0]?.trim() || '',
+                                     ]
+                                       .filter(Boolean)
+                                       .map((s) => s.toLowerCase()),
+                                   );
+                                   const selfSelectablePresetTeachers =
+                                     individualPresetTeachers.filter((p) => {
+                                       if (p.email && myEmailLower) {
+                                         return (
+                                           p.email.trim().toLowerCase() ===
+                                           myEmailLower
+                                         );
+                                       }
+                                       if (isTeacherAdmin) {
+                                         return myOwnNamesSet.has(
+                                           p.name.trim().toLowerCase(),
+                                         );
+                                       }
+                                       return true;
+                                     });
                                    const selectedSelfName =
                                      selectedSelfPresetByMeeting[meeting.id] ||
                                      '';
@@ -5734,10 +6064,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                        ...prev,
                                        [meeting.id]: parsed.name,
                                      }));
-                                     setCustomNameInput(parsed.name);
-                                     if (parsed.roleOrNote) {
-                                       setTeacherNoteInput(parsed.roleOrNote);
-                                     }
+                                     setSelectedSelfRoleByMeeting((prev) => ({
+                                       ...prev,
+                                       [meeting.id]: parsed.roleOrNote || '',
+                                     }));
                                      setAttendanceStatusByMeeting((prev) => ({
                                        ...prev,
                                        [meeting.id]: '出席',
@@ -5747,61 +6077,93 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                                    return isPadExpanded ? (
                                      <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3.5">
-                                       {individualPresetTeachers.length > 0 && (
+                                       {(selfSelectablePresetTeachers.length >
+                                         0 ||
+                                         (isTeacherAdmin &&
+                                           individualPresetTeachers.length >
+                                             0)) && (
                                          <div className="bg-white border border-[#1E3A8A]/20 rounded-xl p-3 space-y-2">
                                            <div className="flex flex-wrap items-center justify-between gap-2">
                                              <span className="text-xs font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
                                                <UserCheck className="w-3.5 h-3.5" />
                                                <span>
-                                                 點選您的姓名（免輸入直接簽名）
+                                                 {selfSelectablePresetTeachers.length >
+                                                 0
+                                                   ? '帶入您的名單身分（本人簽到）'
+                                                   : '目前簽到將紀錄於您的帳號'}
                                                </span>
                                              </span>
-                                             {activeSelfSignerLabel && (
-                                               <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                                 目前簽到姓名：{activeSelfSignerLabel}
-                                               </span>
-                                             )}
+                                             <div className="flex flex-wrap items-center gap-2">
+                                               {activeSelfSignerLabel && (
+                                                 <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                                   本人姓名：{activeSelfSignerLabel}
+                                                 </span>
+                                               )}
+                                               {isTeacherAdmin &&
+                                                 individualPresetTeachers.length >
+                                                   0 && (
+                                                   <button
+                                                     type="button"
+                                                     onClick={() => {
+                                                       setActiveSigningMeetingId(
+                                                         null,
+                                                       );
+                                                       openAdminProxyFormForMeeting(
+                                                         meeting.id,
+                                                       );
+                                                     }}
+                                                     className="text-[11px] font-semibold text-[#1E3A8A] hover:underline"
+                                                   >
+                                                     幫其他老師簽名？改用「現場簽名」
+                                                   </button>
+                                                 )}
+                                             </div>
                                            </div>
-                                           <div className="flex flex-wrap gap-1.5">
-                                             {individualPresetTeachers.map((parsed) => {
-                                               const isPicked =
-                                                 (selectedSelfName ||
-                                                   customNameInput.trim()) ===
-                                                 parsed.name;
-                                               return (
-                                                 <button
-                                                   key={parsed.raw}
-                                                   type="button"
-                                                   onClick={() =>
-                                                     handlePickSelfPresetTeacher(
-                                                       parsed.raw,
-                                                     )
-                                                   }
-                                                   className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors inline-flex items-center gap-1 ${
-                                                     isPicked
-                                                       ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs'
-                                                       : 'bg-[#FBF9F5] text-stone-800 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                                                   }`}
-                                                 >
-                                                   {isPicked && (
-                                                     <Check className="w-3.5 h-3.5 shrink-0" />
-                                                   )}
-                                                   <span>{parsed.name}</span>
-                                                   {parsed.roleOrNote && (
-                                                     <span
-                                                       className={`text-[10px] font-normal ${
+                                           {selfSelectablePresetTeachers.length >
+                                             0 && (
+                                             <div className="flex flex-wrap gap-1.5">
+                                               {selfSelectablePresetTeachers.map(
+                                                 (parsed) => {
+                                                   const isPicked =
+                                                     (selectedSelfName ||
+                                                       customNameInput.trim()) ===
+                                                     parsed.name;
+                                                   return (
+                                                     <button
+                                                       key={parsed.raw}
+                                                       type="button"
+                                                       onClick={() =>
+                                                         handlePickSelfPresetTeacher(
+                                                           parsed.raw,
+                                                         )
+                                                       }
+                                                       className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors inline-flex items-center gap-1 ${
                                                          isPicked
-                                                           ? 'text-white/80'
-                                                           : 'text-stone-500'
+                                                           ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-xs'
+                                                           : 'bg-[#FBF9F5] text-stone-800 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
                                                        }`}
                                                      >
-                                                       · {parsed.roleOrNote}
-                                                     </span>
-                                                   )}
-                                                 </button>
-                                               );
-                                             })}
-                                           </div>
+                                                       {isPicked && (
+                                                         <Check className="w-3.5 h-3.5 shrink-0" />
+                                                       )}
+                                                       <span>{parsed.name}</span>
+                                                       {parsed.roleOrNote && (
+                                                         <span
+                                                           className={`text-[10px] font-normal ${
+                                                             isPicked
+                                                               ? 'text-white/80'
+                                                               : 'text-stone-500'
+                                                           }`}
+                                                         >
+                                                           · {parsed.roleOrNote}
+                                                         </span>
+                                                       )}
+                                                     </button>
+                                                   );
+                                                 },
+                                               )}
+                                             </div>
+                                           )}
                                          </div>
                                        )}
 
@@ -5997,16 +6359,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     </div>
                                   ) : (
                                     <div className="space-y-2.5">
-                                      {individualPresetTeachers.length > 0 && (
+                                      {selfSelectablePresetTeachers.length > 0 && (
                                         <div className="bg-[#FBF9F5] border border-[#1E3A8A]/20 rounded-xl p-3 space-y-2">
                                           <div className="text-xs font-semibold text-[#1E3A8A] inline-flex items-center gap-1.5">
                                             <UserCheck className="w-3.5 h-3.5" />
                                             <span>
-                                              快速點選您的姓名即可展開簽名板（免輸入）：
+                                              快速點選您的姓名展開簽名板：
                                             </span>
                                           </div>
                                           <div className="flex flex-wrap gap-1.5">
-                                            {individualPresetTeachers.map((parsed) => (
+                                            {selfSelectablePresetTeachers.map(
+                                              (parsed) => (
                                                 <button
                                                   key={parsed.raw}
                                                   type="button"
@@ -6024,7 +6387,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                     </span>
                                                   )}
                                                 </button>
-                                              ))}
+                                              ),
+                                            )}
                                           </div>
                                         </div>
                                       )}

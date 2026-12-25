@@ -2425,6 +2425,117 @@ export async function submitAdminProxyTeacherAttendance(
   }
 }
 
+export async function reassignAdminCheckinToProxy(
+  params: {
+    record: MeetingCheckin;
+    matchedTeacherEmail?: string;
+  },
+  scope?: MeetingTenantScope,
+): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('請先登入管理教師帳號。');
+  }
+
+  const {record} = params;
+  const safeMeetingId = record.meetingId.trim().slice(0, 90);
+  const safeName = truncateChars(record.userName || '', 100);
+  if (!safeMeetingId || !safeName) {
+    throw new Error('缺少會議或教師資料，無法轉存紀錄。');
+  }
+
+  const safeStatus = normalizeTeacherAttendanceStatus(record.attendanceStatus);
+  const isLeave = isTeacherOnLeaveStatus(safeStatus);
+  const safeSig = isLeave ? '' : record.signatureDataUrl || '';
+
+  if (!isLeave && !isValidSignatureDataUrl(safeSig)) {
+    throw new Error('原紀錄缺少有效簽名圖檔，請直接刪除誤簽紀錄即可。');
+  }
+
+  const rand = Math.random().toString(36).slice(2, 8);
+  const syntheticUid = `${isLeave ? 'leave' : 'proxy'}_${Date.now()}_${rand}`;
+  const newCheckinId = `${safeMeetingId}_${syntheticUid}`;
+  const checkinsPath = resolveMeetingPath(CHECKINS_COLLECTION, scope?.siteSlug);
+  const newDocPath = `${checkinsPath}/${newCheckinId}`;
+  const oldDocPath = `${checkinsPath}/${record.id}`;
+
+  const safeTitle =
+    truncateChars(record.meetingTitle || '社群會議', 160) || '社群會議';
+  const safeEmail = truncateChars(params.matchedTeacherEmail || '', 200);
+  const safeNote = truncateChars(record.roleOrNote || '', 120);
+  const safeLeaveNote = truncateChars(record.leaveNote || '', 200);
+
+  const isExternalSig =
+    !isLeave &&
+    isValidExternalSignatureRef(safeSig) &&
+    (record.signatureStorageType === 'drive' ||
+      record.signatureStorageType === 'sheet');
+
+  const payload: Record<string, unknown> = {
+    meetingId: safeMeetingId,
+    meetingTitle: safeTitle,
+    userUid: syntheticUid,
+    userName: safeName,
+    userEmail: safeEmail,
+    attendanceStatus: safeStatus,
+    leaveNote: safeLeaveNote,
+    roleOrNote: safeNote,
+    signatureDataUrl: safeSig,
+    checkedInAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (isExternalSig && record.signatureStorageType) {
+    payload.signatureStorageType = record.signatureStorageType;
+    if (record.signatureDriveFileId) {
+      payload.signatureDriveFileId = truncateChars(
+        record.signatureDriveFileId,
+        128,
+      );
+    }
+    if (record.signatureSheetId) {
+      payload.signatureSheetId = truncateChars(record.signatureSheetId, 200);
+    }
+    if (record.signatureSheetTab) {
+      payload.signatureSheetTab = truncateChars(record.signatureSheetTab, 100);
+    }
+    payload.signatureArchivedAt = serverTimestamp();
+  }
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
+
+  try {
+    await setDoc(doc(db, checkinsPath, newCheckinId), payload);
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, newDocPath);
+    } catch (wrapped) {
+      throw formatFriendlyMeetingError(
+        wrapped,
+        '轉存為獨立教師簽名紀錄失敗，請確認已登入授權管理帳號。',
+      );
+    }
+  }
+
+  if (record.id && record.id !== newCheckinId) {
+    try {
+      await deleteDoc(doc(db, checkinsPath, record.id));
+    } catch (error) {
+      try {
+        handleFirestoreError(error, OperationType.DELETE, oldDocPath);
+      } catch (wrapped) {
+        throw formatFriendlyMeetingError(
+          wrapped,
+          '已建立獨立紀錄，但移除原誤綁紀錄失敗，請手動於名單移除重複項目。',
+        );
+      }
+    }
+  }
+
+  return newCheckinId;
+}
+
 export async function submitParentCheckin(
   params: {
     meetingId: string;
