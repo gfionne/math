@@ -153,11 +153,12 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-          <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
-            {reasonDescription ||
-              '使用任一已驗證的 Google 帳號登入，即可參與會議簽到、管理個人資料，或申請開啟 1 位教師專屬的個人教學與班網；「領域社群」專區僅限西門國小教師帳號（@hmes.tp.edu.tw）登入瀏覽。'}
-          </p>
+        <div className="p-5 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+          {reasonDescription && (
+            <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+              {reasonDescription}
+            </p>
+          )}
 
           {!isSchoolAuthorized && <InAppBrowserBanner showCheckinDeskTip />}
 
@@ -313,14 +314,14 @@ export const SchoolAccessModal: React.FC<SchoolAccessModalProps> = ({
               } gap-3.5`}
             >
               {!requireXimenDomain && (
-                <div className="p-4 rounded-xl bg-white border border-[#1E3A8A]/25 flex flex-col justify-between gap-4">
-                  <div className="space-y-1.5">
+                <div className="p-4 rounded-xl bg-white border border-[#1E3A8A]/25 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-stone-950 text-sm">
                       <CalendarCheck className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                      <span>方法一：Google 帳號登入</span>
+                      <span>Google 帳號登入</span>
                     </div>
-                    <p className="text-xs text-stone-600 leading-relaxed">
-                      不限信箱網域，使用任一已驗證 Google 帳號登入即可進行會議簽到並申請個人專屬網頁；「領域社群」需使用西門教師帳號。
+                    <p className="text-xs text-stone-600">
+                      會議簽到、申請個人網站（「領域社群」需西門帳號）
                     </p>
                   </div>
                   <button
