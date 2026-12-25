@@ -1897,7 +1897,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   };
 
   const openAdminProxyFormForMeeting = (meetingId: string) => {
-    setExpandedRosterMeetingId(meetingId);
     setAdminLeaveFormMeetingId(null);
     setProxyLastSuccessBanner(null);
     setProxyRosterSearch('');
@@ -6494,7 +6493,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 const isEditingThisRoster =
                                   editingRosterMeetingId === meeting.id;
                                 const toggleAdminProxyForm = () => {
-                                  setExpandedRosterMeetingId(meeting.id);
                                   setAdminLeaveFormMeetingId(null);
                                   setProxyLastSuccessBanner(null);
                                   setProxyRosterSearch('');
@@ -6839,28 +6837,311 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                                     {renderAdminDetailsEditor(meeting)}
 
+                                    {adminProxyFormMeetingId === meeting.id &&
+                                      (() => {
+                                        const isManualMode =
+                                          parsedPresetEntries.length === 0 ||
+                                          Boolean(
+                                            proxyManualModeByMeeting[
+                                              meeting.id
+                                            ],
+                                          );
+                                        const searchTerm = proxyRosterSearch
+                                          .trim()
+                                          .toLowerCase();
+                                        const filteredUnsigned = searchTerm
+                                          ? unsignedEntries.filter(
+                                              (e) =>
+                                                e.name
+                                                  .toLowerCase()
+                                                  .includes(searchTerm) ||
+                                                e.roleOrNote
+                                                  .toLowerCase()
+                                                  .includes(searchTerm),
+                                            )
+                                          : unsignedEntries;
+
+                                        return (
+                                          <div className="bg-emerald-50/45 border border-emerald-200 rounded-xl p-3 sm:p-4 space-y-3 text-xs">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <div className="font-semibold text-emerald-950 inline-flex items-center gap-1.5">
+                                                <PenTool className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                                <span>
+                                                  {isManualMode
+                                                    ? '手動輸入現場簽到'
+                                                    : `點選待簽名教師（${unsignedEntries.length} 位）`}
+                                                </span>
+                                              </div>
+                                              <div className="flex items-center gap-2.5">
+                                                {parsedPresetEntries.length >
+                                                  0 && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      const nextManual =
+                                                        !isManualMode;
+                                                      setProxyManualModeByMeeting(
+                                                        (prev) => ({
+                                                          ...prev,
+                                                          [meeting.id]:
+                                                            nextManual,
+                                                        }),
+                                                      );
+                                                      if (nextManual) {
+                                                        setAdminProxyName('');
+                                                        setAdminProxyRoleNote(
+                                                          '',
+                                                        );
+                                                      }
+                                                    }}
+                                                    className="text-[11px] font-medium text-[#1E3A8A] hover:underline"
+                                                  >
+                                                    {isManualMode
+                                                      ? '回名單點選'
+                                                      : '手動輸入'}
+                                                  </button>
+                                                )}
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setAdminProxyFormMeetingId(
+                                                      null,
+                                                    );
+                                                    setProxyLastSuccessBanner(
+                                                      null,
+                                                    );
+                                                  }}
+                                                  className="text-[11px] text-stone-500 hover:text-stone-800"
+                                                >
+                                                  收合
+                                                </button>
+                                              </div>
+                                            </div>
+
+                                            {proxyLastSuccessBanner && (
+                                              <div className="px-2.5 py-2 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-950 font-medium flex items-center justify-between gap-2">
+                                                <span>
+                                                  {proxyLastSuccessBanner}
+                                                </span>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setProxyLastSuccessBanner(
+                                                      null,
+                                                    )
+                                                  }
+                                                  className="text-emerald-800 hover:underline shrink-0"
+                                                >
+                                                  關閉
+                                                </button>
+                                              </div>
+                                            )}
+
+                                            {!isManualMode &&
+                                              parsedPresetEntries.length > 0 && (
+                                                <div className="space-y-2">
+                                                  {unsignedEntries.length >
+                                                    15 && (
+                                                    <div className="relative">
+                                                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                      <input
+                                                        type="text"
+                                                        value={
+                                                          proxyRosterSearch
+                                                        }
+                                                        onChange={(e) =>
+                                                          setProxyRosterSearch(
+                                                            e.target.value,
+                                                          )
+                                                        }
+                                                        placeholder="搜尋待簽姓名..."
+                                                        className="w-full sm:w-56 h-8 pl-8 pr-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                                                      />
+                                                    </div>
+                                                  )}
+
+                                                  {filteredUnsigned.length >
+                                                  0 ? (
+                                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                                                      {filteredUnsigned.map(
+                                                        (entry) => {
+                                                          const isSelected =
+                                                            adminProxyName.trim() ===
+                                                            entry.name;
+                                                          return (
+                                                            <button
+                                                              key={entry.raw}
+                                                              type="button"
+                                                              onClick={() => {
+                                                                setAdminProxyName(
+                                                                  entry.name,
+                                                                );
+                                                                setAdminProxyEmail(
+                                                                  entry.email ||
+                                                                    '',
+                                                                );
+                                                                setAdminProxyRoleNote(
+                                                                  entry.roleOrNote,
+                                                                );
+                                                                setAdminProxyNote(
+                                                                  '',
+                                                                );
+                                                                setProxyLastSuccessBanner(
+                                                                  null,
+                                                                );
+                                                              }}
+                                                              className={`px-2.5 py-2 rounded-lg border text-left transition-colors flex items-center justify-between gap-1 ${
+                                                                isSelected
+                                                                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                                                  : 'bg-white text-stone-900 border-stone-200 hover:border-[#1E3A8A]'
+                                                              }`}
+                                                            >
+                                                              <div className="min-w-0 truncate">
+                                                                <span className="font-semibold text-xs">
+                                                                  {entry.name}
+                                                                </span>
+                                                                {entry.roleOrNote && (
+                                                                  <span
+                                                                    className={`block text-[10px] truncate ${
+                                                                      isSelected
+                                                                        ? 'text-white/80'
+                                                                        : 'text-stone-500'
+                                                                    }`}
+                                                                  >
+                                                                    {
+                                                                      entry.roleOrNote
+                                                                    }
+                                                                  </span>
+                                                                )}
+                                                              </div>
+                                                              {isSelected && (
+                                                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                                              )}
+                                                            </button>
+                                                          );
+                                                        },
+                                                      )}
+                                                    </div>
+                                                  ) : (
+                                                    <div className="text-center py-3 text-stone-600 bg-white/70 rounded-lg border border-stone-200">
+                                                      {unsignedEntries.length ===
+                                                      0
+                                                        ? '名單內教師已全數完成簽到！'
+                                                        : '找不到符合搜尋的教師'}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              )}
+
+                                            {isManualMode && (
+                                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <input
+                                                  type="text"
+                                                  maxLength={100}
+                                                  value={adminProxyName}
+                                                  onChange={(e) =>
+                                                    setAdminProxyName(
+                                                      e.target.value,
+                                                    )
+                                                  }
+                                                  placeholder="與會教師姓名 *"
+                                                  className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                                />
+                                                <input
+                                                  type="text"
+                                                  maxLength={120}
+                                                  value={adminProxyRoleNote}
+                                                  onChange={(e) =>
+                                                    setAdminProxyRoleNote(
+                                                      e.target.value,
+                                                    )
+                                                  }
+                                                  placeholder="職務 / 年段（選填）"
+                                                  className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                                />
+                                              </div>
+                                            )}
+
+                                            {adminProxyName.trim() && (
+                                              <div className="space-y-2.5 pt-1">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                  <span className="font-bold text-[#1E3A8A]">
+                                                    請「{adminProxyName.trim()}
+                                                    」於下方簽名
+                                                  </span>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setAdminProxyFormMeetingId(
+                                                        null,
+                                                      );
+                                                      setExpandedRosterMeetingId(
+                                                        meeting.id,
+                                                      );
+                                                      setAdminLeaveFormMeetingId(
+                                                        meeting.id,
+                                                      );
+                                                      setAdminLeaveName(
+                                                        adminProxyName.trim(),
+                                                      );
+                                                      setAdminLeaveRoleNote(
+                                                        adminProxyRoleNote.trim(),
+                                                      );
+                                                      setAdminLeaveStatus(
+                                                        '公假',
+                                                      );
+                                                      setAdminLeaveNote('');
+                                                    }}
+                                                    className="text-[11px] font-medium text-amber-800 hover:underline"
+                                                  >
+                                                    改為登記請假
+                                                  </button>
+                                                </div>
+                                                <SignaturePad
+                                                  key={`proxy-pad-${meeting.id}-${adminProxyPadNonce}`}
+                                                  onChange={
+                                                    setAdminProxySigDataUrl
+                                                  }
+                                                  signerLabel={adminProxyName.trim()}
+                                                />
+                                                <div className="flex justify-end gap-2">
+                                                  <button
+                                                    type="button"
+                                                    disabled={
+                                                      isSubmittingAdminProxy ||
+                                                      !adminProxySigDataUrl
+                                                    }
+                                                    onClick={() =>
+                                                      handleAdminAddProxyAttendanceRecord(
+                                                        meeting,
+                                                      )
+                                                    }
+                                                    className="w-full sm:w-auto px-4 py-2 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg inline-flex items-center justify-center gap-1.5"
+                                                  >
+                                                    <CheckCircle2 className="w-4 h-4" />
+                                                    <span>
+                                                      {isSubmittingAdminProxy
+                                                        ? '送出中...'
+                                                        : `確認「${adminProxyName.trim()}」完成簽到`}
+                                                    </span>
+                                                  </button>
+                                                </div>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+
                                     {isRosterExpanded && (
                                       <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl overflow-hidden">
                                         <div className="px-3.5 py-2.5 bg-white/80 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                                           <div className="flex flex-wrap items-center gap-2 font-medium text-stone-700">
-                                            {parsedPresetEntries.length > 0 && (
-                                              <>
-                                                <span className="font-semibold text-[#1E3A8A]">
-                                                  應到：{parsedPresetEntries.length} 人
-                                                </span>
-                                                <span className="text-stone-300">
-                                                  ·
-                                                </span>
-                                              </>
-                                            )}
-                                            <span>
-                                              出席：{presentCount} 人
-                                            </span>
+                                            <span>出席 {presentCount}</span>
                                             <span className="text-stone-300">
                                               ·
                                             </span>
                                             <span className="text-amber-900">
-                                              請假：{leaveCount} 人
+                                              請假 {leaveCount}
                                             </span>
                                             {parsedPresetEntries.length > 0 && (
                                               <>
@@ -6874,495 +7155,44 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                       : 'font-semibold text-emerald-700'
                                                   }
                                                 >
-                                                  尚未簽到：{unsignedEntries.length}{' '}
-                                                  人
+                                                  未簽 {unsignedEntries.length}
                                                 </span>
                                               </>
                                             )}
-                                            {meeting.allowLeaveReport ===
-                                              false && (
-                                              <span className="px-2 py-0.5 text-[11px] bg-stone-100 text-stone-600 border border-stone-200 rounded-md">
-                                                目前未開放教師自行請假
-                                              </span>
-                                            )}
                                           </div>
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setAdminLeaveFormMeetingId(null);
-                                                setProxyLastSuccessBanner(null);
-                                                if (
-                                                  adminProxyFormMeetingId ===
-                                                  meeting.id
-                                                ) {
-                                                  setAdminProxyFormMeetingId(
-                                                    null,
-                                                  );
-                                                } else {
-                                                  setAdminProxyFormMeetingId(
-                                                    meeting.id,
-                                                  );
-                                                  setAdminProxyName('');
-                                                  setAdminProxyEmail('');
-                                                  setAdminProxyRoleNote('');
-                                                  setAdminProxyNote('');
-                                                  setAdminProxySigDataUrl(null);
-                                                  setAdminProxyPadNonce(
-                                                    (n) => n + 1,
-                                                  );
-                                                  setProxyManualModeByMeeting(
-                                                    (prev) => ({
-                                                      ...prev,
-                                                      [meeting.id]: false,
-                                                    }),
-                                                  );
-                                                }
-                                              }}
-                                              className="px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1"
-                                            >
-                                              <PenTool className="w-3.5 h-3.5" />
-                                              <span>
-                                                {adminProxyFormMeetingId ===
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setAdminProxyFormMeetingId(null);
+                                              if (
+                                                adminLeaveFormMeetingId ===
                                                 meeting.id
-                                                  ? '收合現場點選簽名'
-                                                  : parsedPresetEntries.length > 0
-                                                    ? '現場點選簽名（免輸入）'
-                                                    : '現場協助簽到（平板親簽）'}
-                                              </span>
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setAdminProxyFormMeetingId(null);
-                                                if (
-                                                  adminLeaveFormMeetingId ===
-                                                  meeting.id
-                                                ) {
-                                                  setAdminLeaveFormMeetingId(
-                                                    null,
-                                                  );
-                                                } else {
-                                                  setAdminLeaveFormMeetingId(
-                                                    meeting.id,
-                                                  );
-                                                  setAdminLeaveStatus('公假');
-                                                  setAdminLeaveName('');
-                                                  setAdminLeaveEmail('');
-                                                  setAdminLeaveRoleNote('');
-                                                  setAdminLeaveNote('');
-                                                }
-                                              }}
-                                              className="px-2.5 py-1 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1"
-                                            >
-                                              <Plus className="w-3.5 h-3.5" />
-                                              <span>
-                                                {adminLeaveFormMeetingId ===
-                                                meeting.id
-                                                  ? '收合請假登記'
-                                                  : '代為登記教師請假'}
-                                              </span>
-                                            </button>
-                                          </div>
+                                              ) {
+                                                setAdminLeaveFormMeetingId(
+                                                  null,
+                                                );
+                                              } else {
+                                                setAdminLeaveFormMeetingId(
+                                                  meeting.id,
+                                                );
+                                                setAdminLeaveStatus('公假');
+                                                setAdminLeaveName('');
+                                                setAdminLeaveEmail('');
+                                                setAdminLeaveRoleNote('');
+                                                setAdminLeaveNote('');
+                                              }
+                                            }}
+                                            className="px-2.5 py-1 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1"
+                                          >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>
+                                              {adminLeaveFormMeetingId ===
+                                              meeting.id
+                                                ? '收合請假'
+                                                : '代登請假'}
+                                            </span>
+                                          </button>
                                         </div>
-
-                                        {adminProxyFormMeetingId ===
-                                          meeting.id &&
-                                          (() => {
-                                            const isManualMode =
-                                              parsedPresetEntries.length === 0 ||
-                                              Boolean(
-                                                proxyManualModeByMeeting[
-                                                  meeting.id
-                                                ],
-                                              );
-                                            const searchTerm =
-                                              proxyRosterSearch
-                                                .trim()
-                                                .toLowerCase();
-                                            const filteredEntries = searchTerm
-                                              ? parsedPresetEntries.filter(
-                                                  (e) =>
-                                                    e.name
-                                                      .toLowerCase()
-                                                      .includes(searchTerm) ||
-                                                    e.roleOrNote
-                                                      .toLowerCase()
-                                                      .includes(searchTerm),
-                                                )
-                                              : parsedPresetEntries;
-
-                                            return (
-                                              <div className="p-3.5 sm:p-4 bg-emerald-50/55 border-b border-emerald-200 space-y-3 text-xs">
-                                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                                  <div className="space-y-0.5">
-                                                    <div className="font-bold text-emerald-950 flex items-center gap-1.5">
-                                                      <PenTool className="w-3.5 h-3.5 text-emerald-700" />
-                                                      <span>
-                                                        {parsedPresetEntries.length > 0
-                                                          ? '現場點選簽名（點選您的姓名即可手寫簽名，免打字）'
-                                                          : '現場協助簽到（適用未帶手機或平板共簽之與會教師）'}
-                                                      </span>
-                                                    </div>
-                                                    <p className="text-[11px] text-emerald-900/90">
-                                                      {parsedPresetEntries.length > 0
-                                                        ? `應到 ${parsedPresetEntries.length} 人・已出席 ${presentCount} 人・請假 ${leaveCount} 人・待簽到 ${unsignedEntries.length} 人`
-                                                        : '無需切換或登入對方帳號，請與會教師填寫姓名後於下方簽名欄親筆簽名送出。'}
-                                                    </p>
-                                                  </div>
-                                                  {parsedPresetEntries.length === 0 && (
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => {
-                                                        setEditingRosterMeetingId(
-                                                          meeting.id,
-                                                        );
-                                                        setEditRosterDraft(
-                                                          presetTeachers,
-                                                        );
-                                                        setEditRosterInput('');
-                                                      }}
-                                                      className="px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5"
-                                                    >
-                                                      ＋ 設定教師名單（改為點選免輸入）
-                                                    </button>
-                                                  )}
-                                                </div>
-
-                                                {proxyLastSuccessBanner && (
-                                                  <div className="p-2.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-950 font-medium flex items-center justify-between gap-2">
-                                                    <span>
-                                                      {proxyLastSuccessBanner}
-                                                    </span>
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        setProxyLastSuccessBanner(
-                                                          null,
-                                                        )
-                                                      }
-                                                      className="text-emerald-800 hover:underline shrink-0"
-                                                    >
-                                                      關閉
-                                                    </button>
-                                                  </div>
-                                                )}
-
-                                                {parsedPresetEntries.length > 0 && (
-                                                  <div className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5">
-                                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                                      <span className="font-semibold text-stone-800">
-                                                        步驟 1：點選教師姓名
-                                                      </span>
-                                                      <div className="flex flex-wrap items-center gap-2">
-                                                        {parsedPresetEntries.length >
-                                                          10 && (
-                                                          <div className="relative">
-                                                            <Search className="w-3 h-3 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                                            <input
-                                                              type="text"
-                                                              value={
-                                                                proxyRosterSearch
-                                                              }
-                                                              onChange={(e) =>
-                                                                setProxyRosterSearch(
-                                                                  e.target
-                                                                    .value,
-                                                                )
-                                                              }
-                                                              placeholder="快速搜尋姓名..."
-                                                              className="h-7 pl-7 pr-2 text-[11px] bg-[#FBF9F5] border border-stone-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                                                            />
-                                                          </div>
-                                                        )}
-                                                        <button
-                                                          type="button"
-                                                          onClick={() => {
-                                                            const nextManual =
-                                                              !isManualMode;
-                                                            setProxyManualModeByMeeting(
-                                                              (prev) => ({
-                                                                ...prev,
-                                                                [meeting.id]:
-                                                                  nextManual,
-                                                              }),
-                                                            );
-                                                            if (nextManual) {
-                                                              setAdminProxyName(
-                                                                '',
-                                                              );
-                                                              setAdminProxyRoleNote(
-                                                                '',
-                                                              );
-                                                            }
-                                                          }}
-                                                          className="px-2.5 py-1 text-[11px] font-medium text-stone-600 bg-stone-50 border border-stone-300 rounded-md hover:bg-stone-100"
-                                                        >
-                                                          {isManualMode
-                                                            ? '返回點選名單'
-                                                            : '＋ 其他未列名單教師（手動輸入）'}
-                                                        </button>
-                                                      </div>
-                                                    </div>
-
-                                                    <div className="flex flex-wrap gap-2">
-                                                      {filteredEntries.map(
-                                                        (entry) => {
-                                                          const existingRec =
-                                                            matchRosterTeacherWithCheckin(
-                                                              entry,
-                                                              adminTeacherRoster,
-                                                            );
-                                                          const existingStatus =
-                                                            existingRec
-                                                              ? normalizeTeacherAttendanceStatus(
-                                                                  existingRec.attendanceStatus,
-                                                                )
-                                                              : null;
-                                                          const isSelected =
-                                                            !isManualMode &&
-                                                            adminProxyName.trim() ===
-                                                              entry.name;
-
-                                                          if (existingRec) {
-                                                            const isLeave =
-                                                              existingStatus &&
-                                                              isTeacherOnLeaveStatus(
-                                                                existingStatus,
-                                                              );
-                                                            return (
-                                                              <span
-                                                                key={entry.raw}
-                                                                className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 select-none ${
-                                                                  isLeave
-                                                                    ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                                                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                                                }`}
-                                                              >
-                                                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                                                <span>
-                                                                  {entry.name}（
-                                                                  {isLeave
-                                                                    ? existingStatus
-                                                                    : '已簽到'}
-                                                                  ）
-                                                                </span>
-                                                              </span>
-                                                            );
-                                                          }
-
-                                                          return (
-                                                            <button
-                                                              key={entry.raw}
-                                                              type="button"
-                                                               onClick={() => {
-                                                                 setProxyManualModeByMeeting(
-                                                                   (prev) => ({
-                                                                     ...prev,
-                                                                     [meeting.id]:
-                                                                       false,
-                                                                   }),
-                                                                 );
-                                                                 setAdminProxyName(
-                                                                   entry.name,
-                                                                 );
-                                                                 setAdminProxyEmail(
-                                                                   entry.email || '',
-                                                                 );
-                                                                 setAdminProxyRoleNote(
-                                                                   entry.roleOrNote,
-                                                                 );
-                                                                 setAdminProxyNote(
-                                                                   '',
-                                                                 );
-                                                                 setProxyLastSuccessBanner(
-                                                                   null,
-                                                                 );
-                                                               }}
-                                                              className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-1.5 ${
-                                                                isSelected
-                                                                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] shadow-sm'
-                                                                  : 'bg-white text-stone-900 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                                                              }`}
-                                                            >
-                                                              {isSelected && (
-                                                                <Check className="w-3.5 h-3.5 shrink-0" />
-                                                              )}
-                                                              <span>
-                                                                {entry.name}
-                                                              </span>
-                                                              {entry.roleOrNote && (
-                                                                <span
-                                                                  className={`text-[11px] font-normal ${
-                                                                    isSelected
-                                                                      ? 'text-white/80'
-                                                                      : 'text-stone-500'
-                                                                  }`}
-                                                                >
-                                                                  ·{' '}
-                                                                  {
-                                                                    entry.roleOrNote
-                                                                  }
-                                                                </span>
-                                                              )}
-                                                            </button>
-                                                          );
-                                                        },
-                                                      )}
-                                                    </div>
-                                                  </div>
-                                                )}
-
-                                                {isManualMode && (
-                                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                    <input
-                                                      type="text"
-                                                      maxLength={100}
-                                                      value={adminProxyName}
-                                                      onChange={(e) =>
-                                                        setAdminProxyName(
-                                                          e.target.value,
-                                                        )
-                                                      }
-                                                      placeholder="與會教師姓名 *"
-                                                      className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                                    />
-                                                    <input
-                                                      type="text"
-                                                      maxLength={120}
-                                                      value={adminProxyRoleNote}
-                                                      onChange={(e) =>
-                                                        setAdminProxyRoleNote(
-                                                          e.target.value,
-                                                        )
-                                                      }
-                                                      placeholder="職務 / 年段（選填，例：四年級導師）"
-                                                      className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                                    />
-                                                    <input
-                                                      type="email"
-                                                      maxLength={200}
-                                                      value={adminProxyEmail}
-                                                      onChange={(e) =>
-                                                        setAdminProxyEmail(
-                                                          e.target.value,
-                                                        )
-                                                      }
-                                                      placeholder="教師信箱（選填，可留白）"
-                                                      className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                                    />
-                                                    <input
-                                                      type="text"
-                                                      maxLength={200}
-                                                      value={adminProxyNote}
-                                                      onChange={(e) =>
-                                                        setAdminProxyNote(
-                                                          e.target.value,
-                                                        )
-                                                      }
-                                                      placeholder="備註（選填，預設：現場協助簽到）"
-                                                      className="h-9 px-2.5 bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                                    />
-                                                  </div>
-                                                )}
-
-                                                {adminProxyName.trim() ? (
-                                                  <div className="space-y-2.5">
-                                                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1E3A8A]/8 border border-[#1E3A8A]/20 rounded-lg px-3 py-2">
-                                                      <span className="font-bold text-[#1E3A8A]">
-                                                        步驟 2：請「
-                                                        {adminProxyName.trim()}
-                                                        」於下方親筆簽名
-                                                        {adminProxyRoleNote.trim()
-                                                          ? `（${adminProxyRoleNote.trim()}）`
-                                                          : ''}
-                                                      </span>
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                          setAdminProxyFormMeetingId(
-                                                            null,
-                                                          );
-                                                          setAdminLeaveFormMeetingId(
-                                                            meeting.id,
-                                                          );
-                                                          setAdminLeaveName(
-                                                            adminProxyName.trim(),
-                                                          );
-                                                          setAdminLeaveRoleNote(
-                                                            adminProxyRoleNote.trim(),
-                                                          );
-                                                          setAdminLeaveStatus(
-                                                            '公假',
-                                                          );
-                                                          setAdminLeaveNote('');
-                                                        }}
-                                                        className="text-[11px] font-semibold text-amber-800 hover:underline"
-                                                      >
-                                                        改為代登請假
-                                                      </button>
-                                                    </div>
-                                                    <SignaturePad
-                                                      key={`proxy-pad-${meeting.id}-${adminProxyPadNonce}`}
-                                                      onChange={
-                                                        setAdminProxySigDataUrl
-                                                      }
-                                                      signerLabel={
-                                                        adminProxyName.trim() ||
-                                                        '與會教師（平板親簽）'
-                                                      }
-                                                    />
-                                                  </div>
-                                                ) : (
-                                                  <div className="bg-white/80 border border-dashed border-emerald-300 rounded-xl px-4 py-5 text-center text-stone-600 font-medium">
-                                                    請先點選上方任一位「待簽到教師姓名」，即會立即開啟專屬手寫簽名板（無需打字）。
-                                                  </div>
-                                                )}
-
-                                                <div className="flex justify-end gap-2">
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                      setAdminProxyFormMeetingId(
-                                                        null,
-                                                      );
-                                                      setProxyLastSuccessBanner(
-                                                        null,
-                                                      );
-                                                    }}
-                                                    className="px-3 py-1.5 text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
-                                                  >
-                                                    {parsedPresetEntries.length > 0
-                                                      ? '完成並收合'
-                                                      : '取消'}
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    disabled={
-                                                      isSubmittingAdminProxy ||
-                                                      !adminProxyName.trim() ||
-                                                      !adminProxySigDataUrl
-                                                    }
-                                                    onClick={() =>
-                                                      handleAdminAddProxyAttendanceRecord(
-                                                        meeting,
-                                                      )
-                                                    }
-                                                    className="px-4 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5"
-                                                  >
-                                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                                    <span>
-                                                      {isSubmittingAdminProxy
-                                                        ? '寫入出席名冊中...'
-                                                        : adminProxyName.trim()
-                                                          ? `確認完成「${adminProxyName.trim()}」簽到`
-                                                          : '確認完成現場簽到'}
-                                                    </span>
-                                                  </button>
-                                                </div>
-                                              </div>
-                                            );
-                                          })()}
 
                                         {adminLeaveFormMeetingId ===
                                           meeting.id && (
@@ -7514,16 +7344,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         )}
 
                                         {presetTeachers.length > 0 &&
-                                          unsignedEntries.length > 0 && (
+                                          unsignedEntries.length > 0 &&
+                                          adminProxyFormMeetingId !==
+                                            meeting.id &&
+                                          adminLeaveFormMeetingId !==
+                                            meeting.id && (
                                             <div className="px-3.5 py-2.5 bg-rose-50/45 border-b border-rose-200/70 space-y-2 text-xs">
-                                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <span className="font-semibold text-rose-900">
-                                                  尚未簽到／待確認教師（
-                                                  {unsignedEntries.length} 位）
-                                                </span>
-                                                <span className="text-[11px] text-rose-800/85">
-                                                  點選教師可直接進行平板簽名或代登請假
-                                                </span>
+                                              <div className="font-semibold text-rose-900">
+                                                未簽到（{unsignedEntries.length} 位）
                                               </div>
                                               <div className="flex flex-wrap gap-1.5">
                                                 {unsignedEntries.map(
@@ -7551,33 +7379,33 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                                 false,
                                                             }),
                                                           );
-                                                           setAdminProxyName(
-                                                             entry.name,
-                                                           );
-                                                           setAdminProxyEmail(
-                                                             entry.email || '',
-                                                           );
-                                                           setAdminProxyRoleNote(
-                                                             entry.roleOrNote,
-                                                           );
-                                                           setAdminProxyNote('');
-                                                           setAdminProxySigDataUrl(
-                                                             null,
-                                                           );
-                                                           setAdminProxyPadNonce(
-                                                             (n) => n + 1,
-                                                           );
-                                                           setProxyLastSuccessBanner(
-                                                             null,
-                                                           );
-                                                         }}
-                                                         className="px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded"
-                                                       >
-                                                         簽名
-                                                       </button>
-                                                       <button
-                                                         type="button"
-                                                         onClick={() => {
+                                                          setAdminProxyName(
+                                                            entry.name,
+                                                          );
+                                                          setAdminProxyEmail(
+                                                            entry.email || '',
+                                                          );
+                                                          setAdminProxyRoleNote(
+                                                            entry.roleOrNote,
+                                                          );
+                                                          setAdminProxyNote('');
+                                                          setAdminProxySigDataUrl(
+                                                            null,
+                                                          );
+                                                          setAdminProxyPadNonce(
+                                                            (n) => n + 1,
+                                                          );
+                                                          setProxyLastSuccessBanner(
+                                                            null,
+                                                          );
+                                                        }}
+                                                        className="px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded"
+                                                      >
+                                                        簽名
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
                                                            setAdminProxyFormMeetingId(
                                                              null,
                                                            );
