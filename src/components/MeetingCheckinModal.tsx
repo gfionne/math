@@ -667,6 +667,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       if (e.key === 'Escape') {
         if (previewRoster) {
           setPreviewRoster(null);
+        } else if (expandedAdminToolsMeetingId) {
+          setExpandedAdminToolsMeetingId(null);
+          setConfirmDeleteMeetingId(null);
         } else {
           onClose();
         }
@@ -674,7 +677,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, previewRoster]);
+  }, [isOpen, onClose, previewRoster, expandedAdminToolsMeetingId]);
 
   useEffect(() => {
     return () => {
@@ -2947,87 +2950,111 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           {meeting.isOpen ? '關閉簽到' : '重新開放'}
         </button>
 
-        <div className="relative">
-          <button
-            type="button"
-            aria-expanded={isToolsExpanded}
-            aria-haspopup="menu"
-            onClick={() => {
-              if (isToolsExpanded) {
-                closeToolsMenu();
-              } else {
-                setConfirmDeleteMeetingId(null);
-                setExpandedAdminToolsMeetingId(meeting.id);
-              }
-            }}
-            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors ${
-              isToolsExpanded
-                ? 'bg-stone-900 text-white border-stone-900'
-                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
-            }`}
-          >
-            <span>更多</span>
-            {isToolsExpanded ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
+        <button
+          type="button"
+          aria-expanded={isToolsExpanded}
+          aria-haspopup="dialog"
+          onClick={() => {
+            if (isToolsExpanded) {
+              closeToolsMenu();
+            } else {
+              setConfirmDeleteMeetingId(null);
+              setExpandedAdminToolsMeetingId(meeting.id);
+            }
+          }}
+          className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors ${
+            isToolsExpanded
+              ? 'bg-stone-900 text-white border-stone-900'
+              : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+          }`}
+        >
+          <span>更多</span>
+          {isToolsExpanded ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+        </button>
 
-          {isToolsExpanded && (
-            <>
+        {isToolsExpanded &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[65] bg-stone-950/45 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${meeting.title} 更多操作`}
+              onClick={closeToolsMenu}
+            >
               <div
-                className="fixed inset-0 z-30"
-                aria-hidden="true"
-                onClick={closeToolsMenu}
-              />
-              <div
-                role="menu"
-                className="absolute right-0 top-full mt-1.5 w-56 bg-white border border-stone-200 rounded-xl shadow-xl py-1.5 z-40 text-left"
+                className="w-full sm:max-w-sm bg-white border border-stone-200 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
               >
-                {extraMenuContent}
-                <div className="my-1 border-t border-stone-100" />
-                {isConfirmingDelete ? (
-                  <div className="px-3 py-2 space-y-2">
-                    <div className="text-[11px] font-medium text-red-700">
-                      確定刪除此場次與簽名紀錄？
+                <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2 bg-[#FBF9F5]">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-stone-500">
+                      場次操作
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={deletingMeetingId === meeting.id}
-                        onClick={() => {
-                          closeToolsMenu();
-                          void handleDeleteMeeting(meeting);
-                        }}
-                        className="flex-1 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
-                      >
-                        確認刪除
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteMeetingId(null)}
-                        className="flex-1 py-1.5 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg"
-                      >
-                        取消
-                      </button>
+                    <div className="text-sm font-bold text-stone-950 truncate">
+                      {meeting.title}
                     </div>
                   </div>
-                ) : (
                   <button
                     type="button"
-                    role="menuitem"
-                    onClick={() => setConfirmDeleteMeetingId(meeting.id)}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+                    onClick={closeToolsMenu}
+                    className="w-9 h-9 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-200/70 inline-flex items-center justify-center shrink-0"
+                    aria-label="關閉選單"
                   >
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span>刪除場次</span>
+                    <X className="w-4 h-4" />
                   </button>
-                )}
+                </div>
+
+                <div className="py-1.5 max-h-[70vh] overflow-y-auto divide-y divide-stone-100/80">
+                  <div className="py-0.5">{extraMenuContent}</div>
+
+                  <div className="py-1">
+                    {isConfirmingDelete ? (
+                      <div className="px-4 py-2.5 space-y-2.5 bg-red-50/50">
+                        <div className="text-xs font-semibold text-red-700">
+                          確定刪除此場次與所有簽名紀錄？
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={deletingMeetingId === meeting.id}
+                            onClick={() => {
+                              closeToolsMenu();
+                              void handleDeleteMeeting(meeting);
+                            }}
+                            className="flex-1 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
+                          >
+                            確認刪除
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteMeetingId(null)}
+                            className="flex-1 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-200 hover:bg-stone-100 rounded-lg"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteMeetingId(meeting.id)}
+                        className="w-full px-4 py-3 text-left text-xs sm:text-sm font-medium text-red-600 hover:bg-red-50 active:bg-red-100 flex items-center gap-2.5 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>刪除場次</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            </>
+            </div>,
+            document.body,
           )}
-        </div>
       </div>
     );
   };
