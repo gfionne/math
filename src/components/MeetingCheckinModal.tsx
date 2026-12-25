@@ -11,6 +11,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Clock,
   CloudUpload,
@@ -262,7 +264,7 @@ function parseMeetingDateLabelToMs(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const ANNOUNCE_DAYS_PRESETS = [0, 1, 2, 3, 5, 7] as const;
+const ANNOUNCE_DAYS_PRESETS = [0, 1, 3, 7] as const;
 
 export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   isOpen,
@@ -388,6 +390,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [newAnnounceBeforeDays, setNewAnnounceBeforeDays] = useState(3);
   const [newCheckinStartLocal, setNewCheckinStartLocal] = useState('');
   const [newCheckinEndLocal, setNewCheckinEndLocal] = useState('');
+  const [showCreateCustomWindow, setShowCreateCustomWindow] = useState(false);
+  const [showCreateAdvanced, setShowCreateAdvanced] = useState(false);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
 
   // Live clock ticker for automatic window opening/closing
@@ -442,14 +446,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [editLinkedPostSearch, setEditLinkedPostSearch] = useState('');
   const [editAgendaSummary, setEditAgendaSummary] = useState('');
   const [isSavingMeetingDetails, setIsSavingMeetingDetails] = useState(false);
-  const [editingScheduleMeetingId, setEditingScheduleMeetingId] = useState<
-    string | null
-  >(null);
+  const [editIsOpen, setEditIsOpen] = useState(true);
   const [editStartLocal, setEditStartLocal] = useState('');
   const [editEndLocal, setEditEndLocal] = useState('');
   const [editAllowLeaveReport, setEditAllowLeaveReport] = useState(true);
   const [editAnnounceBeforeDays, setEditAnnounceBeforeDays] = useState(0);
-  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [editShowCustomWindow, setEditShowCustomWindow] = useState(false);
+  const [showEditAdvanced, setShowEditAdvanced] = useState(false);
   const [confirmDeleteMeetingId, setConfirmDeleteMeetingId] = useState<
     string | null
   >(null);
@@ -467,8 +470,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [defaultRosterPreset, setDefaultRosterPreset] = useState<string[]>([]);
   const [isLoadingDefaultPreset, setIsLoadingDefaultPreset] = useState(false);
   const [isSavingDefaultPreset, setIsSavingDefaultPreset] = useState(false);
-  const [newPresetTeachers, setNewPresetTeachers] = useState<string[]>([]);
+  const [newPresetTeachers, setNewPresetTeachers] = useState<string[]>([
+    '全體西門教師｜*@hmes.tp.edu.tw',
+  ]);
   const [newPresetTeacherInput, setNewPresetTeacherInput] = useState('');
+  const [showCreateCustomRoster, setShowCreateCustomRoster] = useState(false);
+  const [showBulkRosterPaste, setShowBulkRosterPaste] = useState(false);
   const [editingRosterMeetingId, setEditingRosterMeetingId] = useState<
     string | null
   >(null);
@@ -553,7 +560,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setActiveTab('sessions');
     setExpandedRosterMeetingId(null);
     setExpandedQrMeetingId(null);
-    setEditingScheduleMeetingId(null);
+    setEditingDetailsMeetingId(null);
     setEditingRosterMeetingId(null);
     setConfirmDeleteMeetingId(null);
     setProxyLastSuccessBanner(null);
@@ -1226,7 +1233,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setExpandedQrMeetingId(null);
     setExpandedParentMeetingId(null);
     setEditingDetailsMeetingId(null);
-    setEditingScheduleMeetingId(null);
     setEditingRosterMeetingId(null);
     setConfirmDeleteMeetingId(null);
     setProxyLastSuccessBanner(null);
@@ -1236,6 +1242,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     setNewMeetUrl('');
     setNewCheckinStartLocal('');
     setNewCheckinEndLocal('');
+    setShowCreateAdvanced(false);
+    setShowCreateCustomWindow(false);
+    setShowCreateCustomRoster(false);
     setNewLocation(
       nextTrack === 'parent'
         ? isPersonalSite
@@ -1804,7 +1813,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setNewCheckinStartLocal('');
       setNewCheckinEndLocal('');
       setNewAnnounceBeforeDays(3);
-      setNewPresetTeachers([]);
+      setNewIsOpen(true);
+      setShowCreateCustomWindow(false);
+      setShowCreateAdvanced(false);
+      setShowCreateCustomRoster(false);
+      setNewPresetTeachers(['全體西門教師｜*@hmes.tp.edu.tw']);
       setNewPresetTeacherInput('');
       setQuickRosterName('');
       setQuickRosterEmail('');
@@ -1941,6 +1954,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       setDbError('線上會議或資料連結僅接受 https:// 開頭之安全網址。');
       return;
     }
+    const startMs = parseDateTimeLocalValue(editStartLocal);
+    const endMs = parseDateTimeLocalValue(editEndLocal);
+    if (startMs !== null && endMs !== null && endMs <= startMs) {
+      setDbError('簽名截止時間必須晚於開放開始時間。');
+      return;
+    }
 
     setIsSavingMeetingDetails(true);
     setDbError(null);
@@ -1956,40 +1975,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           meetUrl: cleanMeetUrl,
           linkedPostSlug:
             meeting.audience === 'parent' ? '' : editLinkedPostSlug.trim(),
-        },
-        meeting.audience,
-        meetingScope,
-      );
-      setEditingDetailsMeetingId(null);
-      setEditLinkedPostSearch('');
-      setStatusBanner(
-        meeting.audience === 'parent'
-          ? `已更新學校日場次「${cleanTitle}」的內容設定。`
-          : `已更新「${cleanTitle}」的會議內部資料（並同步更新首頁公告內容）。`,
-      );
-    } catch (err: any) {
-      setDbError(err?.message || '更新會議內容失敗。');
-    } finally {
-      setIsSavingMeetingDetails(false);
-    }
-  };
-
-  const handleSaveMeetingSchedule = async (meeting: MeetingSession) => {
-    if (!isTeacherAdmin) return;
-    const startMs = parseDateTimeLocalValue(editStartLocal);
-    const endMs = parseDateTimeLocalValue(editEndLocal);
-    if (startMs !== null && endMs !== null && endMs <= startMs) {
-      setDbError('簽名截止時間必須晚於開放開始時間。');
-      return;
-    }
-
-    setIsSavingSchedule(true);
-    setDbError(null);
-    try {
-      await updateMeetingSession(
-        meeting.id,
-        {
-          isOpen: true,
+          isOpen: editIsOpen,
           allowLeaveReport:
             meeting.audience === 'parent' ? false : editAllowLeaveReport,
           announceBeforeDays:
@@ -2002,22 +1988,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         meeting.audience,
         meetingScope,
       );
-      setEditingScheduleMeetingId(null);
-      setStatusBanner(
-        startMs !== null || endMs !== null
-          ? `已更新「${meeting.title}」的開放簽名時段、首頁公告天數與請假設定。`
-          : `已更新「${meeting.title}」設定（不限時段開放簽名${
-              meeting.audience !== 'parent'
-                ? editAllowLeaveReport
-                  ? '，開放請假登記'
-                  : '，關閉請假登記'
-                : ''
-            }）。`,
-      );
+      setEditingDetailsMeetingId(null);
+      setEditLinkedPostSearch('');
+      setShowEditAdvanced(false);
+      setStatusBanner(`已儲存「${cleanTitle}」的會議設定。`);
     } catch (err: any) {
-      setDbError(err?.message || '更新開放簽名時間失敗。');
+      setDbError(err?.message || '更新會議設定失敗。');
     } finally {
-      setIsSavingSchedule(false);
+      setIsSavingMeetingDetails(false);
     }
   };
 
@@ -2687,284 +2665,91 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   };
 
   const renderAdminScheduleAndDeleteControls = (meeting: MeetingSession) => {
-    const isEditingSchedule = editingScheduleMeetingId === meeting.id;
-    const isEditingDetails = editingDetailsMeetingId === meeting.id;
+    const isEditing = editingDetailsMeetingId === meeting.id;
     return (
-      <>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (isEditingDetails) {
-                setEditingDetailsMeetingId(null);
-                setEditLinkedPostSearch('');
-              } else {
-                setEditingScheduleMeetingId(null);
-                setEditingRosterMeetingId(null);
-                setEditingDetailsMeetingId(meeting.id);
-                setEditTitle(meeting.title);
-                setEditMeetingDate(meeting.meetingDate);
-                setEditAcademicYear(meeting.academicYear);
-                setEditLocation(meeting.location);
-                setEditMeetUrl(meeting.meetUrl);
-                setEditLinkedPostSlug(meeting.linkedPostSlug || '');
-                setEditLinkedPostSearch('');
-                setEditAgendaSummary(meeting.agendaSummary);
-              }
-            }}
-            className={`px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 ${
-              isEditingDetails
-                ? 'bg-[#1E3A8A]/10 text-[#1E3A8A] border-[#1E3A8A]/40 font-semibold'
-                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5 text-[#1E3A8A]" />
-            <span>編輯會議內容</span>
-          </button>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            if (isEditing) {
+              setEditingDetailsMeetingId(null);
+              setEditLinkedPostSearch('');
+              setShowEditAdvanced(false);
+            } else {
+              setEditingRosterMeetingId(null);
+              setEditingDetailsMeetingId(meeting.id);
+              setEditTitle(meeting.title);
+              setEditMeetingDate(meeting.meetingDate);
+              setEditAcademicYear(meeting.academicYear);
+              setEditLocation(meeting.location);
+              setEditMeetUrl(meeting.meetUrl);
+              setEditLinkedPostSlug(meeting.linkedPostSlug || '');
+              setEditLinkedPostSearch('');
+              setEditAgendaSummary(meeting.agendaSummary);
+              setEditIsOpen(meeting.isOpen);
+              setEditStartLocal(toDateTimeLocalValue(meeting.checkinStartAtMs));
+              setEditEndLocal(toDateTimeLocalValue(meeting.checkinEndAtMs));
+              setEditAllowLeaveReport(meeting.allowLeaveReport !== false);
+              setEditAnnounceBeforeDays(
+                normalizeAnnounceBeforeDays(meeting.announceBeforeDays),
+              );
+              setEditShowCustomWindow(
+                Boolean(meeting.checkinStartAtMs || meeting.checkinEndAtMs),
+              );
+              setShowEditAdvanced(false);
+            }
+          }}
+          className={`px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors ${
+            isEditing
+              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
+              : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+          }`}
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+          <span>{isEditing ? '收合編輯' : '編輯會議'}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (isEditingSchedule) {
-                setEditingScheduleMeetingId(null);
-              } else {
-                setEditingDetailsMeetingId(null);
-                setEditingScheduleMeetingId(meeting.id);
-                setEditStartLocal(
-                  toDateTimeLocalValue(meeting.checkinStartAtMs),
-                );
-                setEditEndLocal(toDateTimeLocalValue(meeting.checkinEndAtMs));
-                setEditAllowLeaveReport(meeting.allowLeaveReport !== false);
-                setEditAnnounceBeforeDays(
-                  normalizeAnnounceBeforeDays(meeting.announceBeforeDays),
-                );
-              }
-            }}
-            className={`px-3 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 ${
-              isEditingSchedule
-                ? 'bg-[#1E3A8A]/10 text-[#1E3A8A] border-[#1E3A8A]/40 font-semibold'
-                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5 text-[#1E3A8A]" />
-            <span>
-              {meeting.audience === 'parent'
-                ? '設定開放簽名時間'
-                : '簽名時間與請假設定'}
-            </span>
-          </button>
+        <button
+          type="button"
+          onClick={() => handleToggleMeetingOpen(meeting)}
+          className={`px-3 py-1.5 text-xs font-semibold border rounded-lg transition-colors ${
+            meeting.isOpen
+              ? 'text-amber-900 bg-amber-50 border-amber-200 hover:bg-amber-100'
+              : 'text-emerald-900 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+          }`}
+        >
+          {meeting.isOpen ? '關閉簽到' : '重新開放'}
+        </button>
 
-          <button
-            type="button"
-            onClick={() => handleToggleMeetingOpen(meeting)}
-            className="px-3 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50"
-          >
-            {meeting.isOpen ? '關閉簽到' : '重新開放簽到'}
-          </button>
-
-          {confirmDeleteMeetingId === meeting.id ? (
-            <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={deletingMeetingId === meeting.id}
-                onClick={() => handleDeleteMeeting(meeting)}
-                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
-              >
-                確認刪除（含簽名紀錄）
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteMeetingId(null)}
-                className="px-2.5 py-1.5 text-xs text-stone-600 bg-stone-100 rounded-lg"
-              >
-                取消
-              </button>
-            </div>
-          ) : (
+        {confirmDeleteMeetingId === meeting.id ? (
+          <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setConfirmDeleteMeetingId(meeting.id)}
-              className="p-1.5 text-stone-500 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors"
-              aria-label={`刪除 ${meeting.title}`}
+              disabled={deletingMeetingId === meeting.id}
+              onClick={() => handleDeleteMeeting(meeting)}
+              className="px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
             >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </>
-    );
-  };
-
-  const renderAdminScheduleEditor = (meeting: MeetingSession) => {
-    if (editingScheduleMeetingId !== meeting.id) return null;
-    return (
-      <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#1E3A8A] inline-flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" />
-            <span>
-              調整「{meeting.title}」
-              {meeting.audience === 'parent'
-                ? '開放簽名時段'
-                : '開放簽名時段與請假欄位設定'}
-            </span>
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {meeting.audience !== 'parent' &&
-              parseMeetingDateLabelToMs(meeting.meetingDate) !== null && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const mtMs = parseMeetingDateLabelToMs(meeting.meetingDate);
-                    if (mtMs !== null) {
-                      setEditStartLocal(toDateTimeLocalValue(mtMs));
-                      setEditEndLocal(
-                        toDateTimeLocalValue(mtMs + 2 * 60 * 60 * 1000),
-                      );
-                    }
-                  }}
-                  className="px-2 py-1 bg-white border border-[#1E3A8A]/35 text-[#1E3A8A] rounded-md hover:bg-[#1E3A8A]/5 font-medium"
-                >
-                  依會議時間開放簽名
-                </button>
-              )}
-            <button
-              type="button"
-              onClick={() => {
-                const start = Date.now();
-                setEditStartLocal(toDateTimeLocalValue(start));
-                setEditEndLocal(
-                  toDateTimeLocalValue(start + 2 * 60 * 60 * 1000),
-                );
-              }}
-              className="px-2 py-1 bg-white border border-stone-300 rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A]"
-            >
-              立即起開放 2 小時
+              確認刪除
             </button>
             <button
               type="button"
-              onClick={() => {
-                setEditStartLocal('');
-                setEditEndLocal('');
-              }}
-              className="px-2 py-1 bg-white border border-stone-300 rounded-md hover:border-stone-400 text-stone-600"
+              onClick={() => setConfirmDeleteMeetingId(null)}
+              className="px-2.5 py-1.5 text-xs text-stone-600 bg-stone-100 rounded-lg"
             >
-              清除時限（改為不限時）
+              取消
             </button>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-          <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-            <label className="block text-[11px] font-medium text-stone-700">
-              開放簽名開始時間（留白＝立即開放）
-            </label>
-            <input
-              type="datetime-local"
-              value={editStartLocal}
-              onChange={(e) => setEditStartLocal(e.target.value)}
-              className="w-full min-w-0 max-w-full block h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-            />
-          </div>
-          <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-            <label className="block text-[11px] font-medium text-stone-700">
-              簽名截止時間（留白＝手動關閉前皆可簽）
-            </label>
-            <input
-              type="datetime-local"
-              value={editEndLocal}
-              onChange={(e) => setEditEndLocal(e.target.value)}
-              className="w-full min-w-0 max-w-full block h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-            />
-          </div>
-        </div>
-
-        {meeting.audience !== 'parent' && (() => {
-          const parsedStartMs = parseDateTimeLocalValue(editStartLocal);
-          const safeDays = normalizeAnnounceBeforeDays(editAnnounceBeforeDays);
-          const announceStartMs =
-            parsedStartMs !== null ? parsedStartMs - safeDays * 86_400_000 : null;
-          return (
-            <div className="bg-white border border-stone-200 rounded-lg p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-[11px] font-semibold text-[#1E3A8A]">
-                  首頁提前公告會議時間（不管是否登入皆於首頁公告）
-                </label>
-                <div className="inline-flex items-center gap-1.5 text-xs">
-                  <span className="text-[11px] text-stone-600">簽到前</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    value={safeDays}
-                    onChange={(e) =>
-                      setEditAnnounceBeforeDays(
-                        normalizeAnnounceBeforeDays(Number(e.target.value)),
-                      )
-                    }
-                    className="w-14 h-7 px-2 text-xs font-mono-tabular text-center bg-[#FBF9F5] border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                  />
-                  <span className="text-[11px] text-stone-600">天起公告</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                {ANNOUNCE_DAYS_PRESETS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setEditAnnounceBeforeDays(d)}
-                    className={`px-2 py-1 rounded-md border transition-colors ${
-                      safeDays === d
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
-                        : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
-                    }`}
-                  >
-                    {d === 0 ? '不提前 (0 天)' : `前 ${d} 天`}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-stone-500 leading-relaxed">
-                {parsedStartMs === null
-                  ? '目前未設定延後開放簽名時間，啟用後將立即於首頁公開公告會議時間；點入登入後僅受邀名單顯示會議與簽到。'
-                  : safeDays > 0 && announceStartMs !== null
-                    ? `首頁將自 ${formatDateTime(announceStartMs)} 起公告會議時間（簽到開放前 ${safeDays} 天）；點入登入後有在名單內會顯示會議，未收到開會通知則顯示沒有。`
-                    : `不提前公告；將自簽名開放時間（${formatDateTime(parsedStartMs)}）起才於首頁顯示公告。`}
-              </p>
-            </div>
-          );
-        })()}
-
-        {meeting.audience !== 'parent' && (
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer pt-1">
-            <input
-              type="checkbox"
-              checked={editAllowLeaveReport}
-              onChange={(e) => setEditAllowLeaveReport(e.target.checked)}
-              className="rounded border-stone-300 text-[#1E3A8A]"
-            />
-            <span>
-              開放教師請假欄位（公假、事假、病假、其他請假與備註，請假免手寫簽名）
-            </span>
-          </label>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteMeetingId(meeting.id)}
+            className="p-1.5 text-stone-500 hover:text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+            aria-label={`刪除 ${meeting.title}`}
+            title="刪除此場次"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         )}
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setEditingScheduleMeetingId(null)}
-            className="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-100"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            disabled={isSavingSchedule}
-            onClick={() => handleSaveMeetingSchedule(meeting)}
-            className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
-          >
-            {isSavingSchedule ? '儲存中...' : '儲存設定'}
-          </button>
-        </div>
       </div>
     );
   };
@@ -2972,35 +2757,58 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const renderAdminDetailsEditor = (meeting: MeetingSession) => {
     if (editingDetailsMeetingId !== meeting.id) return null;
     const isParentTrack = meeting.audience === 'parent';
+    const hasCustomWindow = Boolean(
+      editStartLocal.trim() || editEndLocal.trim(),
+    );
+    const parsedMeetingStartMs = parseMeetingDateLabelToMs(editMeetingDate);
+    const safeAnnounceDays = normalizeAnnounceBeforeDays(
+      editAnnounceBeforeDays,
+    );
+
+    const scheduleMode: 'paused' | 'unlimited' | 'custom' = !editIsOpen
+      ? 'paused'
+      : editShowCustomWindow || hasCustomWindow
+        ? 'custom'
+        : 'unlimited';
+
     return (
-      <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-3 min-w-0 max-w-full overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#1E3A8A] inline-flex items-center gap-1.5">
+      <div className="bg-[#FBF9F5] border border-[#1E3A8A]/25 rounded-xl p-4 space-y-4 min-w-0 max-w-full overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 pb-2.5">
+          <span className="text-xs font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
             <Edit3 className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              編輯「{meeting.title}」
-              {isParentTrack ? '場次內部資料' : '會議內容與議程設定'}
-            </span>
+            <span>編輯會議設定</span>
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingDetailsMeetingId(null);
+              setEditLinkedPostSearch('');
+              setShowEditAdvanced(false);
+            }}
+            className="text-xs text-stone-500 hover:text-stone-800"
+          >
+            關閉
+          </button>
         </div>
 
+        {/* Essential Fields */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
           <div className="sm:col-span-2 min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              {isParentTrack ? '活動 / 學校日名稱 *' : '會議名稱 *'}
+            <label className="block text-xs font-medium text-stone-700">
+              {isParentTrack ? '活動名稱 *' : '會議名稱 *'}
             </label>
             <input
               type="text"
               maxLength={160}
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
-              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              className="w-full min-w-0 max-w-full h-9 px-3 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
 
           <div className="min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              {isParentTrack ? '日期與時間 *' : '會議日期與時間 *'}
+            <label className="block text-xs font-medium text-stone-700">
+              日期與時間 *
             </label>
             <input
               type="text"
@@ -3008,127 +2816,293 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               value={editMeetingDate}
               onChange={(e) => setEditMeetingDate(e.target.value)}
               placeholder="2026-12-23 13:30"
-              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              className="w-full min-w-0 max-w-full h-9 px-3 text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
 
           <div className="min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              所屬學年度
-            </label>
-            <input
-              type="text"
-              list={`edit-year-options-${meeting.id}`}
-              maxLength={40}
-              value={editAcademicYear}
-              onChange={(e) => setEditAcademicYear(e.target.value)}
-              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-            />
-            <datalist id={`edit-year-options-${meeting.id}`}>
-              {ACADEMIC_YEAR_OPTIONS.map((yr) => (
-                <option key={yr} value={yr} />
-              ))}
-            </datalist>
-          </div>
-
-          <div className="min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              {isParentTrack ? '地點 / 教室名稱' : '會議地點 / 教室'}
+            <label className="block text-xs font-medium text-stone-700">
+              地點
             </label>
             <input
               type="text"
               maxLength={160}
               value={editLocation}
               onChange={(e) => setEditLocation(e.target.value)}
-              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-            />
-          </div>
-
-          <div className="min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              {isParentTrack
-                ? '活動簡報 / 線上說明連結（限 https://）'
-                : '線上會議室連結（選填，限 https://）'}
-            </label>
-            <input
-              type="url"
-              maxLength={500}
-              value={editMeetUrl}
-              onChange={(e) => setEditMeetUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-            />
-          </div>
-
-          {!isParentTrack && (
-            <div className="sm:col-span-2 min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-[11px] font-medium text-stone-700">
-                  關聯知識庫文章／會議資料（選填）
-                </label>
-                <span className="text-[11px] font-mono-tabular text-stone-500">
-                  {editLinkedPostSearch.trim()
-                    ? `符合 ${editPostsForLinking.length} / ${posts.length} 篇`
-                    : `共 ${posts.length} 篇可關聯`}
-                </span>
-              </div>
-              <div className="relative flex items-center">
-                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 pointer-events-none" />
-                <input
-                  type="text"
-                  value={editLinkedPostSearch}
-                  onChange={(e) => setEditLinkedPostSearch(e.target.value)}
-                  placeholder="輸入關鍵字篩選關聯文章..."
-                  className="w-full min-w-0 max-w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                />
-                {editLinkedPostSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setEditLinkedPostSearch('')}
-                    className="absolute right-2 text-stone-400 hover:text-stone-700 p-0.5"
-                    aria-label="清除搜尋"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <select
-                value={editLinkedPostSlug}
-                onChange={(e) => setEditLinkedPostSlug(e.target.value)}
-                className="w-full min-w-0 max-w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-              >
-                <option value="">（不關聯特定文章）</option>
-                {editPostsForLinking.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    [{p.academicYear} · {p.category || '未分類'}] {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="sm:col-span-2 min-w-0 space-y-1">
-            <label className="block text-[11px] font-medium text-stone-700">
-              {isParentTrack
-                ? '學校日給家長的歡迎提醒（公開於家長簽到頁）'
-                : '議程摘要與校內備註（僅限受邀登入教師閱讀）'}
-            </label>
-            <textarea
-              rows={3}
-              maxLength={1000}
-              value={editAgendaSummary}
-              onChange={(e) => setEditAgendaSummary(e.target.value)}
-              className="w-full min-w-0 max-w-full px-3 py-2 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              className="w-full min-w-0 max-w-full h-9 px-3 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* Intuitive 1-Click Check-in Timing Mode */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-stone-700">
+              簽到開放狀態
+            </span>
+            {scheduleMode === 'custom' && (editStartLocal || editEndLocal) && (
+              <span className="text-[11px] font-mono-tabular text-[#1E3A8A]">
+                {editStartLocal ? editStartLocal.replace('T', ' ') : '立即'} ～{' '}
+                {editEndLocal ? editEndLocal.replace('T', ' ') : '手動關閉'}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setEditIsOpen(true);
+                setEditStartLocal('');
+                setEditEndLocal('');
+                setEditShowCustomWindow(false);
+              }}
+              className={`px-2.5 py-2 rounded-lg border font-medium text-center transition-colors ${
+                scheduleMode === 'unlimited'
+                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                  : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+              }`}
+            >
+              立即開放（不限時）
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const startMs = parsedMeetingStartMs ?? Date.now();
+                const hours = isParentTrack ? 4 : 2;
+                setEditIsOpen(true);
+                setEditStartLocal(toDateTimeLocalValue(startMs));
+                setEditEndLocal(
+                  toDateTimeLocalValue(startMs + hours * 60 * 60 * 1000),
+                );
+                setEditShowCustomWindow(true);
+              }}
+              className="px-2.5 py-2 rounded-lg border font-medium text-center bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A] transition-colors"
+            >
+              {isParentTrack ? '活動日起 4 小時' : '依會議開 2 小時'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditIsOpen(true);
+                setEditShowCustomWindow(true);
+              }}
+              className={`px-2.5 py-2 rounded-lg border font-medium text-center transition-colors ${
+                scheduleMode === 'custom'
+                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                  : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+              }`}
+            >
+              自訂簽名時段
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditIsOpen(false);
+                setEditShowCustomWindow(false);
+              }}
+              className={`px-2.5 py-2 rounded-lg border font-medium text-center transition-colors ${
+                scheduleMode === 'paused'
+                  ? 'bg-amber-700 text-white border-amber-700'
+                  : 'bg-white text-stone-700 border-stone-300 hover:border-amber-600'
+              }`}
+            >
+              暫停／關閉簽到
+            </button>
+          </div>
+
+          {scheduleMode === 'custom' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-600">
+                  開始時間（留白＝立即）
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editStartLocal}
+                  onChange={(e) => setEditStartLocal(e.target.value)}
+                  className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-600">
+                  截止時間（留白＝不限）
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editEndLocal}
+                  onChange={(e) => setEditEndLocal(e.target.value)}
+                  className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Collapsible Secondary Options */}
+        <div className="border border-stone-200 rounded-lg bg-white overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowEditAdvanced((prev) => !prev)}
+            className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
+          >
+            <span className="truncate">
+              更多設定（議程、線上連結
+              {!isParentTrack ? '、關聯文章、首頁公告、請假' : '、學年度'}）
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-stone-500 shrink-0">
+              <span>
+                {!isParentTrack
+                  ? `${editAllowLeaveReport ? '開放請假' : '不開放請假'} · ${safeAnnounceDays === 0 ? '不提前公告' : `前 ${safeAnnounceDays} 天公告`}`
+                  : editAcademicYear || '114 學年度'}
+              </span>
+              {showEditAdvanced ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </button>
+
+          {showEditAdvanced && (
+            <div className="p-3.5 pt-2 border-t border-stone-100 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-stone-600">
+                    所屬學年度
+                  </label>
+                  <input
+                    type="text"
+                    list={`edit-year-options-${meeting.id}`}
+                    maxLength={40}
+                    value={editAcademicYear}
+                    onChange={(e) => setEditAcademicYear(e.target.value)}
+                    className="w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                  <datalist id={`edit-year-options-${meeting.id}`}>
+                    {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                      <option key={yr} value={yr} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-stone-600">
+                    {isParentTrack ? '活動簡報／說明連結' : '線上會議室連結'}（選填）
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={editMeetUrl}
+                    onChange={(e) => setEditMeetUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full h-9 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                  />
+                </div>
+              </div>
+
+              {!isParentTrack && (
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-medium text-stone-600">
+                    關聯知識庫文章（選填）
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="relative flex items-center">
+                      <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={editLinkedPostSearch}
+                        onChange={(e) => setEditLinkedPostSearch(e.target.value)}
+                        placeholder="搜尋文章..."
+                        className="w-full h-9 pl-8 pr-7 text-xs bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                      />
+                      {editLinkedPostSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setEditLinkedPostSearch('')}
+                          className="absolute right-2 text-stone-400 hover:text-stone-700"
+                          aria-label="清除搜尋"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={editLinkedPostSlug}
+                      onChange={(e) => setEditLinkedPostSlug(e.target.value)}
+                      className="sm:col-span-2 w-full h-9 px-3 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    >
+                      <option value="">（不關聯文章）</option>
+                      {editPostsForLinking.map((p) => (
+                        <option key={p.slug} value={p.slug}>
+                          [{p.academicYear}] {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-stone-600">
+                  {isParentTrack ? '給家長的歡迎提醒' : '議程摘要／校內備註'}
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={editAgendaSummary}
+                  onChange={(e) => setEditAgendaSummary(e.target.value)}
+                  className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+              </div>
+
+              {!isParentTrack && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-100">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-medium text-stone-600 mr-1">
+                      首頁提前公告：
+                    </span>
+                    {ANNOUNCE_DAYS_PRESETS.map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setEditAnnounceBeforeDays(d)}
+                        className={`px-2 py-1 rounded-md border transition-colors ${
+                          safeAnnounceDays === d
+                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
+                            : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                        }`}
+                      >
+                        {d === 0 ? '不提前' : `前 ${d} 天`}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={editAllowLeaveReport}
+                      onChange={(e) => setEditAllowLeaveReport(e.target.checked)}
+                      className="rounded border-stone-300 text-[#1E3A8A]"
+                    />
+                    <span>開放教師請假欄位</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => {
               setEditingDetailsMeetingId(null);
               setEditLinkedPostSearch('');
+              setShowEditAdvanced(false);
             }}
             className="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg hover:bg-stone-100"
           >
@@ -3140,7 +3114,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             onClick={() => handleSaveMeetingDetails(meeting)}
             className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
           >
-            {isSavingMeetingDetails ? '儲存中...' : '儲存修改內容'}
+            {isSavingMeetingDetails ? '儲存中...' : '儲存修改'}
           </button>
         </div>
       </div>
@@ -3176,6 +3150,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       if (parsed.length === 0) return;
       setTeachers((prev) => normalizePresetTeachersList([...prev, ...parsed]));
       setInputText('');
+      setShowBulkRosterPaste(false);
     };
 
     const hasAllXimenWildcard = teachers.some(
@@ -3183,25 +3158,21 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     );
 
     return (
-      <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0 max-w-full overflow-hidden">
-        <div className="flex flex-col gap-2 min-w-0">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-start justify-between gap-2 min-w-0">
-              <div className="flex items-start gap-1.5 min-w-0 flex-1 text-xs font-semibold text-[#1E3A8A]">
-                <Users className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span className="break-words min-w-0 leading-snug">
-                  {title}
-                </span>
-              </div>
-              <span className="px-1.5 py-0.5 text-[11px] font-mono-tabular font-semibold bg-[#1E3A8A]/10 text-[#1E3A8A] rounded whitespace-nowrap shrink-0">
+      <div className="bg-[#FBF9F5] border border-stone-200 rounded-xl p-3 sm:p-4 space-y-2.5 min-w-0 max-w-full overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A]">
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{title}</span>
+              <span className="px-1.5 py-0.5 text-[11px] font-mono-tabular bg-[#1E3A8A]/10 text-[#1E3A8A] rounded shrink-0">
                 {teachers.length} 項
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 leading-relaxed break-words">
-              {subtitle}
-            </p>
+            {subtitle && (
+              <p className="text-[11px] text-stone-500 mt-0.5">{subtitle}</p>
+            )}
           </div>
-          <div className="w-full min-w-0 max-w-full flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             {!hasAllXimenWildcard && (
               <button
                 type="button"
@@ -3215,7 +3186,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 }
                 className="px-2.5 py-1 bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium rounded-md hover:bg-emerald-100 whitespace-nowrap"
               >
-                + 開放全體西門教師
+                + 全體西門教師
               </button>
             )}
             <button
@@ -3230,7 +3201,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               }
               className="px-2.5 py-1 bg-white border border-[#1E3A8A]/30 text-[#1E3A8A] font-medium rounded-md hover:bg-[#1E3A8A]/5 disabled:opacity-50 whitespace-nowrap"
             >
-              {isLoadingDefaultPreset ? '載入中...' : '載入常用教師名單'}
+              {isLoadingDefaultPreset ? '載入中...' : '帶入常用名單'}
             </button>
             <button
               type="button"
@@ -3269,7 +3240,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               }}
               className="px-2.5 py-1 bg-white border border-stone-300 text-stone-700 font-medium rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-45 whitespace-nowrap"
             >
-              {isSavingDefaultPreset ? '儲存範本中...' : '存為常用範本'}
+              {isSavingDefaultPreset ? '儲存中...' : '存為常用'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBulkRosterPaste((prev) => !prev)}
+              className="px-2 py-1 bg-white border border-stone-300 text-stone-600 rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A] whitespace-nowrap"
+            >
+              {showBulkRosterPaste ? '收合批次貼上' : '批次貼上'}
             </button>
             {teachers.length > 0 && (
               <button
@@ -3283,7 +3261,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           </div>
         </div>
 
-        {/* Single-teacher structured input (Name + Google Email + Role) */}
+        {/* Single-teacher structured input */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 min-w-0">
           <input
             type="text"
@@ -3296,7 +3274,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitQuickEntry();
               }
             }}
-            placeholder="教師姓名（例：王小明）"
+            placeholder="教師姓名"
             className="w-full min-w-0 max-w-full sm:col-span-3 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <input
@@ -3310,7 +3288,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitQuickEntry();
               }
             }}
-            placeholder="Google 信箱（例：ming@hmes.tp.edu.tw）"
+            placeholder="Google 信箱（選填，可更精準核對）"
             className="w-full min-w-0 max-w-full sm:col-span-5 h-9 px-2.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <input
@@ -3324,7 +3302,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                 commitQuickEntry();
               }
             }}
-            placeholder="職務 / 年段（選填）"
+            placeholder="職務（選填）"
             className="w-full min-w-0 max-w-full sm:col-span-2 h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
           />
           <button
@@ -3338,30 +3316,32 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2 min-w-0 max-w-full">
-          <textarea
-            rows={2}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                commitInputTokens();
-              }
-            }}
-            placeholder="或批次貼上多筆名單（換行、頓號或逗號分隔；支援「姓名｜Email」、「姓名｜職務｜Email」或「姓名」）"
-            className="w-full flex-1 min-w-0 max-w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-          />
-          <button
-            type="button"
-            disabled={!inputText.trim()}
-            onClick={commitInputTokens}
-            className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 hover:bg-[#1E3A8A]/5 disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 sm:self-stretch whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span>批次匯入</span>
-          </button>
-        </div>
+        {showBulkRosterPaste && (
+          <div className="flex flex-col sm:flex-row gap-2 min-w-0 max-w-full">
+            <textarea
+              rows={2}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  commitInputTokens();
+                }
+              }}
+              placeholder="貼上多名教師（換行或逗號分隔；例：王小明｜ming@hmes.tp.edu.tw）"
+              className="w-full flex-1 min-w-0 max-w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+            />
+            <button
+              type="button"
+              disabled={!inputText.trim()}
+              onClick={commitInputTokens}
+              className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/35 hover:bg-[#1E3A8A]/5 disabled:opacity-45 rounded-lg inline-flex items-center justify-center gap-1 shrink-0 sm:self-stretch whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>匯入</span>
+            </button>
+          </div>
+        )}
 
         {teachers.length > 0 ? (
           <div className="flex flex-wrap gap-1.5 pt-0.5 min-w-0 max-w-full">
@@ -3405,8 +3385,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
             })}
           </div>
         ) : (
-          <div className="text-[11px] text-amber-900 bg-amber-50/70 border border-dashed border-amber-300 rounded-lg px-3 py-2 leading-relaxed">
-            尚未設定授權教師名單：目前僅管理教師可看見此會議。請加入參與教師（建議填寫 Google 信箱以精準核對登入帳號），或點擊上方「+ 開放全體西門教師」。
+          <div className="text-[11px] text-amber-900 bg-amber-50/70 border border-dashed border-amber-300 rounded-lg px-3 py-2">
+            名單目前為空（僅管理員可見）。請加入教師或點選「+ 全體西門教師」。
           </div>
         )}
       </div>
@@ -4188,10 +4168,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   >
                                     <Users className="w-3.5 h-3.5 text-emerald-800" />
                                     <span>
-                                      {isRosterExpanded
-                                        ? '收合家長名冊'
-                                        : '檢視家長名冊'}{' '}
-                                      ({adminParentRoster.length} 人)
+                                      {isRosterExpanded ? '收合名冊' : '簽到名冊'} (
+                                      {adminParentRoster.length})
                                     </span>
                                   </button>
 
@@ -4208,7 +4186,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-800 rounded-lg hover:bg-emerald-900 disabled:opacity-40 inline-flex items-center gap-1.5"
                                   >
                                     <Printer className="w-3.5 h-3.5" />
-                                    <span>預覽與印出簽名 PDF</span>
+                                    <span>匯出 PDF</span>
                                   </button>
 
                                   <button
@@ -4224,7 +4202,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     className="px-3 py-1.5 text-xs font-medium text-emerald-900 bg-white border border-emerald-700/30 rounded-lg hover:bg-emerald-50 disabled:opacity-40 inline-flex items-center gap-1.5"
                                   >
                                     <Download className="w-3.5 h-3.5" />
-                                    <span>匯出 CSV</span>
+                                    <span>CSV</span>
                                   </button>
 
                                   <button
@@ -4241,41 +4219,44 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     }`}
                                   >
                                     <QrCode className="w-3.5 h-3.5" />
-                                    <span>家長掃碼 QR / 網址</span>
+                                    <span>QR / 網址</span>
                                   </button>
 
-                                    <button
-                                      type="button"
-                                      onClick={() => setActiveNoticeMeeting(meeting)}
-                                      className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-emerald-100/80 border border-emerald-300 rounded-lg hover:bg-emerald-200 inline-flex items-center gap-1.5 shadow-sm"
-                                    >
-                                      <FileText className="w-3.5 h-3.5" />
-                                      <span>列印通知單</span>
-                                    </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveNoticeMeeting(meeting)}
+                                    className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-emerald-100/80 border border-emerald-300 rounded-lg hover:bg-emerald-200 inline-flex items-center gap-1.5"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                    <span>通知單</span>
+                                  </button>
 
-                                    {(() => {
-                                      const pendingParentCount = adminParentRoster.filter((r) =>
-                                        isSignaturePendingOffload(r.signatureDataUrl),
+                                  {(() => {
+                                    const pendingParentCount =
+                                      adminParentRoster.filter((r) =>
+                                        isSignaturePendingOffload(
+                                          r.signatureDataUrl,
+                                        ),
                                       ).length;
-                                      if (pendingParentCount === 0) return null;
-                                      return (
-                                        <button
-                                          type="button"
-                                          disabled={isBatchArchiving}
-                                          onClick={() =>
-                                            handleRequestBatchArchive(
-                                              meeting.title,
-                                              [],
-                                              adminParentRoster,
-                                            )
-                                          }
-                                          className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
-                                        >
-                                          <CloudUpload className="w-3.5 h-3.5" />
-                                          <span>轉存簽名 ({pendingParentCount})</span>
-                                        </button>
-                                      );
-                                    })()}
+                                    if (pendingParentCount === 0) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        disabled={isBatchArchiving}
+                                        onClick={() =>
+                                          handleRequestBatchArchive(
+                                            meeting.title,
+                                            [],
+                                            adminParentRoster,
+                                          )
+                                        }
+                                        className="px-3 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
+                                      >
+                                        <CloudUpload className="w-3.5 h-3.5" />
+                                        <span>轉存簽名 ({pendingParentCount})</span>
+                                      </button>
+                                    );
+                                  })()}
                                 </div>
 
                                 {renderAdminScheduleAndDeleteControls(meeting)}
@@ -4371,7 +4352,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                               )}
 
                               {renderAdminDetailsEditor(meeting)}
-                              {renderAdminScheduleEditor(meeting)}
 
                               {isRosterExpanded && (
                                 <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl overflow-hidden">
@@ -4497,213 +4477,267 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     </div>
                   ))}
 
-                {activeTab === 'admin' && (
-                  <form
-                    onSubmit={handleCreateSession}
-                    className="bg-white border border-stone-200 rounded-xl p-4 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
-                  >
-                    <div className="border-b border-stone-100 pb-3 flex flex-wrap items-center justify-between gap-2 min-w-0">
-                      <div className="min-w-0">
-                        <h3 className="font-editorial text-base font-bold text-stone-950">
-                          建立學校日／家長免登入簽到場次
-                        </h3>
-                        <p className="text-xs text-stone-500 mt-0.5">
-                          發布後將自動產生 QR Code 與免登入直達連結（教師會議頁面不會顯示此場次）。
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewTitle('114 學年度第 1 學期學校日家長簽到');
-                          setNewLocation(
-                            isPersonalSite
-                              ? `${displaySiteOrg} 教室 / 活動空間`
-                              : '西門國小各班教室 / 視聽教室',
-                          );
-                          setNewAgenda(
-                            isPersonalSite
-                              ? `歡迎各位家長蒞臨 ${displaySiteOrg} 學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。`
-                              : '歡迎各位家長蒞臨西門國小學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。',
-                          );
-                        }}
-                        className="px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
-                      >
-                        帶入學校日預設範本
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-                      <div className="sm:col-span-2 min-w-0 space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          活動 / 學校日名稱 *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={160}
-                          value={newTitle}
-                          onChange={(e) => setNewTitle(e.target.value)}
-                          placeholder="例如：114 學年度第 1 學期學校日家長簽到（403 班）"
-                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          日期與時間 *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={40}
-                          value={newDate}
-                          onChange={(e) => setNewDate(e.target.value)}
-                          placeholder="2025-09-10 09:00"
-                          className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          所屬學年度
-                        </label>
-                        <input
-                          type="text"
-                          list="parent-year-options"
-                          maxLength={40}
-                          value={newYear}
-                          onChange={(e) => setNewYear(e.target.value)}
-                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                        <datalist id="parent-year-options">
-                          {ACADEMIC_YEAR_OPTIONS.map((yr) => (
-                            <option key={yr} value={yr} />
-                          ))}
-                        </datalist>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          地點 / 教室名稱
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={160}
-                          value={newLocation}
-                          onChange={(e) => setNewLocation(e.target.value)}
-                          placeholder="例如：西門國小各班教室 / 視聽教室"
-                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          活動簡報 / 線上說明連結（選填，限 https://）
-                        </label>
-                        <input
-                          type="url"
-                          maxLength={500}
-                          value={newMeetUrl}
-                          onChange={(e) => setNewMeetUrl(e.target.value)}
-                          placeholder="https://..."
-                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 space-y-1">
-                        <label className="block text-xs font-medium text-stone-700">
-                          學校日給家長的歡迎提醒（公開於家長簽到頁）
-                        </label>
-                        <textarea
-                          rows={3}
-                          maxLength={1000}
-                          value={newAgenda}
-                          onChange={(e) => setNewAgenda(e.target.value)}
-                          placeholder="例如：歡迎家長蒞臨！請填入學生班級座號姓名與家長稱謂後親筆簽名..."
-                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2 min-w-0 max-w-full bg-[#FBF9F5] border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3 overflow-hidden">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>開放手寫簽名時段設定（選填，留白代表不限時段）</span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const start = Date.now();
-                                setNewCheckinStartLocal(
-                                  toDateTimeLocalValue(start),
-                                );
-                                setNewCheckinEndLocal(
-                                  toDateTimeLocalValue(
-                                    start + 4 * 60 * 60 * 1000,
-                                  ),
-                                );
-                              }}
-                              className="px-2 py-1 bg-white border border-stone-300 rounded-md hover:border-emerald-700 hover:text-emerald-900"
-                            >
-                              學校日開放 4 小時
-                            </button>
-                            {(newCheckinStartLocal || newCheckinEndLocal) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNewCheckinStartLocal('');
-                                  setNewCheckinEndLocal('');
-                                }}
-                                className="px-2 py-1 bg-white border border-stone-300 rounded-md text-stone-600 hover:border-stone-400"
-                              >
-                                清除時限
-                              </button>
-                            )}
-                          </div>
+                {activeTab === 'admin' && (() => {
+                  const hasCustomParentWindow = Boolean(
+                    newCheckinStartLocal.trim() || newCheckinEndLocal.trim(),
+                  );
+                  const parentTimingMode: 'paused' | 'unlimited' | 'custom' =
+                    !newIsOpen
+                      ? 'paused'
+                      : showCreateCustomWindow || hasCustomParentWindow
+                        ? 'custom'
+                        : 'unlimited';
+                  return (
+                    <form
+                      onSubmit={handleCreateSession}
+                      className="bg-white border border-stone-200 rounded-xl p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden"
+                    >
+                      <div className="border-b border-stone-100 pb-3 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <h3 className="font-editorial text-base font-bold text-stone-950">
+                            建立學校日／家長免登入簽到
+                          </h3>
+                          <p className="text-xs text-stone-500 mt-0.5">
+                            填寫名稱與時間即可建立，系統將自動產生 QR Code。
+                          </p>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-                          <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-                            <label className="block text-xs font-medium text-stone-700">
-                              開放簽名開始時間
-                            </label>
-                            <input
-                              type="datetime-local"
-                              value={newCheckinStartLocal}
-                              onChange={(e) =>
-                                setNewCheckinStartLocal(e.target.value)
-                              }
-                              className="w-full min-w-0 max-w-full block h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                            />
-                          </div>
-                          <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-                            <label className="block text-xs font-medium text-stone-700">
-                              簽名截止時間
-                            </label>
-                            <input
-                              type="datetime-local"
-                              value={newCheckinEndLocal}
-                              onChange={(e) =>
-                                setNewCheckinEndLocal(e.target.value)
-                              }
-                              className="w-full min-w-0 max-w-full block h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                            />
-                          </div>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewTitle('114 學年度第 1 學期學校日家長簽到');
+                            setNewLocation(
+                              isPersonalSite
+                                ? `${displaySiteOrg} 教室 / 活動空間`
+                                : '西門國小各班教室 / 視聽教室',
+                            );
+                            setNewAgenda(
+                              isPersonalSite
+                                ? `歡迎各位家長蒞臨 ${displaySiteOrg} 學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。`
+                                : '歡迎各位家長蒞臨西門國小學校日！請填寫學生班級座號／姓名與家長稱謂並親筆簽名，無需登入帳號。',
+                            );
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 shrink-0"
+                        >
+                          帶入學校日範本
+                        </button>
                       </div>
 
-                      <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                      {/* Essential 3 Fields */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
+                        <div className="sm:col-span-2 min-w-0 space-y-1">
+                          <label className="block text-xs font-semibold text-stone-800">
+                            活動名稱 *
+                          </label>
                           <input
-                            type="checkbox"
-                            checked={newIsOpen}
-                            onChange={(e) => setNewIsOpen(e.target.checked)}
-                            className="rounded border-stone-300 text-emerald-700"
+                            type="text"
+                            required
+                            maxLength={160}
+                            value={newTitle}
+                            onChange={(e) => setNewTitle(e.target.value)}
+                            placeholder="例如：114 學年度第 1 學期學校日家長簽到（403 班）"
+                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                           />
-                          <span>啟用此場次家長簽到功能</span>
-                        </label>
+                        </div>
 
+                        <div className="space-y-1">
+                          <label className="block text-xs font-semibold text-stone-800">
+                            日期與時間 *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={40}
+                            value={newDate}
+                            onChange={(e) => setNewDate(e.target.value)}
+                            placeholder="2025-09-10 09:00"
+                            className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-xs font-semibold text-stone-800">
+                            地點
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={160}
+                            value={newLocation}
+                            onChange={(e) => setNewLocation(e.target.value)}
+                            placeholder="例如：各班教室 / 視聽教室"
+                            className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 1-Click Open Timing */}
+                      <div className="space-y-2">
+                        <span className="block text-xs font-semibold text-stone-800">
+                          簽到開放方式
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewIsOpen(true);
+                              setNewCheckinStartLocal('');
+                              setNewCheckinEndLocal('');
+                              setShowCreateCustomWindow(false);
+                            }}
+                            className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                              parentTimingMode === 'unlimited'
+                                ? 'bg-emerald-800 text-white border-emerald-800'
+                                : 'bg-white text-stone-700 border-stone-300 hover:border-emerald-700'
+                            }`}
+                          >
+                            立即開放（不限時）
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const start =
+                                parseMeetingDateLabelToMs(newDate) ?? Date.now();
+                              setNewIsOpen(true);
+                              setNewCheckinStartLocal(
+                                toDateTimeLocalValue(start),
+                              );
+                              setNewCheckinEndLocal(
+                                toDateTimeLocalValue(
+                                  start + 4 * 60 * 60 * 1000,
+                                ),
+                              );
+                              setShowCreateCustomWindow(true);
+                            }}
+                            className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                              parentTimingMode === 'custom'
+                                ? 'bg-emerald-800 text-white border-emerald-800'
+                                : 'bg-white text-stone-700 border-stone-300 hover:border-emerald-700'
+                            }`}
+                          >
+                            限時開放（活動起 4 小時）
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewIsOpen(false);
+                              setShowCreateCustomWindow(false);
+                            }}
+                            className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                              parentTimingMode === 'paused'
+                                ? 'bg-amber-700 text-white border-amber-700'
+                                : 'bg-white text-stone-700 border-stone-300 hover:border-amber-600'
+                            }`}
+                          >
+                            先建立，稍後再開
+                          </button>
+                        </div>
+
+                        {parentTimingMode === 'custom' && (
+                          <div className="bg-[#FBF9F5] border border-stone-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-stone-600">
+                                開放開始時間
+                              </label>
+                              <input
+                                type="datetime-local"
+                                value={newCheckinStartLocal}
+                                onChange={(e) =>
+                                  setNewCheckinStartLocal(e.target.value)
+                                }
+                                className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-stone-600">
+                                截止時間
+                              </label>
+                              <input
+                                type="datetime-local"
+                                value={newCheckinEndLocal}
+                                onChange={(e) =>
+                                  setNewCheckinEndLocal(e.target.value)
+                                }
+                                className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Collapsible Advanced Drawer */}
+                      <div className="border border-stone-200 rounded-xl bg-[#FBF9F5] overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setShowCreateAdvanced((prev) => !prev)}
+                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-medium text-stone-700 hover:bg-stone-100/70"
+                        >
+                          <span>更多選項（學年度、簡報連結、歡迎提醒）</span>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
+                            <span>{newYear || '114 學年度'}</span>
+                            {showCreateAdvanced ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                        </button>
+
+                        {showCreateAdvanced && (
+                          <div className="p-4 pt-2 border-t border-stone-200/70 space-y-3 bg-white">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-medium text-stone-600">
+                                  所屬學年度
+                                </label>
+                                <input
+                                  type="text"
+                                  list="parent-year-options"
+                                  maxLength={40}
+                                  value={newYear}
+                                  onChange={(e) => setNewYear(e.target.value)}
+                                  className="w-full h-9 px-3 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                                />
+                                <datalist id="parent-year-options">
+                                  {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                                    <option key={yr} value={yr} />
+                                  ))}
+                                </datalist>
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-medium text-stone-600">
+                                  活動簡報／線上說明連結（選填）
+                                </label>
+                                <input
+                                  type="url"
+                                  maxLength={500}
+                                  value={newMeetUrl}
+                                  onChange={(e) => setNewMeetUrl(e.target.value)}
+                                  placeholder="https://..."
+                                  className="w-full h-9 px-3 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-stone-600">
+                                給家長的歡迎提醒（公開於家長簽到頁）
+                              </label>
+                              <textarea
+                                rows={2}
+                                maxLength={1000}
+                                value={newAgenda}
+                                onChange={(e) => setNewAgenda(e.target.value)}
+                                placeholder="例如：歡迎家長蒞臨！請填入學生班級姓名與稱謂後親筆簽名..."
+                                className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex justify-end pt-1">
                         <button
                           type="submit"
                           disabled={isCreatingSession || !newTitle.trim()}
@@ -4711,12 +4745,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         >
                           {isCreatingSession
                             ? '建立場次中...'
-                            : '發布學校日家長簽到（並產生 QR Code）'}
+                            : newIsOpen
+                              ? '建立並產生家長 QR Code'
+                              : '先建立場次（暫不開放）'}
                         </button>
                       </div>
-                    </div>
-                  </form>
-                )}
+                    </form>
+                  );
+                })()}
               </div>
             )
           ) : /* ==================== TRACK 2: TEACHER COMMUNITY MEETINGS ==================== */
@@ -6111,18 +6147,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         >
                                           <Users className="w-3.5 h-3.5 text-[#1E3A8A]" />
                                           <span>
-                                            {isRosterExpanded
-                                              ? '收合教師名單'
-                                              : '檢視簽到名單'}{' '}
-                                            ({adminTeacherRoster.length}
+                                            {isRosterExpanded ? '收合名單' : '簽到名單'} (
+                                            {adminTeacherRoster.length}
                                             {parsedPresetEntries.length > 0
-                                              ? ` / 應到 ${parsedPresetEntries.length}`
-                                              : ''}{' '}
-                                            人
-                                            {leaveCount > 0
-                                              ? `｜出席 ${presentCount}・請假 ${leaveCount}`
+                                              ? `/${parsedPresetEntries.length}`
                                               : ''}
-                                            )
+                                            {leaveCount > 0 ? `・假${leaveCount}` : ''})
                                           </span>
                                         </button>
 
@@ -6170,8 +6200,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           <PenTool className="w-3.5 h-3.5" />
                                           <span>
                                             {parsedPresetEntries.length > 0
-                                              ? `現場點選簽名（免輸入 · 待簽 ${unsignedEntries.length}）`
-                                              : '現場協助簽到（平板親簽）'}
+                                              ? `現場簽名 (待${unsignedEntries.length})`
+                                              : '現場簽名'}
                                           </span>
                                         </button>
 
@@ -6184,6 +6214,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                               setQuickRosterEmail('');
                                               setQuickRosterRole('');
                                             } else {
+                                              setEditingDetailsMeetingId(null);
                                               setEditingRosterMeetingId(
                                                 meeting.id,
                                               );
@@ -6204,7 +6235,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         >
                                           <UserCheck className="w-3.5 h-3.5" />
                                           <span>
-                                            設定與會名單
+                                            與會名單
                                             {presetTeachers.length > 0
                                               ? ` (${presetTeachers.length})`
                                               : ''}
@@ -6226,7 +6257,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-40 inline-flex items-center gap-1.5"
                                         >
                                           <Printer className="w-3.5 h-3.5" />
-                                          <span>預覽與印出簽名 PDF</span>
+                                          <span>匯出 PDF</span>
                                         </button>
 
                                         <button
@@ -6244,7 +6275,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           className="px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 disabled:opacity-40 inline-flex items-center gap-1.5"
                                         >
                                           <Download className="w-3.5 h-3.5" />
-                                          <span>匯出 CSV</span>
+                                          <span>CSV</span>
                                         </button>
 
                                         <button
@@ -6263,17 +6294,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                           }`}
                                         >
                                           <QrCode className="w-3.5 h-3.5" />
-                                          <span>會議掃碼 QR / 網址</span>
+                                          <span>QR / 網址</span>
                                         </button>
 
-                                          <button
-                                            type="button"
-                                            onClick={() => setActiveNoticeMeeting(meeting)}
-                                            className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/10 border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/20 inline-flex items-center gap-1.5 shadow-sm"
-                                          >
-                                            <FileText className="w-3.5 h-3.5" />
-                                            <span>列印通知單</span>
-                                          </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setActiveNoticeMeeting(meeting)}
+                                          className="px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/10 border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/20 inline-flex items-center gap-1.5"
+                                        >
+                                          <FileText className="w-3.5 h-3.5" />
+                                          <span>通知單</span>
+                                        </button>
 
                                           {(() => {
                                             const pendingTeacherCount = adminTeacherRoster.filter((r) =>
@@ -6427,7 +6458,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                     )}
 
                                     {renderAdminDetailsEditor(meeting)}
-                                    {renderAdminScheduleEditor(meeting)}
 
                                     {isRosterExpanded && (
                                       <div className="bg-[#F7F4EE] border border-stone-200 rounded-xl overflow-hidden">
@@ -7451,352 +7481,418 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               )}
 
               {/* Tab 3: Admin Create Teacher Meeting Session */}
-              {activeTab === 'admin' && isTeacherAdmin && (
-                <form
-                  onSubmit={handleCreateSession}
-                  className="bg-white border border-stone-200 rounded-xl p-4 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
-                >
-                  <div className="border-b border-stone-100 pb-3 min-w-0">
-                    <h3 className="font-editorial text-base font-bold text-stone-950">
-                      建立新的教師社群會議場次
-                    </h3>
-                    <p className="text-xs text-stone-500 mt-0.5">
-                      僅限已登入 Google 帳號之教師檢視與簽到（家長端完全看不見）。
-                    </p>
-                  </div>
+              {activeTab === 'admin' && isTeacherAdmin && (() => {
+                const isAllTeachersActive =
+                  !showCreateCustomRoster &&
+                  newPresetTeachers.length === 1 &&
+                  parsePresetTeacherEntry(newPresetTeachers[0]).email ===
+                    '*@hmes.tp.edu.tw';
+                const hasCustomTeacherWindow = Boolean(
+                  newCheckinStartLocal.trim() || newCheckinEndLocal.trim(),
+                );
+                const teacherTimingMode: 'paused' | 'unlimited' | 'custom' =
+                  !newIsOpen
+                    ? 'paused'
+                    : showCreateCustomWindow || hasCustomTeacherWindow
+                      ? 'custom'
+                      : 'unlimited';
+                const safeNewAnnounceDays = normalizeAnnounceBeforeDays(
+                  newAnnounceBeforeDays,
+                );
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-                    <div className="sm:col-span-2 min-w-0 space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        會議名稱 *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={160}
-                        value={newTitle}
-                        onChange={(e) => setNewTitle(e.target.value)}
-                        placeholder="例如：114 學年度第 1 學期數學領域期初共備會議"
-                        className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        會議日期與時間 *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={40}
-                        value={newDate}
-                        onChange={(e) => setNewDate(e.target.value)}
-                        placeholder="2025-09-10 13:30"
-                        className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        所屬學年度
-                      </label>
-                      <input
-                        type="text"
-                        list="meeting-year-options"
-                        maxLength={40}
-                        value={newYear}
-                        onChange={(e) => setNewYear(e.target.value)}
-                        className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                      <datalist id="meeting-year-options">
-                        {ACADEMIC_YEAR_OPTIONS.map((yr) => (
-                          <option key={yr} value={yr} />
-                        ))}
-                      </datalist>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        會議地點 / 教室
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={160}
-                        value={newLocation}
-                        onChange={(e) => setNewLocation(e.target.value)}
-                        placeholder="例如：西門國小 會議室 / Google Meet"
-                        className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        線上會議室連結（選填，限 https://）
-                      </label>
-                      <input
-                        type="url"
-                        maxLength={500}
-                        value={newMeetUrl}
-                        onChange={(e) => setNewMeetUrl(e.target.value)}
-                        placeholder="https://meet.google.com/..."
-                        className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2 min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="block text-xs font-medium text-stone-700">
-                          關聯知識庫文章／會議資料（選填，可選取全部 {posts.length} 篇文章）
-                        </label>
-                        <span className="text-[11px] font-mono-tabular text-stone-500">
-                          {linkedPostSearch.trim()
-                            ? `符合 ${meetingPostsForLinking.length} / ${posts.length} 篇`
-                            : `共 ${posts.length} 篇可關聯`}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-stone-500 leading-relaxed">
-                        選擇後，教師於簽到時可直接點擊「檢視關聯文章」開啟對應的議程、教案或公開授課紀錄；若無對應文章可維持「不關聯特定文章」。
+                return (
+                  <form
+                    onSubmit={handleCreateSession}
+                    className="bg-white border border-stone-200 rounded-xl p-4 sm:p-6 space-y-5 min-w-0 max-w-full overflow-hidden"
+                  >
+                    <div className="border-b border-stone-100 pb-3 min-w-0">
+                      <h3 className="font-editorial text-base font-bold text-stone-950">
+                        建立教師會議簽到
+                      </h3>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        僅限登入 Google 的教師查看與簽到，家長端無法看見。
                       </p>
-                      <div className="relative flex items-center">
-                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 pointer-events-none" />
+                    </div>
+
+                    {/* Essential 3 Fields */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
+                      <div className="sm:col-span-2 min-w-0 space-y-1">
+                        <label className="block text-xs font-semibold text-stone-800">
+                          會議名稱 *
+                        </label>
                         <input
                           type="text"
-                          value={linkedPostSearch}
-                          onChange={(e) => setLinkedPostSearch(e.target.value)}
-                          placeholder="輸入關鍵字篩選文章（標題、分類或學年度）..."
-                          className="w-full min-w-0 max-w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                          required
+                          maxLength={160}
+                          value={newTitle}
+                          onChange={(e) => setNewTitle(e.target.value)}
+                          placeholder="例如：114 學年度第 1 學期數學領域期初共備會議"
+                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                         />
-                        {linkedPostSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setLinkedPostSearch('')}
-                            className="absolute right-2 text-stone-400 hover:text-stone-700 p-0.5"
-                            aria-label="清除搜尋"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
                       </div>
-                      <select
-                        value={newLinkedSlug}
-                        onChange={(e) => setNewLinkedSlug(e.target.value)}
-                        className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      >
-                        <option value="">（不關聯特定文章）</option>
-                        {meetingPostsForLinking.map((p) => (
-                          <option key={p.slug} value={p.slug}>
-                            [{p.academicYear} · {p.category || '未分類'}] {p.title}
-                          </option>
-                        ))}
-                      </select>
+
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-stone-800">
+                          會議日期與時間 *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={40}
+                          value={newDate}
+                          onChange={(e) => setNewDate(e.target.value)}
+                          placeholder="2025-09-10 13:30"
+                          className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-stone-800">
+                          地點
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={160}
+                          value={newLocation}
+                          onChange={(e) => setNewLocation(e.target.value)}
+                          placeholder="例如：會議室 / Google Meet"
+                          className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                        />
+                      </div>
                     </div>
 
-                    <div className="sm:col-span-2 min-w-0 space-y-1">
-                      <label className="block text-xs font-medium text-stone-700">
-                        議程摘要與校內備註（僅限校內登入教師閱讀）
-                      </label>
-                      <textarea
-                        rows={3}
-                        maxLength={1000}
-                        value={newAgenda}
-                        onChange={(e) => setNewAgenda(e.target.value)}
-                        placeholder="輸入本次會議討論議題、共備教材準備事項或校內注意事項..."
-                        className="w-full min-w-0 max-w-full px-3.5 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2 min-w-0 max-w-full">
-                      {renderPresetRosterEditorBody({
-                        teachers: newPresetTeachers,
-                        setTeachers: setNewPresetTeachers,
-                        inputText: newPresetTeacherInput,
-                        setInputText: setNewPresetTeacherInput,
-                        title: '設定賦予會議權限的教師名單（建議設定）',
-                        subtitle:
-                          '只有列入此名單的教師登入後才會看見本會議與「會議簽到」入口（可填寫姓名與 Google 信箱，或開放全體西門教師）；若留白則僅管理教師可見。',
-                      })}
-                    </div>
-
-                    <div className="sm:col-span-2 min-w-0 max-w-full bg-[#FBF9F5] border border-stone-200 rounded-xl p-3.5 sm:p-4 space-y-3 overflow-hidden">
+                    {/* 1-Click Who Can Check In */}
+                    <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A]">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>開放簽名時段與首頁提前公告設定</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          {parseMeetingDateLabelToMs(newDate) !== null && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const mtMs = parseMeetingDateLabelToMs(newDate);
-                                if (mtMs !== null) {
-                                  setNewCheckinStartLocal(
-                                    toDateTimeLocalValue(mtMs),
-                                  );
-                                  setNewCheckinEndLocal(
-                                    toDateTimeLocalValue(mtMs + 2 * 60 * 60 * 1000),
-                                  );
-                                }
-                              }}
-                              className="px-2 py-1 bg-white border border-[#1E3A8A]/35 text-[#1E3A8A] rounded-md hover:bg-[#1E3A8A]/5 font-medium"
-                            >
-                              依上方會議時間開放簽到
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const start = Date.now();
-                              setNewCheckinStartLocal(
-                                toDateTimeLocalValue(start),
-                              );
-                              setNewCheckinEndLocal(
-                                toDateTimeLocalValue(
-                                  start + 2 * 60 * 60 * 1000,
-                                ),
-                              );
-                            }}
-                            className="px-2 py-1 bg-white border border-stone-300 rounded-md hover:border-[#1E3A8A] hover:text-[#1E3A8A]"
-                          >
-                            現在起開放 2 小時
-                          </button>
-                          {(newCheckinStartLocal || newCheckinEndLocal) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNewCheckinStartLocal('');
-                                setNewCheckinEndLocal('');
-                              }}
-                              className="px-2 py-1 bg-white border border-stone-300 rounded-md text-stone-600 hover:border-stone-400"
-                            >
-                              清除時限
-                            </button>
-                          )}
-                        </div>
+                        <span className="text-xs font-semibold text-stone-800">
+                          誰可以簽到（開會通知名單）
+                        </span>
+                        <span className="text-[11px] text-stone-500">
+                          {isAllTeachersActive
+                            ? '目前：開放全體西門教師'
+                            : newPresetTeachers.length > 0
+                              ? `已選 ${newPresetTeachers.length} 項`
+                              : '目前：僅管理員可見'}
+                        </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-                        <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-                          <label className="block text-xs font-medium text-stone-700">
-                            開放簽名開始時間（留白＝立即開放）
-                          </label>
-                          <input
-                            type="datetime-local"
-                            value={newCheckinStartLocal}
-                            onChange={(e) =>
-                              setNewCheckinStartLocal(e.target.value)
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewPresetTeachers([
+                              '全體西門教師｜*@hmes.tp.edu.tw',
+                            ]);
+                            setShowCreateCustomRoster(false);
+                          }}
+                          className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                            isAllTeachersActive
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                          }`}
+                        >
+                          全體西門教師
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isLoadingDefaultPreset}
+                          onClick={() =>
+                            handleLoadDefaultRosterTemplate((loaded) => {
+                              setNewPresetTeachers(loaded);
+                              setShowCreateCustomRoster(true);
+                            })
+                          }
+                          className="px-3 py-2.5 rounded-lg border font-medium text-center bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A] disabled:opacity-50 transition-colors"
+                        >
+                          {isLoadingDefaultPreset ? '載入中...' : '帶入常用名單'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isAllTeachersActive) {
+                              setNewPresetTeachers([]);
                             }
-                            className="w-full min-w-0 max-w-full block h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                          />
-                        </div>
-                        <div className="space-y-1 min-w-0 max-w-full overflow-hidden">
-                          <label className="block text-xs font-medium text-stone-700">
-                            簽名截止時間（留白＝不限截止）
-                          </label>
-                          <input
-                            type="datetime-local"
-                            value={newCheckinEndLocal}
-                            onChange={(e) =>
-                              setNewCheckinEndLocal(e.target.value)
-                            }
-                            className="w-full min-w-0 max-w-full block h-9 px-3 text-xs sm:text-sm font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                          />
-                        </div>
+                            setShowCreateCustomRoster((prev) => !prev);
+                          }}
+                          className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                            showCreateCustomRoster || !isAllTeachersActive
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                          }`}
+                        >
+                          指定個別教師
+                          {!isAllTeachersActive && newPresetTeachers.length > 0
+                            ? ` (${newPresetTeachers.length})`
+                            : ''}
+                        </button>
                       </div>
 
-                      {(() => {
-                        const parsedStartMs =
-                          parseDateTimeLocalValue(newCheckinStartLocal);
-                        const safeDays = normalizeAnnounceBeforeDays(
-                          newAnnounceBeforeDays,
-                        );
-                        const announceStartMs =
-                          parsedStartMs !== null
-                            ? parsedStartMs - safeDays * 86_400_000
-                            : null;
-                        return (
-                          <div className="bg-white border border-stone-200 rounded-lg p-3 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <label className="text-xs font-semibold text-[#1E3A8A]">
-                                首頁提前公告會議時間（不管是否登入皆於首頁公告）
+                      {(showCreateCustomRoster || !isAllTeachersActive) &&
+                        renderPresetRosterEditorBody({
+                          teachers: newPresetTeachers,
+                          setTeachers: setNewPresetTeachers,
+                          inputText: newPresetTeacherInput,
+                          setInputText: setNewPresetTeacherInput,
+                          title: '與會教師名單',
+                          subtitle:
+                            '僅列入此名單的教師登入後可看見本會議。',
+                        })}
+                    </div>
+
+                    {/* 1-Click Open Timing */}
+                    <div className="space-y-2">
+                      <span className="block text-xs font-semibold text-stone-800">
+                        簽到開放方式
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewIsOpen(true);
+                            setNewCheckinStartLocal('');
+                            setNewCheckinEndLocal('');
+                            setShowCreateCustomWindow(false);
+                          }}
+                          className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                            teacherTimingMode === 'unlimited'
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                          }`}
+                        >
+                          發布後立即開放
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const startMs =
+                              parseMeetingDateLabelToMs(newDate) ?? Date.now();
+                            setNewIsOpen(true);
+                            setNewCheckinStartLocal(
+                              toDateTimeLocalValue(startMs),
+                            );
+                            setNewCheckinEndLocal(
+                              toDateTimeLocalValue(startMs + 2 * 60 * 60 * 1000),
+                            );
+                            setShowCreateCustomWindow(true);
+                          }}
+                          className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                            teacherTimingMode === 'custom'
+                              ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
+                          }`}
+                        >
+                          依會議時間開放（2 小時）
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewIsOpen(false);
+                            setShowCreateCustomWindow(false);
+                          }}
+                          className={`px-3 py-2.5 rounded-lg border font-medium text-center transition-colors ${
+                            teacherTimingMode === 'paused'
+                              ? 'bg-amber-700 text-white border-amber-700'
+                              : 'bg-white text-stone-700 border-stone-300 hover:border-amber-600'
+                          }`}
+                        >
+                          先建立，稍後再開
+                        </button>
+                      </div>
+
+                      {teacherTimingMode === 'custom' && (
+                        <div className="bg-[#FBF9F5] border border-stone-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-stone-600">
+                              開放開始時間
+                            </label>
+                            <input
+                              type="datetime-local"
+                              value={newCheckinStartLocal}
+                              onChange={(e) =>
+                                setNewCheckinStartLocal(e.target.value)
+                              }
+                              className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-stone-600">
+                              截止時間
+                            </label>
+                            <input
+                              type="datetime-local"
+                              value={newCheckinEndLocal}
+                              onChange={(e) =>
+                                setNewCheckinEndLocal(e.target.value)
+                              }
+                              className="w-full h-9 px-3 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Collapsible Advanced Drawer */}
+                    <div className="border border-stone-200 rounded-xl bg-[#FBF9F5] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateAdvanced((prev) => !prev)}
+                        className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-medium text-stone-700 hover:bg-stone-100/70"
+                      >
+                        <span className="truncate">
+                          更多選項（議程、線上連結、關聯文章、首頁公告、請假）
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-stone-500 shrink-0">
+                          <span>
+                            {newAllowLeaveReport ? '開放請假' : '不開放請假'} ·{' '}
+                            {safeNewAnnounceDays === 0
+                              ? '不提前公告'
+                              : `前 ${safeNewAnnounceDays} 天公告`}
+                          </span>
+                          {showCreateAdvanced ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                      </button>
+
+                      {showCreateAdvanced && (
+                        <div className="p-4 pt-3 border-t border-stone-200/70 space-y-3 bg-white">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-stone-600">
+                                所屬學年度
                               </label>
-                              <div className="inline-flex items-center gap-1.5 text-xs">
-                                <span className="text-[11px] text-stone-600">
-                                  簽到前
-                                </span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={30}
-                                  value={safeDays}
-                                  onChange={(e) =>
-                                    setNewAnnounceBeforeDays(
-                                      normalizeAnnounceBeforeDays(
-                                        Number(e.target.value),
-                                      ),
-                                    )
-                                  }
-                                  className="w-14 h-7 px-2 text-xs font-mono-tabular text-center bg-[#FBF9F5] border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                                />
-                                <span className="text-[11px] text-stone-600">
-                                  天起公告
-                                </span>
-                              </div>
+                              <input
+                                type="text"
+                                list="meeting-year-options"
+                                maxLength={40}
+                                value={newYear}
+                                onChange={(e) => setNewYear(e.target.value)}
+                                className="w-full h-9 px-3 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                              />
+                              <datalist id="meeting-year-options">
+                                {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                                  <option key={yr} value={yr} />
+                                ))}
+                              </datalist>
                             </div>
+
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-stone-600">
+                                線上會議室連結（選填，限 https://）
+                              </label>
+                              <input
+                                type="url"
+                                maxLength={500}
+                                value={newMeetUrl}
+                                onChange={(e) => setNewMeetUrl(e.target.value)}
+                                placeholder="https://meet.google.com/..."
+                                className="w-full h-9 px-3 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-[11px] font-medium text-stone-600">
+                              關聯知識庫文章（選填）
+                            </label>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="relative flex items-center">
+                                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={linkedPostSearch}
+                                  onChange={(e) =>
+                                    setLinkedPostSearch(e.target.value)
+                                  }
+                                  placeholder="搜尋文章..."
+                                  className="w-full h-9 pl-8 pr-7 text-xs bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                                />
+                                {linkedPostSearch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setLinkedPostSearch('')}
+                                    className="absolute right-2 text-stone-400 hover:text-stone-700"
+                                    aria-label="清除搜尋"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                              <select
+                                value={newLinkedSlug}
+                                onChange={(e) =>
+                                  setNewLinkedSlug(e.target.value)
+                                }
+                                className="sm:col-span-2 w-full h-9 px-3 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                              >
+                                <option value="">（不關聯文章）</option>
+                                {meetingPostsForLinking.map((p) => (
+                                  <option key={p.slug} value={p.slug}>
+                                    [{p.academicYear}] {p.title}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-stone-600">
+                              議程摘要與校內備註
+                            </label>
+                            <textarea
+                              rows={2}
+                              maxLength={1000}
+                              value={newAgenda}
+                              onChange={(e) => setNewAgenda(e.target.value)}
+                              placeholder="輸入本次會議討論議題或注意事項..."
+                              className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                            />
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-stone-100">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className="font-medium text-stone-600 mr-1">
+                                首頁提前公告：
+                              </span>
                               {ANNOUNCE_DAYS_PRESETS.map((d) => (
                                 <button
                                   key={d}
                                   type="button"
                                   onClick={() => setNewAnnounceBeforeDays(d)}
-                                  className={`px-2.5 py-1 rounded-md border transition-colors ${
-                                    safeDays === d
+                                  className={`px-2 py-1 rounded-md border transition-colors ${
+                                    safeNewAnnounceDays === d
                                       ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] font-semibold'
                                       : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:border-[#1E3A8A]'
                                   }`}
                                 >
-                                  {d === 0 ? '不提前 (0 天)' : `前 ${d} 天`}
+                                  {d === 0 ? '不提前' : `前 ${d} 天`}
                                 </button>
                               ))}
                             </div>
-                            <p className="text-[11px] text-stone-500 leading-relaxed">
-                              {parsedStartMs === null
-                                ? '若需「先在首頁公告會議時間、到點才開放簽名」，請先填寫上方「開放簽名開始時間」（或點「依上方會議時間開放簽到」）；若留白則發布後即開放簽名並同步公告於首頁。'
-                                : safeDays > 0 && announceStartMs !== null
-                                  ? `首頁將自 ${formatDateTime(announceStartMs)} 起公開公告會議時間（簽到開放前 ${safeDays} 天）；點入登入後，有被設定開會通知的教師會顯示會議，未收到通知者會顯示沒有。`
-                                  : `不提前公告；將自簽名開放時間（${formatDateTime(parsedStartMs)}）起於首頁公告會議時間。`}
-                            </p>
+
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer shrink-0">
+                              <input
+                                type="checkbox"
+                                checked={newAllowLeaveReport}
+                                onChange={(e) =>
+                                  setNewAllowLeaveReport(e.target.checked)
+                                }
+                                className="rounded border-stone-300 text-[#1E3A8A]"
+                              />
+                              <span>開放教師請假欄位</span>
+                            </label>
                           </div>
-                        );
-                      })()}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <div className="flex flex-col gap-2">
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={newIsOpen}
-                            onChange={(e) => setNewIsOpen(e.target.checked)}
-                            className="rounded border-stone-300 text-[#1E3A8A]"
-                          />
-                          <span>啟用此場次教師簽到功能</span>
-                        </label>
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={newAllowLeaveReport}
-                            onChange={(e) =>
-                              setNewAllowLeaveReport(e.target.checked)
-                            }
-                            className="rounded border-stone-300 text-[#1E3A8A]"
-                          />
-                          <span>
-                            開放教師請假欄位（公假 / 事假 / 病假 / 其他請假與備註）
-                          </span>
-                        </label>
-                      </div>
-
+                    <div className="flex justify-end pt-1">
                       <button
                         type="submit"
                         disabled={isCreatingSession || !newTitle.trim()}
@@ -7804,12 +7900,14 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       >
                         {isCreatingSession
                           ? '建立場次中...'
-                          : '發布教師會議簽到場次'}
+                          : newIsOpen
+                            ? '建立並開放教師會議'
+                            : '先建立場次（暫不開放）'}
                       </button>
                     </div>
-                  </div>
-                </form>
-              )}
+                  </form>
+                );
+              })()}
             </>
           )}
         </div>
