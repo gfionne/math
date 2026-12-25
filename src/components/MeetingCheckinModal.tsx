@@ -2877,46 +2877,23 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     );
   };
 
-  const renderMeetingDeleteControl = (meeting: MeetingSession) =>
-    confirmDeleteMeetingId === meeting.id ? (
-      <div className="inline-flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={deletingMeetingId === meeting.id}
-          onClick={() => handleDeleteMeeting(meeting)}
-          className="px-2.5 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
-        >
-          確認刪除
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirmDeleteMeetingId(null)}
-          className="px-2.5 py-1.5 text-xs text-stone-600 bg-stone-100 rounded-lg"
-        >
-          取消
-        </button>
-      </div>
-    ) : (
-      <button
-        type="button"
-        onClick={() => setConfirmDeleteMeetingId(meeting.id)}
-        className="px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200/70 rounded-lg inline-flex items-center gap-1 transition-colors"
-        aria-label={`刪除 ${meeting.title}`}
-        title="刪除此場次"
-      >
-        <Trash2 className="w-3.5 h-3.5" />
-        <span>刪除場次</span>
-      </button>
-    );
-
-  const renderAdminScheduleAndDeleteControls = (meeting: MeetingSession) => {
+  const renderAdminScheduleAndDeleteControls = (
+    meeting: MeetingSession,
+    extraMenuContent?: React.ReactNode,
+  ) => {
     const isEditing = editingDetailsMeetingId === meeting.id;
     const isToolsExpanded = expandedAdminToolsMeetingId === meeting.id;
+    const isConfirmingDelete = confirmDeleteMeetingId === meeting.id;
+    const closeToolsMenu = () => {
+      setExpandedAdminToolsMeetingId(null);
+      setConfirmDeleteMeetingId(null);
+    };
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 ml-auto">
         <button
           type="button"
           onClick={() => {
+            closeToolsMenu();
             if (isEditing) {
               setEditingDetailsMeetingId(null);
               setEditLinkedPostSearch('');
@@ -2957,7 +2934,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
         <button
           type="button"
-          onClick={() => handleToggleMeetingOpen(meeting)}
+          onClick={() => {
+            closeToolsMenu();
+            void handleToggleMeetingOpen(meeting);
+          }}
           className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg transition-colors ${
             meeting.isOpen
               ? 'text-amber-900 bg-amber-50 border-amber-200 hover:bg-amber-100'
@@ -2967,24 +2947,87 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           {meeting.isOpen ? '關閉簽到' : '重新開放'}
         </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            setExpandedAdminToolsMeetingId(isToolsExpanded ? null : meeting.id)
-          }
-          className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors ${
-            isToolsExpanded
-              ? 'bg-stone-200/80 text-stone-900 border-stone-300'
-              : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
-          }`}
-        >
-          <span>更多</span>
-          {isToolsExpanded ? (
-            <ChevronUp className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronDown className="w-3.5 h-3.5" />
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={isToolsExpanded}
+            aria-haspopup="menu"
+            onClick={() => {
+              if (isToolsExpanded) {
+                closeToolsMenu();
+              } else {
+                setConfirmDeleteMeetingId(null);
+                setExpandedAdminToolsMeetingId(meeting.id);
+              }
+            }}
+            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors ${
+              isToolsExpanded
+                ? 'bg-stone-900 text-white border-stone-900'
+                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+            }`}
+          >
+            <span>更多</span>
+            {isToolsExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          {isToolsExpanded && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                aria-hidden="true"
+                onClick={closeToolsMenu}
+              />
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-1.5 w-56 bg-white border border-stone-200 rounded-xl shadow-xl py-1.5 z-40 text-left"
+              >
+                {extraMenuContent}
+                <div className="my-1 border-t border-stone-100" />
+                {isConfirmingDelete ? (
+                  <div className="px-3 py-2 space-y-2">
+                    <div className="text-[11px] font-medium text-red-700">
+                      確定刪除此場次與簽名紀錄？
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={deletingMeetingId === meeting.id}
+                        onClick={() => {
+                          closeToolsMenu();
+                          void handleDeleteMeeting(meeting);
+                        }}
+                        className="flex-1 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
+                      >
+                        確認刪除
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteMeetingId(null)}
+                        className="flex-1 py-1.5 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmDeleteMeetingId(meeting.id)}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>刪除場次</span>
+                  </button>
+                )}
+              </div>
+            </>
           )}
-        </button>
+        </div>
       </div>
     );
   };
@@ -4332,8 +4375,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 adminParentRoster.filter((r) =>
                                   isSignaturePendingOffload(r.signatureDataUrl),
                                 ).length;
-                              const isToolsExpanded =
-                                expandedAdminToolsMeetingId === meeting.id;
+                              const closeMenu = () => {
+                                setExpandedAdminToolsMeetingId(null);
+                                setConfirmDeleteMeetingId(null);
+                              };
                               return (
                                 <div className="pt-3 border-t border-stone-200/80 space-y-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4372,98 +4417,113 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                       </button>
                                     </div>
 
-                                    {renderAdminScheduleAndDeleteControls(meeting)}
-                                  </div>
-
-                                  {isToolsExpanded && (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
-                                      <div className="flex flex-wrap items-center gap-1.5">
+                                    {renderAdminScheduleAndDeleteControls(
+                                      meeting,
+                                      <>
                                         <button
                                           type="button"
-                                          onClick={() =>
+                                          role="menuitem"
+                                          onClick={() => {
+                                            closeMenu();
                                             setExpandedParentMeetingId(
                                               isParentFormPreviewOpen
                                                 ? null
                                                 : meeting.id,
-                                            )
-                                          }
-                                          className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 ${
-                                            isParentFormPreviewOpen
-                                              ? 'bg-emerald-800 text-white border-emerald-800'
-                                              : 'text-emerald-900 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                                          }`}
+                                            );
+                                          }}
+                                          className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center justify-between gap-2 transition-colors"
                                         >
-                                          <PenTool className="w-3.5 h-3.5" />
-                                          <span>
-                                            {isParentFormPreviewOpen
-                                              ? '收合代填'
-                                              : '現場代填'}
+                                          <span className="inline-flex items-center gap-2.5">
+                                            <PenTool className="w-4 h-4 text-emerald-700 shrink-0" />
+                                            <span>
+                                              {isParentFormPreviewOpen
+                                                ? '收合現場代填'
+                                                : '現場代填簽到'}
+                                            </span>
                                           </span>
+                                          {isParentFormPreviewOpen && (
+                                            <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                          )}
                                         </button>
 
                                         <button
                                           type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            closeMenu();
+                                            setActiveNoticeMeeting(meeting);
+                                          }}
+                                          className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center gap-2.5 transition-colors"
+                                        >
+                                          <FileText className="w-4 h-4 text-stone-500 shrink-0" />
+                                          <span>活動通知單</span>
+                                        </button>
+
+                                        <div className="my-1 border-t border-stone-100" />
+
+                                        <button
+                                          type="button"
+                                          role="menuitem"
                                           disabled={adminParentRoster.length === 0}
-                                          onClick={() =>
+                                          onClick={() => {
+                                            closeMenu();
                                             handleOpenPrintablePreview(
                                               meeting,
                                               [],
                                               adminParentRoster,
-                                            )
-                                          }
-                                          className="px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-800 rounded-lg hover:bg-emerald-900 disabled:opacity-40 inline-flex items-center gap-1.5"
+                                            );
+                                          }}
+                                          className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2.5 transition-colors"
                                         >
-                                          <Printer className="w-3.5 h-3.5" />
-                                          <span>匯出 PDF</span>
+                                          <Printer className="w-4 h-4 text-stone-500 shrink-0" />
+                                          <span>匯出 PDF 簽到表</span>
                                         </button>
 
                                         <button
                                           type="button"
+                                          role="menuitem"
                                           disabled={adminParentRoster.length === 0}
-                                          onClick={() =>
+                                          onClick={() => {
+                                            closeMenu();
                                             handleExportCsv(
                                               meeting,
                                               [],
                                               adminParentRoster,
-                                            )
-                                          }
-                                          className="px-2.5 py-1.5 text-xs font-medium text-emerald-900 bg-white border border-emerald-700/30 rounded-lg hover:bg-emerald-50 disabled:opacity-40 inline-flex items-center gap-1.5"
+                                            );
+                                          }}
+                                          className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2.5 transition-colors"
                                         >
-                                          <Download className="w-3.5 h-3.5" />
-                                          <span>CSV</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => setActiveNoticeMeeting(meeting)}
-                                          className="px-2.5 py-1.5 text-xs font-semibold text-emerald-950 bg-emerald-100/80 border border-emerald-300 rounded-lg hover:bg-emerald-200 inline-flex items-center gap-1.5"
-                                        >
-                                          <FileText className="w-3.5 h-3.5" />
-                                          <span>通知單</span>
+                                          <Download className="w-4 h-4 text-stone-500 shrink-0" />
+                                          <span>下載 CSV 名冊</span>
                                         </button>
 
                                         {pendingParentCount > 0 && (
                                           <button
                                             type="button"
+                                            role="menuitem"
                                             disabled={isBatchArchiving}
-                                            onClick={() =>
-                                              handleRequestBatchArchive(
+                                            onClick={() => {
+                                              closeMenu();
+                                              void handleRequestBatchArchive(
                                                 meeting.title,
                                                 [],
                                                 adminParentRoster,
-                                              )
-                                            }
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
+                                              );
+                                            }}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-40 flex items-center justify-between gap-2 transition-colors"
                                           >
-                                            <CloudUpload className="w-3.5 h-3.5" />
-                                            <span>轉存簽名 ({pendingParentCount})</span>
+                                            <span className="inline-flex items-center gap-2.5">
+                                              <CloudUpload className="w-4 h-4 text-amber-700 shrink-0" />
+                                              <span>轉存手寫簽名</span>
+                                            </span>
+                                            <span className="font-mono-tabular text-[11px] font-semibold">
+                                              {pendingParentCount}
+                                            </span>
                                           </button>
                                         )}
-                                      </div>
-
-                                      {renderMeetingDeleteControl(meeting)}
-                                    </div>
-                                  )}
+                                      </>,
+                                    )}
+                                  </div>
 
                                   {isParentFormPreviewOpen &&
                                     renderParentCheckinForm(meeting, false)}
@@ -6474,8 +6534,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                               (() => {
                                 const isTeacherQrExpanded =
                                   expandedQrMeetingId === meeting.id;
-                                const isToolsExpanded =
-                                  expandedAdminToolsMeetingId === meeting.id;
                                 const leaveCount = adminTeacherRoster.filter(
                                   (r) =>
                                     isTeacherOnLeaveStatus(
@@ -6510,6 +6568,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   ).length;
                                 const isEditingThisRoster =
                                   editingRosterMeetingId === meeting.id;
+                                const closeMenu = () => {
+                                  setExpandedAdminToolsMeetingId(null);
+                                  setConfirmDeleteMeetingId(null);
+                                };
                                 const toggleAdminProxyForm = () => {
                                   setAdminLeaveFormMeetingId(null);
                                   setProxyLastSuccessBanner(null);
@@ -6581,39 +6643,46 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                                       {renderAdminScheduleAndDeleteControls(
                                         meeting,
-                                      )}
-                                    </div>
-
-                                    {isToolsExpanded && (
-                                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                        <>
                                           {!meeting.isOpen &&
                                             adminProxyFormMeetingId !==
                                               meeting.id && (
                                               <button
                                                 type="button"
-                                                onClick={toggleAdminProxyForm}
-                                                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100 inline-flex items-center gap-1.5"
+                                                role="menuitem"
+                                                onClick={() => {
+                                                  closeMenu();
+                                                  toggleAdminProxyForm();
+                                                }}
+                                                className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center justify-between gap-2 transition-colors"
                                               >
-                                                <PenTool className="w-3.5 h-3.5" />
-                                                <span>
-                                                  {parsedPresetEntries.length > 0
-                                                    ? `現場補簽 (待${unsignedEntries.length})`
-                                                    : '現場補簽'}
+                                                <span className="inline-flex items-center gap-2.5">
+                                                  <PenTool className="w-4 h-4 text-emerald-700 shrink-0" />
+                                                  <span>現場補簽</span>
                                                 </span>
+                                                {parsedPresetEntries.length >
+                                                  0 && (
+                                                  <span className="font-mono-tabular text-[11px] text-stone-500">
+                                                    待 {unsignedEntries.length}
+                                                  </span>
+                                                )}
                                               </button>
                                             )}
 
                                           <button
                                             type="button"
+                                            role="menuitem"
                                             onClick={() => {
+                                              closeMenu();
                                               if (isEditingThisRoster) {
                                                 setEditingRosterMeetingId(null);
                                                 setQuickRosterName('');
                                                 setQuickRosterEmail('');
                                                 setQuickRosterRole('');
                                               } else {
-                                                setEditingDetailsMeetingId(null);
+                                                setEditingDetailsMeetingId(
+                                                  null,
+                                                );
                                                 setEditingRosterMeetingId(
                                                   meeting.id,
                                                 );
@@ -6626,111 +6695,131 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                                 setQuickRosterRole('');
                                               }
                                             }}
-                                            className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 transition-colors ${
-                                              isEditingThisRoster
-                                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                                : 'bg-white text-stone-700 border-stone-300 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                                            }`}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center justify-between gap-2 transition-colors"
                                           >
-                                            <UserCheck className="w-3.5 h-3.5" />
-                                            <span>
-                                              與會名單
-                                              {presetTeachers.length > 0
-                                                ? ` (${presetTeachers.length})`
-                                                : ''}
+                                            <span className="inline-flex items-center gap-2.5">
+                                              <UserCheck className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                                              <span>
+                                                {isEditingThisRoster
+                                                  ? '收合與會名單'
+                                                  : '編輯與會名單'}
+                                              </span>
                                             </span>
+                                            {presetTeachers.length > 0 && (
+                                              <span className="font-mono-tabular text-[11px] text-stone-500">
+                                                {presetTeachers.length}
+                                              </span>
+                                            )}
                                           </button>
+
+                                          <div className="my-1 border-t border-stone-100" />
 
                                           <button
                                             type="button"
-                                            onClick={() =>
+                                            role="menuitem"
+                                            onClick={() => {
+                                              closeMenu();
                                               setExpandedQrMeetingId(
                                                 isTeacherQrExpanded
                                                   ? null
                                                   : meeting.id,
-                                              )
-                                            }
-                                            className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 ${
-                                              isTeacherQrExpanded
-                                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                                : 'bg-[#1E3A8A]/8 text-[#1E3A8A] border-[#1E3A8A]/25 hover:bg-[#1E3A8A]/15'
-                                            }`}
+                                              );
+                                            }}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center justify-between gap-2 transition-colors"
                                           >
-                                            <QrCode className="w-3.5 h-3.5" />
-                                            <span>QR / 網址</span>
+                                            <span className="inline-flex items-center gap-2.5">
+                                              <QrCode className="w-4 h-4 text-stone-500 shrink-0" />
+                                              <span>
+                                                {isTeacherQrExpanded
+                                                  ? '收合 QR / 網址'
+                                                  : 'QR Code / 網址'}
+                                              </span>
+                                            </span>
+                                            {isTeacherQrExpanded && (
+                                              <Check className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />
+                                            )}
                                           </button>
 
                                           <button
                                             type="button"
-                                            onClick={() =>
-                                              setActiveNoticeMeeting(meeting)
-                                            }
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-[#1E3A8A]/10 border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/20 inline-flex items-center gap-1.5"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              closeMenu();
+                                              setActiveNoticeMeeting(meeting);
+                                            }}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center gap-2.5 transition-colors"
                                           >
-                                            <FileText className="w-3.5 h-3.5" />
-                                            <span>通知單</span>
+                                            <FileText className="w-4 h-4 text-stone-500 shrink-0" />
+                                            <span>會議通知單</span>
                                           </button>
 
                                           <button
                                             type="button"
+                                            role="menuitem"
                                             disabled={
                                               adminTeacherRoster.length === 0
                                             }
-                                            onClick={() =>
+                                            onClick={() => {
+                                              closeMenu();
                                               handleOpenPrintablePreview(
                                                 meeting,
                                                 adminTeacherRoster,
                                                 [],
-                                              )
-                                            }
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-40 inline-flex items-center gap-1.5"
+                                              );
+                                            }}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2.5 transition-colors"
                                           >
-                                            <Printer className="w-3.5 h-3.5" />
-                                            <span>匯出 PDF</span>
+                                            <Printer className="w-4 h-4 text-stone-500 shrink-0" />
+                                            <span>匯出 PDF 簽到表</span>
                                           </button>
 
                                           <button
                                             type="button"
+                                            role="menuitem"
                                             disabled={
                                               adminTeacherRoster.length === 0
                                             }
-                                            onClick={() =>
+                                            onClick={() => {
+                                              closeMenu();
                                               handleExportCsv(
                                                 meeting,
                                                 adminTeacherRoster,
                                                 [],
-                                              )
-                                            }
-                                            className="px-2.5 py-1.5 text-xs font-medium text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 disabled:opacity-40 inline-flex items-center gap-1.5"
+                                              );
+                                            }}
+                                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2.5 transition-colors"
                                           >
-                                            <Download className="w-3.5 h-3.5" />
-                                            <span>CSV</span>
+                                            <Download className="w-4 h-4 text-stone-500 shrink-0" />
+                                            <span>下載 CSV 名冊</span>
                                           </button>
 
                                           {pendingTeacherCount > 0 && (
                                             <button
                                               type="button"
+                                              role="menuitem"
                                               disabled={isBatchArchiving}
-                                              onClick={() =>
-                                                handleRequestBatchArchive(
+                                              onClick={() => {
+                                                closeMenu();
+                                                void handleRequestBatchArchive(
                                                   meeting.title,
                                                   adminTeacherRoster,
                                                   [],
-                                                )
-                                              }
-                                              className="px-2.5 py-1.5 text-xs font-semibold text-amber-950 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 inline-flex items-center gap-1.5"
+                                                );
+                                              }}
+                                              className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-40 flex items-center justify-between gap-2 transition-colors"
                                             >
-                                              <CloudUpload className="w-3.5 h-3.5" />
-                                              <span>
-                                                轉存簽名 ({pendingTeacherCount})
+                                              <span className="inline-flex items-center gap-2.5">
+                                                <CloudUpload className="w-4 h-4 text-amber-700 shrink-0" />
+                                                <span>轉存手寫簽名</span>
+                                              </span>
+                                              <span className="font-mono-tabular text-[11px] font-semibold">
+                                                {pendingTeacherCount}
                                               </span>
                                             </button>
                                           )}
-                                        </div>
-
-                                        {renderMeetingDeleteControl(meeting)}
-                                      </div>
-                                    )}
+                                        </>,
+                                      )}
+                                    </div>
 
                                     {isEditingThisRoster && (
                                       <div className="space-y-2.5 bg-white border border-[#1E3A8A]/25 rounded-xl p-2.5 sm:p-3.5 min-w-0 max-w-full overflow-hidden">
