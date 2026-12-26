@@ -136,7 +136,7 @@ import {ACADEMIC_YEAR_OPTIONS} from '../data/seedPosts';
 
 const TEACHER_NOTE_STORAGE_KEY = 'pesmath_teacher_checkin_note_v1';
 const TEACHER_IDENTITY_STORAGE_PREFIX = 'pesmath_teacher_identity_v2_';
-const PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
+const LEGACY_PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
 const LEAVE_NOTE_PRESETS = [
   '研習 / 公派出席',
   '校外帶隊 / 比賽',
@@ -158,17 +158,6 @@ function getAttendanceBadgeClasses(status: TeacherAttendanceStatus): string {
     default:
       return 'bg-emerald-50 text-emerald-800 border-emerald-200';
   }
-}
-
-interface ParentDeviceReceipt {
-  id: string;
-  meetingId: string;
-  meetingTitle: string;
-  studentClassAndSeat: string;
-  parentName: string;
-  relationshipOrNote: string;
-  signatureDataUrl: string;
-  checkedInAtMs: number;
 }
 
 interface MeetingCheckinModalProps {
@@ -258,36 +247,6 @@ function saveTeacherIdentity(
         JSON.stringify({name, note}),
       );
     }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function readParentReceipts(): ParentDeviceReceipt[] {
-  try {
-    const raw = localStorage.getItem(PARENT_RECEIPTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is ParentDeviceReceipt =>
-        Boolean(item) &&
-        typeof item.id === 'string' &&
-        typeof item.meetingId === 'string' &&
-        typeof item.studentClassAndSeat === 'string' &&
-        typeof item.parentName === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveParentReceipts(list: ParentDeviceReceipt[]): void {
-  try {
-    localStorage.setItem(
-      PARENT_RECEIPTS_STORAGE_KEY,
-      JSON.stringify(list.slice(0, 40)),
-    );
   } catch {
     // ignore storage errors
   }
@@ -463,12 +422,8 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [parentPadResetNonce, setParentPadResetNonce] = useState<
     Record<string, number>
   >({});
-  const [showAnotherParentForm, setShowAnotherParentForm] = useState<
-    Record<string, boolean>
-  >({});
-  const [parentReceipts, setParentReceipts] = useState<ParentDeviceReceipt[]>(
-    () => readParentReceipts(),
-  );
+  const [lastParentSubmittedAtByMeeting, setLastParentSubmittedAtByMeeting] =
+    useState<Record<string, number>>({});
 
   // Admin Create Session Form (scoped strictly by current viewTrack)
   const [newTitle, setNewTitle] = useState('');
@@ -674,6 +629,11 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    try {
+      localStorage.removeItem(LEGACY_PARENT_RECEIPTS_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
     setDbError(null);
     setStatusBanner(null);
     setSessionFilter('all');
@@ -1071,16 +1031,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       ).length,
     [parentMeetings, nowMs],
   );
-
-  const parentReceiptsByMeeting = useMemo(() => {
-    const map = new Map<string, ParentDeviceReceipt[]>();
-    for (const rec of parentReceipts) {
-      const list = map.get(rec.meetingId);
-      if (list) list.push(rec);
-      else map.set(rec.meetingId, [rec]);
-    }
-    return map;
-  }, [parentReceipts]);
 
   const displayedTeacherMeetings = useMemo(() => {
     const base =
@@ -1887,20 +1837,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         meetingScope,
       );
 
-      const nextReceipt: ParentDeviceReceipt = {
-        id: res.id,
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        studentClassAndSeat: studentVal,
-        parentName: parentVal,
-        relationshipOrNote: relationVal,
-        signatureDataUrl: sigUrl,
-        checkedInAtMs: res.checkedInAtMs,
-      };
-      const updatedReceipts = [nextReceipt, ...parentReceipts];
-      setParentReceipts(updatedReceipts);
-      saveParentReceipts(updatedReceipts);
-
       setParentStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setParentGradeByMeeting((prev) => {
         const next = {...prev};
@@ -1930,13 +1866,25 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
         ...prev,
         [meeting.id]: (prev[meeting.id] || 0) + 1,
       }));
-      setShowAnotherParentForm((prev) => ({...prev, [meeting.id]: false}));
+      const submittedTs = res.checkedInAtMs;
+      setLastParentSubmittedAtByMeeting((prev) => ({
+        ...prev,
+        [meeting.id]: submittedTs,
+      }));
+      window.setTimeout(() => {
+        setLastParentSubmittedAtByMeeting((prev) => {
+          if (prev[meeting.id] !== submittedTs) return prev;
+          const next = {...prev};
+          delete next[meeting.id];
+          return next;
+        });
+      }, 6000);
       setStatusBanner(
         archivedExternally
-          ? `已完成「${meeting.title}」家長簽到（${studentVal} · ${parentVal}）並轉存至${
+          ? `已完成「${meeting.title}」家長簽到並轉存至${
               sigStorageType === 'sheet' ? ' Google Sheet 分頁' : '雲端硬碟'
-            }！`
-          : `已完成「${meeting.title}」家長簽到（${studentVal} · ${parentVal}）！感謝您的蒞臨。`,
+            }（為保護個資，畫面不保留上一位姓名與簽名）。`
+          : `已完成「${meeting.title}」家長簽到！為保護個資，畫面不保留上一位姓名與簽名。`,
       );
     } catch (err: any) {
       setDbError(err?.message || '送出家長簽到失敗，請再試一次。');
@@ -2752,10 +2700,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   ) => {
     const windowState = getMeetingCheckinWindowState(meeting, nowMs);
     const isCurrentlySignable = windowState.status === 'open';
-    const receiptsForThis = parentReceiptsByMeeting.get(meeting.id) || [];
-    const hasDeviceReceipt = receiptsForThis.length > 0;
-    const wantsForm =
-      !hasDeviceReceipt || Boolean(showAnotherParentForm[meeting.id]);
+    const lastSubmittedAt = lastParentSubmittedAtByMeeting[meeting.id];
     const isExpanded =
       expandedParentMeetingId === meeting.id ||
       !allowInlineClose ||
@@ -2849,66 +2794,35 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           </p>
         )}
 
-        {/* Local confirmation receipt(s) saved on this parent's device */}
-        {hasDeviceReceipt && (
-          <div className="space-y-2">
-            {receiptsForThis.map((rec) => (
-              <div
-                key={rec.id}
-                className="bg-emerald-50/75 border border-emerald-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-emerald-900">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>本裝置已完成家長簽到！</span>
-                  </div>
-                  <div className="text-xs text-stone-800">
-                    學生：<strong>{rec.studentClassAndSeat}</strong> · 家長：
-                    <strong>{rec.parentName}</strong>
-                    {rec.relationshipOrNote
-                      ? `（${rec.relationshipOrNote}）`
-                      : ''}
-                  </div>
-                  <div className="text-[11px] font-mono-tabular text-stone-600">
-                    簽到時間：{formatDateTime(rec.checkedInAtMs)}
-                  </div>
-                </div>
-                {isValidSignatureDataUrl(rec.signatureDataUrl) && (
-                  <div className="shrink-0 bg-white border border-emerald-200/80 rounded-lg px-2.5 py-1 self-start sm:self-center">
-                    <img
-                      src={rec.signatureDataUrl}
-                      alt={`${rec.parentName}親筆簽名`}
-                      className="h-11 w-28 object-contain"
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {isCurrentlySignable && !wantsForm && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setShowAnotherParentForm((prev) => ({
-                      ...prev,
-                      [meeting.id]: true,
-                    }))
-                  }
-                  className="px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-[#FBF9F5] border border-[#1E3A8A]/30 rounded-lg hover:bg-white inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>再為另一位學生／家長簽到</span>
-                </button>
-              </div>
-            )}
+        {/* Privacy-safe completion notice (zero PII or signature retained on screen) */}
+        {lastSubmittedAt && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-950">
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>
+                已完成報到並傳送給導師（為保護個資，畫面不保留學生與家長簽名紀錄）。
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setLastParentSubmittedAtByMeeting((prev) => {
+                  const next = {...prev};
+                  delete next[meeting.id];
+                  return next;
+                })
+              }
+              className="text-xs font-medium text-emerald-800 hover:underline shrink-0"
+            >
+              關閉
+            </button>
           </div>
         )}
 
         {/* Login-free tap-friendly Parent Form */}
         {isExpanded &&
           (isCurrentlySignable ? (
-            wantsForm && (() => {
+            (() => {
               const detectedClass = detectClassFromMeetingText(
                 meeting.title,
                 meeting.location,
@@ -3483,20 +3397,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       </span>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {hasDeviceReceipt && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setShowAnotherParentForm((prev) => ({
-                                ...prev,
-                                [meeting.id]: false,
-                              }))
-                            }
-                            className="px-3 py-2 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50"
-                          >
-                            取消
-                          </button>
-                        )}
                         <button
                           type="button"
                           disabled={submittingParentMeetingId === meeting.id}

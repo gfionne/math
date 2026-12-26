@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Clock,
   MapPin,
-  Plus,
   Search,
   UserCheck,
 } from 'lucide-react';
@@ -31,52 +30,13 @@ import {
 } from '../utils/parentCheckinHelpers';
 import {SignaturePad} from './SignaturePad';
 
-const PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
-
-interface ParentDeviceReceipt {
-  id: string;
-  meetingId: string;
-  meetingTitle: string;
-  studentClassAndSeat: string;
-  parentName: string;
-  relationshipOrNote: string;
-  signatureDataUrl: string;
-  checkedInAtMs: number;
-}
+const LEGACY_PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
 
 interface StandaloneParentCheckinPageProps {
   initialMeetingId?: string;
   meetingScope?: MeetingTenantScope;
   siteTitle?: string;
   onBackToApp?: () => void;
-}
-
-function readParentReceipts(): ParentDeviceReceipt[] {
-  try {
-    const raw = localStorage.getItem(PARENT_RECEIPTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter(
-        (item): item is ParentDeviceReceipt =>
-          Boolean(item && typeof item.id === 'string' && item.meetingId),
-      );
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return [];
-}
-
-function saveParentReceipts(list: ParentDeviceReceipt[]): void {
-  try {
-    localStorage.setItem(
-      PARENT_RECEIPTS_STORAGE_KEY,
-      JSON.stringify(list.slice(0, 20)),
-    );
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function formatDateTime(ms: number): string {
@@ -153,16 +113,18 @@ export const StandaloneParentCheckinPage: React.FC<
   const [submittingMeetingId, setSubmittingMeetingId] = useState<string | null>(
     null,
   );
-  const [parentReceipts, setParentReceipts] = useState<ParentDeviceReceipt[]>(
-    () => readParentReceipts(),
-  );
-  const [showAnotherForm, setShowAnotherForm] = useState<
-    Record<string, boolean>
+  const [lastSubmittedAtByMeeting, setLastSubmittedAtByMeeting] = useState<
+    Record<string, number>
   >({});
   const step1Ref = useRef<HTMLDivElement | null>(null);
   const step2Ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_PARENT_RECEIPTS_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
     document.title = `${displayOrgName}｜學校日家長線上簽到`;
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
@@ -210,16 +172,6 @@ export const StandaloneParentCheckinPage: React.FC<
       firstOpen ? firstOpen.id : parentMeetings[0]?.id ?? null,
     );
   }, [parentMeetings, initialMeetingId, selectedMeetingId, nowMs]);
-
-  const receiptsByMeeting = useMemo(() => {
-    const map = new Map<string, ParentDeviceReceipt[]>();
-    for (const rec of parentReceipts) {
-      const list = map.get(rec.meetingId);
-      if (list) list.push(rec);
-      else map.set(rec.meetingId, [rec]);
-    }
-    return map;
-  }, [parentReceipts]);
 
   const targetSession = useMemo(() => {
     if (!selectedMeetingId) return parentMeetings[0] ?? null;
@@ -314,7 +266,7 @@ export const StandaloneParentCheckinPage: React.FC<
     setStatusBanner(null);
 
     try {
-      const {id: receiptId, checkedInAtMs} = await submitParentCheckin(
+      const {checkedInAtMs} = await submitParentCheckin(
         {
           meetingId: meeting.id,
           meetingTitle: meeting.title,
@@ -325,19 +277,6 @@ export const StandaloneParentCheckinPage: React.FC<
         },
         meetingScope,
       );
-      const nextReceipt: ParentDeviceReceipt = {
-        id: receiptId,
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        studentClassAndSeat: studentVal,
-        parentName: parentVal,
-        relationshipOrNote: relationVal,
-        signatureDataUrl: sigVal,
-        checkedInAtMs,
-      };
-      const updatedReceipts = [nextReceipt, ...parentReceipts];
-      setParentReceipts(updatedReceipts);
-      saveParentReceipts(updatedReceipts);
 
       setStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setGradeByMeeting((prev) => {
@@ -365,10 +304,22 @@ export const StandaloneParentCheckinPage: React.FC<
         ...prev,
         [meeting.id]: (prev[meeting.id] || 0) + 1,
       }));
-      setShowAnotherForm((prev) => ({...prev, [meeting.id]: false}));
+      setLastSubmittedAtByMeeting((prev) => ({
+        ...prev,
+        [meeting.id]: checkedInAtMs,
+      }));
+      window.setTimeout(() => {
+        setLastSubmittedAtByMeeting((prev) => {
+          if (prev[meeting.id] !== checkedInAtMs) return prev;
+          const next = {...prev};
+          delete next[meeting.id];
+          return next;
+        });
+      }, 6000);
       setStatusBanner(
-        `已完成「${meeting.title}」家長報到簽名（${studentVal}）！`,
+        `已完成「${meeting.title}」家長報到簽名！為保護個資，畫面不保留上一位姓名與簽名，下一位家長可直接填寫。`,
       );
+      window.scrollTo({top: 0, behavior: 'smooth'});
     } catch (err: any) {
       setDbError(err?.message || '送出家長簽到失敗，請稍後再試。');
     } finally {
@@ -468,10 +419,7 @@ export const StandaloneParentCheckinPage: React.FC<
               const meeting = targetSession;
               const windowState = getMeetingCheckinWindowState(meeting, nowMs);
               const isCurrentlySignable = windowState.status === 'open';
-              const receipts = receiptsByMeeting.get(meeting.id) || [];
-              const hasReceipt = receipts.length > 0;
-              const wantsForm =
-                !hasReceipt || Boolean(showAnotherForm[meeting.id]);
+              const lastSubmittedAt = lastSubmittedAtByMeeting[meeting.id];
               const studentVal = studentByMeeting[meeting.id] || '';
               const parentVal = parentNameByMeeting[meeting.id] || '';
               const relationVal = relationByMeeting[meeting.id] || '';
@@ -637,66 +585,33 @@ export const StandaloneParentCheckinPage: React.FC<
                       </p>
                     )}
 
-                    {/* Local confirmation receipt(s) */}
-                    {hasReceipt && (
-                      <div className="space-y-2.5">
-                        {receipts.map((rec) => (
-                          <div
-                            key={rec.id}
-                            className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-900">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                                <span>本裝置已完成家長簽到！</span>
-                              </div>
-                              <div className="text-xs sm:text-sm text-stone-800">
-                                學生：<strong>{rec.studentClassAndSeat}</strong>{' '}
-                                · 家長：<strong>{rec.parentName}</strong>
-                                {rec.relationshipOrNote &&
-                                rec.relationshipOrNote !== rec.parentName
-                                  ? `（${rec.relationshipOrNote}）`
-                                  : ''}
-                              </div>
-                              <div className="text-[11px] font-mono-tabular text-stone-600">
-                                簽到時間：{formatDateTime(rec.checkedInAtMs)}
-                              </div>
-                            </div>
-                            {isValidSignatureDataUrl(rec.signatureDataUrl) && (
-                              <div className="shrink-0 bg-white border border-emerald-200 rounded-lg px-2.5 py-1 self-start sm:self-center">
-                                <img
-                                  src={rec.signatureDataUrl}
-                                  alt={`${rec.parentName}親筆簽名`}
-                                  className="h-12 w-28 object-contain"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        ))}
-
-                        {isCurrentlySignable && !wantsForm && (
-                          <div className="flex justify-end pt-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setShowAnotherForm((prev) => ({
-                                  ...prev,
-                                  [meeting.id]: true,
-                                }))
-                              }
-                              className="px-4 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 inline-flex items-center gap-1.5"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>再為另一位學生／家長簽到</span>
-                            </button>
-                          </div>
-                        )}
+                    {/* Privacy-safe completion notice (zero PII or signature retained on screen) */}
+                    {lastSubmittedAt && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm text-emerald-950">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span>
+                            已完成報到並傳送給導師（為保護個資，畫面不保留學生與家長簽名紀錄）。
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLastSubmittedAtByMeeting((prev) => {
+                              const next = {...prev};
+                              delete next[meeting.id];
+                              return next;
+                            })
+                          }
+                          className="text-xs font-medium text-emerald-800 hover:underline shrink-0"
+                        >
+                          關閉
+                        </button>
                       </div>
                     )}
 
                     {/* Standalone Tap-Friendly Parent Form */}
                     {isCurrentlySignable ? (
-                      wantsForm && (
                         <div className="space-y-4 pt-1">
                           {/* Step 1: 1-tap Student Roster Picker OR Grade / Class / Seat Selector */}
                           <div ref={step1Ref} className="space-y-2.5">
@@ -1204,20 +1119,6 @@ export const StandaloneParentCheckinPage: React.FC<
                                 </span>
 
                                 <div className="flex items-center gap-2 shrink-0">
-                                  {hasReceipt && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setShowAnotherForm((prev) => ({
-                                          ...prev,
-                                          [meeting.id]: false,
-                                        }))
-                                      }
-                                      className="px-3.5 py-2.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50"
-                                    >
-                                      取消
-                                    </button>
-                                  )}
                                   <button
                                     type="button"
                                     disabled={submittingMeetingId === meeting.id}
@@ -1240,7 +1141,6 @@ export const StandaloneParentCheckinPage: React.FC<
                             );
                           })()}
                         </div>
-                      )
                     ) : (
                       <div
                         className={`flex items-center gap-2 text-xs sm:text-sm px-4 py-3 rounded-xl border ${
