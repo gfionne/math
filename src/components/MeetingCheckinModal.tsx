@@ -116,7 +116,6 @@ import {
   formatStudentRosterCheckinValue,
   maskStudentRosterNames,
   MAX_STUDENT_ROSTER_SIZE,
-  navigateToStandaloneParentCheckin,
   navigateToStandaloneTeacherProxy,
   normalizeStudentRosterList,
   PARENT_CLASSES,
@@ -5363,44 +5362,26 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             : ''}
                                         </span>
                                       </button>
-
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          onClose();
-                                          navigateToStandaloneParentCheckin({
-                                            meetingId: meeting.id,
-                                            siteSlug: activeSiteSlug,
-                                            fromAppPreview: true,
-                                          });
-                                        }}
-                                        className="px-2.5 py-1.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5"
-                                      >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        <span>獨立簽到頁</span>
-                                      </button>
                                     </div>
 
                                     {renderAdminScheduleAndDeleteControls(
                                       meeting,
                                       <>
-                                        <button
-                                          type="button"
+                                        <a
+                                          href={buildDirectCheckinUrl(
+                                            'parent',
+                                            meeting.id,
+                                            activeSiteSlug,
+                                          )}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
                                           role="menuitem"
-                                          onClick={() => {
-                                            closeMenu();
-                                            onClose();
-                                            navigateToStandaloneParentCheckin({
-                                              meetingId: meeting.id,
-                                              siteSlug: activeSiteSlug,
-                                              fromAppPreview: true,
-                                            });
-                                          }}
+                                          onClick={closeMenu}
                                           className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-emerald-900 hover:bg-emerald-50 flex items-center gap-2.5 transition-colors"
                                         >
                                           <ExternalLink className="w-4 h-4 text-emerald-700 shrink-0" />
-                                          <span>開啟獨立家長簽到頁</span>
-                                        </button>
+                                          <span>另開家長簽到分頁</span>
+                                        </a>
 
                                         <button
                                           type="button"
@@ -5569,10 +5550,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   </div>
                                   <div className="flex-1 min-w-0 space-y-2.5 text-xs">
                                     <div className="font-bold text-emerald-950 text-sm">
-                                      學校日現場掃碼 · 家長免登入獨立簽到專頁
+                                      家長掃碼簽到專頁（免登入）
                                     </div>
                                     <p className="text-stone-700 leading-relaxed">
-                                      家長用手機掃描此 QR Code 或點擊連結，將開啟獨立的學校日簽到專頁（不需進入數學知識庫網頁，也不需登入帳號），填寫學生班級姓名與親筆簽名即可完成。
+                                      掃描 QR Code 或開啟連結即可簽到，無需登入。
                                     </p>
                                     <div className="font-mono-tabular text-[11px] bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 text-stone-600 break-all">
                                       {buildDirectCheckinUrl(
@@ -5602,21 +5583,6 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             ? '已複製直達連結'
                                             : '複製家長簽到網址'}
                                         </span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          onClose();
-                                          navigateToStandaloneParentCheckin({
-                                            meetingId: meeting.id,
-                                            siteSlug: activeSiteSlug,
-                                            fromAppPreview: true,
-                                          });
-                                        }}
-                                        className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
-                                      >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        <span>開啟獨立家長簽到頁</span>
                                       </button>
                                       <a
                                         href={buildDirectCheckinUrl(
