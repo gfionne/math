@@ -120,7 +120,72 @@ import {ACADEMIC_YEAR_OPTIONS} from '../data/seedPosts';
 const TEACHER_NOTE_STORAGE_KEY = 'pesmath_teacher_checkin_note_v1';
 const TEACHER_IDENTITY_STORAGE_PREFIX = 'pesmath_teacher_identity_v2_';
 const PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
-const PARENT_RELATION_PRESETS = ['爸爸', '媽媽', '阿公 / 阿嬤', '監護人'] as const;
+const PARENT_RELATION_PRESETS = ['爸爸', '媽媽', '阿公', '阿嬤', '監護人'] as const;
+const PARENT_GRADES = [1, 2, 3, 4, 5, 6] as const;
+const PARENT_CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const PARENT_SEATS_DEFAULT = Array.from({length: 30}, (_, i) => i + 1);
+const PARENT_SEATS_EXTENDED = Array.from({length: 36}, (_, i) => i + 1);
+
+function detectClassFromMeetingText(
+  title: string,
+  location: string,
+  fallbackSiteTitle?: string,
+): {grade: number; classNum: number} | null {
+  const combined = `${title} ${location} ${fallbackSiteTitle || ''}`;
+  const threeDigit = combined.match(/(?:^|[^\d])([1-6])(0[1-9]|1[0-2])\s*(?=班|[)）])/);
+  if (threeDigit) {
+    return {
+      grade: Number(threeDigit[1]),
+      classNum: Number(threeDigit[2]),
+    };
+  }
+  const zhMap: Record<string, number> = {
+    一: 1,
+    二: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+    十: 10,
+  };
+  const zhMatch = combined.match(
+    /([1-6一二三四五六])年\s*([1-9]|10|[一二三四五六七八九十])班/,
+  );
+  if (zhMatch) {
+    const g = zhMap[zhMatch[1]] ?? Number(zhMatch[1]);
+    const c = zhMap[zhMatch[2]] ?? Number(zhMatch[2]);
+    if (g >= 1 && g <= 6 && c >= 1 && c <= 10) {
+      return {grade: g, classNum: c};
+    }
+  }
+  return null;
+}
+
+function formatParentStudentClassSeat(params: {
+  grade: number | null;
+  classNum: number | null;
+  seatNum: number | null;
+  extraName?: string;
+}): string {
+  const {grade, classNum, seatNum, extraName} = params;
+  const parts: string[] = [];
+  if (grade !== null && classNum !== null) {
+    parts.push(`${grade}${String(classNum).padStart(2, '0')} 班`);
+  } else if (grade !== null) {
+    parts.push(`${grade} 年級`);
+  }
+  if (seatNum !== null) {
+    parts.push(`${seatNum} 號`);
+  }
+  const cleanExtra = (extraName || '').trim();
+  if (cleanExtra) {
+    parts.push(cleanExtra);
+  }
+  return parts.join(' ');
+}
 const LEAVE_NOTE_PRESETS = [
   '研習 / 公派出席',
   '校外帶隊 / 比賽',
@@ -402,6 +467,27 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   const [parentStudentByMeeting, setParentStudentByMeeting] = useState<
     Record<string, string>
   >({});
+  const [parentGradeByMeeting, setParentGradeByMeeting] = useState<
+    Record<string, number | null>
+  >({});
+  const [parentClassByMeeting, setParentClassByMeeting] = useState<
+    Record<string, number | null>
+  >({});
+  const [parentSeatByMeeting, setParentSeatByMeeting] = useState<
+    Record<string, number | null>
+  >({});
+  const [parentExtraStudentByMeeting, setParentExtraStudentByMeeting] =
+    useState<Record<string, string>>({});
+  const [parentManualStudentModeByMeeting, setParentManualStudentModeByMeeting] =
+    useState<Record<string, boolean>>({});
+  const [parentShowExtendedSeatsByMeeting, setParentShowExtendedSeatsByMeeting] =
+    useState<Record<string, boolean>>({});
+  const [parentShowExtraStudentByMeeting, setParentShowExtraStudentByMeeting] =
+    useState<Record<string, boolean>>({});
+  const [parentShowNoteInputByMeeting, setParentShowNoteInputByMeeting] =
+    useState<Record<string, boolean>>({});
+  const [parentForceClassEditByMeeting, setParentForceClassEditByMeeting] =
+    useState<Record<string, boolean>>({});
   const [parentNameByMeeting, setParentNameByMeeting] = useState<
     Record<string, string>
   >({});
@@ -1689,13 +1775,43 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
     const parentVal = (parentNameByMeeting[meeting.id] || '').trim();
     const relationVal = (parentRelationByMeeting[meeting.id] || '').trim();
     const sigUrl = parentSigByMeeting[meeting.id] || '';
+    const isManualStudentMode = Boolean(
+      parentManualStudentModeByMeeting[meeting.id],
+    );
+
+    if (!isManualStudentMode) {
+      const detectedClass = detectClassFromMeetingText(
+        meeting.title,
+        meeting.location,
+        siteTitle,
+      );
+      const effectiveGrade =
+        parentGradeByMeeting[meeting.id] !== undefined
+          ? parentGradeByMeeting[meeting.id]
+          : detectedClass?.grade ?? null;
+      const effectiveClass =
+        parentClassByMeeting[meeting.id] !== undefined
+          ? parentClassByMeeting[meeting.id]
+          : detectedClass?.classNum ?? null;
+      const effectiveSeat = parentSeatByMeeting[meeting.id] ?? null;
+      const extraName = (parentExtraStudentByMeeting[meeting.id] || '').trim();
+
+      if (effectiveGrade === null || effectiveClass === null) {
+        setDbError('請點選學生的年級與班級。');
+        return;
+      }
+      if (effectiveSeat === null && !extraName) {
+        setDbError('請點選學生座號（或補充學生姓名）。');
+        return;
+      }
+    }
 
     if (!studentVal) {
-      setDbError('請填寫學生班級座號或學生姓名（例如：403 班 12 號 王小明）。');
+      setDbError('請點選或輸入學生班級座號。');
       return;
     }
     if (!parentVal) {
-      setDbError('請填寫家長姓名或稱謂（例如：王爸爸、陳媽媽）。');
+      setDbError('請點選或輸入出席家長稱謂（如：爸爸、媽媽）。');
       return;
     }
     if (!isValidSignatureDataUrl(sigUrl)) {
@@ -1777,6 +1893,22 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       saveParentReceipts(updatedReceipts);
 
       setParentStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
+      setParentGradeByMeeting((prev) => {
+        const next = {...prev};
+        delete next[meeting.id];
+        return next;
+      });
+      setParentClassByMeeting((prev) => {
+        const next = {...prev};
+        delete next[meeting.id];
+        return next;
+      });
+      setParentSeatByMeeting((prev) => ({...prev, [meeting.id]: null}));
+      setParentExtraStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
+      setParentManualStudentModeByMeeting((prev) => ({...prev, [meeting.id]: false}));
+      setParentShowExtraStudentByMeeting((prev) => ({...prev, [meeting.id]: false}));
+      setParentShowNoteInputByMeeting((prev) => ({...prev, [meeting.id]: false}));
+      setParentForceClassEditByMeeting((prev) => ({...prev, [meeting.id]: false}));
       setParentNameByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setParentRelationByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setParentSigByMeeting((prev) => ({...prev, [meeting.id]: null}));
@@ -2705,42 +2837,345 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
           </div>
         )}
 
-        {/* Login-free simple Parent Form */}
+        {/* Login-free tap-friendly Parent Form */}
         {isExpanded &&
           (isCurrentlySignable ? (
-            wantsForm && (
-              <div className="bg-[#FBF9F5] border border-emerald-700/25 rounded-xl p-4 sm:p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor={`parent-student-${meeting.id}`}
-                      className="block text-xs font-semibold text-stone-800"
-                    >
-                      學生班級座號或姓名 *
-                    </label>
-                    <input
-                      id={`parent-student-${meeting.id}`}
-                      type="text"
-                      maxLength={80}
-                      value={studentVal}
-                      onChange={(e) =>
-                        setParentStudentByMeeting((prev) => ({
-                          ...prev,
-                          [meeting.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="例如：403 班 12 號 王小明"
-                      className="w-full h-11 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                    />
+            wantsForm && (() => {
+              const detectedClass = detectClassFromMeetingText(
+                meeting.title,
+                meeting.location,
+                siteTitle,
+              );
+              const selectedGrade =
+                parentGradeByMeeting[meeting.id] !== undefined
+                  ? parentGradeByMeeting[meeting.id]
+                  : detectedClass?.grade ?? null;
+              const selectedClass =
+                parentClassByMeeting[meeting.id] !== undefined
+                  ? parentClassByMeeting[meeting.id]
+                  : detectedClass?.classNum ?? null;
+              const selectedSeat = parentSeatByMeeting[meeting.id] ?? null;
+              const extraStudentName =
+                parentExtraStudentByMeeting[meeting.id] || '';
+              const isManualStudentMode = Boolean(
+                parentManualStudentModeByMeeting[meeting.id],
+              );
+              const showExtendedSeats = Boolean(
+                parentShowExtendedSeatsByMeeting[meeting.id],
+              );
+              const showExtraStudentInput = Boolean(
+                parentShowExtraStudentByMeeting[meeting.id],
+              );
+              const showNoteInput = Boolean(
+                parentShowNoteInputByMeeting[meeting.id] || relationVal.trim(),
+              );
+              const isChangingDetectedClass = Boolean(
+                parentForceClassEditByMeeting[meeting.id],
+              );
+              const showClassPicker =
+                !detectedClass ||
+                isChangingDetectedClass ||
+                selectedGrade === null ||
+                selectedClass === null;
+
+              const syncStudentSelection = (next: {
+                grade: number | null;
+                classNum: number | null;
+                seatNum: number | null;
+                extraName: string;
+              }) => {
+                setParentGradeByMeeting((prev) => ({
+                  ...prev,
+                  [meeting.id]: next.grade,
+                }));
+                setParentClassByMeeting((prev) => ({
+                  ...prev,
+                  [meeting.id]: next.classNum,
+                }));
+                setParentSeatByMeeting((prev) => ({
+                  ...prev,
+                  [meeting.id]: next.seatNum,
+                }));
+                setParentExtraStudentByMeeting((prev) => ({
+                  ...prev,
+                  [meeting.id]: next.extraName,
+                }));
+                const formatted = formatParentStudentClassSeat(next);
+                setParentStudentByMeeting((prev) => ({
+                  ...prev,
+                  [meeting.id]: formatted,
+                }));
+              };
+
+              const seatNumbers = showExtendedSeats
+                ? PARENT_SEATS_EXTENDED
+                : PARENT_SEATS_DEFAULT;
+
+              return (
+                <div className="bg-[#FBF9F5] border border-emerald-700/25 rounded-xl p-3.5 sm:p-5 space-y-4">
+                  {/* Step 1: 1-tap Grade / Class / Seat Selector */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-stone-800">
+                        1. 學生班級與座號 *
+                        {studentVal && (
+                          <span className="ml-2 font-mono-tabular font-bold text-emerald-800">
+                            {studentVal}
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setParentManualStudentModeByMeeting((prev) => ({
+                            ...prev,
+                            [meeting.id]: !isManualStudentMode,
+                          }))
+                        }
+                        className="text-[11px] font-medium text-emerald-800 hover:underline"
+                      >
+                        {isManualStudentMode ? '改用快速點選' : '改用手動輸入'}
+                      </button>
+                    </div>
+
+                    {isManualStudentMode ? (
+                      <input
+                        id={`parent-student-${meeting.id}`}
+                        type="text"
+                        maxLength={80}
+                        value={studentVal}
+                        onChange={(e) =>
+                          setParentStudentByMeeting((prev) => ({
+                            ...prev,
+                            [meeting.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="例如：403 班 12 號 王小明"
+                        className="w-full h-11 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    ) : (
+                      <div className="space-y-2.5">
+                        {!showClassPicker && selectedGrade !== null && selectedClass !== null ? (
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-emerald-200 rounded-xl text-xs">
+                            <span className="font-semibold text-emerald-900 font-mono-tabular">
+                              已帶入班級：{selectedGrade}
+                              {String(selectedClass).padStart(2, '0')} 班（請點選下方座號）
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setParentForceClassEditByMeeting((prev) => ({
+                                  ...prev,
+                                  [meeting.id]: true,
+                                }))
+                              }
+                              className="text-emerald-800 font-medium hover:underline shrink-0"
+                            >
+                              更換班級
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-6 gap-1.5">
+                              {PARENT_GRADES.map((g) => {
+                                const active = selectedGrade === g;
+                                return (
+                                  <button
+                                    key={g}
+                                    type="button"
+                                    onClick={() =>
+                                      syncStudentSelection({
+                                        grade: g,
+                                        classNum: selectedClass,
+                                        seatNum: selectedSeat,
+                                        extraName: extraStudentName,
+                                      })
+                                    }
+                                    className={`min-h-[38px] text-xs font-semibold rounded-lg border transition-colors ${
+                                      active
+                                        ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
+                                        : 'bg-white text-stone-700 border-stone-300 hover:border-emerald-700'
+                                    }`}
+                                  >
+                                    {g} 年
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {PARENT_CLASSES.map((c) => {
+                                const active = selectedClass === c;
+                                return (
+                                  <button
+                                    key={c}
+                                    type="button"
+                                    onClick={() =>
+                                      syncStudentSelection({
+                                        grade: selectedGrade,
+                                        classNum: c,
+                                        seatNum: selectedSeat,
+                                        extraName: extraStudentName,
+                                      })
+                                    }
+                                    className={`min-h-[38px] text-xs font-semibold rounded-lg border transition-colors ${
+                                      active
+                                        ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
+                                        : 'bg-white text-stone-700 border-stone-300 hover:border-emerald-700'
+                                    }`}
+                                  >
+                                    {c} 班
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Seat Number Grid */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] text-stone-500">
+                            <span>
+                              點選座號
+                              {selectedGrade !== null && selectedClass === null
+                                ? '（請同步選擇班別）'
+                                : ''}
+                            </span>
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setParentShowExtraStudentByMeeting((prev) => ({
+                                    ...prev,
+                                    [meeting.id]: !showExtraStudentInput,
+                                  }))
+                                }
+                                className="text-stone-600 hover:text-emerald-800 hover:underline"
+                              >
+                                {showExtraStudentInput
+                                  ? '收合學生姓名'
+                                  : '+ 補充學生姓名'}
+                              </button>
+                              {!showExtendedSeats && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setParentShowExtendedSeatsByMeeting(
+                                      (prev) => ({
+                                        ...prev,
+                                        [meeting.id]: true,
+                                      }),
+                                    )
+                                  }
+                                  className="text-stone-600 hover:text-emerald-800 hover:underline"
+                                >
+                                  + 31–36 號
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
+                            {seatNumbers.map((s) => {
+                              const active = selectedSeat === s;
+                              return (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  onClick={() =>
+                                    syncStudentSelection({
+                                      grade: selectedGrade,
+                                      classNum: selectedClass,
+                                      seatNum: s,
+                                      extraName: extraStudentName,
+                                    })
+                                  }
+                                  className={`min-h-[38px] text-xs font-mono-tabular font-semibold rounded-lg border transition-colors ${
+                                    active
+                                      ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
+                                      : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                  }`}
+                                >
+                                  {s}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {showExtraStudentInput && (
+                            <input
+                              type="text"
+                              maxLength={40}
+                              value={extraStudentName}
+                              onChange={(e) =>
+                                syncStudentSelection({
+                                  grade: selectedGrade,
+                                  classNum: selectedClass,
+                                  seatNum: selectedSeat,
+                                  extraName: e.target.value,
+                                })
+                              }
+                              placeholder="學生姓名（選填，可留白）"
+                              className="w-full h-10 px-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="space-y-1">
-                    <label
-                      htmlFor={`parent-name-${meeting.id}`}
-                      className="block text-xs font-semibold text-stone-800"
-                    >
-                      家長姓名或稱謂 *
-                    </label>
+                  {/* Step 2: 1-tap Parent Role + Optional Custom Name */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor={`parent-name-${meeting.id}`}
+                        className="block text-xs font-semibold text-stone-800"
+                      >
+                        2. 出席家長稱謂／姓名 *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setParentShowNoteInputByMeeting((prev) => ({
+                            ...prev,
+                            [meeting.id]: !showNoteInput,
+                          }))
+                        }
+                        className="text-[11px] font-medium text-stone-600 hover:text-emerald-800 hover:underline"
+                      >
+                        {showNoteInput ? '收合備註' : '+ 留話給老師（選填）'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {PARENT_RELATION_PRESETS.map((preset) => {
+                        const active = parentVal.trim() === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setParentNameByMeeting((prev) => ({
+                                ...prev,
+                                [meeting.id]: preset,
+                              }));
+                              setParentRelationByMeeting((prev) => ({
+                                ...prev,
+                                [meeting.id]: preset,
+                              }));
+                            }}
+                            className={`min-h-[38px] px-1 text-xs font-semibold rounded-lg border transition-colors ${
+                              active
+                                ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
+                                : 'bg-white text-stone-700 border-stone-300 hover:border-emerald-700'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <input
                       id={`parent-name-${meeting.id}`}
                       type="text"
@@ -2752,57 +3187,27 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           [meeting.id]: e.target.value,
                         }))
                       }
-                      placeholder="例如：王爸爸、陳媽媽"
-                      className="w-full h-11 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      placeholder="點上方稱謂即可，或加註姓氏／全名（如：王媽媽）"
+                      className="w-full h-10 px-3.5 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
                     />
-                  </div>
-                </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor={`parent-relation-${meeting.id}`}
-                      className="block text-xs font-medium text-stone-700"
-                    >
-                      與學生關係 / 想給老師的備註（選填）
-                    </label>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {PARENT_RELATION_PRESETS.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() =>
-                            setParentRelationByMeeting((prev) => ({
-                              ...prev,
-                              [meeting.id]: preset,
-                            }))
-                          }
-                          className={`px-2 py-0.5 text-[11px] rounded-md border transition-colors ${
-                            relationVal === preset
-                              ? 'bg-emerald-700 text-white border-emerald-700'
-                              : 'bg-white text-stone-600 border-stone-300 hover:border-emerald-700/50'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
+                    {showNoteInput && (
+                      <input
+                        id={`parent-relation-${meeting.id}`}
+                        type="text"
+                        maxLength={120}
+                        value={relationVal}
+                        onChange={(e) =>
+                          setParentRelationByMeeting((prev) => ({
+                            ...prev,
+                            [meeting.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="給老師的備註（選填）"
+                        className="w-full h-10 px-3.5 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                      />
+                    )}
                   </div>
-                  <input
-                    id={`parent-relation-${meeting.id}`}
-                    type="text"
-                    maxLength={120}
-                    value={relationVal}
-                    onChange={(e) =>
-                      setParentRelationByMeeting((prev) => ({
-                        ...prev,
-                        [meeting.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="選填，例如：媽媽、希望了解暑期學習資源"
-                    className="w-full h-10 px-3.5 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                  />
-                </div>
 
                 <SignaturePad
                   key={`${meeting.id}-${parentPadResetNonce[meeting.id] || 0}`}
@@ -2846,7 +3251,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       type="button"
                       disabled={
                         submittingParentMeetingId === meeting.id ||
-                        !studentVal.trim() ||
+                        (isManualStudentMode
+                          ? !studentVal.trim()
+                          : selectedGrade === null ||
+                            selectedClass === null ||
+                            (selectedSeat === null &&
+                              !extraStudentName.trim())) ||
                         !parentVal.trim() ||
                         !isSigReady
                       }
@@ -2862,8 +3272,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
-            )
+                </div>
+              );
+            })()
           ) : (
             <div
               className={`flex items-center gap-2 text-xs px-3.5 py-2.5 rounded-xl border ${
