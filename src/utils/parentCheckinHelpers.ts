@@ -18,7 +18,7 @@ export function detectClassFromMeetingText(
 ): {grade: number; classNum: number} | null {
   const combined = `${title} ${location} ${fallbackSiteTitle || ''}`;
   const threeDigit = combined.match(
-    /(?:^|[^\d])([1-6])(0[1-9]|1[0-2])\s*(?=班|[)）])/,
+    /(?:^|[^\d])([1-6])(0[1-9]|1[0-2])(?=$|[^\d])/,
   );
   if (threeDigit) {
     return {

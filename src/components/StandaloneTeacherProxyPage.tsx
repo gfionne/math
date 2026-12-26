@@ -811,13 +811,9 @@ export const StandaloneTeacherProxyPage: React.FC<
 
                       <button
                         type="button"
-                        disabled={
-                          isSubmitting ||
-                          !proxyName.trim() ||
-                          !isValidSignatureDataUrl(sigDataUrl)
-                        }
+                        disabled={isSubmitting}
                         onClick={handleProxySubmit}
-                        className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-45 rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                        className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-55 rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                       >
                         <ClipboardCheck className="w-4 h-4" />
                         <span>

@@ -1716,14 +1716,15 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   };
 
   const handleParentCheckinSubmit = async (meeting: MeetingSession) => {
-    const studentVal = (parentStudentByMeeting[meeting.id] || '').trim();
     const parentVal = (parentNameByMeeting[meeting.id] || '').trim();
-    const relationVal = (parentRelationByMeeting[meeting.id] || '').trim();
+    const rawRelationVal = (parentRelationByMeeting[meeting.id] || '').trim();
+    const relationVal = rawRelationVal === parentVal ? '' : rawRelationVal;
     const sigUrl = parentSigByMeeting[meeting.id] || '';
     const isManualStudentMode = Boolean(
       parentManualStudentModeByMeeting[meeting.id],
     );
 
+    let studentVal = (parentStudentByMeeting[meeting.id] || '').trim();
     if (!isManualStudentMode) {
       const detectedClass = detectClassFromMeetingText(
         meeting.title,
@@ -1742,21 +1743,41 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       const extraName = (parentExtraStudentByMeeting[meeting.id] || '').trim();
 
       if (effectiveGrade === null || effectiveClass === null) {
-        setDbError('請點選學生的年級與班級。');
+        setDbError('請先點選學生的年級與班級。');
+        document
+          .getElementById(`parent-step1-${meeting.id}`)
+          ?.scrollIntoView({behavior: 'smooth', block: 'center'});
         return;
       }
       if (effectiveSeat === null && !extraName) {
         setDbError('請點選學生座號（或補充學生姓名）。');
+        document
+          .getElementById(`parent-step1-${meeting.id}`)
+          ?.scrollIntoView({behavior: 'smooth', block: 'center'});
         return;
+      }
+      if (!studentVal) {
+        studentVal = formatParentStudentClassSeat({
+          grade: effectiveGrade,
+          classNum: effectiveClass,
+          seatNum: effectiveSeat,
+          extraName,
+        });
       }
     }
 
     if (!studentVal) {
       setDbError('請點選或輸入學生班級座號。');
+      document
+        .getElementById(`parent-step1-${meeting.id}`)
+        ?.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
     if (!parentVal) {
       setDbError('請點選或輸入出席家長稱謂（如：爸爸、媽媽）。');
+      document
+        .getElementById(`parent-step2-${meeting.id}`)
+        ?.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
     if (!isValidSignatureDataUrl(sigUrl)) {
@@ -2865,7 +2886,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
               return (
                 <div className="bg-[#FBF9F5] border border-emerald-700/25 rounded-xl p-3.5 sm:p-5 space-y-4">
                   {/* Step 1: 1-tap Grade / Class / Seat Selector */}
-                  <div className="space-y-2.5">
+                  <div id={`parent-step1-${meeting.id}`} className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-stone-800">
                         1. 學生班級與座號 *
@@ -2985,13 +3006,18 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
 
                         {/* Seat Number Grid */}
                         <div className="space-y-1.5">
+                          {(selectedGrade === null ||
+                            selectedClass === null) && (
+                            <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+                              {selectedGrade === null && selectedClass === null
+                                ? '請先點選上方「年級」與「班級」，再選座號'
+                                : selectedGrade === null
+                                  ? '請補點上方「年級」'
+                                  : '請補點上方「班別」'}
+                            </div>
+                          )}
                           <div className="flex items-center justify-between text-[11px] text-stone-500">
-                            <span>
-                              點選座號
-                              {selectedGrade !== null && selectedClass === null
-                                ? '（請同步選擇班別）'
-                                : ''}
-                            </span>
+                            <span>點選座號</span>
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
@@ -3076,7 +3102,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   </div>
 
                   {/* Step 2: 1-tap Parent Role + Optional Custom Name */}
-                  <div className="space-y-2">
+                  <div id={`parent-step2-${meeting.id}`} className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor={`parent-name-${meeting.id}`}
@@ -3110,10 +3136,12 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                 ...prev,
                                 [meeting.id]: preset,
                               }));
-                              setParentRelationByMeeting((prev) => ({
-                                ...prev,
-                                [meeting.id]: preset,
-                              }));
+                              if (relationVal.trim() === preset) {
+                                setParentRelationByMeeting((prev) => ({
+                                  ...prev,
+                                  [meeting.id]: '',
+                                }));
+                              }
                             }}
                             className={`min-h-[38px] px-1 text-xs font-semibold rounded-lg border transition-colors ${
                               active
@@ -3172,57 +3200,104 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                   }
                 />
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                  <span className="text-xs text-stone-600">
-                    {isSigReady ? (
-                      <span className="text-emerald-800 font-semibold">
-                        ✓ 已完成手寫簽名，點擊右側按鈕即可送出。
-                      </span>
-                    ) : (
-                      <span>{windowState.detailText}（免登入 Google 帳號）</span>
-                    )}
-                  </span>
+                {(() => {
+                  const missingSteps: string[] = [];
+                  if (isManualStudentMode) {
+                    if (!studentVal.trim()) {
+                      missingSteps.push('學生班級與座號');
+                    }
+                  } else {
+                    if (selectedGrade === null) {
+                      missingSteps.push('年級');
+                    }
+                    if (selectedClass === null) {
+                      missingSteps.push('班別');
+                    }
+                    if (selectedSeat === null && !extraStudentName.trim()) {
+                      missingSteps.push('座號');
+                    }
+                  }
+                  if (!parentVal.trim()) {
+                    missingSteps.push('家長稱謂');
+                  }
+                  if (!isSigReady) {
+                    missingSteps.push('手寫簽名');
+                  }
+                  const isReadyToSubmit = missingSteps.length === 0;
+                  const isStudentMissing = isManualStudentMode
+                    ? !studentVal.trim()
+                    : selectedGrade === null ||
+                      selectedClass === null ||
+                      (selectedSeat === null && !extraStudentName.trim());
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {hasDeviceReceipt && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowAnotherParentForm((prev) => ({
-                            ...prev,
-                            [meeting.id]: false,
-                          }))
-                        }
-                        className="px-3 py-2 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50"
-                      >
-                        取消
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={
-                        submittingParentMeetingId === meeting.id ||
-                        (isManualStudentMode
-                          ? !studentVal.trim()
-                          : selectedGrade === null ||
-                            selectedClass === null ||
-                            (selectedSeat === null &&
-                              !extraStudentName.trim())) ||
-                        !parentVal.trim() ||
-                        !isSigReady
-                      }
-                      onClick={() => handleParentCheckinSubmit(meeting)}
-                      className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                    >
-                      <ClipboardCheck className="w-4 h-4" />
-                      <span>
-                        {submittingParentMeetingId === meeting.id
-                          ? '簽到送出中...'
-                          : '確認簽名並送出家長簽到'}
+                  return (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                      <span className="text-xs text-stone-600">
+                        {isReadyToSubmit ? (
+                          <span className="text-emerald-800 font-semibold">
+                            ✓ 資料與簽名已完成，點擊右側按鈕即可送出。
+                          </span>
+                        ) : (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-amber-800 font-medium">
+                            <span>尚缺：{missingSteps.join('、')}</span>
+                            {isStudentMissing && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  document
+                                    .getElementById(
+                                      `parent-step1-${meeting.id}`,
+                                    )
+                                    ?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'center',
+                                    })
+                                }
+                                className="underline font-semibold text-emerald-800 hover:text-emerald-950"
+                              >
+                                前往補選
+                              </button>
+                            )}
+                          </span>
+                        )}
                       </span>
-                    </button>
-                  </div>
-                </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {hasDeviceReceipt && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowAnotherParentForm((prev) => ({
+                                ...prev,
+                                [meeting.id]: false,
+                              }))
+                            }
+                            className="px-3 py-2 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50"
+                          >
+                            取消
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={submittingParentMeetingId === meeting.id}
+                          onClick={() => handleParentCheckinSubmit(meeting)}
+                          className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white rounded-xl inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap disabled:opacity-55 ${
+                            isReadyToSubmit
+                              ? 'bg-emerald-700 hover:bg-emerald-800 shadow-xs'
+                              : 'bg-emerald-700/75 hover:bg-emerald-800'
+                          }`}
+                        >
+                          <ClipboardCheck className="w-4 h-4" />
+                          <span>
+                            {submittingParentMeetingId === meeting.id
+                              ? '簽到送出中...'
+                              : '確認簽名並送出家長簽到'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 </div>
               );
             })()
