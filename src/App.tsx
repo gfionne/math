@@ -221,8 +221,10 @@ import {
   subscribeMeetingRosters,
   subscribeMeetings,
   subscribeMyCheckins,
+  subscribeParentMeetings,
   syncMeetingAnnouncementFromSession,
 } from './services/meetingCheckinDb';
+import {navigateToStandaloneParentCheckin} from './utils/parentCheckinHelpers';
 import {
   appendClassBoardItemToSheet,
   CLASS_BOARD_HEADERS,
@@ -707,6 +709,9 @@ function MainKnowledgeBaseApp() {
   const [liveTeacherSessions, setLiveTeacherSessions] = useState<
     MeetingSession[]
   >([]);
+  const [liveParentSessions, setLiveParentSessions] = useState<
+    MeetingSession[]
+  >([]);
   const [publicMeetingAnnouncements, setPublicMeetingAnnouncements] = useState<
     MeetingAnnouncement[]
   >([]);
@@ -888,6 +893,7 @@ function MainKnowledgeBaseApp() {
     nextUrl.searchParams.delete('tab');
     nextUrl.searchParams.delete('meeting');
     nextUrl.searchParams.delete('checkin');
+    nextUrl.searchParams.delete('preview');
     nextUrl.searchParams.delete('sheet');
     const cleanSlug = slug ? slug.trim().toLowerCase() : null;
     if (cleanSlug) {
@@ -1398,6 +1404,42 @@ function MainKnowledgeBaseApp() {
     activeTeacherSite,
     activeMeetingScope,
   ]);
+
+  // Subscribe to public School Day parent sessions so visitors/admins can jump to the standalone check-in page when open
+  useEffect(() => {
+    if (
+      (isPersonalSite && !isMeetingsEnabled) ||
+      (isPersonalSite && !activeTeacherSite)
+    ) {
+      setLiveParentSessions([]);
+      return;
+    }
+
+    const unsubParents = subscribeParentMeetings(
+      (sessions) => {
+        setLiveParentSessions(sessions);
+      },
+      () => {
+        setLiveParentSessions([]);
+      },
+      activeMeetingScope,
+    );
+
+    return () => unsubParents();
+  }, [
+    isPersonalSite,
+    isMeetingsEnabled,
+    activeTeacherSite,
+    activeMeetingScope,
+  ]);
+
+  const openParentSessions = useMemo(
+    () =>
+      liveParentSessions.filter(
+        (m) => getMeetingCheckinWindowState(m, checkinClockMs).status === 'open',
+      ),
+    [liveParentSessions, checkinClockMs],
+  );
 
   // One-time backfill for existing open teacher meetings created prior to meetingAnnouncements
   useEffect(() => {
@@ -7423,6 +7465,22 @@ function MainKnowledgeBaseApp() {
                     </span>
                   </button>
                 )}
+                {openParentSessions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigateToStandaloneParentCheckin({
+                        meetingId: openParentSessions[0]?.id,
+                        siteSlug: activeSiteSlug,
+                        fromAppPreview: true,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 text-[var(--site-primary-text)] hover:underline font-medium"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>學校日家長簽到</span>
+                  </button>
+                )}
                 {canShowTeacherMeetingEntry &&
                   (canManageCurrentSite ? (
                     <button
@@ -8758,7 +8816,8 @@ function MainKnowledgeBaseApp() {
 const TenantStandaloneParentCheckinRoute: React.FC<{
   siteSlug: string;
   initialMeetingId?: string;
-}> = ({siteSlug, initialMeetingId}) => {
+  onBackToApp?: () => void;
+}> = ({siteSlug, initialMeetingId, onBackToApp}) => {
   const [site, setSite] = useState<TeacherSiteConfig | null>(null);
 
   useEffect(() => {
@@ -8781,33 +8840,80 @@ const TenantStandaloneParentCheckinRoute: React.FC<{
       initialMeetingId={initialMeetingId}
       meetingScope={scope}
       siteTitle={site?.siteTitle}
+      onBackToApp={onBackToApp}
     />
   );
 };
 
-export default function App() {
-  const initialRoute = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    const checkinParam = params.get('checkin');
-    const meetingParam = params.get('meeting') || undefined;
-    const siteParam = params.get('site')?.trim().toLowerCase() || undefined;
+function readAppRouteState() {
+  if (typeof window === 'undefined') {
     return {
-      isStandaloneParent: checkinParam === 'parent',
-      meetingId: meetingParam,
-      siteSlug: siteParam,
+      isStandaloneParent: false,
+      meetingId: undefined as string | undefined,
+      siteSlug: undefined as string | undefined,
+      isPreviewFromApp: false,
+    };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const checkinParam = params.get('checkin');
+  const meetingParam = params.get('meeting') || undefined;
+  const siteParam = params.get('site')?.trim().toLowerCase() || undefined;
+  const previewParam = params.get('preview') === '1';
+  return {
+    isStandaloneParent: checkinParam === 'parent',
+    meetingId: meetingParam,
+    siteSlug: siteParam,
+    isPreviewFromApp: previewParam,
+  };
+}
+
+export default function App() {
+  const [routeState, setRouteState] = useState(() => readAppRouteState());
+
+  useEffect(() => {
+    const syncRoute = () => setRouteState(readAppRouteState());
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('pesmath:routechange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('pesmath:routechange', syncRoute);
     };
   }, []);
 
-  if (initialRoute.isStandaloneParent) {
+  const handleBackFromStandalone = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete('checkin');
+    nextUrl.searchParams.delete('meeting');
+    nextUrl.searchParams.delete('preview');
+    window.history.pushState({}, '', nextUrl.toString());
+    window.dispatchEvent(new Event('pesmath:routechange'));
+  }, []);
+
+  if (routeState.isStandaloneParent) {
     return (
-      <Suspense fallback={null}>
-        {initialRoute.siteSlug ? (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#FBF9F5] flex items-center justify-center p-6 text-sm text-stone-500">
+            正在載入家長簽到專頁...
+          </div>
+        }
+      >
+        {routeState.siteSlug ? (
           <TenantStandaloneParentCheckinRoute
-            siteSlug={initialRoute.siteSlug}
-            initialMeetingId={initialRoute.meetingId}
+            siteSlug={routeState.siteSlug}
+            initialMeetingId={routeState.meetingId}
+            onBackToApp={
+              routeState.isPreviewFromApp ? handleBackFromStandalone : undefined
+            }
           />
         ) : (
-          <StandaloneParentCheckinPage initialMeetingId={initialRoute.meetingId} />
+          <StandaloneParentCheckinPage
+            initialMeetingId={routeState.meetingId}
+            onBackToApp={
+              routeState.isPreviewFromApp ? handleBackFromStandalone : undefined
+            }
+          />
         )}
       </Suspense>
     );

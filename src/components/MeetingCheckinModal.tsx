@@ -110,6 +110,16 @@ import {
   triggerSafeBlobDownload,
 } from '../utils/meetingPdfExport';
 import {
+  detectClassFromMeetingText,
+  formatParentStudentClassSeat,
+  navigateToStandaloneParentCheckin,
+  PARENT_CLASSES,
+  PARENT_GRADES,
+  PARENT_RELATION_PRESETS,
+  PARENT_SEATS_DEFAULT,
+  PARENT_SEATS_EXTENDED,
+} from '../utils/parentCheckinHelpers';
+import {
   JournalPost,
   SignatureStorageConfig,
   SignatureStorageTarget,
@@ -120,72 +130,6 @@ import {ACADEMIC_YEAR_OPTIONS} from '../data/seedPosts';
 const TEACHER_NOTE_STORAGE_KEY = 'pesmath_teacher_checkin_note_v1';
 const TEACHER_IDENTITY_STORAGE_PREFIX = 'pesmath_teacher_identity_v2_';
 const PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
-const PARENT_RELATION_PRESETS = ['爸爸', '媽媽', '阿公', '阿嬤', '監護人'] as const;
-const PARENT_GRADES = [1, 2, 3, 4, 5, 6] as const;
-const PARENT_CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-const PARENT_SEATS_DEFAULT = Array.from({length: 30}, (_, i) => i + 1);
-const PARENT_SEATS_EXTENDED = Array.from({length: 36}, (_, i) => i + 1);
-
-function detectClassFromMeetingText(
-  title: string,
-  location: string,
-  fallbackSiteTitle?: string,
-): {grade: number; classNum: number} | null {
-  const combined = `${title} ${location} ${fallbackSiteTitle || ''}`;
-  const threeDigit = combined.match(/(?:^|[^\d])([1-6])(0[1-9]|1[0-2])\s*(?=班|[)）])/);
-  if (threeDigit) {
-    return {
-      grade: Number(threeDigit[1]),
-      classNum: Number(threeDigit[2]),
-    };
-  }
-  const zhMap: Record<string, number> = {
-    一: 1,
-    二: 2,
-    三: 3,
-    四: 4,
-    五: 5,
-    六: 6,
-    七: 7,
-    八: 8,
-    九: 9,
-    十: 10,
-  };
-  const zhMatch = combined.match(
-    /([1-6一二三四五六])年\s*([1-9]|10|[一二三四五六七八九十])班/,
-  );
-  if (zhMatch) {
-    const g = zhMap[zhMatch[1]] ?? Number(zhMatch[1]);
-    const c = zhMap[zhMatch[2]] ?? Number(zhMatch[2]);
-    if (g >= 1 && g <= 6 && c >= 1 && c <= 10) {
-      return {grade: g, classNum: c};
-    }
-  }
-  return null;
-}
-
-function formatParentStudentClassSeat(params: {
-  grade: number | null;
-  classNum: number | null;
-  seatNum: number | null;
-  extraName?: string;
-}): string {
-  const {grade, classNum, seatNum, extraName} = params;
-  const parts: string[] = [];
-  if (grade !== null && classNum !== null) {
-    parts.push(`${grade}${String(classNum).padStart(2, '0')} 班`);
-  } else if (grade !== null) {
-    parts.push(`${grade} 年級`);
-  }
-  if (seatNum !== null) {
-    parts.push(`${seatNum} 號`);
-  }
-  const cleanExtra = (extraName || '').trim();
-  if (cleanExtra) {
-    parts.push(cleanExtra);
-  }
-  return parts.join(' ');
-}
 const LEAVE_NOTE_PRESETS = [
   '研習 / 公派出席',
   '校外帶隊 / 比賽',
@@ -4853,11 +4797,45 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         <QrCode className="w-3.5 h-3.5" />
                                         <span>QR / 網址</span>
                                       </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onClose();
+                                          navigateToStandaloneParentCheckin({
+                                            meetingId: meeting.id,
+                                            siteSlug: activeSiteSlug,
+                                            fromAppPreview: true,
+                                          });
+                                        }}
+                                        className="px-2.5 py-1.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5"
+                                      >
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                        <span>獨立簽到頁</span>
+                                      </button>
                                     </div>
 
                                     {renderAdminScheduleAndDeleteControls(
                                       meeting,
                                       <>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            closeMenu();
+                                            onClose();
+                                            navigateToStandaloneParentCheckin({
+                                              meetingId: meeting.id,
+                                              siteSlug: activeSiteSlug,
+                                              fromAppPreview: true,
+                                            });
+                                          }}
+                                          className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-emerald-900 hover:bg-emerald-50 flex items-center gap-2.5 transition-colors"
+                                        >
+                                          <ExternalLink className="w-4 h-4 text-emerald-700 shrink-0" />
+                                          <span>開啟獨立家長簽到頁</span>
+                                        </button>
+
                                         <button
                                           type="button"
                                           role="menuitem"
@@ -5023,6 +5001,21 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                             : '複製家長簽到網址'}
                                         </span>
                                       </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onClose();
+                                          navigateToStandaloneParentCheckin({
+                                            meetingId: meeting.id,
+                                            siteSlug: activeSiteSlug,
+                                            fromAppPreview: true,
+                                          });
+                                        }}
+                                        className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
+                                      >
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                        <span>開啟獨立家長簽到頁</span>
+                                      </button>
                                       <a
                                         href={buildDirectCheckinUrl(
                                           'parent',
@@ -5031,10 +5024,10 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         )}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-3 py-1.5 text-xs font-semibold text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
+                                        className="px-3 py-1.5 text-xs font-medium text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/70 inline-flex items-center gap-1.5"
                                       >
                                         <ExternalLink className="w-3.5 h-3.5" />
-                                        <span>開啟獨立家長簽到頁</span>
+                                        <span>另開新分頁</span>
                                       </a>
                                       {qrDataUrlByMeeting[
                                         `${activeSiteSlug || 'root'}:parent:${meeting.id}`
