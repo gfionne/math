@@ -416,6 +416,15 @@
           "format": "date-time",
           "description": "Optional server-enforced cutoff timestamp after which signing closes."
         },
+        "studentRoster": {
+          "type": "array",
+          "description": "Optional bounded list of class student entries (e.g. '01 王小明' or '王小明') loaded by teachers for 1-tap School Day parent check-in (max 60 entries).",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
         "createdByName": {
           "type": "string",
           "description": "Non-PII organizer display label.",

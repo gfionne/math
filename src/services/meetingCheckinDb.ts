@@ -24,6 +24,7 @@ import {
   isFirestoreQuotaError,
   OperationType,
 } from './firestoreSync';
+import {normalizeStudentRosterList} from '../utils/parentCheckinHelpers';
 
 const MEETINGS_COLLECTION = 'meetings';
 const MEETING_ANNOUNCEMENTS_COLLECTION = 'meetingAnnouncements';
@@ -278,6 +279,7 @@ export interface MeetingSession {
   announceBeforeDays: number;
   checkinStartAtMs: number | null;
   checkinEndAtMs: number | null;
+  studentRoster?: string[];
   createdByName: string;
   createdByUid: string;
   createdAtMs: number;
@@ -475,6 +477,7 @@ export interface CreateMeetingSessionInput {
   checkinStartAtMs?: number | null;
   checkinEndAtMs?: number | null;
   presetTeachers?: string[];
+  studentRoster?: string[];
 }
 
 export type MeetingWindowStatus = 'open' | 'not-started' | 'ended' | 'closed';
@@ -916,6 +919,11 @@ function mapDocToMeetingSession(
   d: Record<string, unknown>,
 ): MeetingSession {
   const rawAudience = d.audience === 'parent' ? 'parent' : 'teacher';
+  const rawStudentRoster = Array.isArray(d.studentRoster)
+    ? normalizeStudentRosterList(
+        d.studentRoster.filter((item): item is string => typeof item === 'string'),
+      )
+    : [];
   return {
     id,
     title: String(d.title ?? ''),
@@ -931,6 +939,7 @@ function mapDocToMeetingSession(
     announceBeforeDays: normalizeAnnounceBeforeDays(d.announceBeforeDays),
     checkinStartAtMs: toOptionalTimestampMs(d.checkinStartAt),
     checkinEndAtMs: toOptionalTimestampMs(d.checkinEndAt),
+    studentRoster: rawStudentRoster.length > 0 ? rawStudentRoster : undefined,
     createdByName: String(d.createdByName ?? '領域召集教師'),
     createdByUid: String(d.createdByUid ?? ''),
     createdAtMs: toTimestampMs(d.createdAt),
@@ -1686,7 +1695,12 @@ export async function createMeetingSession(
     scope?.siteSlug,
   );
   const docPath = `${targetCollection}/${id}`;
-  const payload = {
+  const cleanStudentRoster =
+    safeAudience === 'parent' && Array.isArray(input.studentRoster)
+      ? normalizeStudentRosterList(input.studentRoster)
+      : [];
+
+  const payload: Record<string, unknown> = {
     title: safeTitle,
     meetingDate: safeDate,
     academicYear: safeYear,
@@ -1711,6 +1725,9 @@ export async function createMeetingSession(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (cleanStudentRoster.length > 0) {
+    payload.studentRoster = cleanStudentRoster;
+  }
 
   try {
     await setDoc(doc(db, targetCollection, id), payload);
@@ -1855,6 +1872,9 @@ export async function updateMeetingSession(
       sanitized.checkinEndAt =
         endMs !== null ? Timestamp.fromMillis(endMs) : null;
     }
+  }
+  if (updates.studentRoster !== undefined) {
+    sanitized.studentRoster = normalizeStudentRosterList(updates.studentRoster);
   }
 
   const targetCollection = await resolveMeetingCollectionForAdmin(

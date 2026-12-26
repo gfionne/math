@@ -7,6 +7,7 @@ import {
   Clock,
   MapPin,
   Plus,
+  Search,
   UserCheck,
 } from 'lucide-react';
 import {
@@ -20,11 +21,13 @@ import {
 import {
   detectClassFromMeetingText,
   formatParentStudentClassSeat,
+  formatStudentRosterCheckinValue,
   PARENT_CLASSES,
   PARENT_GRADES,
   PARENT_RELATION_PRESETS,
   PARENT_SEATS_DEFAULT,
   PARENT_SEATS_EXTENDED,
+  parseStudentRosterEntry,
 } from '../utils/parentCheckinHelpers';
 import {SignaturePad} from './SignaturePad';
 
@@ -117,6 +120,11 @@ export const StandaloneParentCheckinPage: React.FC<
   >({});
   const [manualStudentModeByMeeting, setManualStudentModeByMeeting] = useState<
     Record<string, boolean>
+  >({});
+  const [selectedRosterStudentByMeeting, setSelectedRosterStudentByMeeting] =
+    useState<Record<string, string>>({});
+  const [rosterSearchByMeeting, setRosterSearchByMeeting] = useState<
+    Record<string, string>
   >({});
   const [showExtendedSeatsByMeeting, setShowExtendedSeatsByMeeting] = useState<
     Record<string, boolean>
@@ -238,9 +246,18 @@ export const StandaloneParentCheckinPage: React.FC<
     const relationVal = rawRelationVal === parentVal ? '' : rawRelationVal;
     const sigVal = sigByMeeting[meeting.id] || null;
     const isManualMode = Boolean(manualStudentModeByMeeting[meeting.id]);
+    const hasStudentRoster = Boolean(
+      meeting.studentRoster && meeting.studentRoster.length > 0,
+    );
 
     let studentVal = (studentByMeeting[meeting.id] || '').trim();
-    if (!isManualMode) {
+    if (hasStudentRoster && !isManualMode) {
+      if (!studentVal) {
+        setDbError('請先於上方「1. 點選學生姓名」選擇您的孩子。');
+        step1Ref.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
+        return;
+      }
+    } else if (!isManualMode) {
       const detectedClass = detectClassFromMeetingText(
         meeting.title,
         meeting.location,
@@ -278,7 +295,7 @@ export const StandaloneParentCheckinPage: React.FC<
     }
 
     if (!studentVal) {
-      setDbError('請點選或輸入學生班級座號。');
+      setDbError('請點選或輸入學生資料。');
       step1Ref.current?.scrollIntoView({behavior: 'smooth', block: 'center'});
       return;
     }
@@ -336,6 +353,8 @@ export const StandaloneParentCheckinPage: React.FC<
       setSeatByMeeting((prev) => ({...prev, [meeting.id]: null}));
       setExtraStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setManualStudentModeByMeeting((prev) => ({...prev, [meeting.id]: false}));
+      setSelectedRosterStudentByMeeting((prev) => ({...prev, [meeting.id]: ''}));
+      setRosterSearchByMeeting((prev) => ({...prev, [meeting.id]: ''}));
       setShowExtraStudentByMeeting((prev) => ({...prev, [meeting.id]: false}));
       setShowNoteInputByMeeting((prev) => ({...prev, [meeting.id]: false}));
       setForceClassEditByMeeting((prev) => ({...prev, [meeting.id]: false}));
@@ -477,6 +496,20 @@ export const StandaloneParentCheckinPage: React.FC<
               const isManualStudentMode = Boolean(
                 manualStudentModeByMeeting[meeting.id],
               );
+              const studentRoster = meeting.studentRoster || [];
+              const hasStudentRoster = studentRoster.length > 0;
+              const useRosterPicker = hasStudentRoster && !isManualStudentMode;
+              const selectedRosterStudent =
+                selectedRosterStudentByMeeting[meeting.id] || '';
+              const rosterSearch = (
+                rosterSearchByMeeting[meeting.id] || ''
+              ).trim();
+              const filteredRosterStudents = rosterSearch
+                ? studentRoster.filter((entry) =>
+                    entry.toLowerCase().includes(rosterSearch.toLowerCase()),
+                  )
+                : studentRoster;
+
               const showExtendedSeats = Boolean(
                 showExtendedSeatsByMeeting[meeting.id],
               );
@@ -665,11 +698,13 @@ export const StandaloneParentCheckinPage: React.FC<
                     {isCurrentlySignable ? (
                       wantsForm && (
                         <div className="space-y-4 pt-1">
-                          {/* Step 1: 1-tap Grade / Class / Seat Selector */}
+                          {/* Step 1: 1-tap Student Roster Picker OR Grade / Class / Seat Selector */}
                           <div ref={step1Ref} className="space-y-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-stone-800">
-                                1. 學生班級與座號 *
+                                {useRosterPicker
+                                  ? '1. 點選學生姓名 *'
+                                  : '1. 學生班級與座號 *'}
                                 {studentVal && (
                                   <span className="ml-2 font-mono-tabular font-bold text-emerald-800">
                                     {studentVal}
@@ -678,16 +713,30 @@ export const StandaloneParentCheckinPage: React.FC<
                               </span>
                               <button
                                 type="button"
-                                onClick={() =>
+                                onClick={() => {
+                                  const nextManual = !isManualStudentMode;
                                   setManualStudentModeByMeeting((prev) => ({
                                     ...prev,
-                                    [meeting.id]: !isManualStudentMode,
-                                  }))
-                                }
+                                    [meeting.id]: nextManual,
+                                  }));
+                                  if (!nextManual && hasStudentRoster) {
+                                    setStudentByMeeting((prev) => ({
+                                      ...prev,
+                                      [meeting.id]: selectedRosterStudent
+                                        ? formatStudentRosterCheckinValue(
+                                            selectedRosterStudent,
+                                            detectedClass,
+                                          )
+                                        : '',
+                                    }));
+                                  }
+                                }}
                                 className="text-[11px] font-medium text-emerald-800 hover:underline"
                               >
                                 {isManualStudentMode
-                                  ? '改用快速點選'
+                                  ? hasStudentRoster
+                                    ? '改用學生名單點選'
+                                    : '改用快速點選'
                                   : '改用手動輸入'}
                               </button>
                             </div>
@@ -707,6 +756,99 @@ export const StandaloneParentCheckinPage: React.FC<
                                 placeholder="例如：403 班 12 號 王小明"
                                 className="w-full h-11 px-3.5 text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
                               />
+                            ) : useRosterPicker ? (
+                              <div className="space-y-2.5">
+                                {detectedClass && (
+                                  <div className="px-3 py-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900 flex items-center justify-between gap-2">
+                                    <span>
+                                      班級：
+                                      <strong className="font-mono-tabular">
+                                        {detectedClass.grade}
+                                        {String(
+                                          detectedClass.classNum,
+                                        ).padStart(2, '0')}{' '}
+                                        班
+                                      </strong>
+                                      （免記座號，直接點選小孩姓名）
+                                    </span>
+                                  </div>
+                                )}
+
+                                {studentRoster.length > 10 && (
+                                  <div className="relative">
+                                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                      type="text"
+                                      value={rosterSearchByMeeting[meeting.id] || ''}
+                                      onChange={(e) =>
+                                        setRosterSearchByMeeting((prev) => ({
+                                          ...prev,
+                                          [meeting.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="搜尋座號或學生姓名..."
+                                      className="w-full h-10 pl-9 pr-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                                    />
+                                  </div>
+                                )}
+
+                                {filteredRosterStudents.length === 0 ? (
+                                  <div className="p-3 text-xs text-stone-500 bg-stone-50 border border-stone-200 rounded-xl text-center">
+                                    找不到符合「{rosterSearch}」的學生，可清除搜尋或點右上角「改用手動輸入」。
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    {filteredRosterStudents.map((entry) => {
+                                      const parsed =
+                                        parseStudentRosterEntry(entry);
+                                      const active =
+                                        selectedRosterStudent === entry;
+                                      return (
+                                        <button
+                                          key={entry}
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedRosterStudentByMeeting(
+                                              (prev) => ({
+                                                ...prev,
+                                                [meeting.id]: entry,
+                                              }),
+                                            );
+                                            setStudentByMeeting((prev) => ({
+                                              ...prev,
+                                              [meeting.id]:
+                                                formatStudentRosterCheckinValue(
+                                                  entry,
+                                                  detectedClass,
+                                                ),
+                                            }));
+                                          }}
+                                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 ${
+                                            active
+                                              ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
+                                              : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                          }`}
+                                        >
+                                          {parsed.seatLabel && (
+                                            <span
+                                              className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                                active
+                                                  ? 'bg-white/20 text-white'
+                                                  : 'bg-stone-100 text-stone-600'
+                                              }`}
+                                            >
+                                              {parsed.seatLabel}
+                                            </span>
+                                          )}
+                                          <span className="text-xs sm:text-sm font-semibold truncate">
+                                            {parsed.name}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
                             ) : (
                               <div className="space-y-2.5">
                                 {!showClassPicker &&
@@ -994,7 +1136,11 @@ export const StandaloneParentCheckinPage: React.FC<
 
                           {(() => {
                             const missingSteps: string[] = [];
-                            if (isManualStudentMode) {
+                            if (useRosterPicker) {
+                              if (!studentVal.trim()) {
+                                missingSteps.push('學生姓名');
+                              }
+                            } else if (isManualStudentMode) {
                               if (!studentVal.trim()) {
                                 missingSteps.push('學生班級與座號');
                               }
@@ -1019,12 +1165,13 @@ export const StandaloneParentCheckinPage: React.FC<
                               missingSteps.push('手寫簽名');
                             }
                             const isReadyToSubmit = missingSteps.length === 0;
-                            const isStudentMissing = isManualStudentMode
-                              ? !studentVal.trim()
-                              : selectedGrade === null ||
-                                selectedClass === null ||
-                                (selectedSeat === null &&
-                                  !extraStudentName.trim());
+                            const isStudentMissing =
+                              useRosterPicker || isManualStudentMode
+                                ? !studentVal.trim()
+                                : selectedGrade === null ||
+                                  selectedClass === null ||
+                                  (selectedSeat === null &&
+                                    !extraStudentName.trim());
 
                             return (
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">

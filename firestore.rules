@@ -596,6 +596,16 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidStudentRosterList(students) {
+      return students is list &&
+        students.size() <= 60 &&
+        (students.size() == 0 || (
+          students[0] is string &&
+          students[0].size() >= 1 &&
+          students[0].size() <= 60
+        ));
+    }
+
     function isValidMeetingSession(data) {
       return data.keys().hasAll([
         'title',
@@ -625,6 +635,7 @@ service cloud.firestore {
         'announceBeforeDays',
         'checkinStartAt',
         'checkinEndAt',
+        'studentRoster',
         'createdByName',
         'createdByUid',
         'createdAt',
@@ -649,6 +660,7 @@ service cloud.firestore {
         !('checkinEndAt' in data) || data.checkinEndAt == null ||
         data.checkinEndAt > data.checkinStartAt
       ) &&
+      (!('studentRoster' in data) || isValidStudentRosterList(data.studentRoster)) &&
       data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
       data.createdByUid is string && isValidId(data.createdByUid) &&
       data.createdAt is timestamp &&
@@ -1055,6 +1067,7 @@ service cloud.firestore {
           'announceBeforeDays',
           'checkinStartAt',
           'checkinEndAt',
+          'studentRoster',
           'updatedAt'
         ]);
 
@@ -1191,6 +1204,7 @@ service cloud.firestore {
           'announceBeforeDays',
           'checkinStartAt',
           'checkinEndAt',
+          'studentRoster',
           'updatedAt'
         ]);
 
@@ -1767,6 +1781,7 @@ service cloud.firestore {
             'announceBeforeDays',
             'checkinStartAt',
             'checkinEndAt',
+            'studentRoster',
             'updatedAt'
           ]);
 
