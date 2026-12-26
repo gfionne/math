@@ -669,6 +669,49 @@
         "updatedAt"
       ]
     },
+    "ParentCheckinFlag": {
+      "title": "ParentCheckinFlag",
+      "description": "Zero-PII status flag synced alongside ParentCheckin so parents can see which student/seat has already checked in without exposing student names, parent names, or signatures.",
+      "type": "object",
+      "properties": {
+        "meetingId": {
+          "type": "string",
+          "description": "Parent MeetingSession ID.",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentHash": {
+          "type": "string",
+          "description": "Irreversible SHA-256 hex digest of '{meetingId}::{normalizedStudentText}'.",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "seatHash": {
+          "type": "string",
+          "description": "Optional irreversible SHA-256 hex digest of '{meetingId}::{canonicalClassAndSeat}' (e.g. '403 班 1 號').",
+          "maxLength": 128,
+          "pattern": "^([a-f0-9]+)?$"
+        },
+        "siteOwnerUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the owning teacher when stored inside /teacherSites/{siteSlug}/parentCheckinFlags.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "checkedInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of parent check-in."
+        }
+      },
+      "required": [
+        "meetingId",
+        "studentHash",
+        "checkedInAt"
+      ]
+    },
     "TeacherSiteEnabledChannels": {
       "title": "TeacherSiteEnabledChannels",
       "description": "Toggle switches controlling which portal modules are enabled on a teacher's personal website (Ximen and Class 403 are permanently unavailable on personal sites).",
@@ -1327,6 +1370,12 @@
       },
       "description": "Login-free School Day parent attendance check-in records. Parents can create records only for open parentMeetings within the allowed schedule window; all reads, lists, updates, and deletes are strictly restricted to admins."
     },
+    "/parentCheckinFlags/{flagId}": {
+      "schema": {
+        "$ref": "#/entities/ParentCheckinFlag"
+      },
+      "description": "Zero-PII hashed attendance flags paired with /parentCheckins/{flagId} so parents can see already-checked-in badges without accessing PII."
+    },
     "/teacherSiteRequests/{userId}": {
       "schema": {
         "$ref": "#/entities/TeacherSiteRequest"
@@ -1380,6 +1429,12 @@
         "$ref": "#/entities/ParentCheckin"
       },
       "description": "Tenant-isolated parent check-in records under {siteSlug}; readable and manageable only by the tenant site owner or root admins."
+    },
+    "/teacherSites/{siteSlug}/parentCheckinFlags/{flagId}": {
+      "schema": {
+        "$ref": "#/entities/ParentCheckinFlag"
+      },
+      "description": "Tenant-isolated zero-PII hashed parent check-in flags under {siteSlug}."
     },
     "/teacherNotifications/{notificationId}": {
       "schema": {

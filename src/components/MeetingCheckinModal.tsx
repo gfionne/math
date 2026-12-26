@@ -86,6 +86,7 @@ import {
   subscribeMeetings,
   subscribeMyCheckins,
   subscribeParentMeetings,
+  syncMissingParentCheckinFlagsForAdmin,
   TEACHER_ATTENDANCE_STATUS_OPTIONS,
   TEACHER_LEAVE_STATUS_OPTIONS,
   TeacherAttendanceStatus,
@@ -106,6 +107,7 @@ import {SignaturePad} from './SignaturePad';
 import {SignatureImage} from './SignatureImage';
 import {MeetingNoticeModal} from './MeetingNoticeModal';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
+import {useParentCheckinFlags} from '../hooks/useParentCheckinFlags';
 import {
   generateMeetingAttendancePdfBlob,
   triggerSafeBlobDownload,
@@ -682,6 +684,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   useEffect(() => {
     setQrDataUrlByMeeting({});
     checkedOrphanIdsRef.current.clear();
+    syncedFlagCheckinIdsRef.current.clear();
   }, [activeSiteSlug]);
 
   useEffect(() => {
@@ -903,6 +906,7 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
   }, [expandedQrMeetingId, viewTrack, activeSiteSlug, qrDataUrlByMeeting]);
 
   const checkedOrphanIdsRef = useRef<Set<string>>(new Set());
+  const syncedFlagCheckinIdsRef = useRef<Set<string>>(new Set());
 
   const eligibleTeacherMeetings = useMemo(() => {
     if (isTeacherAdmin) return meetings;
@@ -1031,6 +1035,97 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
       ).length,
     [parentMeetings, nowMs],
   );
+
+  // Best-effort backfill of zero-PII hashed status flags for older parentCheckins
+  useEffect(() => {
+    if (
+      !isOpen ||
+      viewTrack !== 'parent' ||
+      !isTeacherAdmin ||
+      allParentCheckins.length === 0
+    ) {
+      return;
+    }
+    const unsynced = allParentCheckins.filter(
+      (item) =>
+        Boolean(item.id) &&
+        Boolean(item.meetingId) &&
+        Boolean(item.studentClassAndSeat.trim()) &&
+        !syncedFlagCheckinIdsRef.current.has(item.id),
+    );
+    if (unsynced.length === 0) return;
+    for (const item of unsynced) {
+      syncedFlagCheckinIdsRef.current.add(item.id);
+    }
+    void syncMissingParentCheckinFlagsForAdmin(unsynced, meetingScope);
+  }, [
+    isOpen,
+    viewTrack,
+    isTeacherAdmin,
+    allParentCheckins,
+    meetingScope?.siteSlug,
+    meetingScope?.siteOwnerUid,
+  ]);
+
+  const activeParentFlagMeeting = useMemo(() => {
+    if (!isOpen || viewTrack !== 'parent' || orderedParentMeetings.length === 0) {
+      return null;
+    }
+    if (expandedParentMeetingId) {
+      return (
+        orderedParentMeetings.find((m) => m.id === expandedParentMeetingId) ??
+        null
+      );
+    }
+    if (!isTeacherAdmin && orderedParentMeetings.length === 1) {
+      return orderedParentMeetings[0];
+    }
+    return null;
+  }, [
+    isOpen,
+    viewTrack,
+    orderedParentMeetings,
+    expandedParentMeetingId,
+    isTeacherAdmin,
+  ]);
+
+  const activeParentFlagDetectedClass = useMemo(
+    () =>
+      activeParentFlagMeeting
+        ? detectClassFromMeetingText(
+            activeParentFlagMeeting.title,
+            activeParentFlagMeeting.location,
+            siteTitle,
+          )
+        : null,
+    [activeParentFlagMeeting?.title, activeParentFlagMeeting?.location, siteTitle],
+  );
+
+  const activeParentFlagGrade = activeParentFlagMeeting
+    ? parentGradeByMeeting[activeParentFlagMeeting.id] !== undefined
+      ? parentGradeByMeeting[activeParentFlagMeeting.id]
+      : activeParentFlagDetectedClass?.grade ?? null
+    : null;
+
+  const activeParentFlagClass = activeParentFlagMeeting
+    ? parentClassByMeeting[activeParentFlagMeeting.id] !== undefined
+      ? parentClassByMeeting[activeParentFlagMeeting.id]
+      : activeParentFlagDetectedClass?.classNum ?? null
+    : null;
+
+  const activeParentFlagStudentVal = activeParentFlagMeeting
+    ? parentStudentByMeeting[activeParentFlagMeeting.id] || ''
+    : '';
+
+  const parentFlags = useParentCheckinFlags({
+    meeting: activeParentFlagMeeting,
+    siteTitle,
+    selectedGrade: activeParentFlagGrade,
+    selectedClass: activeParentFlagClass,
+    studentVal: activeParentFlagStudentVal,
+    meetingScope,
+    enabled: Boolean(activeParentFlagMeeting),
+  });
 
   const displayedTeacherMeetings = useMemo(() => {
     const base =
@@ -2969,17 +3064,38 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                       />
                     ) : useRosterPicker ? (
                       <div className="space-y-2.5">
-                        {detectedClass && (
-                          <div className="px-3 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900">
-                            班級：
-                            <strong className="font-mono-tabular">
-                              {detectedClass.grade}
-                              {String(detectedClass.classNum).padStart(2, '0')}{' '}
-                              班
-                            </strong>
-                            （免記座號，直接點選小孩姓名）
-                          </div>
-                        )}
+                        {(() => {
+                          const hasFlagsForThisMeeting =
+                            activeParentFlagMeeting?.id === meeting.id;
+                          return (
+                            <div className="px-3 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                              <span>
+                                {detectedClass ? (
+                                  <>
+                                    班級：
+                                    <strong className="font-mono-tabular">
+                                      {detectedClass.grade}
+                                      {String(
+                                        detectedClass.classNum,
+                                      ).padStart(2, '0')}{' '}
+                                      班
+                                    </strong>
+                                    （直接點選小孩姓名）
+                                  </>
+                                ) : (
+                                  '請直接點選小孩姓名'
+                                )}
+                              </span>
+                              {hasFlagsForThisMeeting &&
+                                parentFlags.checkedRosterCount > 0 && (
+                                  <span className="font-mono-tabular font-semibold text-emerald-800 shrink-0">
+                                    已簽到 {parentFlags.checkedRosterCount} /{' '}
+                                    {studentRoster.length} 位
+                                  </span>
+                                )}
+                            </div>
+                          );
+                        })()}
 
                         {studentRoster.length > 10 && (
                           <div className="relative">
@@ -3008,6 +3124,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                             {filteredRosterStudents.map((entry) => {
                               const parsed = parseStudentRosterEntry(entry);
                               const active = selectedRosterStudent === entry;
+                              const alreadySigned =
+                                activeParentFlagMeeting?.id === meeting.id &&
+                                parentFlags.isRosterEntryCheckedIn(entry);
                               return (
                                 <button
                                   key={entry}
@@ -3028,26 +3147,41 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                         ),
                                     }));
                                   }}
-                                  className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 ${
+                                  className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center justify-between gap-1.5 ${
                                     active
                                       ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
-                                      : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                      : alreadySigned
+                                        ? 'bg-emerald-50/70 text-emerald-950 border-emerald-300 hover:border-emerald-700'
+                                        : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
                                   }`}
                                 >
-                                  {parsed.seatLabel && (
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    {parsed.seatLabel && (
+                                      <span
+                                        className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                          active
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-stone-100 text-stone-600'
+                                        }`}
+                                      >
+                                        {parsed.seatLabel}
+                                      </span>
+                                    )}
+                                    <span className="text-xs sm:text-sm font-semibold truncate">
+                                      {parsed.name}
+                                    </span>
+                                  </span>
+                                  {alreadySigned && (
                                     <span
-                                      className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                                         active
                                           ? 'bg-white/20 text-white'
-                                          : 'bg-stone-100 text-stone-600'
+                                          : 'bg-emerald-100 text-emerald-800'
                                       }`}
                                     >
-                                      {parsed.seatLabel}
+                                      已簽到
                                     </span>
                                   )}
-                                  <span className="text-xs sm:text-sm font-semibold truncate">
-                                    {parsed.name}
-                                  </span>
                                 </button>
                               );
                             })}
@@ -3145,8 +3279,17 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   : '請補點上方「班別」'}
                             </div>
                           )}
-                          <div className="flex items-center justify-between text-[11px] text-stone-500">
-                            <span>點選座號</span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+                            <span>
+                              點選座號
+                              {activeParentFlagMeeting?.id === meeting.id &&
+                                Object.keys(parentFlags.summary.bySeatHash)
+                                  .length > 0 && (
+                                  <span className="ml-2 text-emerald-800 font-medium">
+                                    （✓ 表示已有簽到）
+                                  </span>
+                                )}
+                            </span>
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
@@ -3184,6 +3327,9 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                           <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
                             {seatNumbers.map((s) => {
                               const active = selectedSeat === s;
+                              const seatSigned =
+                                activeParentFlagMeeting?.id === meeting.id &&
+                                parentFlags.isSeatCheckedIn(s);
                               return (
                                 <button
                                   key={s}
@@ -3199,10 +3345,13 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                                   className={`min-h-[38px] text-xs font-mono-tabular font-semibold rounded-lg border transition-colors ${
                                     active
                                       ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
-                                      : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                      : seatSigned
+                                        ? 'bg-emerald-50 text-emerald-900 border-emerald-400 hover:border-emerald-700'
+                                        : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
                                   }`}
                                 >
                                   {s}
+                                  {seatSigned ? ' ✓' : ''}
                                 </button>
                               );
                             })}
@@ -3228,6 +3377,16 @@ export const MeetingCheckinModal: React.FC<MeetingCheckinModalProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {activeParentFlagMeeting?.id === meeting.id &&
+                      parentFlags.isCurrentStudentCheckedIn && (
+                        <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span>
+                            此學生已有簽到紀錄；若另一位家長需補充簽到，仍可直接於下方簽名送出。
+                          </span>
+                        </div>
+                      )}
                   </div>
 
                   {/* Step 2: 1-tap Parent Role + Optional Custom Name */}

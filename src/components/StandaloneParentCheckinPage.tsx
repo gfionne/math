@@ -29,6 +29,7 @@ import {
   parseStudentRosterEntry,
 } from '../utils/parentCheckinHelpers';
 import {SignaturePad} from './SignaturePad';
+import {useParentCheckinFlags} from '../hooks/useParentCheckinFlags';
 
 const LEGACY_PARENT_RECEIPTS_STORAGE_KEY = 'pesmath_parent_checkin_receipts_v1';
 
@@ -191,6 +192,44 @@ export const StandaloneParentCheckinPage: React.FC<
       ),
     [parentMeetings, targetSession?.id, nowMs],
   );
+
+  const targetDetectedClass = useMemo(
+    () =>
+      targetSession
+        ? detectClassFromMeetingText(
+            targetSession.title,
+            targetSession.location,
+            siteTitle,
+          )
+        : null,
+    [targetSession?.title, targetSession?.location, siteTitle],
+  );
+
+  const targetSelectedGrade = targetSession
+    ? gradeByMeeting[targetSession.id] !== undefined
+      ? gradeByMeeting[targetSession.id]
+      : targetDetectedClass?.grade ?? null
+    : null;
+
+  const targetSelectedClass = targetSession
+    ? classByMeeting[targetSession.id] !== undefined
+      ? classByMeeting[targetSession.id]
+      : targetDetectedClass?.classNum ?? null
+    : null;
+
+  const targetStudentVal = targetSession
+    ? studentByMeeting[targetSession.id] || ''
+    : '';
+
+  const parentFlags = useParentCheckinFlags({
+    meeting: targetSession,
+    siteTitle,
+    selectedGrade: targetSelectedGrade,
+    selectedClass: targetSelectedClass,
+    studentVal: targetStudentVal,
+    meetingScope,
+    enabled: Boolean(targetSession),
+  });
 
   const handleSubmit = async (meeting: MeetingSession) => {
     const parentVal = (parentNameByMeeting[meeting.id] || '').trim();
@@ -673,21 +712,31 @@ export const StandaloneParentCheckinPage: React.FC<
                               />
                             ) : useRosterPicker ? (
                               <div className="space-y-2.5">
-                                {detectedClass && (
-                                  <div className="px-3 py-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900 flex items-center justify-between gap-2">
-                                    <span>
-                                      班級：
-                                      <strong className="font-mono-tabular">
-                                        {detectedClass.grade}
-                                        {String(
-                                          detectedClass.classNum,
-                                        ).padStart(2, '0')}{' '}
-                                        班
-                                      </strong>
-                                      （免記座號，直接點選小孩姓名）
+                                <div className="px-3 py-1.5 bg-emerald-50/60 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                                  <span>
+                                    {detectedClass ? (
+                                      <>
+                                        班級：
+                                        <strong className="font-mono-tabular">
+                                          {detectedClass.grade}
+                                          {String(
+                                            detectedClass.classNum,
+                                          ).padStart(2, '0')}{' '}
+                                          班
+                                        </strong>
+                                        （直接點選小孩姓名）
+                                      </>
+                                    ) : (
+                                      '請直接點選小孩姓名'
+                                    )}
+                                  </span>
+                                  {parentFlags.checkedRosterCount > 0 && (
+                                    <span className="font-mono-tabular font-semibold text-emerald-800 shrink-0">
+                                      已簽到 {parentFlags.checkedRosterCount} /{' '}
+                                      {studentRoster.length} 位
                                     </span>
-                                  </div>
-                                )}
+                                  )}
+                                </div>
 
                                 {studentRoster.length > 10 && (
                                   <div className="relative">
@@ -718,6 +767,10 @@ export const StandaloneParentCheckinPage: React.FC<
                                         parseStudentRosterEntry(entry);
                                       const active =
                                         selectedRosterStudent === entry;
+                                      const alreadySigned =
+                                        parentFlags.isRosterEntryCheckedIn(
+                                          entry,
+                                        );
                                       return (
                                         <button
                                           key={entry}
@@ -738,26 +791,41 @@ export const StandaloneParentCheckinPage: React.FC<
                                                 ),
                                             }));
                                           }}
-                                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors flex items-center gap-2 ${
+                                          className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition-colors flex items-center justify-between gap-1.5 ${
                                             active
                                               ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
-                                              : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                              : alreadySigned
+                                                ? 'bg-emerald-50/65 text-emerald-950 border-emerald-300 hover:border-emerald-700'
+                                                : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
                                           }`}
                                         >
-                                          {parsed.seatLabel && (
+                                          <span className="flex items-center gap-1.5 min-w-0">
+                                            {parsed.seatLabel && (
+                                              <span
+                                                className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                                  active
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-stone-100 text-stone-600'
+                                                }`}
+                                              >
+                                                {parsed.seatLabel}
+                                              </span>
+                                            )}
+                                            <span className="text-xs sm:text-sm font-semibold truncate">
+                                              {parsed.name}
+                                            </span>
+                                          </span>
+                                          {alreadySigned && (
                                             <span
-                                              className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                                                 active
                                                   ? 'bg-white/20 text-white'
-                                                  : 'bg-stone-100 text-stone-600'
+                                                  : 'bg-emerald-100 text-emerald-800'
                                               }`}
                                             >
-                                              {parsed.seatLabel}
+                                              已簽到
                                             </span>
                                           )}
-                                          <span className="text-xs sm:text-sm font-semibold truncate">
-                                            {parsed.name}
-                                          </span>
                                         </button>
                                       );
                                     })}
@@ -860,8 +928,16 @@ export const StandaloneParentCheckinPage: React.FC<
                                       </span>
                                     </div>
                                   )}
-                                  <div className="flex items-center justify-between text-[11px] text-stone-500">
-                                    <span>點選座號</span>
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+                                    <span>
+                                      點選座號
+                                      {Object.keys(parentFlags.summary.bySeatHash)
+                                        .length > 0 && (
+                                        <span className="ml-2 text-emerald-800 font-medium">
+                                          （✓ 表示已有簽到）
+                                        </span>
+                                      )}
+                                    </span>
                                     <div className="flex items-center gap-3">
                                       <button
                                         type="button"
@@ -902,6 +978,8 @@ export const StandaloneParentCheckinPage: React.FC<
                                   <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
                                     {seatNumbers.map((s) => {
                                       const active = selectedSeat === s;
+                                      const seatSigned =
+                                        parentFlags.isSeatCheckedIn(s);
                                       return (
                                         <button
                                           key={s}
@@ -917,10 +995,13 @@ export const StandaloneParentCheckinPage: React.FC<
                                           className={`min-h-[40px] text-xs font-mono-tabular font-semibold rounded-lg border transition-colors ${
                                             active
                                               ? 'bg-emerald-800 text-white border-emerald-800 shadow-2xs'
-                                              : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
+                                              : seatSigned
+                                                ? 'bg-emerald-50 text-emerald-900 border-emerald-400 hover:border-emerald-700'
+                                                : 'bg-white text-stone-800 border-stone-300 hover:border-emerald-700'
                                           }`}
                                         >
                                           {s}
+                                          {seatSigned ? ' ✓' : ''}
                                         </button>
                                       );
                                     })}
@@ -944,6 +1025,15 @@ export const StandaloneParentCheckinPage: React.FC<
                                     />
                                   )}
                                 </div>
+                              </div>
+                            )}
+
+                            {parentFlags.isCurrentStudentCheckedIn && (
+                              <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                                <span>
+                                  此學生已有簽到紀錄；若另一位家長需補充簽到，仍可直接於下方簽名送出。
+                                </span>
                               </div>
                             )}
                           </div>

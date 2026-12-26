@@ -918,6 +918,33 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidParentCheckinFlag(data) {
+      return data.keys().hasAll([
+        'meetingId',
+        'studentHash',
+        'checkedInAt'
+      ]) &&
+      data.keys().hasOnly([
+        'meetingId',
+        'studentHash',
+        'seatHash',
+        'siteOwnerUid',
+        'checkedInAt'
+      ]) &&
+      data.meetingId is string && isValidId(data.meetingId) && data.meetingId.size() <= 90 &&
+      data.studentHash is string &&
+      data.studentHash.size() >= 16 &&
+      data.studentHash.size() <= 128 &&
+      data.studentHash.matches('^[a-f0-9]+$') &&
+      (!('seatHash' in data) || (
+        data.seatHash is string &&
+        data.seatHash.size() <= 128 &&
+        data.seatHash.matches('^([a-f0-9]+)?$')
+      )) &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      data.checkedInAt is timestamp;
+    }
+
     match /siteConfig/{configId} {
       allow get: if isValidId(configId) && configId == 'main';
       allow list: if false;
@@ -1388,6 +1415,29 @@ service cloud.firestore {
         ]);
 
       allow delete: if isAdmin() && isValidId(checkinId);
+    }
+
+    match /parentCheckinFlags/{flagId} {
+      // Zero-PII hashed attendance flags: allows parents to see already-signed badges without reading parent/student PII
+      allow get: if isValidId(flagId) && (resource == null || isValidId(existing().meetingId));
+      allow list: if isAdmin() || (
+        resource.data.meetingId is string &&
+        resource.data.meetingId.size() >= 1
+      );
+
+      allow create: if isValidId(flagId) &&
+        isValidParentCheckinFlag(incoming()) &&
+        incoming().checkedInAt == request.time &&
+        (
+          isAdmin() || (
+            existsAfter(/databases/$(database)/documents/parentCheckins/$(flagId)) &&
+            getAfter(/databases/$(database)/documents/parentCheckins/$(flagId)).data.meetingId == incoming().meetingId
+          )
+        );
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(flagId);
     }
 
     match /teacherSiteRequests/{userId} {
@@ -1983,6 +2033,41 @@ service cloud.firestore {
 
         allow delete: if isValidSiteSlug(siteSlug) &&
           isValidId(checkinId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+
+      match /parentCheckinFlags/{flagId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(flagId) && (
+          resource == null ||
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          (isTenantSiteActive(siteSlug) && isValidId(existing().meetingId))
+        );
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
+          (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
+          (isTenantSiteActive(siteSlug) && resource.data.meetingId is string && resource.data.meetingId.size() >= 1)
+        );
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(flagId) &&
+          isTenantSiteActive(siteSlug) &&
+          isValidParentCheckinFlag(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().checkedInAt == request.time &&
+          (
+            isAdmin() ||
+            isTenantSiteOwner(siteSlug) || (
+              existsAfter(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentCheckins/$(flagId)) &&
+              getAfter(/databases/$(database)/documents/teacherSites/$(siteSlug)/parentCheckins/$(flagId)).data.meetingId == incoming().meetingId
+            )
+          );
+
+        allow update: if false;
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(flagId) &&
           (isAdmin() || isTenantSiteOwner(siteSlug));
       }
     }

@@ -24,7 +24,11 @@ import {
   isFirestoreQuotaError,
   OperationType,
 } from './firestoreSync';
-import {normalizeStudentRosterList} from '../utils/parentCheckinHelpers';
+import {
+  extractCanonicalClassSeatLabel,
+  hashStudentCheckinKey,
+  normalizeStudentRosterList,
+} from '../utils/parentCheckinHelpers';
 
 const MEETINGS_COLLECTION = 'meetings';
 const MEETING_ANNOUNCEMENTS_COLLECTION = 'meetingAnnouncements';
@@ -35,6 +39,7 @@ const MAX_TEACHER_ROSTER_SIZE = 100;
 const PARENT_MEETINGS_COLLECTION = 'parentMeetings';
 const CHECKINS_COLLECTION = 'meetingCheckins';
 const PARENT_CHECKINS_COLLECTION = 'parentCheckins';
+const PARENT_CHECKIN_FLAGS_COLLECTION = 'parentCheckinFlags';
 const MAX_ANNOUNCE_BEFORE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -394,6 +399,11 @@ export interface ParentCheckin {
   signatureArchivedAtMs?: number | null;
   checkedInAtMs: number;
   updatedAtMs: number;
+}
+
+export interface ParentCheckinFlagSummary {
+  byStudentHash: Record<string, number>;
+  bySeatHash: Record<string, number>;
 }
 
 const SIGNATURE_DATA_URL_REGEX =
@@ -1644,6 +1654,64 @@ export function subscribeAllParentCheckinsForAdmin(
   );
 }
 
+/**
+ * Public zero-PII subscription to hashed parent check-in flags for a single meetingId
+ * so parents can see which student/seat has already checked in without exposing any names or signatures.
+ */
+export function subscribeParentCheckinFlagsForMeeting(
+  meetingId: string,
+  onUpdate: (summary: ParentCheckinFlagSummary) => void,
+  onError?: (err: Error) => void,
+  scope?: MeetingTenantScope,
+): Unsubscribe {
+  const safeMeetingId = meetingId.trim().slice(0, 90);
+  if (!safeMeetingId) {
+    onUpdate({byStudentHash: {}, bySeatHash: {}});
+    return () => {};
+  }
+
+  const flagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
+  const q = query(
+    collection(db, flagsPath),
+    where('meetingId', '==', safeMeetingId),
+    limit(300),
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const byStudentHash: Record<string, number> = {};
+      const bySeatHash: Record<string, number> = {};
+      for (const snap of snapshot.docs) {
+        const d = snap.data() as Record<string, unknown>;
+        const studentHash =
+          typeof d.studentHash === 'string' ? d.studentHash.trim() : '';
+        const seatHash =
+          typeof d.seatHash === 'string' ? d.seatHash.trim() : '';
+        if (studentHash) {
+          byStudentHash[studentHash] = (byStudentHash[studentHash] || 0) + 1;
+        }
+        if (seatHash) {
+          bySeatHash[seatHash] = (bySeatHash[seatHash] || 0) + 1;
+        }
+      }
+      onUpdate({byStudentHash, bySeatHash});
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, flagsPath);
+      } catch (wrapped) {
+        onError?.(
+          formatFriendlyMeetingError(wrapped, '讀取學生報到狀態記號失敗。'),
+        );
+      }
+    },
+  );
+}
+
 export async function createMeetingSession(
   input: CreateMeetingSessionInput,
   scope?: MeetingTenantScope,
@@ -1938,6 +2006,10 @@ export async function deleteMeetingSession(
     PARENT_CHECKINS_COLLECTION,
     scope?.siteSlug,
   );
+  const parentCheckinFlagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
   const parentMeetingsPath = resolveMeetingPath(
     PARENT_MEETINGS_COLLECTION,
     scope?.siteSlug,
@@ -1979,10 +2051,24 @@ export async function deleteMeetingSession(
             collection(db, parentCheckinsPath),
             where('meetingId', '==', safeMeetingId),
           );
+    const parentFlagQuery =
+      scope?.siteSlug &&
+      scope?.siteOwnerUid &&
+      auth.currentUser.uid === scope.siteOwnerUid
+        ? query(
+            collection(db, parentCheckinFlagsPath),
+            where('meetingId', '==', safeMeetingId),
+            where('siteOwnerUid', '==', scope.siteOwnerUid),
+          )
+        : query(
+            collection(db, parentCheckinFlagsPath),
+            where('meetingId', '==', safeMeetingId),
+          );
 
     const [
       teacherSnap,
       parentSnap,
+      parentFlagsSnap,
       dedicatedSnap,
       legacySnap,
       rosterSnap,
@@ -1990,6 +2076,7 @@ export async function deleteMeetingSession(
     ] = await Promise.all([
       getDocs(teacherCheckinQuery),
       getDocs(parentCheckinQuery),
+      getDocs(parentFlagQuery),
       getDoc(doc(db, parentMeetingsPath, safeMeetingId)),
       getDoc(doc(db, meetingsPath, safeMeetingId)),
       getDoc(doc(db, rostersPath, safeMeetingId)),
@@ -2008,6 +2095,7 @@ export async function deleteMeetingSession(
     const refsToDelete: DocumentReference[] = [
       ...teacherSnap.docs.map((snap) => snap.ref),
       ...parentSnap.docs.map((snap) => snap.ref),
+      ...parentFlagsSnap.docs.map((snap) => snap.ref),
     ];
     if (dedicatedSnap.exists()) {
       refsToDelete.push(dedicatedSnap.ref);
@@ -2109,6 +2197,10 @@ export async function cleanupOrphanedCheckinsForAdmin(
     PARENT_CHECKINS_COLLECTION,
     scope?.siteSlug,
   );
+  const parentCheckinFlagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
   let deletedCount = 0;
 
   for (const meetingId of uniqueIds) {
@@ -2121,39 +2213,55 @@ export async function cleanupOrphanedCheckinsForAdmin(
         continue;
       }
 
-      const [orphanTeacherSnap, orphanParentSnap] = await Promise.all([
-        getDocs(
-          scope?.siteSlug &&
-            scope?.siteOwnerUid &&
-            auth.currentUser.uid === scope.siteOwnerUid
-            ? query(
-                collection(db, checkinsPath),
-                where('meetingId', '==', meetingId),
-                where('siteOwnerUid', '==', scope.siteOwnerUid),
-              )
-            : query(
-                collection(db, checkinsPath),
-                where('meetingId', '==', meetingId),
-              ),
-        ),
-        getDocs(
-          scope?.siteSlug &&
-            scope?.siteOwnerUid &&
-            auth.currentUser.uid === scope.siteOwnerUid
-            ? query(
-                collection(db, parentCheckinsPath),
-                where('meetingId', '==', meetingId),
-                where('siteOwnerUid', '==', scope.siteOwnerUid),
-              )
-            : query(
-                collection(db, parentCheckinsPath),
-                where('meetingId', '==', meetingId),
-              ),
-        ),
-      ]);
+      const [orphanTeacherSnap, orphanParentSnap, orphanFlagSnap] =
+        await Promise.all([
+          getDocs(
+            scope?.siteSlug &&
+              scope?.siteOwnerUid &&
+              auth.currentUser.uid === scope.siteOwnerUid
+              ? query(
+                  collection(db, checkinsPath),
+                  where('meetingId', '==', meetingId),
+                  where('siteOwnerUid', '==', scope.siteOwnerUid),
+                )
+              : query(
+                  collection(db, checkinsPath),
+                  where('meetingId', '==', meetingId),
+                ),
+          ),
+          getDocs(
+            scope?.siteSlug &&
+              scope?.siteOwnerUid &&
+              auth.currentUser.uid === scope.siteOwnerUid
+              ? query(
+                  collection(db, parentCheckinsPath),
+                  where('meetingId', '==', meetingId),
+                  where('siteOwnerUid', '==', scope.siteOwnerUid),
+                )
+              : query(
+                  collection(db, parentCheckinsPath),
+                  where('meetingId', '==', meetingId),
+                ),
+          ),
+          getDocs(
+            scope?.siteSlug &&
+              scope?.siteOwnerUid &&
+              auth.currentUser.uid === scope.siteOwnerUid
+              ? query(
+                  collection(db, parentCheckinFlagsPath),
+                  where('meetingId', '==', meetingId),
+                  where('siteOwnerUid', '==', scope.siteOwnerUid),
+                )
+              : query(
+                  collection(db, parentCheckinFlagsPath),
+                  where('meetingId', '==', meetingId),
+                ),
+          ),
+        ]);
       const refs = [
         ...orphanTeacherSnap.docs.map((snap) => snap.ref),
         ...orphanParentSnap.docs.map((snap) => snap.ref),
+        ...orphanFlagSnap.docs.map((snap) => snap.ref),
       ];
       if (refs.length === 0) {
         continue;
@@ -2609,6 +2717,10 @@ export async function submitParentCheckin(
     PARENT_CHECKINS_COLLECTION,
     scope?.siteSlug,
   );
+  const parentCheckinFlagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
   const docPath = `${parentCheckinsPath}/${checkinId}`;
   const payload: Record<string, unknown> = {
     meetingId: safeMeetingId,
@@ -2640,8 +2752,31 @@ export async function submitParentCheckin(
     payload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
   }
 
+  const studentHash = await hashStudentCheckinKey(safeMeetingId, safeStudent);
+  const canonicalSeatLabel = extractCanonicalClassSeatLabel(safeStudent);
+  const seatHash = canonicalSeatLabel
+    ? await hashStudentCheckinKey(safeMeetingId, canonicalSeatLabel)
+    : '';
+
+  const flagPayload: Record<string, unknown> = {
+    meetingId: safeMeetingId,
+    studentHash,
+    checkedInAt: serverTimestamp(),
+  };
+  if (seatHash) {
+    flagPayload.seatHash = seatHash;
+  }
+  if (scope?.siteSlug && scope?.siteOwnerUid) {
+    flagPayload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+  }
+
   try {
-    await setDoc(doc(db, parentCheckinsPath, checkinId), payload);
+    const batch = writeBatch(db);
+    batch.set(doc(db, parentCheckinsPath, checkinId), payload);
+    if (studentHash) {
+      batch.set(doc(db, parentCheckinFlagsPath, checkinId), flagPayload);
+    }
+    await batch.commit();
     return {id: checkinId, checkedInAtMs: Date.now()};
   } catch (error) {
     try {
@@ -2666,6 +2801,10 @@ export async function deleteParentCheckinForAdmin(
     PARENT_CHECKINS_COLLECTION,
     scope?.siteSlug,
   );
+  const parentCheckinFlagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
   const docPath = `${parentCheckinsPath}/${checkinId}`;
   try {
     const token = getAccessToken();
@@ -2676,7 +2815,10 @@ export async function deleteParentCheckinForAdmin(
         void deleteDriveFile(driveId, token);
       }
     }
-    await deleteDoc(doc(db, parentCheckinsPath, checkinId));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, parentCheckinsPath, checkinId));
+    batch.delete(doc(db, parentCheckinFlagsPath, checkinId));
+    await batch.commit();
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.DELETE, docPath);
@@ -2684,6 +2826,100 @@ export async function deleteParentCheckinForAdmin(
       throw formatFriendlyMeetingError(wrapped, '刪除家長簽到紀錄失敗。');
     }
   }
+}
+
+/**
+ * Best-effort admin backfill so pre-existing parentCheckins also get zero-PII hashed flags
+ * for real-time already-signed indicators on the parent check-in picker.
+ */
+export async function syncMissingParentCheckinFlagsForAdmin(
+  checkins: readonly ParentCheckin[],
+  scope?: MeetingTenantScope,
+): Promise<number> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || checkins.length === 0) return 0;
+
+  const parentCheckinFlagsPath = resolveMeetingPath(
+    PARENT_CHECKIN_FLAGS_COLLECTION,
+    scope?.siteSlug,
+  );
+
+  const byMeeting = new Map<string, ParentCheckin[]>();
+  for (const item of checkins) {
+    const mid = item.meetingId.trim();
+    if (!mid || !item.id.trim() || !item.studentClassAndSeat.trim()) continue;
+    const list = byMeeting.get(mid);
+    if (list) list.push(item);
+    else byMeeting.set(mid, [item]);
+  }
+
+  let createdCount = 0;
+
+  for (const [meetingId, items] of byMeeting.entries()) {
+    try {
+      const existingSnap = await getDocs(
+        scope?.siteSlug &&
+          scope?.siteOwnerUid &&
+          currentUser.uid === scope.siteOwnerUid
+          ? query(
+              collection(db, parentCheckinFlagsPath),
+              where('meetingId', '==', meetingId),
+              where('siteOwnerUid', '==', scope.siteOwnerUid),
+            )
+          : query(
+              collection(db, parentCheckinFlagsPath),
+              where('meetingId', '==', meetingId),
+            ),
+      );
+      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      const missing = items.filter((item) => !existingIds.has(item.id));
+      if (missing.length === 0) continue;
+
+      const entriesToWrite: Array<{
+        flagId: string;
+        payload: Record<string, unknown>;
+      }> = [];
+      for (const item of missing) {
+        const studentHash = await hashStudentCheckinKey(
+          meetingId,
+          item.studentClassAndSeat,
+        );
+        if (!studentHash) continue;
+        const canonicalSeat = extractCanonicalClassSeatLabel(
+          item.studentClassAndSeat,
+        );
+        const seatHash = canonicalSeat
+          ? await hashStudentCheckinKey(meetingId, canonicalSeat)
+          : '';
+        const flagPayload: Record<string, unknown> = {
+          meetingId,
+          studentHash,
+          checkedInAt: serverTimestamp(),
+        };
+        if (seatHash) {
+          flagPayload.seatHash = seatHash;
+        }
+        if (scope?.siteSlug && scope?.siteOwnerUid) {
+          flagPayload.siteOwnerUid = scope.siteOwnerUid.slice(0, 128);
+        }
+        entriesToWrite.push({flagId: item.id, payload: flagPayload});
+      }
+
+      for (let i = 0; i < entriesToWrite.length; i += 400) {
+        const chunk = entriesToWrite.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const entry of chunk) {
+          batch.set(doc(db, parentCheckinFlagsPath, entry.flagId), entry.payload);
+        }
+        await batch.commit();
+        createdCount += chunk.length;
+      }
+    } catch {
+      // Best-effort admin backfill only
+    }
+  }
+
+  return createdCount;
 }
 
 export async function updateMyCheckinNote(
