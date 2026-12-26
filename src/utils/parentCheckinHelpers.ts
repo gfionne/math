@@ -97,3 +97,27 @@ export function navigateToStandaloneParentCheckin(options: {
   window.history.pushState({}, '', nextUrl.toString());
   window.dispatchEvent(new Event('pesmath:routechange'));
 }
+
+export function navigateToStandaloneTeacherProxy(options: {
+  meetingId?: string;
+  siteSlug?: string | null;
+  fromAppPreview?: boolean;
+}): void {
+  if (typeof window === 'undefined') return;
+  const nextUrl = new URL(window.location.href);
+  nextUrl.search = '';
+  nextUrl.hash = '';
+  const cleanSlug = options.siteSlug ? options.siteSlug.trim().toLowerCase() : '';
+  if (cleanSlug) {
+    nextUrl.searchParams.set('site', cleanSlug);
+  }
+  nextUrl.searchParams.set('checkin', 'teacher-proxy');
+  if (options.meetingId) {
+    nextUrl.searchParams.set('meeting', options.meetingId);
+  }
+  if (options.fromAppPreview) {
+    nextUrl.searchParams.set('preview', '1');
+  }
+  window.history.pushState({}, '', nextUrl.toString());
+  window.dispatchEvent(new Event('pesmath:routechange'));
+}

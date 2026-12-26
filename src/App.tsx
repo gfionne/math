@@ -115,6 +115,11 @@ const StandaloneParentCheckinPage = lazy(() =>
     default: m.StandaloneParentCheckinPage,
   })),
 );
+const StandaloneTeacherProxyPage = lazy(() =>
+  import('./components/StandaloneTeacherProxyPage').then((m) => ({
+    default: m.StandaloneTeacherProxyPage,
+  })),
+);
 const TeachingResourcesHubModal = lazy(() =>
   import('./components/TeachingResourcesHubModal').then((m) => ({
     default: m.TeachingResourcesHubModal,
@@ -2342,7 +2347,12 @@ function MainKnowledgeBaseApp() {
           class403Param === 'comments')
       ) {
         openClass403Stage(class403Param);
-      } else if (checkinParam === 'teacher' || meetingParam) {
+      } else if (
+        checkinParam === 'teacher' ||
+        (meetingParam &&
+          checkinParam !== 'parent' &&
+          checkinParam !== 'teacher-proxy')
+      ) {
         setMeetingCheckinState({
           isOpen: true,
           audienceMode: 'teacher',
@@ -8849,6 +8859,7 @@ function readAppRouteState() {
   if (typeof window === 'undefined') {
     return {
       isStandaloneParent: false,
+      isStandaloneTeacherProxy: false,
       meetingId: undefined as string | undefined,
       siteSlug: undefined as string | undefined,
       isPreviewFromApp: false,
@@ -8861,6 +8872,7 @@ function readAppRouteState() {
   const previewParam = params.get('preview') === '1';
   return {
     isStandaloneParent: checkinParam === 'parent',
+    isStandaloneTeacherProxy: checkinParam === 'teacher-proxy',
     meetingId: meetingParam,
     siteSlug: siteParam,
     isPreviewFromApp: previewParam,
@@ -8915,6 +8927,26 @@ export default function App() {
             }
           />
         )}
+      </Suspense>
+    );
+  }
+
+  if (routeState.isStandaloneTeacherProxy) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#FBF9F5] flex items-center justify-center p-6 text-sm text-stone-500">
+            正在載入教師現場代簽專頁...
+          </div>
+        }
+      >
+        <StandaloneTeacherProxyPage
+          initialMeetingId={routeState.meetingId}
+          siteSlug={routeState.siteSlug}
+          onBackToApp={
+            routeState.isPreviewFromApp ? handleBackFromStandalone : undefined
+          }
+        />
       </Suspense>
     );
   }

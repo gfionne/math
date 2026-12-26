@@ -974,7 +974,7 @@ function sortMeetingSessions(items: MeetingSession[]): MeetingSession[] {
 }
 
 export function buildDirectCheckinUrl(
-  audience: 'parent' | 'teacher',
+  audience: 'parent' | 'teacher' | 'teacher-proxy',
   meetingId: string,
   siteSlug?: string | null,
 ): string {
