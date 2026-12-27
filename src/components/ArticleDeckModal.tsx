@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -27,17 +27,13 @@ import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
-import {
+import type {
   ArticleSlideItem,
   AudienceStyle,
-  exportArticleDeckPdf,
   GeneratedArticleDeck,
   SlideCountMode,
 } from '../utils/slideDeckExport';
-import {
-  InThreadPdfWorkerHandle,
-  loadPdfDocumentWithFallback,
-} from '../utils/pdfWorkerFallback';
+import type {InThreadPdfWorkerHandle} from '../utils/pdfWorkerFallback';
 
 interface ArticleDeckModalProps {
   post: JournalPost | null;
@@ -173,34 +169,62 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     }
   }, [post?.slug, presetDeck]);
 
-  // Load and render preset PDF document when in preset mode
+  const releasePdfDoc = useCallback((doc: pdfjsLib.PDFDocumentProxy | null) => {
+    if (!doc) return;
+    void doc.cleanup(false).catch(() => {});
+    void doc.loadingTask?.destroy().catch(() => {});
+    const maybeDestroy = (doc as {destroy?: () => Promise<void>}).destroy;
+    if (typeof maybeDestroy === 'function') {
+      void maybeDestroy.call(doc).catch(() => {});
+    }
+  }, []);
+
+  // Load and render preset PDF document when in preset mode; release memory immediately when leaving
   useEffect(() => {
     if (!post || effectiveSource !== 'preset' || !presetDeck) {
+      renderedSlideCacheRef.current = {};
+      renderedThumbCacheRef.current = {};
+      setPdfSlides({});
+      setPdfThumbs({});
+      setPdfPageCount(0);
+      setPdfLoading(false);
+      if (pdfDocRef.current) {
+        releasePdfDoc(pdfDocRef.current);
+        pdfDocRef.current = null;
+      }
       return;
     }
 
     let cancelled = false;
     let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
     let activeFallbackWorker: InThreadPdfWorkerHandle | null = null;
+    const isMobileViewport =
+      typeof window !== 'undefined' && window.innerWidth < 768;
+    const slideRenderWidth = isMobileViewport ? 960 : 1440;
+    const thumbRenderWidth = isMobileViewport ? 200 : 280;
+
     setPdfLoading(true);
     setPdfError(null);
     setPdfSlides({});
     setPdfThumbs({});
     setPdfPageCount(presetDeck.slides.length);
 
-    void loadPdfDocumentWithFallback({
-      buildSourceParams: () => ({url: presetDeck.pdfUrl}),
-      isCancelled: () => cancelled,
-      onTaskChange: (task) => {
-        activeTask = task;
-      },
-      onFallbackWorkerChange: (handle) => {
-        activeFallbackWorker = handle;
-      },
-    })
+    void import('../utils/pdfWorkerFallback')
+      .then(({loadPdfDocumentWithFallback}) =>
+        loadPdfDocumentWithFallback({
+          buildSourceParams: () => ({url: presetDeck.pdfUrl}),
+          isCancelled: () => cancelled,
+          onTaskChange: (task) => {
+            activeTask = task;
+          },
+          onFallbackWorkerChange: (handle) => {
+            activeFallbackWorker = handle;
+          },
+        }),
+      )
       .then(async ({doc}) => {
         if (!doc || cancelled) {
-          if (doc) void doc.cleanup().catch(() => {});
+          releasePdfDoc(doc);
           return;
         }
         pdfDocRef.current = doc;
@@ -212,21 +236,27 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
           targetWidth: number,
         ): Promise<string> => {
           const page = await doc.getPage(pageNum);
-          const baseViewport = page.getViewport({scale: 1});
-          const scale = targetWidth / baseViewport.width;
-          const viewport = page.getViewport({scale});
           const canvas = document.createElement('canvas');
-          canvas.width = Math.round(viewport.width);
-          canvas.height = Math.round(viewport.height);
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return '';
-          await page.render({canvas, canvasContext: ctx, viewport}).promise;
-          return canvas.toDataURL('image/jpeg', 0.92);
+          try {
+            const baseViewport = page.getViewport({scale: 1});
+            const scale = targetWidth / baseViewport.width;
+            const viewport = page.getViewport({scale});
+            canvas.width = Math.round(viewport.width);
+            canvas.height = Math.round(viewport.height);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return '';
+            await page.render({canvas, canvasContext: ctx, viewport}).promise;
+            return canvas.toDataURL('image/jpeg', 0.85);
+          } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+            page.cleanup?.();
+          }
         };
 
         const firstUrl =
           renderedSlideCacheRef.current[`${presetDeck.id}:1`] ||
-          (await renderPageToDataUrl(1, 1600));
+          (await renderPageToDataUrl(1, slideRenderWidth));
         if (!cancelled && firstUrl) {
           renderedSlideCacheRef.current[`${presetDeck.id}:1`] = firstUrl;
           setPdfSlides((prev) => ({...prev, 1: firstUrl}));
@@ -237,7 +267,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
           const thumbKey = `${presetDeck.id}:${p}`;
           const thumbUrl =
             renderedThumbCacheRef.current[thumbKey] ||
-            (await renderPageToDataUrl(p, 300));
+            (await renderPageToDataUrl(p, thumbRenderWidth));
           if (!cancelled && thumbUrl) {
             renderedThumbCacheRef.current[thumbKey] = thumbUrl;
             setPdfThumbs((prev) => ({...prev, [p]: thumbUrl}));
@@ -253,6 +283,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
     return () => {
       cancelled = true;
+      renderedSlideCacheRef.current = {};
+      renderedThumbCacheRef.current = {};
       if (activeTask) {
         void activeTask.destroy().catch(() => {});
       }
@@ -261,11 +293,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         activeFallbackWorker = null;
       }
       if (pdfDocRef.current) {
-        void pdfDocRef.current.cleanup().catch(() => {});
+        releasePdfDoc(pdfDocRef.current);
         pdfDocRef.current = null;
       }
     };
-  }, [post, effectiveSource, presetDeck]);
+  }, [post, effectiveSource, presetDeck, releasePdfDoc]);
 
   // Render active PDF page at high resolution on demand when navigating slides
   useEffect(() => {
@@ -286,26 +318,34 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       return;
     }
 
+    const slideRenderWidth =
+      typeof window !== 'undefined' && window.innerWidth < 768 ? 960 : 1440;
     let cancelled = false;
     void (async () => {
+      const canvas = document.createElement('canvas');
+      let pageRef: Awaited<ReturnType<typeof doc.getPage>> | null = null;
       try {
         const page = await doc.getPage(targetPage);
+        pageRef = page;
         if (cancelled) return;
         const baseViewport = page.getViewport({scale: 1});
-        const scale = 1600 / baseViewport.width;
+        const scale = slideRenderWidth / baseViewport.width;
         const viewport = page.getViewport({scale});
-        const canvas = document.createElement('canvas');
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         await page.render({canvas, canvasContext: ctx, viewport}).promise;
         if (cancelled) return;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
         renderedSlideCacheRef.current[cacheKey] = dataUrl;
         setPdfSlides((prev) => ({...prev, [targetPage]: dataUrl}));
       } catch {
         // ignore transient page render cancellation
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        pageRef?.cleanup?.();
       }
     })();
 
@@ -579,6 +619,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     if (!deck) return;
     setIsExportingPdf(true);
     try {
+      const {exportArticleDeckPdf} = await import('../utils/slideDeckExport');
       await exportArticleDeckPdf(
         deck,
         post,
@@ -633,7 +674,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       className="fixed inset-0 z-[75] bg-[#F4EFE6] text-stone-800 flex flex-col overflow-hidden"
     >
       {/* Top Soft Editorial Studio Bar */}
-      <header className="px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-stone-200/70 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 shrink-0">
+      <header className="px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#FAF7F2] border-b border-stone-200/70 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 shrink-0">
         {/* Title Row + Close on Mobile */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1051,7 +1092,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   )}
 
                   {showCornerQr && qrDataUrl && (
-                    <div className="hidden sm:block absolute bottom-4 right-4 bg-white/95 backdrop-blur-md ring-1 ring-stone-200/80 rounded-2xl p-2.5 text-center shadow-lg w-32 sm:w-36 space-y-1">
+                    <div className="hidden sm:block absolute bottom-4 right-4 bg-white ring-1 ring-stone-200/80 rounded-2xl p-2.5 text-center shadow-lg w-32 sm:w-36 space-y-1">
                       <img
                         src={qrDataUrl}
                         alt="文章原文 QR Code"
@@ -1269,6 +1310,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                       <img
                         src={normalizedCover}
                         alt=""
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         onError={() => setCoverBroken(true)}
                         className="w-full h-full object-cover object-center opacity-15"

@@ -1556,14 +1556,23 @@ function MainKnowledgeBaseApp() {
     [eligibleTeacherSessions, publicMeetingAnnouncements],
   );
 
+  const isFullscreenOverlayOpen = Boolean(
+    deckModalPost ||
+      minutesModalPost ||
+      isPresentationModeOpen ||
+      viewingPostEbook ||
+      interactiveStage.isOpen,
+  );
+
   useEffect(() => {
+    if (isFullscreenOverlayOpen) return;
     setCheckinClockMs(Date.now());
     const intervalMs = hasTimedTeacherSession ? 1000 : 30000;
     const timer = window.setInterval(() => {
       setCheckinClockMs(Date.now());
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [hasTimedTeacherSession]);
+  }, [hasTimedTeacherSession, isFullscreenOverlayOpen]);
 
   const upcomingAnnouncedEligibleSessions = useMemo(() => {
     const items = eligibleTeacherSessions.filter(
