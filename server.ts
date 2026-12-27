@@ -15,6 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 type AudienceStyle = 'teaching' | 'co-prep';
+type SlideCountMode = 'compact' | 'standard' | 'detailed';
 
 interface GenerateSlidesRequestBody {
   title?: string;
@@ -26,6 +27,7 @@ interface GenerateSlidesRequestBody {
   publishedAt?: string;
   embedLabel?: string;
   audienceStyle?: AudienceStyle;
+  slideCountMode?: SlideCountMode;
 }
 
 interface GeneratedSlide {
@@ -60,22 +62,56 @@ function stripNoisyHtmlToReadableText(raw: string): string {
     .trim();
 }
 
+function getSlideCountDirective(mode: SlideCountMode): {
+  label: string;
+  schemaDescription: string;
+  instruction: string;
+} {
+  switch (mode) {
+    case 'compact':
+      return {
+        label: '精簡模式（目標 5 頁，範圍 4 至 5 頁）',
+        schemaDescription:
+          '依照報告順序排列的投影片陣列（精簡 4 至 5 張，建議剛好 5 張）',
+        instruction:
+          '頁數規格：嚴格產出 4 至 5 張投影片（建議剛好 5 張：第 1 張封面 → 2 至 3 張核心重點與操作步驟 → 最後 1 張本節帶走結論）。請高度濃縮，切勿拆出多餘頁面。',
+      };
+    case 'detailed':
+      return {
+        label: '詳盡模式（目標 10 頁，範圍 9 至 12 頁）',
+        schemaDescription:
+          '依照報告順序排列的投影片陣列（詳盡 9 至 12 張，建議 10 張）',
+        instruction:
+          '頁數規格：嚴格產出 9 至 12 張投影片（建議 10 至 11 張：第 1 張封面 → 學習脈絡與目標 → 核心概念拆解（2 張） → 教學任務與實作步驟分段（2 至 3 張） → 課堂例子或操作亮點 → 學生常見迷思與關鍵提問 → 評量檢核與延伸收束）。請把概念與步驟拆開到各頁，保持每頁版面呼吸感與易讀性，不可只產出 5 至 7 張。',
+      };
+    case 'standard':
+    default:
+      return {
+        label: '標準模式（目標 7 頁，範圍 6 至 8 頁）',
+        schemaDescription:
+          '依照報告順序排列的投影片陣列（標準 6 至 8 張，建議 7 張）',
+        instruction:
+          '頁數規格：嚴格產出 6 至 8 張投影片（建議 7 張：第 1 張封面 → 單元脈絡／核心概念 → 教學任務與實作步驟（2 至 3 張） → 課堂提問與學生觀察 → 本節帶走一句話）。',
+      };
+  }
+}
+
 function getStyleDirective(style: AudienceStyle): string {
   switch (style) {
     case 'co-prep':
       return [
         '【共備說課模式（教師同儕共備手冊版）】',
         '對象為「校內數學領域共備與議課教師」。',
-        '請產出 6 至 8 張結構完整、具教學深度的投影片（封面 → 單元脈絡與學習目標 → 教材結構與設計理由 → 學生常見迷思概念預測 → 課堂任務與關鍵提問設計 → 觀課焦點與評量檢核）。',
+        '結構著重於「單元脈絡與學習目標 → 教材結構與設計理由 → 學生常見迷思概念預測 → 課堂任務與關鍵提問設計 → 觀課焦點與評量檢核」。',
         '內容密度規則：每張內容頁放入 3 至 5 條具體教學要點（每條約 16 至 36 字），保留關鍵教學做法與判斷依據；highlightBox 務必填寫「學生迷思概念」或「教師關鍵提問話術」（例如「關鍵提問：……｜常見迷思：……」）；speakerNotes 撰寫 2 至 3 句說課理由與共備討論引導。',
       ].join('\n');
     case 'teaching':
     default:
       return [
         '【現場投影模式（大字精簡版）】',
-        '對象為「教室現場大螢幕／電子白板遠距投影」。',
-        '請濃縮為 5 至 6 張高視覺張力、一眼看懂的投影投影片（封面 → 核心概念 → 關鍵步驟／操作 → 現場互動焦點 → 本節帶走一句話）。',
-        '極簡大字規則：每張內容頁最多只放 3 條極精簡重點，每條嚴格控制在 8 至 18 個中文字內（短句口訣、動詞開頭、禁止長句或完整段落）；highlightBox 僅放 1 句 20 字以內的核心提問或金句（不需時留空）；把補充細節放到 speakerNotes 給主講者看，畫面保持乾淨好讀。',
+        '對象為「教室現場大螢幕／電子白板投影」。',
+        '結構著重高視覺張力、一眼看懂的課堂投影頁（核心概念 → 關鍵步驟／操作 → 現場互動焦點 → 本節帶走一句話）。',
+        '極簡大字規則：每張內容頁最多只放 3 條極精簡重點，每條嚴格控制在 8 至 18 個中文字內（短句口訣、動詞開頭、禁止長句或完整段落）；highlightBox 僅放 1 句 20 字以內的核心提問或金句（不需時留空）；把補充細節放到 speakerNotes 給主講者看，畫面保持乾淨柔和好讀。',
       ].join('\n');
   }
 }
@@ -1339,6 +1375,11 @@ async function startServer() {
     const embedLabel = String(body.embedLabel ?? '').trim();
     const audienceStyle: AudienceStyle =
       body.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
+    const slideCountMode: SlideCountMode =
+      body.slideCountMode === 'compact' || body.slideCountMode === 'detailed'
+        ? body.slideCountMode
+        : 'standard';
+    const countDirective = getSlideCountDirective(slideCountMode);
 
     if (!title && !cleanedContent && !summary) {
       res.status(400).json({
@@ -1358,6 +1399,8 @@ async function startServer() {
 
     const userPrompt = [
       `簡報風格定位：${getStyleDirective(audienceStyle)}`,
+      `簡報頁數設定：${countDirective.label}`,
+      countDirective.instruction,
       '',
       '【期刊文章基本資料】',
       `標題：${title || '未命名文章'}`,
@@ -1384,7 +1427,8 @@ async function startServer() {
             store: false,
             system_instruction:
               '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-              '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）來決定字數密度與結構，將單篇教學期刊內容轉化為投影片。' +
+              '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）決定每頁字數密度，並嚴格遵守使用者指定的「簡報頁數設定」來決定總投影片數量，將單篇教學期刊內容轉化為投影片。' +
+              `\n${countDirective.instruction}\n` +
               '共通規則：\n' +
               '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
               '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
@@ -1414,7 +1458,7 @@ async function startServer() {
                   },
                   slides: {
                     type: 'array',
-                    description: '依照報告順序排列的投影片陣列（5 至 8 張）',
+                    description: countDirective.schemaDescription,
                     items: {
                       type: 'object',
                       properties: {
@@ -1507,6 +1551,7 @@ async function startServer() {
               highlightBox: String(s.highlightBox ?? '').trim(),
               speakerNotes: String(s.speakerNotes ?? '').trim(),
             }))
+            .slice(0, 14)
         : [];
 
       if (slides.length === 0) {
