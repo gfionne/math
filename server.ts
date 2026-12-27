@@ -337,10 +337,11 @@ function parseGeminiJsonPayload<T>(rawText: string): T | null {
 const TEXT_MODEL_FALLBACK_CHAIN: Array<{
   model: string;
   useThinkingLow: boolean;
+  timeoutMs: number;
 }> = [
-  {model: 'gemini-helium', useThinkingLow: true},
-  {model: 'gemini-4-hydrogen', useThinkingLow: true},
-  {model: 'gemini-3.5-flash-lite', useThinkingLow: false},
+  {model: 'gemini-helium', useThinkingLow: true, timeoutMs: 10000},
+  {model: 'gemini-3.5-flash-lite', useThinkingLow: false, timeoutMs: 30000},
+  {model: 'gemini-4-hydrogen', useThinkingLow: true, timeoutMs: 45000},
 ];
 
 const sleepMs = (ms: number) =>
@@ -407,8 +408,10 @@ function isTransientGeminiError(err: unknown): boolean {
     errorCause instanceof Error
       ? errorCause.message.toLowerCase()
       : String((errorCause as {code?: unknown})?.code ?? '').toLowerCase();
-  const lower = `${message.toLowerCase()} ${causeMsg}`;
+  const errName = String((err as {name?: unknown})?.name ?? '').toLowerCase();
+  const lower = `${message.toLowerCase()} ${causeMsg} ${errName}`;
   return (
+    errName.includes('abort') ||
     lower.includes('high demand') ||
     lower.includes('overloaded') ||
     lower.includes('temporarily') ||
@@ -418,7 +421,8 @@ function isTransientGeminiError(err: unknown): boolean {
     lower.includes('econnreset') ||
     lower.includes('etimedout') ||
     lower.includes('fetch failed') ||
-    lower.includes('timeout')
+    lower.includes('timeout') ||
+    lower.includes('aborted')
   );
 }
 
@@ -511,40 +515,56 @@ async function runWithTransientRetry<T>(
 
 async function runTextModelWithFallback<T>(
   taskLabel: string,
-  invoke: (candidate: {model: string; useThinkingLow: boolean}) => Promise<T>,
+  invoke: (candidate: {
+    model: string;
+    useThinkingLow: boolean;
+    signal: AbortSignal;
+    timeoutMs: number;
+  }) => Promise<T>,
 ): Promise<T> {
   let lastError: unknown;
   for (let idx = 0; idx < TEXT_MODEL_FALLBACK_CHAIN.length; idx += 1) {
     const candidate = TEXT_MODEL_FALLBACK_CHAIN[idx];
-    const attemptsForModel = idx === 0 ? 2 : 1;
-    for (let attempt = 1; attempt <= attemptsForModel; attempt += 1) {
-      try {
-        return await invoke(candidate);
-      } catch (err: unknown) {
-        lastError = err;
-        const canTransientRetry =
-          isTransientGeminiError(err) && attempt < attemptsForModel;
-        const canFallback =
-          shouldFallbackToNextModel(err) &&
-          idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length;
-        if (!canTransientRetry && !canFallback) {
-          throw err;
-        }
-        if (canTransientRetry) {
-          const delay = 750 + Math.floor(Math.random() * 300);
-          console.log(
-            `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} hit transient error; retrying in ${delay}ms`,
-          );
-          await sleepMs(delay);
-        } else if (canFallback) {
-          const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
-          console.log(
-            `[Gemini fallback] ${taskLabel} (${candidate.model}) unavailable; falling back to ${nextModel}`,
-          );
-          await sleepMs(350);
-          break;
-        }
+    const controller = new AbortController();
+    let didTimeout = false;
+    let hardTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      hardTimer = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+        const timeoutErr = new Error(
+          `${candidate.model} exceeded ${candidate.timeoutMs}ms`,
+        );
+        timeoutErr.name = 'AbortError';
+        reject(timeoutErr);
+      }, candidate.timeoutMs);
+    });
+
+    try {
+      const invokePromise = invoke({
+        model: candidate.model,
+        useThinkingLow: candidate.useThinkingLow,
+        signal: controller.signal,
+        timeoutMs: candidate.timeoutMs,
+      });
+      // Prevent unhandled rejection if timeoutPromise wins and invokePromise rejects later
+      void invokePromise.catch(() => {});
+      return await Promise.race([invokePromise, timeoutPromise]);
+    } catch (err: unknown) {
+      lastError = err;
+      const canFallback =
+        (didTimeout || shouldFallbackToNextModel(err)) &&
+        idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length;
+      if (!canFallback) {
+        throw err;
       }
+      const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
+      console.log(
+        `[Gemini fallback] ${taskLabel} (${candidate.model}) ${didTimeout ? `timed out after ${candidate.timeoutMs}ms` : 'unavailable'}; falling back to ${nextModel}`,
+      );
+      await sleepMs(200);
+    } finally {
+      if (hardTimer) clearTimeout(hardTimer);
     }
   }
   throw lastError;
@@ -1205,11 +1225,12 @@ async function startServer() {
 
         const organizeRes = await runTextModelWithFallback(
           'organize-audio',
-          ({model, useThinkingLow}) =>
+          ({model, useThinkingLow, signal}) =>
             ai.models.generateContent({
               model,
               contents: organizePrompt,
               config: {
+                abortSignal: signal,
                 ...(useThinkingLow
                   ? {
                       thinkingConfig: {
@@ -1420,91 +1441,98 @@ async function startServer() {
     try {
       const interaction = await runTextModelWithFallback(
         'generate-slides',
-        ({model, useThinkingLow}) =>
-          ai.interactions.create({
-            model,
-            input: userPrompt,
-            store: false,
-            system_instruction:
-              '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-              '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）決定每頁字數密度，並嚴格遵守使用者指定的「簡報頁數設定」來決定總投影片數量，將單篇教學期刊內容轉化為投影片。' +
-              `\n${countDirective.instruction}\n` +
-              '共通規則：\n' +
-              '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
-              '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
-              '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
-              '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
-              '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
-            ...(useThinkingLow
-              ? {
-                  generation_config: {
-                    thinking_level: 'low',
-                  },
-                }
-              : {}),
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: {
-                type: 'object',
-                properties: {
-                  deckTitle: {
-                    type: 'string',
-                    description: '整份簡報的精簡主標題',
-                  },
-                  deckSubtitle: {
-                    type: 'string',
-                    description: '簡報副標題，點出單元對象或核心教學主軸',
-                  },
-                  slides: {
-                    type: 'array',
-                    description: countDirective.schemaDescription,
-                    items: {
-                      type: 'object',
-                      properties: {
-                        slideType: {
-                          type: 'string',
-                          description:
-                            '投影片版型類型，必須為 cover, overview, steps, highlights, takeaway 其一',
+        ({model, useThinkingLow, signal, timeoutMs}) =>
+          ai.interactions.create(
+            {
+              model,
+              input: userPrompt,
+              store: false,
+              system_instruction:
+                '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
+                '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）決定每頁字數密度，並嚴格遵守使用者指定的「簡報頁數設定」來決定總投影片數量，將單篇教學期刊內容轉化為投影片。' +
+                `\n${countDirective.instruction}\n` +
+                '共通規則：\n' +
+                '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
+                '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
+                '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
+                '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
+                '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
+              ...(useThinkingLow
+                ? {
+                    generation_config: {
+                      thinking_level: 'low',
+                    },
+                  }
+                : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    deckTitle: {
+                      type: 'string',
+                      description: '整份簡報的精簡主標題',
+                    },
+                    deckSubtitle: {
+                      type: 'string',
+                      description: '簡報副標題，點出單元對象或核心教學主軸',
+                    },
+                    slides: {
+                      type: 'array',
+                      description: countDirective.schemaDescription,
+                      items: {
+                        type: 'object',
+                        properties: {
+                          slideType: {
+                            type: 'string',
+                            description:
+                              '投影片版型類型，必須為 cover, overview, steps, highlights, takeaway 其一',
+                          },
+                          kicker: {
+                            type: 'string',
+                            description: '投影片頂部的簡短段落標籤（2 至 8 字）',
+                          },
+                          heading: {
+                            type: 'string',
+                            description: '該張投影片的清晰大標題',
+                          },
+                          bullets: {
+                            type: 'array',
+                            items: {type: 'string'},
+                            description: '3 至 5 條精簡投影重點，每條不超過 36 字',
+                          },
+                          highlightBox: {
+                            type: 'string',
+                            description:
+                              '該頁的一句核心提示、教學金句或學生思考提問（選填，可為空字串）',
+                          },
+                          speakerNotes: {
+                            type: 'string',
+                            description: '給主講者參考的 2 至 3 句口頭講稿',
+                          },
                         },
-                        kicker: {
-                          type: 'string',
-                          description: '投影片頂部的簡短段落標籤（2 至 8 字）',
-                        },
-                        heading: {
-                          type: 'string',
-                          description: '該張投影片的清晰大標題',
-                        },
-                        bullets: {
-                          type: 'array',
-                          items: {type: 'string'},
-                          description: '3 至 5 條精簡投影重點，每條不超過 36 字',
-                        },
-                        highlightBox: {
-                          type: 'string',
-                          description:
-                            '該頁的一句核心提示、教學金句或學生思考提問（選填，可為空字串）',
-                        },
-                        speakerNotes: {
-                          type: 'string',
-                          description: '給主講者參考的 2 至 3 句口頭講稿',
-                        },
+                        required: [
+                          'slideType',
+                          'kicker',
+                          'heading',
+                          'bullets',
+                          'highlightBox',
+                          'speakerNotes',
+                        ],
                       },
-                      required: [
-                        'slideType',
-                        'kicker',
-                        'heading',
-                        'bullets',
-                        'highlightBox',
-                        'speakerNotes',
-                      ],
                     },
                   },
+                  required: ['deckTitle', 'deckSubtitle', 'slides'],
                 },
-                required: ['deckTitle', 'deckSubtitle', 'slides'],
               },
             },
-          }),
+            {
+              timeout_ms: timeoutMs,
+              retries: {strategy: 'none'},
+              fetch_options: {signal},
+            },
+          ),
       );
 
       const rawJson = (interaction.output_text ?? '').trim();
@@ -1654,44 +1682,51 @@ async function startServer() {
       try {
         const interaction = await runTextModelWithFallback(
           'organize-meeting-minutes',
-          ({model, useThinkingLow}) =>
-            ai.interactions.create({
-              model,
-              input: userPrompt,
-              store: false,
-              system_instruction:
-                '你是一位任職於台灣國小教務處與數學教學研究會的資深行政與課程編輯。' +
-                '請嚴格依據提供的資料，整理成可正式歸檔呈核的公文體會議記錄前置段落，使用繁體中文（台灣教育公文慣用語），語氣精煉、客觀、流暢。' +
-                '絕對不可憑空捏造原文沒有的人名、日期、班級、量化成績或具體決議。' +
-                '\n欄位撰寫規範：\n' +
-                '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
-                '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
-              ...(useThinkingLow
-                ? {
-                    generation_config: {
-                      thinking_level: 'low',
+          ({model, useThinkingLow, signal, timeoutMs}) =>
+            ai.interactions.create(
+              {
+                model,
+                input: userPrompt,
+                store: false,
+                system_instruction:
+                  '你是一位任職於台灣國小教務處與數學教學研究會的資深行政與課程編輯。' +
+                  '請嚴格依據提供的資料，整理成可正式歸檔呈核的公文體會議記錄前置段落，使用繁體中文（台灣教育公文慣用語），語氣精煉、客觀、流暢。' +
+                  '絕對不可憑空捏造原文沒有的人名、日期、班級、量化成績或具體決議。' +
+                  '\n欄位撰寫規範：\n' +
+                  '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
+                  '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
+                ...(useThinkingLow
+                  ? {
+                      generation_config: {
+                        thinking_level: 'low',
+                      },
+                    }
+                  : {}),
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      meetingSummary: {
+                        type: 'string',
+                        description: '60至120字的正式公文體會議摘要（純文字）',
+                      },
+                      discussionOrigin: {
+                        type: 'string',
+                        description: '70至140字的正式公文體討論緣起（純文字）',
+                      },
                     },
-                  }
-                : {}),
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: {
-                  type: 'object',
-                  properties: {
-                    meetingSummary: {
-                      type: 'string',
-                      description: '60至120字的正式公文體會議摘要（純文字）',
-                    },
-                    discussionOrigin: {
-                      type: 'string',
-                      description: '70至140字的正式公文體討論緣起（純文字）',
-                    },
+                    required: ['meetingSummary', 'discussionOrigin'],
                   },
-                  required: ['meetingSummary', 'discussionOrigin'],
                 },
               },
-            }),
+              {
+                timeout_ms: timeoutMs,
+                retries: {strategy: 'none'},
+                fetch_options: {signal},
+              },
+            ),
         );
 
         const rawJson = (interaction.output_text ?? '').trim();

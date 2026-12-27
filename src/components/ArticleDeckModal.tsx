@@ -15,6 +15,7 @@ import {
   Presentation,
   QrCode,
   RefreshCw,
+  Sparkles,
   StickyNote,
   X,
 } from 'lucide-react';
@@ -117,6 +118,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const cacheRef = useRef<Record<string, GeneratedArticleDeck>>({});
   const abortRef = useRef<AbortController | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const mainViewportRef = useRef<HTMLElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderedSlideCacheRef = useRef<Record<string, string>>({});
   const renderedThumbCacheRef = useRef<Record<string, string>>({});
@@ -330,10 +332,16 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 85000);
 
       setIsLoading(true);
       setErrorMsg(null);
       setIsEditingSlide(false);
+      mainViewportRef.current?.scrollTo({top: 0, behavior: 'auto'});
 
       try {
         const idToken = await auth.currentUser?.getIdToken();
@@ -366,8 +374,13 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.includes('application/json')) {
+          if (response.status >= 500) {
+            throw new Error(
+              `AI 雲端服務回應逾時或暫時忙碌（${response.status}），請點擊「再試一次」。`,
+            );
+          }
           throw new Error(
-            '目前所在的靜態網址環境未啟用後端 AI 服務，請於 AI Studio 預覽或全端伺服器環境中使用「AI 重新整理文字版」功能。',
+            '目前所在的靜態網址環境未啟用後端 AI 服務，請於 AI Studio 預覽或全端伺服器環境中使用 AI 生成簡報功能。',
           );
         }
 
@@ -398,11 +411,17 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         setDeck(readyDeck);
         setActiveIndex(0);
       } catch (err: unknown) {
-        if ((err as {name?: string})?.name === 'AbortError') return;
+        if ((err as {name?: string})?.name === 'AbortError') {
+          if (timedOut) {
+            setErrorMsg('AI 生成簡報連線時間過長，請點擊「再試一次」。');
+          }
+          return;
+        }
         setErrorMsg(
           err instanceof Error ? err.message : '生成簡報時發生錯誤，請稍後再試。',
         );
       } finally {
+        clearTimeout(timeoutId);
         if (abortRef.current === controller) {
           setIsLoading(false);
         }
@@ -411,26 +430,32 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     [siteTitle],
   );
 
-  // Trigger AI generation only when in AI mode
+  const postSlug = post?.slug ?? '';
+
+  // Restore cached AI deck if already generated for this combination, otherwise stay idle until user starts
   useEffect(() => {
-    if (!post) {
-      abortRef.current?.abort();
+    abortRef.current?.abort();
+    setIsLoading(false);
+    setErrorMsg(null);
+    setIsEditingSlide(false);
+
+    if (!postSlug || effectiveSource !== 'ai') {
+      if (!postSlug) {
+        setDeck(null);
+      }
+      return;
+    }
+
+    const cacheKey = `${postSlug}::${audienceStyle}::${slideCountMode}`;
+    const cached = cacheRef.current[cacheKey];
+    if (cached) {
+      setDeck(cached);
+      setActiveIndex(0);
+    } else {
       setDeck(null);
-      setErrorMsg(null);
-      setIsLoading(false);
-      setIsEditingSlide(false);
-      return;
+      setActiveIndex(0);
     }
-    if (effectiveSource !== 'ai') {
-      abortRef.current?.abort();
-      setIsLoading(false);
-      return;
-    }
-    void generateDeck(post, audienceStyle, slideCountMode, false);
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, [post, effectiveSource, audienceStyle, slideCountMode, generateDeck]);
+  }, [postSlug, effectiveSource, audienceStyle, slideCountMode]);
 
   // Track browser fullscreen state
   useEffect(() => {
@@ -588,6 +613,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="期刊簡報投影工作台"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
       className="fixed inset-0 z-[75] bg-[#F4EFE6] text-stone-800 flex flex-col overflow-hidden"
     >
       {/* Top Soft Editorial Studio Bar */}
@@ -727,7 +754,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
           {/* Utility Buttons */}
           <div className="flex flex-wrap items-center gap-1 shrink-0">
-            {effectiveSource === 'ai' && (
+            {effectiveSource === 'ai' && (deck || errorMsg) && (
               <button
                 type="button"
                 disabled={isLoading}
@@ -963,7 +990,10 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         )}
 
         {/* Center Projector Viewport */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col justify-start lg:justify-between p-3.5 pb-8 sm:p-6 lg:p-8 overflow-y-auto overscroll-contain">
+        <main
+          ref={mainViewportRef}
+          className="flex-1 min-w-0 min-h-0 flex flex-col justify-start lg:justify-between p-3.5 pb-8 sm:p-6 lg:p-8 overflow-y-auto overscroll-contain"
+        >
           {effectiveSource === 'preset' && presetDeck ? (
             pdfError ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4 py-12">
@@ -1539,7 +1569,123 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 </div>
               </div>
             </div>
-          ) : null}
+          ) : (
+            /* Idle Setup Screen: Let user choose style & slide count before calling AI */
+            <div className="flex-1 flex flex-col justify-center py-2 sm:py-6">
+              <section className="my-auto w-full max-w-2xl mx-auto rounded-3xl ring-1 ring-stone-200/80 bg-[#FAF7F2] shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] p-5 sm:p-9 space-y-6">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#E8EFF6] text-[#355C7D] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold text-[#476589]">
+                      AI 簡報設定就緒
+                    </p>
+                    <h2 className="font-editorial text-lg sm:text-2xl font-bold text-stone-800 leading-snug text-balance">
+                      {post.title}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
+                      請先選擇簡報呈現風格與產出頁數，確認後再點擊「開始生成簡報」。
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-stone-600">
+                      1. 簡報整理風格
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {STYLE_OPTIONS.map((opt) => {
+                        const active = audienceStyle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setAudienceStyle(opt.id);
+                              setShowNotes(opt.id === 'co-prep');
+                            }}
+                            className={`text-left p-3.5 rounded-2xl transition-all ${
+                              active
+                                ? 'bg-white ring-1 ring-[#355C7D]/35 shadow-sm'
+                                : 'bg-[#EFE9DF]/65 hover:bg-white/80'
+                            }`}
+                          >
+                            <div
+                              className={`text-sm font-semibold mb-1 ${
+                                active ? 'text-[#355C7D]' : 'text-stone-800'
+                              }`}
+                            >
+                              {opt.label}
+                            </div>
+                            <p className="text-xs text-stone-500 leading-relaxed">
+                              {opt.hint}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-stone-600">
+                      2. AI 產出頁數模式
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {SLIDE_COUNT_OPTIONS.map((opt) => {
+                        const active = slideCountMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setSlideCountMode(opt.id)}
+                            title={opt.hint}
+                            className={`p-3 rounded-2xl text-center transition-all ${
+                              active
+                                ? 'bg-white ring-1 ring-[#3E6B5C]/35 shadow-sm'
+                                : 'bg-[#EFE9DF]/65 hover:bg-white/80'
+                            }`}
+                          >
+                            <div
+                              className={`text-xs sm:text-sm font-semibold ${
+                                active ? 'text-[#3E6B5C]' : 'text-stone-800'
+                              }`}
+                            >
+                              {opt.label}
+                            </div>
+                            <div className="text-[11px] font-mono-tabular text-stone-500 mt-0.5">
+                              {opt.rangeText}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="px-4 py-2.5 rounded-xl bg-stone-200/70 hover:bg-stone-300/70 text-stone-700 text-xs sm:text-sm font-medium transition-colors"
+                  >
+                    暫不生成，返回文章
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void generateDeck(post, audienceStyle, slideCountMode, false)
+                    }
+                    className="px-6 py-2.5 rounded-xl bg-[#355C7D] hover:bg-[#2B4B68] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>開始生成簡報（{activeCountMeta.label}）</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
         </main>
       </div>
     </div>
