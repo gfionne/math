@@ -150,6 +150,7 @@ import {
   journalPostToEbookResource,
 } from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
+import {PesMathBrandMark} from './components/PesMathBrandMark';
 import {RichInlineText, stripRichInlineText} from './utils/richInlineText';
 import {
   groupPostsByTopic,
@@ -6016,9 +6017,12 @@ function MainKnowledgeBaseApp() {
                         : 'classboard';
                   selectPortalChannel(fallbackChannel);
                 }}
-                className="font-editorial text-base sm:text-xl font-bold tracking-tight text-[var(--site-ink)] truncate min-w-0"
+                className="inline-flex items-center gap-2 sm:gap-2.5 min-w-0 group"
               >
-                {siteSettings.siteTitle}
+                <PesMathBrandMark className="w-7 h-7 sm:w-8 sm:h-8 transition-transform duration-200 group-hover:scale-105" />
+                <span className="font-editorial text-base sm:text-xl font-bold tracking-tight text-[var(--site-ink)] truncate min-w-0">
+                  {siteSettings.siteTitle}
+                </span>
               </a>
             </div>
 
