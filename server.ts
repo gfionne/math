@@ -336,12 +336,28 @@ function parseGeminiJsonPayload<T>(rawText: string): T | null {
 
 const TEXT_MODEL_FALLBACK_CHAIN: Array<{
   model: string;
-  useThinkingLow: boolean;
+  useThinkingMinimal: boolean;
   timeoutMs: number;
+  maxAttempts: number;
 }> = [
-  {model: 'gemini-helium', useThinkingLow: true, timeoutMs: 10000},
-  {model: 'gemini-3.5-flash-lite', useThinkingLow: false, timeoutMs: 30000},
-  {model: 'gemini-4-hydrogen', useThinkingLow: true, timeoutMs: 45000},
+  {
+    model: 'gemini-3.5-flash-lite',
+    useThinkingMinimal: false,
+    timeoutMs: 20000,
+    maxAttempts: 2,
+  },
+  {
+    model: 'gemini-helium',
+    useThinkingMinimal: true,
+    timeoutMs: 22000,
+    maxAttempts: 1,
+  },
+  {
+    model: 'gemini-4-hydrogen',
+    useThinkingMinimal: false,
+    timeoutMs: 35000,
+    maxAttempts: 1,
+  },
 ];
 
 const sleepMs = (ms: number) =>
@@ -354,14 +370,35 @@ function extractGeminiErrorInfo(err: unknown): {
 } {
   const errorObj = err as {
     status?: unknown;
+    statusCode?: unknown;
     code?: unknown;
     message?: unknown;
+    cause?: {
+      status?: unknown;
+      statusCode?: unknown;
+      code?: unknown;
+      error?: {code?: unknown; message?: unknown; status?: unknown};
+    };
   };
-  let status =
+  const rawStatus =
     typeof errorObj?.status === 'number' && errorObj.status >= 400
       ? errorObj.status
-      : 500;
-  let code = typeof errorObj?.code === 'string' ? errorObj.code : '';
+      : typeof errorObj?.statusCode === 'number' && errorObj.statusCode >= 400
+        ? errorObj.statusCode
+        : typeof errorObj?.cause?.statusCode === 'number' &&
+            errorObj.cause.statusCode >= 400
+          ? errorObj.cause.statusCode
+          : typeof errorObj?.cause?.status === 'number' &&
+              errorObj.cause.status >= 400
+            ? errorObj.cause.status
+            : 500;
+  let status = rawStatus;
+  let code =
+    typeof errorObj?.code === 'string'
+      ? errorObj.code
+      : typeof errorObj?.cause?.error?.code === 'string'
+        ? errorObj.cause.error.code
+        : '';
   let message =
     typeof errorObj?.message === 'string'
       ? errorObj.message
@@ -518,6 +555,7 @@ async function runTextModelWithFallback<T>(
   invoke: (candidate: {
     model: string;
     useThinkingLow: boolean;
+    useThinkingMinimal: boolean;
     signal: AbortSignal;
     timeoutMs: number;
   }) => Promise<T>,
@@ -525,46 +563,62 @@ async function runTextModelWithFallback<T>(
   let lastError: unknown;
   for (let idx = 0; idx < TEXT_MODEL_FALLBACK_CHAIN.length; idx += 1) {
     const candidate = TEXT_MODEL_FALLBACK_CHAIN[idx];
-    const controller = new AbortController();
-    let didTimeout = false;
-    let hardTimer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      hardTimer = setTimeout(() => {
-        didTimeout = true;
-        controller.abort();
-        const timeoutErr = new Error(
-          `${candidate.model} exceeded ${candidate.timeoutMs}ms`,
-        );
-        timeoutErr.name = 'AbortError';
-        reject(timeoutErr);
-      }, candidate.timeoutMs);
-    });
-
-    try {
-      const invokePromise = invoke({
-        model: candidate.model,
-        useThinkingLow: candidate.useThinkingLow,
-        signal: controller.signal,
-        timeoutMs: candidate.timeoutMs,
+    for (let attempt = 1; attempt <= candidate.maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      let didTimeout = false;
+      let hardTimer: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<never>((_resolve, reject) => {
+        hardTimer = setTimeout(() => {
+          didTimeout = true;
+          controller.abort();
+          const timeoutErr = new Error(
+            `${candidate.model} exceeded ${candidate.timeoutMs}ms`,
+          );
+          timeoutErr.name = 'AbortError';
+          reject(timeoutErr);
+        }, candidate.timeoutMs);
       });
-      // Prevent unhandled rejection if timeoutPromise wins and invokePromise rejects later
-      void invokePromise.catch(() => {});
-      return await Promise.race([invokePromise, timeoutPromise]);
-    } catch (err: unknown) {
-      lastError = err;
-      const canFallback =
-        (didTimeout || shouldFallbackToNextModel(err)) &&
-        idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length;
-      if (!canFallback) {
-        throw err;
+
+      try {
+        const invokePromise = invoke({
+          model: candidate.model,
+          useThinkingLow: candidate.model === 'gemini-4-hydrogen',
+          useThinkingMinimal: candidate.useThinkingMinimal,
+          signal: controller.signal,
+          timeoutMs: candidate.timeoutMs,
+        });
+        // Prevent unhandled rejection if timeoutPromise wins and invokePromise rejects later
+        void invokePromise.catch(() => {});
+        return await Promise.race([invokePromise, timeoutPromise]);
+      } catch (err: unknown) {
+        lastError = err;
+        const canRetrySameModel =
+          !didTimeout &&
+          isTransientGeminiError(err) &&
+          attempt < candidate.maxAttempts;
+        if (canRetrySameModel) {
+          const delay = 1000 + Math.floor(Math.random() * 400);
+          console.log(
+            `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} hit transient error; retrying in ${delay}ms`,
+          );
+          await sleepMs(delay);
+          continue;
+        }
+        const canFallback =
+          (didTimeout || shouldFallbackToNextModel(err)) &&
+          idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length;
+        if (!canFallback) {
+          throw err;
+        }
+        const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
+        console.log(
+          `[Gemini fallback] ${taskLabel} (${candidate.model}) ${didTimeout ? `timed out after ${candidate.timeoutMs}ms` : 'unavailable'}; falling back to ${nextModel}`,
+        );
+        await sleepMs(250);
+        break;
+      } finally {
+        if (hardTimer) clearTimeout(hardTimer);
       }
-      const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
-      console.log(
-        `[Gemini fallback] ${taskLabel} (${candidate.model}) ${didTimeout ? `timed out after ${candidate.timeoutMs}ms` : 'unavailable'}; falling back to ${nextModel}`,
-      );
-      await sleepMs(200);
-    } finally {
-      if (hardTimer) clearTimeout(hardTimer);
     }
   }
   throw lastError;
@@ -1441,7 +1495,7 @@ async function startServer() {
     try {
       const interaction = await runTextModelWithFallback(
         'generate-slides',
-        ({model, useThinkingLow, signal, timeoutMs}) =>
+        ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
           ai.interactions.create(
             {
               model,
@@ -1457,13 +1511,19 @@ async function startServer() {
                 '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
                 '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
                 '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
-              ...(useThinkingLow
+              ...(useThinkingMinimal
                 ? {
                     generation_config: {
-                      thinking_level: 'low',
+                      thinking_level: 'minimal',
                     },
                   }
-                : {}),
+                : useThinkingLow
+                  ? {
+                      generation_config: {
+                        thinking_level: 'low',
+                      },
+                    }
+                  : {}),
               response_format: {
                 type: 'text',
                 mime_type: 'application/json',
@@ -1682,7 +1742,7 @@ async function startServer() {
       try {
         const interaction = await runTextModelWithFallback(
           'organize-meeting-minutes',
-          ({model, useThinkingLow, signal, timeoutMs}) =>
+          ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
             ai.interactions.create(
               {
                 model,
@@ -1695,13 +1755,19 @@ async function startServer() {
                   '\n欄位撰寫規範：\n' +
                   '1. meetingSummary（會議摘要，約 60 至 120 字）：簡明扼要總結本次會議或研討涵蓋的核心主軸、重點流程與主要產出或共識，不要只複製貼上片段文字，也不要包含 Markdown 符號。\n' +
                   '2. discussionOrigin（討論緣起，約 70 至 140 字）：說明召開本次會議或共備的背景脈絡、教育／現場教學需求與欲解決之課題，與會議摘要有所區隔而非重複同一段話，不要包含 Markdown 符號。',
-                ...(useThinkingLow
+                ...(useThinkingMinimal
                   ? {
                       generation_config: {
-                        thinking_level: 'low',
+                        thinking_level: 'minimal',
                       },
                     }
-                  : {}),
+                  : useThinkingLow
+                    ? {
+                        generation_config: {
+                          thinking_level: 'low',
+                        },
+                      }
+                    : {}),
                 response_format: {
                   type: 'text',
                   mime_type: 'application/json',

@@ -771,6 +771,9 @@ function MainKnowledgeBaseApp() {
     title: string;
   } | null>(null);
   const [deckModalPost, setDeckModalPost] = useState<JournalPost | null>(null);
+  const handleCloseDeckModal = useCallback(() => {
+    setDeckModalPost(null);
+  }, []);
   const [minutesModalPost, setMinutesModalPost] = useState<JournalPost | null>(
     null,
   );
@@ -7818,7 +7821,7 @@ function MainKnowledgeBaseApp() {
           <ArticleDeckModal
             post={deckModalPost}
             siteTitle={siteSettings.siteTitle}
-            onClose={() => setDeckModalPost(null)}
+            onClose={handleCloseDeckModal}
           />
         )}
 

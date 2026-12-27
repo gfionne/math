@@ -89,7 +89,10 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   siteTitle,
   onClose,
 }) => {
-  const presetDeck = useMemo(() => findPresetDeckForPost(post), [post]);
+  const presetDeck = useMemo(
+    () => findPresetDeckForPost(post),
+    [post?.slug, post?.title],
+  );
 
   const [viewSource, setViewSource] = useState<'preset' | 'ai'>('preset');
   const [audienceStyle, setAudienceStyle] =
@@ -117,6 +120,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
   const cacheRef = useRef<Record<string, GeneratedArticleDeck>>({});
   const abortRef = useRef<AbortController | null>(null);
+  const isLoadingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const mainViewportRef = useRef<HTMLElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -325,6 +331,10 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         return;
       }
 
+      if (isLoadingRef.current && !forceRefresh) {
+        return;
+      }
+
       if (!forceRefresh) {
         setDeck(null);
       }
@@ -338,6 +348,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         controller.abort();
       }, 85000);
 
+      isLoadingRef.current = true;
       setIsLoading(true);
       setErrorMsg(null);
       setIsEditingSlide(false);
@@ -423,6 +434,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       } finally {
         clearTimeout(timeoutId);
         if (abortRef.current === controller) {
+          isLoadingRef.current = false;
           setIsLoading(false);
         }
       }
@@ -435,6 +447,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   // Restore cached AI deck if already generated for this combination, otherwise stay idle until user starts
   useEffect(() => {
     abortRef.current?.abort();
+    isLoadingRef.current = false;
     setIsLoading(false);
     setErrorMsg(null);
     setIsEditingSlide(false);
@@ -473,8 +486,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
     }
-    onClose();
-  }, [onClose]);
+    onCloseRef.current();
+  }, []);
 
   const toggleFullscreen = useCallback(() => {
     const target = stageContainerRef.current || document.documentElement;
@@ -615,6 +628,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       aria-label="期刊簡報投影工作台"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
       className="fixed inset-0 z-[75] bg-[#F4EFE6] text-stone-800 flex flex-col overflow-hidden"
     >
       {/* Top Soft Editorial Studio Bar */}
@@ -1092,7 +1107,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               </div>
             )
           ) : isLoading ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-4 py-12">
+            <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-4 py-12">
               <div className="w-14 h-14 rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/70 flex items-center justify-center">
                 <Loader2 className="w-7 h-7 text-[#355C7D] animate-spin" />
               </div>
@@ -1674,10 +1689,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isLoading}
                     onClick={() =>
                       void generateDeck(post, audienceStyle, slideCountMode, false)
                     }
-                    className="px-6 py-2.5 rounded-xl bg-[#355C7D] hover:bg-[#2B4B68] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                    className="px-6 py-2.5 rounded-xl bg-[#355C7D] hover:bg-[#2B4B68] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-60"
                   >
                     <Sparkles className="w-4 h-4" />
                     <span>開始生成簡報（{activeCountMeta.label}）</span>
