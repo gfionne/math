@@ -366,7 +366,12 @@ function isTransientGeminiError(err: unknown): boolean {
   ) {
     return true;
   }
-  const lower = message.toLowerCase();
+  const errorCause = (err as {cause?: unknown})?.cause;
+  const causeMsg =
+    errorCause instanceof Error
+      ? errorCause.message.toLowerCase()
+      : String((errorCause as {code?: unknown})?.code ?? '').toLowerCase();
+  const lower = `${message.toLowerCase()} ${causeMsg}`;
   return (
     lower.includes('high demand') ||
     lower.includes('overloaded') ||
@@ -379,6 +384,12 @@ function isTransientGeminiError(err: unknown): boolean {
     lower.includes('fetch failed') ||
     lower.includes('timeout')
   );
+}
+
+function shouldFallbackToNextModel(err: unknown): boolean {
+  if (isTransientGeminiError(err)) return true;
+  const {status, code} = extractGeminiErrorInfo(err);
+  return status === 404 || code === 'NOT_FOUND';
 }
 
 function formatFriendlyGeminiError(
@@ -453,7 +464,7 @@ async function runWithTransientRetry<T>(
       }
       const jitter = Math.floor(Math.random() * 300);
       const delay = 800 * Math.pow(2, attempt - 1) + jitter;
-      console.warn(
+      console.log(
         `[Gemini retry] ${taskLabel} attempt ${attempt}/${maxAttempts} failed transiently; retrying in ${delay}ms`,
       );
       await sleepMs(delay);
@@ -475,21 +486,27 @@ async function runTextModelWithFallback<T>(
         return await invoke(candidate);
       } catch (err: unknown) {
         lastError = err;
-        if (!isTransientGeminiError(err)) {
+        const canTransientRetry =
+          isTransientGeminiError(err) && attempt < attemptsForModel;
+        const canFallback =
+          shouldFallbackToNextModel(err) &&
+          idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length;
+        if (!canTransientRetry && !canFallback) {
           throw err;
         }
-        if (attempt < attemptsForModel) {
+        if (canTransientRetry) {
           const delay = 750 + Math.floor(Math.random() * 300);
-          console.warn(
+          console.log(
             `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} hit transient error; retrying in ${delay}ms`,
           );
           await sleepMs(delay);
-        } else if (idx + 1 < TEXT_MODEL_FALLBACK_CHAIN.length) {
+        } else if (canFallback) {
           const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
-          console.warn(
+          console.log(
             `[Gemini fallback] ${taskLabel} (${candidate.model}) unavailable; falling back to ${nextModel}`,
           );
           await sleepMs(350);
+          break;
         }
       }
     }
@@ -1358,72 +1375,74 @@ async function startServer() {
       .join('\n');
 
     try {
-      const response = await runTextModelWithFallback(
+      const interaction = await runTextModelWithFallback(
         'generate-slides',
         ({model, useThinkingLow}) =>
-          ai.models.generateContent({
+          ai.interactions.create({
             model,
-            contents: userPrompt,
-            config: {
-              ...(useThinkingLow
-                ? {
-                    thinkingConfig: {
-                      thinkingLevel: ThinkingLevel.LOW,
-                    },
-                  }
-                : {}),
-              systemInstruction:
-                '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-                '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）來決定字數密度與結構，將單篇教學期刊內容轉化為投影片。' +
-                '共通規則：\n' +
-                '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
-                '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
-                '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
-                '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
-                '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
+            input: userPrompt,
+            store: false,
+            system_instruction:
+              '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
+              '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）來決定字數密度與結構，將單篇教學期刊內容轉化為投影片。' +
+              '共通規則：\n' +
+              '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
+              '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
+              '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
+              '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
+              '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
+            ...(useThinkingLow
+              ? {
+                  generation_config: {
+                    thinking_level: 'low',
+                  },
+                }
+              : {}),
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
                 properties: {
                   deckTitle: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: '整份簡報的精簡主標題',
                   },
                   deckSubtitle: {
-                    type: Type.STRING,
+                    type: 'string',
                     description: '簡報副標題，點出單元對象或核心教學主軸',
                   },
                   slides: {
-                    type: Type.ARRAY,
+                    type: 'array',
                     description: '依照報告順序排列的投影片陣列（5 至 8 張）',
                     items: {
-                      type: Type.OBJECT,
+                      type: 'object',
                       properties: {
                         slideType: {
-                          type: Type.STRING,
+                          type: 'string',
                           description:
                             '投影片版型類型，必須為 cover, overview, steps, highlights, takeaway 其一',
                         },
                         kicker: {
-                          type: Type.STRING,
+                          type: 'string',
                           description: '投影片頂部的簡短段落標籤（2 至 8 字）',
                         },
                         heading: {
-                          type: Type.STRING,
+                          type: 'string',
                           description: '該張投影片的清晰大標題',
                         },
                         bullets: {
-                          type: Type.ARRAY,
-                          items: {type: Type.STRING},
+                          type: 'array',
+                          items: {type: 'string'},
                           description: '3 至 5 條精簡投影重點，每條不超過 36 字',
                         },
                         highlightBox: {
-                          type: Type.STRING,
+                          type: 'string',
                           description:
                             '該頁的一句核心提示、教學金句或學生思考提問（選填，可為空字串）',
                         },
                         speakerNotes: {
-                          type: Type.STRING,
+                          type: 'string',
                           description: '給主講者參考的 2 至 3 句口頭講稿',
                         },
                       },
@@ -1444,7 +1463,7 @@ async function startServer() {
           }),
       );
 
-      const rawJson = (response.text ?? '').trim();
+      const rawJson = (interaction.output_text ?? '').trim();
       if (!rawJson) {
         res.status(502).json({
           error: 'AI 未回傳有效簡報內容，請再試一次。',
@@ -1452,7 +1471,13 @@ async function startServer() {
         return;
       }
 
-      const parsed = JSON.parse(rawJson) as Partial<GeneratedDeck>;
+      const parsed = parseGeminiJsonPayload<Partial<GeneratedDeck>>(rawJson);
+      if (!parsed) {
+        res.status(502).json({
+          error: 'AI 回傳的投影片格式不完整，請點擊「重新生成」再試一次。',
+        });
+        return;
+      }
       const validTypes = new Set([
         'cover',
         'overview',
