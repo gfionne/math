@@ -1337,18 +1337,18 @@
         },
         "slideCountMode": {
           "type": "string",
-          "description": "AI slide generation length mode ('compact', 'standard', or 'detailed').",
-          "enum": ["compact", "standard", "detailed"]
+          "description": "AI slide generation length mode ('auto', 'compact', 'standard', or 'detailed').",
+          "enum": ["auto", "compact", "standard", "detailed"]
         },
         "slideCount": {
           "type": "integer",
-          "description": "Number of slides stored in slidesJson (1 to 20)."
+          "description": "Number of slides stored in slidesJson (1 to 35)."
         },
         "slidesJson": {
           "type": "string",
           "description": "JSON-serialized bounded array of ArticleSlideItem objects for static presentation rendering.",
           "minLength": 2,
-          "maxLength": 65000
+          "maxLength": 150000
         },
         "isPublic": {
           "type": "boolean",

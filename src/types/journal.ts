@@ -263,7 +263,7 @@ export type SpotlightEntry =
   | {kind: 'interactive'; id: string; topic: InteractiveTopic};
 
 export type DeckAudienceStyle = 'teaching' | 'co-prep';
-export type DeckSlideCountMode = 'compact' | 'standard' | 'detailed';
+export type DeckSlideCountMode = 'auto' | 'compact' | 'standard' | 'detailed';
 
 export interface ArticleSlideData {
   slideType: 'cover' | 'overview' | 'steps' | 'highlights' | 'takeaway';

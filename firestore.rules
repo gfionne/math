@@ -980,9 +980,9 @@ service cloud.firestore {
       data.deckTitle is string && data.deckTitle.size() >= 1 && data.deckTitle.size() <= 200 &&
       data.deckSubtitle is string && data.deckSubtitle.size() <= 500 &&
       data.audienceStyle is string && data.audienceStyle in ['teaching', 'co-prep'] &&
-      data.slideCountMode is string && data.slideCountMode in ['compact', 'standard', 'detailed'] &&
-      data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 20 &&
-      data.slidesJson is string && data.slidesJson.size() >= 2 && data.slidesJson.size() <= 65000 &&
+      data.slideCountMode is string && data.slideCountMode in ['auto', 'compact', 'standard', 'detailed'] &&
+      data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 35 &&
+      data.slidesJson is string && data.slidesJson.size() >= 2 && data.slidesJson.size() <= 150000 &&
       data.isPublic is bool &&
       (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
       data.updatedByUid is string && isValidId(data.updatedByUid) &&

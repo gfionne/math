@@ -33,12 +33,13 @@ import {
   formatCategoryDisplay,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
-import type {
-  ArticleSlideItem,
-  AudienceStyle,
-  DeckThemeId,
-  GeneratedArticleDeck,
-  SlideCountMode,
+import {
+  estimateAdaptiveSlidePlan,
+  type ArticleSlideItem,
+  type AudienceStyle,
+  type DeckThemeId,
+  type GeneratedArticleDeck,
+  type SlideCountMode,
 } from '../utils/slideDeckExport';
 import type {InThreadPdfWorkerHandle} from '../utils/pdfWorkerFallback';
 
@@ -78,6 +79,12 @@ const SLIDE_COUNT_OPTIONS: Array<{
   hint: string;
 }> = [
   {
+    id: 'auto',
+    label: '自動依內容',
+    rangeText: '依篇幅彈性增減',
+    hint: '依文章字數與段落自動增減頁數（短文精煉 5–8 頁，長文可延展至 20–35 頁）',
+  },
+  {
     id: 'compact',
     label: '精簡 5 頁',
     rangeText: '4–5 頁',
@@ -91,9 +98,9 @@ const SLIDE_COUNT_OPTIONS: Array<{
   },
   {
     id: 'detailed',
-    label: '詳盡 10 頁',
-    rangeText: '9–12 頁',
-    hint: '完整 9–12 頁，細分教學概念、課堂任務與提問引導',
+    label: '詳盡 12 頁',
+    rangeText: '10–14 頁',
+    hint: '完整 10–14 頁，細分教學概念、課堂任務與提問引導',
   },
 ];
 
@@ -303,7 +310,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const [audienceStyle, setAudienceStyle] =
     useState<AudienceStyle>('teaching');
   const [slideCountMode, setSlideCountMode] =
-    useState<SlideCountMode>('standard');
+    useState<SlideCountMode>('auto');
   const [deckTheme, setDeckTheme] = useState<DeckThemeId>(readInitialDeckTheme);
   const [deck, setDeck] = useState<GeneratedArticleDeck | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -422,9 +429,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       );
       setShowCornerQr(false);
     } else if (presetDeck) {
+      setSlideCountMode('auto');
       setViewSource('preset');
       setShowCornerQr(false);
     } else {
+      setSlideCountMode('auto');
       setViewSource('ai');
       setShowCornerQr(initialMode !== 'static-presentation');
     }
@@ -647,7 +656,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       const timeoutId = setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, 85000);
+      }, 120000);
 
       isLoadingRef.current = true;
       setIsLoading(true);
@@ -1139,9 +1148,23 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const activePresetPage = activeIndex + 1;
   const activePresetSlideMeta = presetDeck?.slides[activeIndex];
   const activePresetImage = pdfSlides[activePresetPage] || '';
-  const activeCountMeta =
+  const adaptivePlan = useMemo(
+    () =>
+      estimateAdaptiveSlidePlan({
+        content: post.content,
+        summary: post.summary,
+        title: post.title,
+        audienceStyle,
+      }),
+    [post.slug, post.content, post.summary, post.title, audienceStyle],
+  );
+  const rawCountMeta =
     SLIDE_COUNT_OPTIONS.find((opt) => opt.id === slideCountMode) ||
-    SLIDE_COUNT_OPTIONS[1];
+    SLIDE_COUNT_OPTIONS[0];
+  const activeCountMeta =
+    slideCountMode === 'auto'
+      ? {...rawCountMeta, rangeText: adaptivePlan.rangeText}
+      : rawCountMeta;
 
   const isAttachedToPost = Boolean(savedDeck && savedDeck.postSlug === post.slug);
   const isCurrentDeckSyncedToPost = Boolean(
@@ -1334,20 +1357,26 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     </span>
                     {SLIDE_COUNT_OPTIONS.map((opt) => {
                       const active = slideCountMode === opt.id;
+                      const rangeLabel =
+                        opt.id === 'auto'
+                          ? adaptivePlan.rangeText
+                          : opt.rangeText;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           disabled={isLoading}
                           onClick={() => setSlideCountMode(opt.id)}
-                          title={opt.hint}
+                          title={`${opt.hint}（本篇預估 ${rangeLabel}）`}
                           className={`px-2.5 py-1.5 text-xs rounded-lg transition-all whitespace-nowrap shrink-0 ${
                             active
                               ? 'bg-white text-[#1E40AF] font-semibold shadow-2xs'
                               : 'text-slate-600 hover:text-slate-900'
                           } disabled:opacity-60`}
                         >
-                          {opt.label}
+                          {opt.id === 'auto'
+                            ? `${opt.label}（${adaptivePlan.rangeText}）`
+                            : opt.label}
                         </button>
                       );
                     })}
@@ -2766,12 +2795,22 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <div className="text-xs font-semibold text-slate-600">
-                      2. AI 產出頁數模式
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-slate-600">
+                        2. AI 產出頁數模式
+                      </div>
+                      <div className="text-[11px] font-mono-tabular text-slate-500">
+                        本篇約 {adaptivePlan.charCount.toLocaleString()} 字 ·{' '}
+                        {adaptivePlan.sectionCount} 個脈絡段
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {SLIDE_COUNT_OPTIONS.map((opt) => {
                         const active = slideCountMode === opt.id;
+                        const displayRange =
+                          opt.id === 'auto'
+                            ? adaptivePlan.rangeText
+                            : opt.rangeText;
                         return (
                           <button
                             key={opt.id}
@@ -2791,13 +2830,24 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                             >
                               {opt.label}
                             </div>
-                            <div className="text-[11px] font-mono-tabular text-slate-500 mt-0.5">
-                              {opt.rangeText}
+                            <div
+                              className={`text-[11px] font-mono-tabular mt-0.5 ${
+                                active && opt.id === 'auto'
+                                  ? 'text-[#1E40AF] font-semibold'
+                                  : 'text-slate-500'
+                              }`}
+                            >
+                              {displayRange}
                             </div>
                           </button>
                         );
                       })}
                     </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {slideCountMode === 'auto'
+                        ? `自動依本篇內容深度調整，預計產出 ${adaptivePlan.rangeText}；長篇文章會將各段重點獨立拆頁（最高支援 35 頁），不會被固定頁數截斷。`
+                        : activeCountMeta.hint}
+                    </p>
                   </div>
 
                   <div className="space-y-2">
@@ -2853,7 +2903,10 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     className={`px-6 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-60 ${activeTheme.primaryButton}`}
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>開始生成簡報（{activeCountMeta.label}）</span>
+                    <span>
+                      開始生成簡報（{activeCountMeta.label} ·{' '}
+                      {activeCountMeta.rangeText}）
+                    </span>
                   </button>
                 </div>
               </section>

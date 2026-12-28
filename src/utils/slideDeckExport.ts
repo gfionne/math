@@ -3,8 +3,108 @@ import {JournalPost} from '../types/journal';
 import {formatCategoryDisplay} from './postFormatting';
 
 export type AudienceStyle = 'teaching' | 'co-prep';
-export type SlideCountMode = 'compact' | 'standard' | 'detailed';
+export type SlideCountMode = 'auto' | 'compact' | 'standard' | 'detailed';
 export type DeckThemeId = 'slate-navy' | 'sage-chalk' | 'obsidian-stage';
+
+export interface AdaptiveSlidePlan {
+  charCount: number;
+  headingCount: number;
+  sectionCount: number;
+  recommendedSlides: number;
+  minSlides: number;
+  maxSlides: number;
+  rangeText: string;
+}
+
+export function stripHtmlForSlideEstimation(raw: string): string {
+  return String(raw ?? '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h1|h2|h3|h4|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function estimateAdaptiveSlidePlan(params: {
+  content?: string;
+  summary?: string;
+  title?: string;
+  audienceStyle?: AudienceStyle;
+}): AdaptiveSlidePlan {
+  const cleanedContent = stripHtmlForSlideEstimation(params.content ?? '');
+  const cleanedSummary = stripHtmlForSlideEstimation(params.summary ?? '');
+  const cleanedTitle = String(params.title ?? '').trim();
+  const bodyText = cleanedContent || cleanedSummary || cleanedTitle;
+  const charCount = bodyText.replace(/\s+/g, '').length;
+
+  const lines = bodyText
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const headingCount = lines.filter(
+    (line) =>
+      /^#{1,4}\s+\S/.test(line) ||
+      /^(?:[一二三四五六七八九十]+[、.]|（[一二三四五六七八九十]+）|\d+[、.)])\s*\S/.test(
+        line,
+      ) ||
+      (line.length >= 4 &&
+        line.length <= 28 &&
+        !/[。！？；，,.;!?]$/.test(line)),
+  ).length;
+
+  const sectionCount = Math.max(headingCount, Math.ceil(lines.length / 3));
+
+  let baseTarget = 6;
+  if (charCount <= 450) {
+    baseTarget = 5;
+  } else if (charCount <= 1100) {
+    baseTarget = 6 + Math.round((charCount - 450) / 210);
+  } else if (charCount <= 2600) {
+    baseTarget = 9 + Math.round((charCount - 1100) / 250);
+  } else if (charCount <= 6000) {
+    baseTarget = 15 + Math.round((charCount - 2600) / 420);
+  } else if (charCount <= 12000) {
+    baseTarget = 23 + Math.round((charCount - 6000) / 750);
+  } else {
+    baseTarget = 31 + Math.round((charCount - 12000) / 2500);
+  }
+
+  const structuralFloor =
+    headingCount >= 3 ? Math.min(28, headingCount + 3) : 0;
+  const paragraphFloor =
+    lines.length >= 12 ? Math.min(26, Math.round(lines.length * 0.65) + 2) : 0;
+  const styleBonus =
+    params.audienceStyle === 'teaching' && charCount >= 1800 ? 1 : 0;
+
+  const recommendedSlides = Math.max(
+    5,
+    Math.min(
+      32,
+      Math.max(baseTarget, structuralFloor, paragraphFloor) + styleBonus,
+    ),
+  );
+  const minSlides = Math.max(4, Math.min(30, recommendedSlides - 2));
+  const maxSlides = Math.min(35, Math.max(minSlides + 2, recommendedSlides + 3));
+
+  return {
+    charCount,
+    headingCount,
+    sectionCount,
+    recommendedSlides,
+    minSlides,
+    maxSlides,
+    rangeText: `約 ${minSlides}–${maxSlides} 頁`,
+  };
+}
 
 export interface ArticleSlideItem {
   slideType: 'cover' | 'overview' | 'steps' | 'highlights' | 'takeaway';

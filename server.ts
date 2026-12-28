@@ -15,7 +15,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 type AudienceStyle = 'teaching' | 'co-prep';
-type SlideCountMode = 'compact' | 'standard' | 'detailed';
+type SlideCountMode = 'auto' | 'compact' | 'standard' | 'detailed';
 
 interface GenerateSlidesRequestBody {
   title?: string;
@@ -62,10 +62,91 @@ function stripNoisyHtmlToReadableText(raw: string): string {
     .trim();
 }
 
-function getSlideCountDirective(mode: SlideCountMode): {
+interface AdaptiveSlidePlan {
+  charCount: number;
+  headingCount: number;
+  sectionCount: number;
+  recommendedSlides: number;
+  minSlides: number;
+  maxSlides: number;
+}
+
+function estimateAdaptiveSlidePlan(params: {
+  cleanedContent: string;
+  summary: string;
+  title: string;
+  audienceStyle: AudienceStyle;
+}): AdaptiveSlidePlan {
+  const bodyText = params.cleanedContent || params.summary || params.title;
+  const charCount = bodyText.replace(/\s+/g, '').length;
+  const lines = bodyText
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const headingCount = lines.filter(
+    (line) =>
+      /^#{1,4}\s+\S/.test(line) ||
+      /^(?:[一二三四五六七八九十]+[、.]|（[一二三四五六七八九十]+）|\d+[、.)])\s*\S/.test(
+        line,
+      ) ||
+      (line.length >= 4 &&
+        line.length <= 28 &&
+        !/[。！？；，,.;!?]$/.test(line)),
+  ).length;
+
+  const sectionCount = Math.max(headingCount, Math.ceil(lines.length / 3));
+
+  let baseTarget = 6;
+  if (charCount <= 450) {
+    baseTarget = 5;
+  } else if (charCount <= 1100) {
+    baseTarget = 6 + Math.round((charCount - 450) / 210);
+  } else if (charCount <= 2600) {
+    baseTarget = 9 + Math.round((charCount - 1100) / 250);
+  } else if (charCount <= 6000) {
+    baseTarget = 15 + Math.round((charCount - 2600) / 420);
+  } else if (charCount <= 12000) {
+    baseTarget = 23 + Math.round((charCount - 6000) / 750);
+  } else {
+    baseTarget = 31 + Math.round((charCount - 12000) / 2500);
+  }
+
+  const structuralFloor =
+    headingCount >= 3 ? Math.min(28, headingCount + 3) : 0;
+  const paragraphFloor =
+    lines.length >= 12 ? Math.min(26, Math.round(lines.length * 0.65) + 2) : 0;
+  const styleBonus =
+    params.audienceStyle === 'teaching' && charCount >= 1800 ? 1 : 0;
+
+  const recommendedSlides = Math.max(
+    5,
+    Math.min(
+      32,
+      Math.max(baseTarget, structuralFloor, paragraphFloor) + styleBonus,
+    ),
+  );
+  const minSlides = Math.max(4, Math.min(30, recommendedSlides - 2));
+  const maxSlides = Math.min(35, Math.max(minSlides + 2, recommendedSlides + 3));
+
+  return {
+    charCount,
+    headingCount,
+    sectionCount,
+    recommendedSlides,
+    minSlides,
+    maxSlides,
+  };
+}
+
+function getSlideCountDirective(
+  mode: SlideCountMode,
+  plan: AdaptiveSlidePlan,
+): {
   label: string;
   schemaDescription: string;
   instruction: string;
+  targetMaxSlides: number;
 } {
   switch (mode) {
     case 'compact':
@@ -75,23 +156,36 @@ function getSlideCountDirective(mode: SlideCountMode): {
           '依照報告順序排列的投影片陣列（精簡 4 至 5 張，建議剛好 5 張）',
         instruction:
           '頁數規格：嚴格產出 4 至 5 張投影片（建議剛好 5 張：第 1 張封面 → 2 至 3 張核心重點與操作步驟 → 最後 1 張本節帶走結論）。請高度濃縮，切勿拆出多餘頁面。',
+        targetMaxSlides: 5,
       };
     case 'detailed':
       return {
-        label: '詳盡模式（目標 10 頁，範圍 9 至 12 頁）',
+        label: '詳盡模式（目標 12 頁，範圍 10 至 14 頁）',
         schemaDescription:
-          '依照報告順序排列的投影片陣列（詳盡 9 至 12 張，建議 10 張）',
+          '依照報告順序排列的投影片陣列（詳盡 10 至 14 張，建議約 12 張）',
         instruction:
-          '頁數規格：嚴格產出 9 至 12 張投影片（建議 10 至 11 張：第 1 張封面 → 學習脈絡與目標 → 核心概念拆解（2 張） → 教學任務與實作步驟分段（2 至 3 張） → 課堂例子或操作亮點 → 學生常見迷思與關鍵提問 → 評量檢核與延伸收束）。請把概念與步驟拆開到各頁，保持每頁版面呼吸感與易讀性，不可只產出 5 至 7 張。',
+          '頁數規格：嚴格產出 10 至 14 張投影片（建議 11 至 13 張：第 1 張封面 → 學習脈絡與目標 → 核心概念拆解（2 至 3 張） → 教學任務與實作步驟分段（3 至 4 張） → 課堂例子或操作亮點 → 學生常見迷思與關鍵提問 → 評量檢核與延伸收束）。請把概念與步驟拆開到各頁，保持每頁版面呼吸感與易讀性。',
+        targetMaxSlides: 14,
       };
     case 'standard':
-    default:
       return {
         label: '標準模式（目標 7 頁，範圍 6 至 8 頁）',
         schemaDescription:
           '依照報告順序排列的投影片陣列（標準 6 至 8 張，建議 7 張）',
         instruction:
           '頁數規格：嚴格產出 6 至 8 張投影片（建議 7 張：第 1 張封面 → 單元脈絡／核心概念 → 教學任務與實作步驟（2 至 3 張） → 課堂提問與學生觀察 → 本節帶走一句話）。',
+        targetMaxSlides: 8,
+      };
+    case 'auto':
+    default:
+      return {
+        label: `自動依文章篇幅調整（本篇約 ${plan.charCount} 字／${plan.sectionCount} 個脈絡段落，建議 ${plan.minSlides} 至 ${plan.maxSlides} 頁，核心目標約 ${plan.recommendedSlides} 頁）`,
+        schemaDescription: `依照報告順序排列的投影片陣列（依本篇文章內容自動增減，務必產出 ${plan.minSlides} 至 ${plan.maxSlides} 張，目標約 ${plan.recommendedSlides} 張）`,
+        instruction:
+          `頁數規格（自動依文章篇幅與結構調整）：本篇原文約 ${plan.charCount} 字、涵蓋約 ${plan.sectionCount} 個內容脈絡段落。` +
+          `請依內容份量產出 ${plan.minSlides} 至 ${plan.maxSlides} 張投影片（最佳目標約 ${plan.recommendedSlides} 張，上限 35 張）。` +
+          '重要原則：絕不可被固定 10 頁限制截斷！若文章內容豐富或包含多個教學步驟、案例、師生對話與概念層次，請將每個小節與不同觀念分別獨立成頁（例如步驟（一）、步驟（二）、案例分析（一）、案例分析（二）），務必涵蓋文章從頭到尾所有重要段落，同時保持每頁單一焦點與充足留白；若篇幅較短，則精煉在建議範圍內即可，切勿硬湊空洞頁面。',
+        targetMaxSlides: plan.maxSlides,
       };
   }
 }
@@ -559,10 +653,15 @@ async function runTextModelWithFallback<T>(
     signal: AbortSignal;
     timeoutMs: number;
   }) => Promise<T>,
+  options?: {minTimeoutMs?: number},
 ): Promise<T> {
   let lastError: unknown;
   for (let idx = 0; idx < TEXT_MODEL_FALLBACK_CHAIN.length; idx += 1) {
     const candidate = TEXT_MODEL_FALLBACK_CHAIN[idx];
+    const effectiveTimeoutMs = Math.max(
+      candidate.timeoutMs,
+      options?.minTimeoutMs ?? 0,
+    );
     for (let attempt = 1; attempt <= candidate.maxAttempts; attempt += 1) {
       const controller = new AbortController();
       let didTimeout = false;
@@ -572,11 +671,11 @@ async function runTextModelWithFallback<T>(
           didTimeout = true;
           controller.abort();
           const timeoutErr = new Error(
-            `${candidate.model} exceeded ${candidate.timeoutMs}ms`,
+            `${candidate.model} exceeded ${effectiveTimeoutMs}ms`,
           );
           timeoutErr.name = 'AbortError';
           reject(timeoutErr);
-        }, candidate.timeoutMs);
+        }, effectiveTimeoutMs);
       });
 
       try {
@@ -585,7 +684,7 @@ async function runTextModelWithFallback<T>(
           useThinkingLow: candidate.model === 'gemini-4-hydrogen',
           useThinkingMinimal: candidate.useThinkingMinimal,
           signal: controller.signal,
-          timeoutMs: candidate.timeoutMs,
+          timeoutMs: effectiveTimeoutMs,
         });
         // Prevent unhandled rejection if timeoutPromise wins and invokePromise rejects later
         void invokePromise.catch(() => {});
@@ -1439,10 +1538,10 @@ async function startServer() {
 
     const body = (req.body || {}) as GenerateSlidesRequestBody;
     const title = String(body.title ?? '').trim();
-    const summary = String(body.summary ?? '').trim();
+    const summary = stripNoisyHtmlToReadableText(String(body.summary ?? ''));
     const cleanedContent = stripNoisyHtmlToReadableText(
       String(body.content ?? ''),
-    ).slice(0, 24000);
+    ).slice(0, 36000);
     const author = String(body.author ?? '').trim();
     const academicYear = String(body.academicYear ?? '').trim();
     const category = String(body.category ?? '').trim();
@@ -1451,10 +1550,18 @@ async function startServer() {
     const audienceStyle: AudienceStyle =
       body.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
     const slideCountMode: SlideCountMode =
-      body.slideCountMode === 'compact' || body.slideCountMode === 'detailed'
+      body.slideCountMode === 'compact' ||
+      body.slideCountMode === 'standard' ||
+      body.slideCountMode === 'detailed'
         ? body.slideCountMode
-        : 'standard';
-    const countDirective = getSlideCountDirective(slideCountMode);
+        : 'auto';
+    const adaptivePlan = estimateAdaptiveSlidePlan({
+      cleanedContent,
+      summary,
+      title,
+      audienceStyle,
+    });
+    const countDirective = getSlideCountDirective(slideCountMode, adaptivePlan);
 
     if (!title && !cleanedContent && !summary) {
       res.status(400).json({
@@ -1493,6 +1600,12 @@ async function startServer() {
       .join('\n');
 
     try {
+      const minTimeoutMs =
+        countDirective.targetMaxSlides >= 18
+          ? 65000
+          : countDirective.targetMaxSlides >= 12
+            ? 45000
+            : 25000;
       const interaction = await runTextModelWithFallback(
         'generate-slides',
         ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
@@ -1503,12 +1616,12 @@ async function startServer() {
               store: false,
               system_instruction:
                 '你是一位專精於台灣國小數學教學與公開授課的教學設計顧問與簡報架構師。' +
-                '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）決定每頁字數密度，並嚴格遵守使用者指定的「簡報頁數設定」來決定總投影片數量，將單篇教學期刊內容轉化為投影片。' +
+                '請使用繁體中文（台灣教育用語），嚴格依照使用者指定的「簡報模式」（現場投影大字精簡版 vs 共備說課詳細手冊版）決定每頁字數密度，並嚴格遵守使用者指定的「簡報頁數設定」來決定總投影片數量，將單篇教學期刊內容完整轉化為投影片。' +
                 `\n${countDirective.instruction}\n` +
                 '共通規則：\n' +
                 '1. 第 1 張投影片必須是 slideType="cover" 的封面頁，heading 為精煉簡報主標題，bullets 放入 2 至 3 個核心聚焦詞句（不要冗長句子）。\n' +
-                '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），每張只講一個明確主題。\n' +
-                '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌塞滿文字。\n' +
+                '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），最後一張建議使用 slideType="takeaway" 做總結，每張只講一個明確主題。\n' +
+                '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌把長文章塞在同一頁，遇到大量重點時請拆分成多張連續投影片。\n' +
                 '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
                 '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
               ...(useThinkingMinimal
@@ -1593,6 +1706,7 @@ async function startServer() {
               fetch_options: {signal},
             },
           ),
+        {minTimeoutMs},
       );
 
       const rawJson = (interaction.output_text ?? '').trim();
@@ -1639,7 +1753,7 @@ async function startServer() {
               highlightBox: String(s.highlightBox ?? '').trim(),
               speakerNotes: String(s.speakerNotes ?? '').trim(),
             }))
-            .slice(0, 14)
+            .slice(0, 35)
         : [];
 
       if (slides.length === 0) {

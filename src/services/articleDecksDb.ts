@@ -133,7 +133,7 @@ function parseSlidesJson(rawJson: unknown): ArticleSlideData[] {
     return parsed
       .map((item, idx) => normalizeSlideItem(item, idx))
       .filter((item): item is ArticleSlideData => item !== null)
-      .slice(0, 20);
+      .slice(0, 35);
   } catch {
     return [];
   }
@@ -218,7 +218,9 @@ export function subscribeArticleDecks(
         const audienceStyle: DeckAudienceStyle =
           d.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
         const slideCountMode: DeckSlideCountMode =
-          d.slideCountMode === 'compact' || d.slideCountMode === 'detailed'
+          d.slideCountMode === 'auto' ||
+          d.slideCountMode === 'compact' ||
+          d.slideCountMode === 'detailed'
             ? d.slideCountMode
             : 'standard';
 
@@ -283,15 +285,15 @@ export async function saveArticleDeckToCloud(params: {
   const sanitizedSlides = deck.slides
     .map((s, idx) => normalizeSlideItem(s, idx))
     .filter((s): s is ArticleSlideData => s !== null)
-    .slice(0, 20);
+    .slice(0, 35);
 
   if (sanitizedSlides.length === 0) {
     throw new Error('簡報內容為空，無法放進文章。');
   }
 
   const slidesJson = JSON.stringify(sanitizedSlides);
-  if (slidesJson.length > 65000) {
-    throw new Error('簡報內容過長，請精簡每頁重點後再放進文章。');
+  if (slidesJson.length > 150000) {
+    throw new Error('簡報內容過長，請精簡部分頁數重點或講稿後再放進文章。');
   }
 
   const deckTitle =
