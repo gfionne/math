@@ -4,6 +4,7 @@ import {formatCategoryDisplay} from './postFormatting';
 
 export type AudienceStyle = 'teaching' | 'co-prep';
 export type SlideCountMode = 'compact' | 'standard' | 'detailed';
+export type DeckThemeId = 'slate-navy' | 'sage-chalk' | 'obsidian-stage';
 
 export interface ArticleSlideItem {
   slideType: 'cover' | 'overview' | 'steps' | 'highlights' | 'takeaway';
@@ -19,6 +20,130 @@ export interface GeneratedArticleDeck {
   deckSubtitle: string;
   slides: ArticleSlideItem[];
 }
+
+interface PdfThemePalette {
+  coverTop: string;
+  coverBottom: string;
+  coverAccent: string;
+  coverGlow: string;
+  coverMeta: string;
+  coverTitle: string;
+  coverSub: string;
+  coverBullet: string;
+  coverBulletDot: string;
+  coverDivider: string;
+  coverFooterText: string;
+  coverPageNum: string;
+  slideTop: string;
+  slideBottom: string;
+  accentBar: string;
+  kicker: string;
+  heading: string;
+  divider: string;
+  stepBg: string;
+  stepText: string;
+  dot: string;
+  body: string;
+  calloutBg: string;
+  calloutBorder: string;
+  calloutLabel: string;
+  calloutText: string;
+  footerText: string;
+  footerPageNum: string;
+}
+
+const PDF_THEME_PALETTES: Record<DeckThemeId, PdfThemePalette> = {
+  'slate-navy': {
+    coverTop: '#102542',
+    coverBottom: '#1D3E6E',
+    coverAccent: '#F59E0B',
+    coverGlow: 'rgba(147, 197, 253, 0.12)',
+    coverMeta: '#93C5FD',
+    coverTitle: '#FFFFFF',
+    coverSub: '#DCE8F7',
+    coverBullet: '#E2ECFA',
+    coverBulletDot: '#60A5FA',
+    coverDivider: 'rgba(255, 255, 255, 0.18)',
+    coverFooterText: '#B8CCE6',
+    coverPageNum: '#93C5FD',
+    slideTop: '#FFFFFF',
+    slideBottom: '#F6F9FC',
+    accentBar: '#1E40AF',
+    kicker: '#1E40AF',
+    heading: '#0F172A',
+    divider: '#E2E8F0',
+    stepBg: '#DBEAFE',
+    stepText: '#1E3A8A',
+    dot: '#2563EB',
+    body: '#1E293B',
+    calloutBg: '#EFF6FF',
+    calloutBorder: '#BFDBFE',
+    calloutLabel: '#1E40AF',
+    calloutText: '#1E3A8A',
+    footerText: '#64748B',
+    footerPageNum: '#1E40AF',
+  },
+  'sage-chalk': {
+    coverTop: '#15332B',
+    coverBottom: '#214E41',
+    coverAccent: '#E9C46A',
+    coverGlow: 'rgba(134, 239, 172, 0.10)',
+    coverMeta: '#A7F3D0',
+    coverTitle: '#FFFFFF',
+    coverSub: '#DDF0E7',
+    coverBullet: '#E7F5EE',
+    coverBulletDot: '#6EE7B7',
+    coverDivider: 'rgba(255, 255, 255, 0.18)',
+    coverFooterText: '#B8D8CA',
+    coverPageNum: '#A7F3D0',
+    slideTop: '#FFFFFF',
+    slideBottom: '#F6FAF8',
+    accentBar: '#2D6A4F',
+    kicker: '#2D6A4F',
+    heading: '#132A22',
+    divider: '#DDE8E2',
+    stepBg: '#DCF2E7',
+    stepText: '#1B4D38',
+    dot: '#2D6A4F',
+    body: '#1F2937',
+    calloutBg: '#ECF6F1',
+    calloutBorder: '#B7DEC9',
+    calloutLabel: '#1B4D38',
+    calloutText: '#133A2A',
+    footerText: '#64746C',
+    footerPageNum: '#2D6A4F',
+  },
+  'obsidian-stage': {
+    coverTop: '#0B1220',
+    coverBottom: '#162238',
+    coverAccent: '#38BDF8',
+    coverGlow: 'rgba(56, 189, 248, 0.11)',
+    coverMeta: '#7DD3FC',
+    coverTitle: '#F8FAFC',
+    coverSub: '#CBD5E1',
+    coverBullet: '#E2E8F0',
+    coverBulletDot: '#38BDF8',
+    coverDivider: 'rgba(148, 163, 184, 0.22)',
+    coverFooterText: '#94A3B8',
+    coverPageNum: '#7DD3FC',
+    slideTop: '#111827',
+    slideBottom: '#172235',
+    accentBar: '#38BDF8',
+    kicker: '#7DD3FC',
+    heading: '#F8FAFC',
+    divider: '#2A3950',
+    stepBg: '#1E3A5F',
+    stepText: '#7DD3FC',
+    dot: '#38BDF8',
+    body: '#E2E8F0',
+    calloutBg: '#1C2C44',
+    calloutBorder: '#2D4A73',
+    calloutLabel: '#7DD3FC',
+    calloutText: '#F1F5F9',
+    footerText: '#94A3B8',
+    footerPageNum: '#7DD3FC',
+  },
+};
 
 const SLIDE_W = 1600;
 const SLIDE_H = 900;
@@ -100,6 +225,7 @@ export async function exportArticleDeckPdf(
   siteTitle: string,
   qrDataUrl?: string,
   audienceStyle: AudienceStyle = 'teaching',
+  themeId: DeckThemeId = 'slate-navy',
 ): Promise<void> {
   const qrImg = qrDataUrl ? await loadImage(qrDataUrl) : null;
   const pdf = new jsPDF({
@@ -109,6 +235,7 @@ export async function exportArticleDeckPdf(
     compress: true,
   });
 
+  const palette = PDF_THEME_PALETTES[themeId] || PDF_THEME_PALETTES['slate-navy'];
   const categoryText = formatCategoryDisplay(post.category);
   const total = deck.slides.length;
   const isStageMode = audienceStyle === 'teaching';
@@ -123,36 +250,39 @@ export async function exportArticleDeckPdf(
       if (!ctx) continue;
 
       if (i === 0 || slide.slideType === 'cover') {
-        // Soft warm parchment cover slide
         const bgGrad = ctx.createLinearGradient(0, 0, SLIDE_W, SLIDE_H);
-        bgGrad.addColorStop(0, '#FAF6EE');
-        bgGrad.addColorStop(1, '#F1EAE0');
+        bgGrad.addColorStop(0, palette.coverTop);
+        bgGrad.addColorStop(1, palette.coverBottom);
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
 
-        // Gentle sage accent corner glow
-        ctx.fillStyle = 'rgba(107, 142, 120, 0.08)';
+        ctx.fillStyle = palette.coverGlow;
         ctx.beginPath();
         ctx.arc(SLIDE_W - 140, 140, 320, 0, Math.PI * 2);
         ctx.fill();
 
+        // Top Accent Rule
+        drawRoundedRect(ctx, 96, 66, 84, 6, 3);
+        ctx.fillStyle = palette.coverAccent;
+        ctx.fill();
+
         // Top metadata strip
-        ctx.fillStyle = '#476589';
+        ctx.fillStyle = palette.coverMeta;
         ctx.font = `700 22px ${FONT_SANS}`;
         const metaLine = [
           siteTitle,
-          isStageMode ? '現場投影模式' : '共備說課模式',
+          isStageMode ? '現場投影簡報' : '共備說課簡報',
           post.academicYear,
           categoryText,
         ]
           .filter(Boolean)
           .join('  ·  ');
-        ctx.fillText(metaLine, 96, 110);
+        ctx.fillText(metaLine, 96, 114);
 
         // Cover title
         const maxTitleW = qrImg ? 1040 : 1400;
-        ctx.fillStyle = '#292524';
-        ctx.font = `700 ${isStageMode ? 62 : 54}px ${FONT_SERIF}`;
+        ctx.fillStyle = palette.coverTitle;
+        ctx.font = `700 ${isStageMode ? 60 : 54}px ${FONT_SERIF}`;
         const titleLines = wrapLines(ctx, deck.deckTitle || slide.heading, maxTitleW, 3);
         let curY = 210;
         for (const line of titleLines) {
@@ -161,8 +291,8 @@ export async function exportArticleDeckPdf(
         }
 
         // Subtitle
-        ctx.fillStyle = '#57534E';
-        ctx.font = `500 28px ${FONT_SANS}`;
+        ctx.fillStyle = palette.coverSub;
+        ctx.font = `500 27px ${FONT_SANS}`;
         const subLines = wrapLines(ctx, deck.deckSubtitle, maxTitleW, 2);
         curY += 16;
         for (const line of subLines) {
@@ -171,15 +301,15 @@ export async function exportArticleDeckPdf(
         }
 
         // Cover key focus points
-        curY += 36;
+        curY += 34;
         for (const bullet of slide.bullets.slice(0, 3)) {
-          ctx.fillStyle = '#6B8E78';
+          ctx.fillStyle = palette.coverBulletDot;
           ctx.beginPath();
           ctx.arc(108, curY - 9, 6, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#3F3A36';
-          ctx.font = `500 26px ${FONT_SANS}`;
+          ctx.fillStyle = palette.coverBullet;
+          ctx.font = `500 25px ${FONT_SANS}`;
           const bLines = wrapLines(ctx, bullet, maxTitleW - 44, 2);
           for (const bLine of bLines) {
             ctx.fillText(bLine, 134, curY);
@@ -188,75 +318,65 @@ export async function exportArticleDeckPdf(
           curY += 10;
         }
 
-        // QR card on right
         if (qrImg) {
-          drawRoundedRect(ctx, 1216, 220, 288, 360, 28);
+          drawRoundedRect(ctx, 1216, 220, 288, 360, 24);
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
-          ctx.strokeStyle = '#E7E0D5';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
           ctx.drawImage(qrImg, 1248, 248, 224, 224);
-          ctx.fillStyle = '#355C7D';
+          ctx.fillStyle = '#0F172A';
           ctx.font = `700 20px ${FONT_SANS}`;
           ctx.textAlign = 'center';
           ctx.fillText('掃碼閱讀期刊原文', 1360, 520);
-          ctx.fillStyle = '#78716C';
+          ctx.fillStyle = '#64748B';
           ctx.font = `500 16px ${FONT_SANS}`;
           ctx.fillText(post.slug, 1360, 550);
           ctx.textAlign = 'left';
         }
 
-        // Footer
-        ctx.strokeStyle = '#E4DDD2';
+        ctx.strokeStyle = palette.coverDivider;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(96, 800);
         ctx.lineTo(1504, 800);
         ctx.stroke();
 
-        ctx.fillStyle = '#78716C';
+        ctx.fillStyle = palette.coverFooterText;
         ctx.font = `500 20px ${FONT_SANS}`;
         ctx.fillText(
           `撰稿與彙整：${post.author || 'Pes'}   ·   ${post.publishedAt || ''}`,
           96,
           844,
         );
-        ctx.fillStyle = '#355C7D';
+        ctx.fillStyle = palette.coverPageNum;
         ctx.font = `700 20px ${FONT_SANS}`;
         ctx.textAlign = 'right';
         ctx.fillText(`01 / ${String(total).padStart(2, '0')}`, 1504, 844);
         ctx.textAlign = 'left';
       } else if (isStageMode) {
-        // 現場投影模式：柔和暖白紙感布幕、清爽高辨識度大字、舒緩柔焦重點色
         const bgGrad = ctx.createLinearGradient(0, 0, 0, SLIDE_H);
-        bgGrad.addColorStop(0, '#FFFFFF');
-        bgGrad.addColorStop(1, '#FAF7F1');
+        bgGrad.addColorStop(0, palette.slideTop);
+        bgGrad.addColorStop(1, palette.slideBottom);
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
 
-        // Subtle soft accent bar
         drawRoundedRect(ctx, 96, 66, 72, 6, 3);
-        ctx.fillStyle = '#7C9885';
+        ctx.fillStyle = palette.accentBar;
         ctx.fill();
 
-        // Kicker
-        ctx.fillStyle = '#476589';
+        ctx.fillStyle = palette.kicker;
         ctx.font = `700 24px ${FONT_SANS}`;
         ctx.fillText(slide.kicker, 96, 114);
 
-        // Big Readable Projector Heading
-        ctx.fillStyle = '#292524';
-        ctx.font = `700 52px ${FONT_SERIF}`;
+        ctx.fillStyle = palette.heading;
+        ctx.font = `700 50px ${FONT_SERIF}`;
         const headLines = wrapLines(ctx, slide.heading, 1408, 2);
         let curY = 186;
         for (const hLine of headLines) {
           ctx.fillText(hLine, 96, curY);
-          curY += 72;
+          curY += 70;
         }
 
-        // Hairline divider
-        ctx.strokeStyle = '#EAE3D8';
+        ctx.strokeStyle = palette.divider;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(96, curY + 10);
@@ -268,40 +388,43 @@ export async function exportArticleDeckPdf(
         const stageBullets = slide.bullets.filter(Boolean).slice(0, 3);
         for (let bIdx = 0; bIdx < stageBullets.length; bIdx++) {
           if (isSteps) {
-            drawRoundedRect(ctx, 96, curY - 38, 52, 52, 16);
-            ctx.fillStyle = '#E8EFF6';
+            drawRoundedRect(ctx, 96, curY - 38, 52, 52, 14);
+            ctx.fillStyle = palette.stepBg;
             ctx.fill();
-            ctx.fillStyle = '#355C7D';
+            ctx.fillStyle = palette.stepText;
             ctx.font = `700 26px ${FONT_SANS}`;
             ctx.textAlign = 'center';
             ctx.fillText(String(bIdx + 1), 122, curY - 4);
             ctx.textAlign = 'left';
           } else {
-            ctx.fillStyle = '#7C9885';
+            ctx.fillStyle = palette.dot;
             ctx.beginPath();
-            ctx.arc(116, curY - 12, 8, 0, Math.PI * 2);
+            ctx.arc(116, curY - 12, 7, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          ctx.fillStyle = '#292524';
-          ctx.font = `600 38px ${FONT_SANS}`;
+          ctx.fillStyle = palette.body;
+          ctx.font = `600 36px ${FONT_SANS}`;
           const bLines = wrapLines(ctx, stageBullets[bIdx], 1300, 2);
           for (const bLine of bLines) {
             ctx.fillText(bLine, 174, curY);
             curY += 54;
           }
-          curY += 34;
+          curY += 32;
         }
 
         if (slide.highlightBox) {
           const boxY = Math.max(curY + 8, 675);
           if (boxY < 765) {
-            drawRoundedRect(ctx, 96, boxY, 1408, 92, 22);
-            ctx.fillStyle = '#F3ECE1';
+            drawRoundedRect(ctx, 96, boxY, 1408, 92, 20);
+            ctx.fillStyle = palette.calloutBg;
             ctx.fill();
+            ctx.strokeStyle = palette.calloutBorder;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
 
-            ctx.fillStyle = '#6B4E2E';
-            ctx.font = `600 28px ${FONT_SANS}`;
+            ctx.fillStyle = palette.calloutText;
+            ctx.font = `600 27px ${FONT_SANS}`;
             const hlLines = wrapLines(ctx, slide.highlightBox, 1344, 1);
             if (hlLines[0]) {
               ctx.fillText(hlLines[0], 132, boxY + 56);
@@ -309,19 +432,18 @@ export async function exportArticleDeckPdf(
           }
         }
 
-        // Slide Footer
-        ctx.strokeStyle = '#EAE3D8';
+        ctx.strokeStyle = palette.divider;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(96, 814);
         ctx.lineTo(1504, 814);
         ctx.stroke();
 
-        ctx.fillStyle = '#78716C';
+        ctx.fillStyle = palette.footerText;
         ctx.font = `500 18px ${FONT_SANS}`;
         ctx.fillText(`${siteTitle}  ·  ${post.title}`, 96, 854);
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#355C7D';
+        ctx.fillStyle = palette.footerPageNum;
         ctx.font = `700 20px ${FONT_SANS}`;
         ctx.fillText(
           `${String(i + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`,
@@ -330,22 +452,21 @@ export async function exportArticleDeckPdf(
         );
         ctx.textAlign = 'left';
       } else {
-        // 共備說課模式：溫潤林間紙本講義結構、迷思概念與關鍵提問柔焦框
-        ctx.fillStyle = '#FAF7F2';
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, SLIDE_H);
+        bgGrad.addColorStop(0, palette.slideTop);
+        bgGrad.addColorStop(1, palette.slideBottom);
+        ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
 
-        // Soft botanical sage accent bar
         drawRoundedRect(ctx, 96, 56, 72, 6, 3);
-        ctx.fillStyle = '#4B7262';
+        ctx.fillStyle = palette.accentBar;
         ctx.fill();
 
-        // Kicker
-        ctx.fillStyle = '#3E6B5C';
+        ctx.fillStyle = palette.kicker;
         ctx.font = `700 22px ${FONT_SANS}`;
         ctx.fillText(`共備說課 · ${slide.kicker}`, 96, 98);
 
-        // Slide Heading
-        ctx.fillStyle = '#292524';
+        ctx.fillStyle = palette.heading;
         ctx.font = `700 44px ${FONT_SERIF}`;
         const headLines = wrapLines(ctx, slide.heading, 1408, 2);
         let curY = 160;
@@ -354,8 +475,7 @@ export async function exportArticleDeckPdf(
           curY += 58;
         }
 
-        // Hairline divider
-        ctx.strokeStyle = '#E6DFD4';
+        ctx.strokeStyle = palette.divider;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(96, curY + 8);
@@ -364,27 +484,25 @@ export async function exportArticleDeckPdf(
 
         curY += 62;
         const isSteps = slide.slideType === 'steps';
-
-        // Bullets
         const bullets = slide.bullets.filter(Boolean).slice(0, 5);
         for (let bIdx = 0; bIdx < bullets.length; bIdx++) {
           if (isSteps) {
             drawRoundedRect(ctx, 96, curY - 28, 38, 38, 12);
-            ctx.fillStyle = '#E6EFEA';
+            ctx.fillStyle = palette.stepBg;
             ctx.fill();
-            ctx.fillStyle = '#3E6B5C';
+            ctx.fillStyle = palette.stepText;
             ctx.font = `700 19px ${FONT_SANS}`;
             ctx.textAlign = 'center';
             ctx.fillText(String(bIdx + 1), 115, curY - 3);
             ctx.textAlign = 'left';
           } else {
-            ctx.fillStyle = '#6B8E78';
+            ctx.fillStyle = palette.dot;
             ctx.beginPath();
-            ctx.arc(112, curY - 10, 7, 0, Math.PI * 2);
+            ctx.arc(112, curY - 10, 6.5, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          ctx.fillStyle = '#3F3A36';
+          ctx.fillStyle = palette.body;
           ctx.font = `500 26px ${FONT_SANS}`;
           const bLines = wrapLines(ctx, bullets[bIdx], 1320, 2);
           for (const bLine of bLines) {
@@ -394,19 +512,21 @@ export async function exportArticleDeckPdf(
           curY += 18;
         }
 
-        // Highlight callout cushion at bottom if present
         if (slide.highlightBox) {
           const boxY = Math.max(curY + 8, 646);
           if (boxY < 755) {
-            drawRoundedRect(ctx, 96, boxY, 1408, 112, 22);
-            ctx.fillStyle = '#EFE8DC';
+            drawRoundedRect(ctx, 96, boxY, 1408, 112, 20);
+            ctx.fillStyle = palette.calloutBg;
             ctx.fill();
+            ctx.strokeStyle = palette.calloutBorder;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
 
-            ctx.fillStyle = '#7C5A34';
+            ctx.fillStyle = palette.calloutLabel;
             ctx.font = `700 18px ${FONT_SANS}`;
             ctx.fillText('共備焦點 · 學生迷思與關鍵提問', 128, boxY + 38);
 
-            ctx.fillStyle = '#292524';
+            ctx.fillStyle = palette.calloutText;
             ctx.font = `600 24px ${FONT_SANS}`;
             const hlLines = wrapLines(ctx, slide.highlightBox, 1344, 2);
             let hlY = boxY + 74;
@@ -417,19 +537,18 @@ export async function exportArticleDeckPdf(
           }
         }
 
-        // Slide Footer
-        ctx.strokeStyle = '#E6DFD4';
+        ctx.strokeStyle = palette.divider;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(96, 810);
         ctx.lineTo(1504, 810);
         ctx.stroke();
 
-        ctx.fillStyle = '#78716C';
+        ctx.fillStyle = palette.footerText;
         ctx.font = `500 18px ${FONT_SANS}`;
         ctx.fillText(`${siteTitle}  ·  ${post.title}`, 96, 850);
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#3E6B5C';
+        ctx.fillStyle = palette.footerPageNum;
         ctx.font = `700 20px ${FONT_SANS}`;
         ctx.fillText(
           `${String(i + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`,
