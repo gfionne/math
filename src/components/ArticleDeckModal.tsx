@@ -18,6 +18,8 @@ import {
   Sparkles,
   StickyNote,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
@@ -80,6 +82,8 @@ const SLIDE_COUNT_OPTIONS: Array<{
   },
 ];
 
+const ZOOM_STEPS = [1, 1.25, 1.5, 1.75, 2] as const;
+
 export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   post,
   siteTitle,
@@ -101,6 +105,12 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isStageExpanded, setIsStageExpanded] = useState(false);
+  const [zoomScale, setZoomScale] = useState<number>(1);
+  const [slideMetrics, setSlideMetrics] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [showNotes, setShowNotes] = useState(false);
   const [showCornerQr, setShowCornerQr] = useState(false);
   const [isEditingSlide, setIsEditingSlide] = useState(false);
@@ -121,6 +131,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   onCloseRef.current = onClose;
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const mainViewportRef = useRef<HTMLElement | null>(null);
+  const slideCardRef = useRef<HTMLElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const renderedSlideCacheRef = useRef<Record<string, string>>({});
   const renderedThumbCacheRef = useRef<Record<string, string>>({});
@@ -158,6 +169,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     setCoverBroken(false);
     setActiveIndex(0);
     setIsEditingSlide(false);
+    setZoomScale(1);
+    setIsStageExpanded(false);
     setErrorMsg(null);
     setPdfError(null);
     if (presetDeck) {
@@ -200,7 +213,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     let activeFallbackWorker: InThreadPdfWorkerHandle | null = null;
     const isMobileViewport =
       typeof window !== 'undefined' && window.innerWidth < 768;
-    const slideRenderWidth = isMobileViewport ? 960 : 1440;
+    const slideRenderWidth = isMobileViewport ? 1152 : 1440;
     const thumbRenderWidth = isMobileViewport ? 200 : 280;
 
     setPdfLoading(true);
@@ -319,7 +332,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     }
 
     const slideRenderWidth =
-      typeof window !== 'undefined' && window.innerWidth < 768 ? 960 : 1440;
+      typeof window !== 'undefined' && window.innerWidth < 768 ? 1152 : 1440;
     let cancelled = false;
     void (async () => {
       const canvas = document.createElement('canvas');
@@ -510,11 +523,76 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     }
   }, [postSlug, effectiveSource, audienceStyle, slideCountMode]);
 
+  const isEnlargedView = isFullscreen || isStageExpanded;
+
+  // Measure unzoomed AI slide card so zooming uses exact layout dimensions for smooth panning
+  useEffect(() => {
+    if (!post || effectiveSource !== 'ai' || isEditingSlide || zoomScale !== 1) {
+      return;
+    }
+    const el = slideCardRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.offsetWidth > 0 && el.offsetHeight > 0) {
+        setSlideMetrics({width: el.offsetWidth, height: el.offsetHeight});
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [post, effectiveSource, isEditingSlide, zoomScale, activeIndex, deck, audienceStyle, isEnlargedView, showCornerQr]);
+
+  // Reset zoom when switching to editing mode or viewport width changes drastically
+  useEffect(() => {
+    if (isEditingSlide) {
+      setZoomScale(1);
+    }
+  }, [isEditingSlide]);
+
+  useEffect(() => {
+    if (zoomScale <= 1) return;
+    const handleResize = () => {
+      setZoomScale(1);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [zoomScale]);
+
+  const handleZoomIn = useCallback(() => {
+    if (zoomScale === 1 && slideCardRef.current) {
+      const el = slideCardRef.current;
+      if (el.offsetWidth > 0 && el.offsetHeight > 0) {
+        setSlideMetrics({width: el.offsetWidth, height: el.offsetHeight});
+      }
+    }
+    setZoomScale((prev) => {
+      const next = ZOOM_STEPS.find((step) => step > prev + 0.01);
+      return next ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    });
+  }, [zoomScale]);
+
+  const handleZoomOut = useCallback(() => {
+    setZoomScale((prev) => {
+      const lower = [...ZOOM_STEPS].reverse().find((step) => step < prev - 0.01);
+      return lower ?? ZOOM_STEPS[0];
+    });
+  }, []);
+
+  const handleResetZoom = useCallback(() => {
+    setZoomScale(1);
+  }, []);
+
   // Track browser fullscreen state
   useEffect(() => {
     if (!post) return;
     const handleFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      if (!active) {
+        setIsStageExpanded(false);
+      }
     };
     document.addEventListener('fullscreenchange', handleFsChange);
     return () => {
@@ -523,20 +601,30 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   }, [post]);
 
   const handleClose = useCallback(() => {
+    setIsStageExpanded(false);
+    setZoomScale(1);
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
     }
     onCloseRef.current();
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const target = stageContainerRef.current || document.documentElement;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-    } else {
-      void target.requestFullscreen?.().catch(() => {});
+  const toggleEnlargedView = useCallback(() => {
+    if (isEnlargedView) {
+      setIsStageExpanded(false);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      return;
     }
-  }, []);
+    setIsStageExpanded(true);
+    const target = stageContainerRef.current;
+    if (target?.requestFullscreen) {
+      void target.requestFullscreen().catch(() => {
+        // iOS Safari & embedded preview frames fall back cleanly to CSS enlarged stage
+      });
+    }
+  }, [isEnlargedView]);
 
   const totalSlides =
     effectiveSource === 'preset'
@@ -554,7 +642,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     [totalSlides],
   );
 
-  // Keyboard navigation
+  // Keyboard navigation & zoom
   useEffect(() => {
     if (!post) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -568,6 +656,13 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         e.stopPropagation();
         if (isEditingSlide) {
           setIsEditingSlide(false);
+        } else if (zoomScale > 1) {
+          setZoomScale(1);
+        } else if (isEnlargedView) {
+          setIsStageExpanded(false);
+          if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(() => {});
+          }
         } else {
           handleClose();
         }
@@ -582,11 +677,32 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
         goToSlide(activeIndex - 1);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === '0') {
+        e.preventDefault();
+        handleResetZoom();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [post, isEditingSlide, totalSlides, activeIndex, goToSlide, handleClose]);
+  }, [
+    post,
+    isEditingSlide,
+    zoomScale,
+    isEnlargedView,
+    totalSlides,
+    activeIndex,
+    goToSlide,
+    handleClose,
+    handleZoomIn,
+    handleZoomOut,
+    handleResetZoom,
+  ]);
 
   const updateCurrentSlide = useCallback(
     (patch: Partial<ArticleSlideItem>) => {
@@ -674,7 +790,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       className="fixed inset-0 z-[75] bg-[#F4EFE6] text-stone-800 flex flex-col overflow-hidden"
     >
       {/* Top Soft Editorial Studio Bar */}
-      <header className="px-3.5 sm:px-6 py-2.5 sm:py-3 bg-[#FAF7F2] border-b border-stone-200/70 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 shrink-0">
+      <header
+        className={`px-3.5 sm:px-6 ${
+          isEnlargedView ? 'py-2' : 'py-2.5 sm:py-3'
+        } bg-[#FAF7F2] border-b border-stone-200/70 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 shrink-0`}
+      >
         {/* Title Row + Close on Mobile */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -706,107 +826,109 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
         {/* Mode, Page-Count & Action Controls */}
         <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 max-w-full">
-          <div className="flex flex-wrap items-center gap-2 max-w-full">
-            {presetDeck && (
-              <div
-                className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75"
-                role="group"
-                aria-label="簡報來源切換"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewSource('preset');
-                    setActiveIndex(0);
-                    setIsEditingSlide(false);
-                  }}
-                  className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap ${
-                    effectiveSource === 'preset'
-                      ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  精選圖文 ({presetDeck.slides.length}頁)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setViewSource('ai');
-                    setActiveIndex(0);
-                  }}
-                  className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap ${
-                    effectiveSource === 'ai'
-                      ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  AI 生成文字版
-                </button>
-              </div>
-            )}
-
-            {effectiveSource === 'ai' && (
-              <>
+          {!isEnlargedView && (
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
+              {presetDeck && (
                 <div
-                  className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75 overflow-x-auto max-w-full"
+                  className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75"
                   role="group"
-                  aria-label="簡報整理風格"
+                  aria-label="簡報來源切換"
                 >
-                  {STYLE_OPTIONS.map((opt) => {
-                    const active = audienceStyle === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => {
-                          setAudienceStyle(opt.id);
-                          setShowNotes(opt.id === 'co-prep');
-                        }}
-                        title={opt.hint}
-                        className={`px-3 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
-                            : 'text-stone-600 hover:text-stone-900'
-                        } disabled:opacity-60`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewSource('preset');
+                      setActiveIndex(0);
+                      setIsEditingSlide(false);
+                    }}
+                    className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap ${
+                      effectiveSource === 'preset'
+                        ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    精選圖文 ({presetDeck.slides.length}頁)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewSource('ai');
+                      setActiveIndex(0);
+                    }}
+                    className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap ${
+                      effectiveSource === 'ai'
+                        ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    AI 生成文字版
+                  </button>
                 </div>
+              )}
 
-                <div
-                  className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75 overflow-x-auto max-w-full"
-                  role="group"
-                  aria-label="AI 產出頁數模式"
-                >
-                  <span className="hidden sm:inline pl-2 pr-1 text-[11px] font-medium text-stone-500 shrink-0">
-                    頁數
-                  </span>
-                  {SLIDE_COUNT_OPTIONS.map((opt) => {
-                    const active = slideCountMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => setSlideCountMode(opt.id)}
-                        title={opt.hint}
-                        className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-white text-[#3E6B5C] font-semibold shadow-xs'
-                            : 'text-stone-600 hover:text-stone-900'
-                        } disabled:opacity-60`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
+              {effectiveSource === 'ai' && (
+                <>
+                  <div
+                    className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75 overflow-x-auto max-w-full"
+                    role="group"
+                    aria-label="簡報整理風格"
+                  >
+                    {STYLE_OPTIONS.map((opt) => {
+                      const active = audienceStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => {
+                            setAudienceStyle(opt.id);
+                            setShowNotes(opt.id === 'co-prep');
+                          }}
+                          title={opt.hint}
+                          className={`px-3 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-white text-[#355C7D] font-semibold shadow-xs'
+                              : 'text-stone-600 hover:text-stone-900'
+                          } disabled:opacity-60`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1 p-1 rounded-2xl bg-[#EAE3D7]/75 overflow-x-auto max-w-full"
+                    role="group"
+                    aria-label="AI 產出頁數模式"
+                  >
+                    <span className="hidden sm:inline pl-2 pr-1 text-[11px] font-medium text-stone-500 shrink-0">
+                      頁數
+                    </span>
+                    {SLIDE_COUNT_OPTIONS.map((opt) => {
+                      const active = slideCountMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => setSlideCountMode(opt.id)}
+                          title={opt.hint}
+                          className={`px-2.5 py-1.5 text-xs rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-white text-[#3E6B5C] font-semibold shadow-xs'
+                              : 'text-stone-600 hover:text-stone-900'
+                          } disabled:opacity-60`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Utility Buttons */}
           <div className="flex flex-wrap items-center gap-1 shrink-0">
@@ -831,6 +953,53 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
             {showToolbarActions && (
               <>
+                <div
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-white/85 ring-1 ring-stone-200/70 shadow-2xs"
+                  role="group"
+                  aria-label="簡報顯示縮放"
+                >
+                  <button
+                    type="button"
+                    disabled={zoomScale <= 1 || isEditingSlide}
+                    onClick={handleZoomOut}
+                    title="縮小簡報"
+                    aria-label="縮小簡報"
+                    className="p-1.5 rounded-lg text-stone-700 hover:bg-stone-100 disabled:opacity-35 transition-colors"
+                  >
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isEditingSlide}
+                    onClick={() =>
+                      zoomScale > 1 ? handleResetZoom() : handleZoomIn()
+                    }
+                    title={
+                      zoomScale > 1 ? '點選恢復 100%' : '點選放大至 125%'
+                    }
+                    className={`px-1.5 py-1 rounded-lg text-[11px] font-mono-tabular font-semibold transition-colors min-w-[44px] text-center ${
+                      zoomScale > 1
+                        ? 'bg-[#E8EFF6] text-[#355C7D]'
+                        : 'text-stone-600 hover:bg-stone-100'
+                    } disabled:opacity-40`}
+                  >
+                    {Math.round(zoomScale * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      zoomScale >= ZOOM_STEPS[ZOOM_STEPS.length - 1] ||
+                      isEditingSlide
+                    }
+                    onClick={handleZoomIn}
+                    title="放大簡報"
+                    aria-label="放大簡報"
+                    className="p-1.5 rounded-lg text-stone-700 hover:bg-stone-100 disabled:opacity-35 transition-colors"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
                 {effectiveSource === 'ai' && (
                   <>
                     <button
@@ -898,18 +1067,23 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={toggleFullscreen}
-                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-white/75 hover:bg-white text-xs font-medium text-stone-700 items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs"
+                  onClick={toggleEnlargedView}
+                  title={isEnlargedView ? '縮小回工作台' : '放大檢視簡報'}
+                  className={`inline-flex px-2.5 py-1.5 rounded-xl text-xs font-medium items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs ${
+                    isEnlargedView
+                      ? 'bg-[#355C7D] text-white font-semibold'
+                      : 'bg-white/85 hover:bg-white text-stone-700'
+                  }`}
                 >
-                  {isFullscreen ? (
+                  {isEnlargedView ? (
                     <>
                       <Minimize2 className="w-3.5 h-3.5" />
-                      <span>退出全螢幕</span>
+                      <span>退出放大</span>
                     </>
                   ) : (
                     <>
                       <Maximize2 className="w-3.5 h-3.5" />
-                      <span>全螢幕</span>
+                      <span>放大投影</span>
                     </>
                   )}
                 </button>
@@ -933,7 +1107,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
         {/* Preset PDF Filmstrip Sidebar */}
         {effectiveSource === 'preset' &&
           presetDeck &&
-          !isFullscreen &&
+          !isEnlargedView &&
           !pdfError && (
             <aside
               aria-label="簡報頁面縮圖目錄"
@@ -996,7 +1170,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
           )}
 
         {/* AI Generated Slide Filmstrip Sidebar */}
-        {effectiveSource === 'ai' && !isFullscreen && deck && !isLoading && (
+        {effectiveSource === 'ai' && !isEnlargedView && deck && !isLoading && (
           <aside
             aria-label="投影片頁面目錄"
             className="lg:w-64 shrink-0 bg-[#EFE9DF]/65 border-b lg:border-b-0 lg:border-r border-stone-200/65 p-2.5 sm:p-3.5 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-y-auto"
@@ -1069,40 +1243,59 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 </a>
               </div>
             ) : (
-              <div className="w-full max-w-6xl mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3.5 sm:gap-4">
-                <div className="relative rounded-3xl bg-white ring-1 ring-stone-200/70 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden aspect-[16/9] w-full shrink-0 flex items-center justify-center">
-                  {activePresetImage ? (
-                    <img
-                      src={activePresetImage}
-                      alt={
-                        activePresetSlideMeta?.title ||
-                        `第 ${activePresetPage} 頁簡報`
-                      }
-                      className="w-full h-full object-contain bg-[#FAF7F2]"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-3 text-stone-500">
-                      <Loader2 className="w-7 h-7 animate-spin text-[#355C7D]" />
-                      <span className="text-xs sm:text-sm">
-                        {pdfLoading
-                          ? '正在載入精選圖文簡報...'
-                          : `正在繪製第 ${activePresetPage} 頁投影片...`}
-                      </span>
-                    </div>
-                  )}
-
-                  {showCornerQr && qrDataUrl && (
-                    <div className="hidden sm:block absolute bottom-4 right-4 bg-white ring-1 ring-stone-200/80 rounded-2xl p-2.5 text-center shadow-lg w-32 sm:w-36 space-y-1">
+              <div
+                className={`w-full ${
+                  isEnlargedView ? 'max-w-7xl' : 'max-w-6xl'
+                } mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3.5 sm:gap-4`}
+              >
+                <div
+                  className={`relative rounded-3xl bg-white ring-1 ring-stone-200/70 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] w-full shrink-0 ${
+                    zoomScale > 1
+                      ? 'overflow-auto overscroll-contain max-h-[70dvh] sm:max-h-[76dvh]'
+                      : 'overflow-hidden'
+                  }`}
+                >
+                  <div
+                    className="relative aspect-[16/9] flex items-center justify-center"
+                    style={
+                      zoomScale > 1
+                        ? {width: `${Math.round(zoomScale * 100)}%`}
+                        : {width: '100%'}
+                    }
+                  >
+                    {activePresetImage ? (
                       <img
-                        src={qrDataUrl}
-                        alt="文章原文 QR Code"
-                        className="w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain"
+                        src={activePresetImage}
+                        alt={
+                          activePresetSlideMeta?.title ||
+                          `第 ${activePresetPage} 頁簡報`
+                        }
+                        className="w-full h-full object-contain bg-[#FAF7F2]"
                       />
-                      <div className="text-[10px] font-semibold text-[#355C7D]">
-                        掃碼看文章原文
+                    ) : (
+                      <div className="flex flex-col items-center gap-3 text-stone-500">
+                        <Loader2 className="w-7 h-7 animate-spin text-[#355C7D]" />
+                        <span className="text-xs sm:text-sm">
+                          {pdfLoading
+                            ? '正在載入精選圖文簡報...'
+                            : `正在繪製第 ${activePresetPage} 頁投影片...`}
+                        </span>
                       </div>
-                    </div>
-                  )}
+                    )}
+
+                    {showCornerQr && qrDataUrl && (
+                      <div className="hidden sm:block absolute bottom-4 right-4 bg-white ring-1 ring-stone-200/80 rounded-2xl p-2.5 text-center shadow-lg w-32 sm:w-36 space-y-1">
+                        <img
+                          src={qrDataUrl}
+                          alt="文章原文 QR Code"
+                          className="w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain"
+                        />
+                        <div className="text-[10px] font-semibold text-[#355C7D]">
+                          掃碼看文章原文
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -1208,7 +1401,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               </div>
             </div>
           ) : currentSlide && deck ? (
-            <div className="w-full max-w-6xl mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3.5 sm:gap-4 pb-2">
+            <div
+              className={`w-full ${
+                isEnlargedView ? 'max-w-7xl' : 'max-w-6xl'
+              } mx-auto flex flex-col justify-start lg:flex-1 lg:min-h-0 lg:justify-center gap-3.5 sm:gap-4 pb-2`}
+            >
               {/* 16:9 Slide Canvas */}
               {isEditingSlide ? (
                 <div className="bg-[#FAF7F2] text-stone-800 rounded-3xl ring-1 ring-stone-200/75 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] p-5 sm:p-8 space-y-4">
@@ -1302,9 +1499,15 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     </div>
                   </div>
                 </div>
-              ) : activeIndex === 0 || currentSlide.slideType === 'cover' ? (
-                /* Cover Slide Layout: Warm soft parchment wash */
-                <section className="relative shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-gradient-to-br from-[#FAF6EE] via-[#F7F3EA] to-[#EFE8DB] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-12">
+              ) : (() => {
+                const isCoverSlide =
+                  activeIndex === 0 || currentSlide.slideType === 'cover';
+                const aiSlideElement = isCoverSlide ? (
+                  /* Cover Slide Layout: Warm soft parchment wash */
+                  <section
+                    ref={slideCardRef}
+                    className="relative w-full h-full shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-gradient-to-br from-[#FAF6EE] via-[#F7F3EA] to-[#EFE8DB] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-12"
+                  >
                   {hasCover && (
                     <div aria-hidden="true" className="absolute inset-0">
                       <img
@@ -1401,8 +1604,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </footer>
                 </section>
               ) : audienceStyle === 'teaching' ? (
-                /* Stage Projection Content Slide: Gentle warm ivory canvas, large calm typography, soft muted badges */
-                <section className="relative shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-gradient-to-b from-[#FFFFFF] to-[#FAF7F1] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-14">
+                  /* Stage Projection Content Slide: Gentle warm ivory canvas, large calm typography, soft muted badges */
+                  <section
+                    ref={slideCardRef}
+                    className="relative w-full h-full shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-gradient-to-b from-[#FFFFFF] to-[#FAF7F1] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-14"
+                  >
                   <div className="space-y-3 pb-5 border-b border-stone-200/70">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
@@ -1489,8 +1695,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </footer>
                 </section>
               ) : (
-                /* Co-Prep Handbook Content Slide: Warm botanical-linen editorial handbook */
-                <section className="relative shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-[#FAF7F2] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-12">
+                  /* Co-Prep Handbook Content Slide: Warm botanical-linen editorial handbook */
+                  <section
+                    ref={slideCardRef}
+                    className="relative w-full h-full shrink-0 rounded-3xl ring-1 ring-stone-200/75 bg-[#FAF7F2] text-stone-800 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] overflow-hidden sm:min-h-[480px] lg:aspect-[16/9] flex flex-col justify-between gap-4 p-6 sm:p-10 lg:p-12"
+                  >
                   <div className="space-y-2.5 pb-4 border-b border-stone-200/75">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
@@ -1581,7 +1790,37 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     </span>
                   </footer>
                 </section>
-              )}
+                );
+
+                if (zoomScale <= 1) {
+                  return aiSlideElement;
+                }
+
+                const baseW = slideMetrics?.width || 960;
+                const baseH = slideMetrics?.height || Math.round((baseW * 9) / 16);
+
+                return (
+                  <div className="w-full max-h-[70dvh] sm:max-h-[76dvh] overflow-auto overscroll-contain rounded-3xl ring-1 ring-stone-200/75 shadow-[0_18px_48px_-18px_rgba(68,54,39,0.12)] bg-[#FAF7F2]">
+                    <div
+                      style={{
+                        width: `${Math.round(baseW * zoomScale)}px`,
+                        height: `${Math.round(baseH * zoomScale)}px`,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${baseW}px`,
+                          height: `${baseH}px`,
+                          transform: `scale(${zoomScale})`,
+                          transformOrigin: 'top left',
+                        }}
+                      >
+                        {aiSlideElement}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Bottom Navigation & Speaker Notes Bar */}
               <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -1596,7 +1835,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-stone-500">
-                    提示：可用鍵盤 ← / → 方向鍵切換投影片，Esc 返回文章
+                    提示：可用「+ / -」縮放或點選「放大投影」，鍵盤 ← / → 可切換投影片
                   </div>
                 )}
 
