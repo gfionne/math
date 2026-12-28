@@ -22,11 +22,13 @@ import {
 import {formatResourceGradeBand} from '../data/seedResources';
 import {parseInteractiveTopicList} from '../data/seedInteractiveTopics';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
+import {findPresetDeckForPost} from '../config/presetDecks';
 import {
   AssessmentQuestion,
   ClassBoardItem,
   InteractiveTopic,
   JournalPost,
+  SavedArticleDeck,
   SpotlightEntry,
   TeachingResource,
 } from '../types/journal';
@@ -48,6 +50,8 @@ interface PresentationModeModalProps {
   spotlightItems?: SpotlightEntry[];
   siteTitle: string;
   checkPostLocked?: (post: JournalPost) => boolean;
+  savedDecksBySlug?: Record<string, SavedArticleDeck>;
+  onOpenArticleDeck?: (post: JournalPost) => void;
   onClose: () => void;
   onSelectPost: (post: JournalPost) => void;
   onSelectResource?: (resource: TeachingResource) => void;
@@ -62,6 +66,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   spotlightItems,
   siteTitle,
   checkPostLocked,
+  savedDecksBySlug,
+  onOpenArticleDeck,
   onClose,
   onSelectPost,
   onSelectResource,
@@ -746,10 +752,32 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 </span>
               </div>
 
-              <span className="px-4 py-2 rounded-lg bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold group-hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
-                <span>{slideMeta.ctaLabel}</span>
-                <ArrowRight className="w-4 h-4" />
-              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!isLocked &&
+                  currentSlide?.kind === 'post' &&
+                  onOpenArticleDeck &&
+                  Boolean(
+                    savedDecksBySlug?.[currentSlide.post.slug] ||
+                      findPresetDeckForPost(currentSlide.post),
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenArticleDeck(currentSlide.post);
+                      }}
+                      className="px-3.5 py-2 rounded-lg bg-[#3E6B5C] hover:bg-[#2F574A] text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Presentation className="w-4 h-4" />
+                      <span>單篇簡報模式</span>
+                    </button>
+                  )}
+
+                <span className="px-4 py-2 rounded-lg bg-[var(--site-primary)] text-[var(--site-primary-contrast)] font-semibold group-hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
+                  <span>{slideMeta.ctaLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </span>
+              </div>
             </div>
           </div>
         </article>

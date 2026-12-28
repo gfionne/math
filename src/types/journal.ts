@@ -262,3 +262,30 @@ export type SpotlightEntry =
   | {kind: 'classboard'; id: string; item: ClassBoardItem}
   | {kind: 'interactive'; id: string; topic: InteractiveTopic};
 
+export type DeckAudienceStyle = 'teaching' | 'co-prep';
+export type DeckSlideCountMode = 'compact' | 'standard' | 'detailed';
+
+export interface ArticleSlideData {
+  slideType: 'cover' | 'overview' | 'steps' | 'highlights' | 'takeaway';
+  kicker: string;
+  heading: string;
+  bullets: string[];
+  highlightBox: string;
+  speakerNotes: string;
+}
+
+export interface SavedArticleDeck {
+  id: string;
+  postSlug: string;
+  postTitle: string;
+  deckTitle: string;
+  deckSubtitle: string;
+  audienceStyle: DeckAudienceStyle;
+  slideCountMode: DeckSlideCountMode;
+  slides: ArticleSlideData[];
+  isPublic: boolean;
+  siteOwnerUid?: string;
+  updatedByUid: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}

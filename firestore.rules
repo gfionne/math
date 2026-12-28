@@ -945,6 +945,51 @@ service cloud.firestore {
       data.checkedInAt is timestamp;
     }
 
+    function isValidArticleDeck(data) {
+      return data.keys().hasAll([
+        'postSlug',
+        'postTitle',
+        'deckTitle',
+        'deckSubtitle',
+        'audienceStyle',
+        'slideCountMode',
+        'slideCount',
+        'slidesJson',
+        'isPublic',
+        'updatedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'postSlug',
+        'postTitle',
+        'deckTitle',
+        'deckSubtitle',
+        'audienceStyle',
+        'slideCountMode',
+        'slideCount',
+        'slidesJson',
+        'isPublic',
+        'siteOwnerUid',
+        'updatedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.postSlug is string && data.postSlug.size() >= 1 && data.postSlug.size() <= 200 &&
+      data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 200 &&
+      data.deckTitle is string && data.deckTitle.size() >= 1 && data.deckTitle.size() <= 200 &&
+      data.deckSubtitle is string && data.deckSubtitle.size() <= 500 &&
+      data.audienceStyle is string && data.audienceStyle in ['teaching', 'co-prep'] &&
+      data.slideCountMode is string && data.slideCountMode in ['compact', 'standard', 'detailed'] &&
+      data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 20 &&
+      data.slidesJson is string && data.slidesJson.size() >= 2 && data.slidesJson.size() <= 65000 &&
+      data.isPublic is bool &&
+      (!('siteOwnerUid' in data) || (data.siteOwnerUid is string && isValidId(data.siteOwnerUid))) &&
+      data.updatedByUid is string && isValidId(data.updatedByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     match /siteConfig/{configId} {
       allow get: if isValidId(configId) && configId == 'main';
       allow list: if false;
@@ -2070,6 +2115,100 @@ service cloud.firestore {
           isValidId(flagId) &&
           (isAdmin() || isTenantSiteOwner(siteSlug));
       }
+
+      match /articleDecks/{deckId} {
+        allow get: if isValidSiteSlug(siteSlug) && isValidId(deckId) && (
+          resource == null ||
+          isAdmin() ||
+          isTenantSiteOwner(siteSlug) ||
+          isSchoolMember() ||
+          (isTenantSiteActive(siteSlug) && existing().isPublic == true)
+        );
+        allow list: if isValidSiteSlug(siteSlug) && (
+          isAdmin() ||
+          (isVerifiedUser() && resource.data.siteOwnerUid == request.auth.uid) ||
+          isSchoolMember() ||
+          (isTenantSiteActive(siteSlug) && resource.data.isPublic == true)
+        );
+
+        allow create: if isValidSiteSlug(siteSlug) &&
+          isValidId(deckId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidArticleDeck(incoming()) &&
+          'siteOwnerUid' in incoming() &&
+          incoming().siteOwnerUid == get(/databases/$(database)/documents/teacherSites/$(siteSlug)).data.ownerUid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidSiteSlug(siteSlug) &&
+          isValidId(deckId) &&
+          (isAdmin() || (isTenantSiteActive(siteSlug) && isTenantSiteOwner(siteSlug))) &&
+          isValidArticleDeck(incoming()) &&
+          incoming().postSlug == existing().postSlug &&
+          incoming().createdAt == existing().createdAt &&
+          (!('siteOwnerUid' in existing()) || incoming().siteOwnerUid == existing().siteOwnerUid) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'postTitle',
+            'deckTitle',
+            'deckSubtitle',
+            'audienceStyle',
+            'slideCountMode',
+            'slideCount',
+            'slidesJson',
+            'isPublic',
+            'updatedByUid',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidSiteSlug(siteSlug) &&
+          isValidId(deckId) &&
+          (isAdmin() || isTenantSiteOwner(siteSlug));
+      }
+    }
+
+    match /articleDecks/{deckId} {
+      // Attached static presentation decks: public posts readable by visitors, restricted decks require school member or admin; writable strictly by admins
+      allow get: if isValidId(deckId) && (
+        resource == null ||
+        isAdmin() ||
+        isSchoolMember() ||
+        existing().isPublic == true
+      );
+      allow list: if isAdmin() || isSchoolMember() || resource.data.isPublic == true;
+
+      allow create: if isAdmin() &&
+        isValidId(deckId) &&
+        isValidArticleDeck(incoming()) &&
+        !('siteOwnerUid' in incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(deckId) &&
+        isValidArticleDeck(incoming()) &&
+        !('siteOwnerUid' in incoming()) &&
+        incoming().postSlug == existing().postSlug &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'postTitle',
+          'deckTitle',
+          'deckSubtitle',
+          'audienceStyle',
+          'slideCountMode',
+          'slideCount',
+          'slidesJson',
+          'isPublic',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(deckId);
     }
 
     match /teacherNotifications/{notificationId} {

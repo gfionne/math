@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowUpRight, BookOpen, Edit3, Lock} from 'lucide-react';
+import {ArrowUpRight, BookOpen, Edit3, Lock, Presentation} from 'lucide-react';
 import {JournalPost} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
 import {
@@ -17,6 +17,8 @@ interface ArticleCardProps {
   post: JournalPost;
   onSelect: (post: JournalPost) => void;
   onOpenEbook?: (post: JournalPost) => void;
+  hasStaticDeck?: boolean;
+  onOpenPresentation?: (post: JournalPost) => void;
   canEdit?: boolean;
   onEdit?: (post: JournalPost) => void;
   isLocked?: boolean;
@@ -29,6 +31,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   post,
   onSelect,
   onOpenEbook,
+  hasStaticDeck = false,
+  onOpenPresentation,
   canEdit = false,
   onEdit,
   isLocked = false,
@@ -205,6 +209,20 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
               >
                 <Edit3 className="w-3.5 h-3.5 shrink-0" />
                 <span>修改</span>
+              </button>
+            )}
+            {!isLocked && hasStaticDeck && onOpenPresentation && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPresentation(post);
+                }}
+                title="單獨放大此篇簡報，以靜態模式現場報告"
+                className="px-2.5 py-1 rounded-md font-semibold bg-[#3E6B5C] text-white hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap transition-colors shadow-2xs"
+              >
+                <Presentation className="w-3.5 h-3.5 shrink-0" />
+                <span>簡報模式</span>
               </button>
             )}
             {isEbookAttachment && onOpenEbook && (

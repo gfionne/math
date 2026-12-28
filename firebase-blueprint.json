@@ -1301,6 +1301,97 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "ArticleDeck": {
+      "title": "ArticleDeck",
+      "description": "AI-generated or curated static presentation slide deck attached to a journal article so teachers and readers can launch standalone enlarged static presentation mode.",
+      "type": "object",
+      "properties": {
+        "postSlug": {
+          "type": "string",
+          "description": "Target JournalPost slug (or resource-{id} slug).",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "postTitle": {
+          "type": "string",
+          "description": "Snapshot of the attached article title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "deckTitle": {
+          "type": "string",
+          "description": "Presentation deck main title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "deckSubtitle": {
+          "type": "string",
+          "description": "Presentation deck subtitle or brief overview.",
+          "maxLength": 500
+        },
+        "audienceStyle": {
+          "type": "string",
+          "description": "Slide presentation density style ('teaching' for stage projection or 'co-prep' for detailed co-prep handbook).",
+          "enum": ["teaching", "co-prep"]
+        },
+        "slideCountMode": {
+          "type": "string",
+          "description": "AI slide generation length mode ('compact', 'standard', or 'detailed').",
+          "enum": ["compact", "standard", "detailed"]
+        },
+        "slideCount": {
+          "type": "integer",
+          "description": "Number of slides stored in slidesJson (1 to 20)."
+        },
+        "slidesJson": {
+          "type": "string",
+          "description": "JSON-serialized bounded array of ArticleSlideItem objects for static presentation rendering.",
+          "minLength": 2,
+          "maxLength": 65000
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether public visitors can load this static presentation deck (false when the source article is Restricted or inside a locked category)."
+        },
+        "siteOwnerUid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID of the owning teacher when stored inside a tenant /teacherSites/{siteSlug}/articleDecks subcollection.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin or tenant site owner who attached or updated this slide deck.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the deck was first attached."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the deck was last updated."
+        }
+      },
+      "required": [
+        "postSlug",
+        "postTitle",
+        "deckTitle",
+        "deckSubtitle",
+        "audienceStyle",
+        "slideCountMode",
+        "slideCount",
+        "slidesJson",
+        "isPublic",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1435,6 +1526,18 @@
         "$ref": "#/entities/ParentCheckinFlag"
       },
       "description": "Tenant-isolated zero-PII hashed parent check-in flags under {siteSlug}."
+    },
+    "/articleDecks/{deckId}": {
+      "schema": {
+        "$ref": "#/entities/ArticleDeck"
+      },
+      "description": "Attached static presentation slide decks for root articles; public decks are readable by visitors, restricted decks require school member or admin access, and writes are strictly restricted to admins."
+    },
+    "/teacherSites/{siteSlug}/articleDecks/{deckId}": {
+      "schema": {
+        "$ref": "#/entities/ArticleDeck"
+      },
+      "description": "Tenant-isolated static presentation slide decks attached to a personal teacher site's articles."
     },
     "/teacherNotifications/{notificationId}": {
       "schema": {

@@ -21,8 +21,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {JournalPost} from '../types/journal';
+import {JournalPost, SavedArticleDeck} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
+import {findPresetDeckForPost} from '../config/presetDecks';
 import {ArticleFlipBook} from './ArticleFlipBook';
 import {inferEmbedProvider} from '../services/sheetsDb';
 import {
@@ -41,6 +42,7 @@ interface ArticleReaderModalProps {
   isLocked?: boolean;
   requireXimenLock?: boolean;
   isSchoolAuthorized?: boolean;
+  savedDeck?: SavedArticleDeck | null;
   onRequestSchoolSignIn?: () => void;
   onOpenMeetingCheckin?: (linkedPostSlug?: string) => void;
   onClose: () => void;
@@ -51,6 +53,7 @@ interface ArticleReaderModalProps {
   onOpenPostEbook?: (post: JournalPost) => void;
   onOpenShareQr?: () => void;
   onGenerateDeck?: (post: JournalPost) => void;
+  onOpenStaticPresentation?: (post: JournalPost) => void;
   onExportMeetingMinutes?: (post: JournalPost) => void;
   disableEscapeClose?: boolean;
 }
@@ -279,6 +282,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   isLocked = false,
   requireXimenLock = false,
   isSchoolAuthorized = false,
+  savedDeck = null,
   onRequestSchoolSignIn,
   onOpenMeetingCheckin,
   onClose,
@@ -289,9 +293,20 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onOpenPostEbook,
   onOpenShareQr,
   onGenerateDeck,
+  onOpenStaticPresentation,
   onExportMeetingMinutes,
   disableEscapeClose = false,
 }) => {
+  const presetDeck = useMemo(
+    () => findPresetDeckForPost(post),
+    [post?.slug, post?.title],
+  );
+  const attachedDeckSlideCount = savedDeck
+    ? savedDeck.slides.length
+    : presetDeck?.slides.length ?? 0;
+  const hasAttachedStaticDeck = Boolean(
+    !isLocked && (savedDeck || presetDeck) && onOpenStaticPresentation,
+  );
   const [copied, setCopied] = useState(false);
   const [showInlineEmbed, setShowInlineEmbed] = useState(false);
   const [readingMode, setReadingMode] = useState<'scroll' | 'flipbook'>('scroll');
@@ -500,15 +515,36 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                 )}
               </button>
 
+              {hasAttachedStaticDeck && onOpenStaticPresentation && (
+                <button
+                  type="button"
+                  onClick={() => onOpenStaticPresentation(post)}
+                  title="單獨放大此篇簡報，以靜態報告模式現場投影"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                  <span>簡報模式</span>
+                  {attachedDeckSlideCount > 0 && (
+                    <span className="font-mono-tabular text-[11px] opacity-85">
+                      {attachedDeckSlideCount}頁
+                    </span>
+                  )}
+                </button>
+              )}
+
               {onGenerateDeck && !isLocked && (
                 <button
                   type="button"
                   onClick={() => onGenerateDeck(post)}
-                  title="開啟精選簡報或利用 AI 整理此篇期刊重點生成投影簡報"
+                  title={
+                    savedDeck
+                      ? '開啟 AI 簡報工作台編輯或更新已放入文章的簡報'
+                      : '開啟精選簡報或利用 AI 整理此篇期刊重點生成投影簡報'
+                  }
                   className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] border border-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
                 >
                   <Presentation className="w-3.5 h-3.5 shrink-0 text-[#FDE68A]" />
-                  <span>AI 簡報</span>
+                  <span>{savedDeck ? '編修簡報' : 'AI 簡報'}</span>
                 </button>
               )}
 
@@ -778,6 +814,56 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                     圖說 — {post.title}
                   </figcaption>
                 </figure>
+              )}
+
+              {/* Attached Static Presentation Deck Banner */}
+              {hasAttachedStaticDeck && onOpenStaticPresentation && (
+                <section
+                  aria-label="本篇附設簡報"
+                  className="px-4 sm:px-12 pt-5 sm:pt-6 bg-white min-w-0"
+                >
+                  <div className="max-w-2xl mx-auto rounded-2xl bg-[#F2F6F3] border border-[#C7DBD0] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-2xs">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-[#C7DBD0] text-[#3E6B5C] flex items-center justify-center shrink-0">
+                        <Presentation className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#3E6B5C] flex flex-wrap items-center gap-1.5">
+                          <span>已附設簡報</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-tabular">
+                            {attachedDeckSlideCount} 頁
+                          </span>
+                          {savedDeck && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {savedDeck.audienceStyle === 'co-prep'
+                                  ? '共備說課版'
+                                  : '現場投影版'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="text-sm font-bold text-stone-900 truncate">
+                          {savedDeck?.deckTitle || presetDeck?.deckTitle || post.title}
+                        </div>
+                        <p className="text-xs text-stone-600">
+                          按下「簡報模式」即可單獨放大投影片，以靜態報告方式現場切換報告。
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenStaticPresentation(post)}
+                      className="w-full sm:w-auto px-4 py-2.5 text-xs font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                    >
+                      <Presentation className="w-4 h-4 shrink-0" />
+                      <span>開啟簡報模式</span>
+                    </button>
+                  </div>
+                </section>
               )}
 
               {/* Main Markdown Reading Body */}

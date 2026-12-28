@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
 import {parseInteractiveTopicList} from '../data/seedInteractiveTopics';
+import {findPresetDeckForPost} from '../config/presetDecks';
 import {
   ASSESSMENT_LITERACY_COVER,
   getAssessmentGradeCover,
@@ -36,6 +37,7 @@ import {
   InteractiveTopic,
   JournalPost,
   ResourceGradeBand,
+  SavedArticleDeck,
   SpotlightEntry,
   TeachingResource,
 } from '../types/journal';
@@ -95,6 +97,8 @@ interface PortalChannelShowcaseProps {
   onChangeViewMode: (mode: 'cards' | 'list') => void;
   onSelectPost: (post: JournalPost) => void;
   onOpenPostEbook?: (post: JournalPost) => void;
+  savedDecksBySlug?: Record<string, SavedArticleDeck>;
+  onOpenArticleStaticPresentation?: (post: JournalPost) => void;
   onEditPost?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenPresentationMode: () => void;
@@ -224,6 +228,8 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
   spotlightItems,
   onSelectPost,
   onOpenPostEbook,
+  savedDecksBySlug,
+  onOpenArticleStaticPresentation,
   onEditPost,
   checkPostLocked,
   onOpenPresentationMode,
@@ -1410,11 +1416,16 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const renderSpotlightEntryCard = (entry: SpotlightEntry, idx: number) => {
     if (entry.kind === 'post') {
+      const hasStaticDeck = Boolean(
+        savedDecksBySlug?.[entry.post.slug] || findPresetDeckForPost(entry.post),
+      );
       return (
         <ArticleCard
           post={entry.post}
           onSelect={onSelectPost}
           onOpenEbook={onOpenPostEbook}
+          hasStaticDeck={hasStaticDeck}
+          onOpenPresentation={onOpenArticleStaticPresentation}
           canEdit={canEditJournal}
           onEdit={onEditPost}
           isLocked={false}
@@ -1908,17 +1919,27 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     items={showcaseJournalPosts}
                     getKey={(post, idx) => `${post.slug}-${post.rowIndex ?? idx}`}
                     ariaLabel={`${journalTitle}滑動卡片列表`}
-                    renderCard={(post) => (
-                      <ArticleCard
-                        post={post}
-                        onSelect={onSelectPost}
-                        onOpenEbook={onOpenPostEbook}
-                        canEdit={canEditJournal}
-                        onEdit={onEditPost}
-                        isLocked={checkPostLocked(post)}
-                        isDarkTemplate={isDarkTemplate}
-                      />
-                    )}
+                    renderCard={(post) => {
+                      const isPostLocked = checkPostLocked(post);
+                      const hasStaticDeck = Boolean(
+                        !isPostLocked &&
+                          (savedDecksBySlug?.[post.slug] ||
+                            findPresetDeckForPost(post)),
+                      );
+                      return (
+                        <ArticleCard
+                          post={post}
+                          onSelect={onSelectPost}
+                          onOpenEbook={onOpenPostEbook}
+                          hasStaticDeck={hasStaticDeck}
+                          onOpenPresentation={onOpenArticleStaticPresentation}
+                          canEdit={canEditJournal}
+                          onEdit={onEditPost}
+                          isLocked={isPostLocked}
+                          isDarkTemplate={isDarkTemplate}
+                        />
+                      );
+                    }}
                   />
                 )}
               </UnifiedSectionFrame>

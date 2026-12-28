@@ -310,6 +310,16 @@ import {
   subscribeTeacherSiteBySlug,
 } from './services/teacherSitesDb';
 import {
+  deleteArticleDeckFromCloud,
+  saveArticleDeckToCloud,
+  subscribeArticleDecks,
+} from './services/articleDecksDb';
+import type {
+  AudienceStyle,
+  GeneratedArticleDeck,
+  SlideCountMode,
+} from './utils/slideDeckExport';
+import {
   AssessmentQuestion,
   ClassBoardCategory,
   ClassBoardItem,
@@ -318,6 +328,7 @@ import {
   InteractiveTopic,
   JournalPost,
   ResourceGradeBand,
+  SavedArticleDeck,
   SignatureStorageConfig,
   SiteSettings,
   SiteTemplateId,
@@ -770,9 +781,15 @@ function MainKnowledgeBaseApp() {
     url: string;
     title: string;
   } | null>(null);
-  const [deckModalPost, setDeckModalPost] = useState<JournalPost | null>(null);
+  const [savedDecksBySlug, setSavedDecksBySlug] = useState<
+    Record<string, SavedArticleDeck>
+  >({});
+  const [deckModalState, setDeckModalState] = useState<{
+    post: JournalPost;
+    mode: 'workbench' | 'static-presentation';
+  } | null>(null);
   const handleCloseDeckModal = useCallback(() => {
-    setDeckModalPost(null);
+    setDeckModalState(null);
   }, []);
   const [minutesModalPost, setMinutesModalPost] = useState<JournalPost | null>(
     null,
@@ -913,6 +930,8 @@ function MainKnowledgeBaseApp() {
     window.history.pushState({}, '', nextUrl.toString());
 
     setActivePost(null);
+    setDeckModalState(null);
+    setSavedDecksBySlug({});
     setIsDrawerOpen(false);
     setIsClassBoardOpen(false);
     setIsResourcesHubOpen(false);
@@ -1126,6 +1145,75 @@ function MainKnowledgeBaseApp() {
       setViewingPostEbook(post);
     },
     [checkPostLocked],
+  );
+
+  const handleOpenArticleStaticPresentation = useCallback(
+    (targetPost: JournalPost) => {
+      if (checkPostLocked(targetPost)) {
+        setActivePost(targetPost);
+        return;
+      }
+      setDeckModalState({post: targetPost, mode: 'static-presentation'});
+    },
+    [checkPostLocked],
+  );
+
+  const computeDeckIsPublic = useCallback(
+    (targetPost: JournalPost): boolean => {
+      if (targetPost.slug.startsWith('resource-')) {
+        return targetPost.status === 'Published';
+      }
+      if (targetPost.isFeatured && targetPost.status !== 'Draft') {
+        return true;
+      }
+      if (!isPersonalSite) {
+        return false;
+      }
+      return (
+        targetPost.status === 'Published' &&
+        !isPostLocked(targetPost, lockedCategories, false)
+      );
+    },
+    [isPersonalSite, lockedCategories],
+  );
+
+  const handleSaveDeckToArticle = useCallback(
+    async (
+      targetPost: JournalPost,
+      deck: GeneratedArticleDeck,
+      audienceStyle: AudienceStyle,
+      slideCountMode: SlideCountMode,
+    ) => {
+      const saved = await saveArticleDeckToCloud({
+        post: targetPost,
+        deck,
+        audienceStyle,
+        slideCountMode,
+        isPublic: computeDeckIsPublic(targetPost),
+        scope: activeMeetingScope,
+      });
+      setSavedDecksBySlug((prev) => ({
+        ...prev,
+        [saved.postSlug]: saved,
+      }));
+    },
+    [activeMeetingScope, computeDeckIsPublic],
+  );
+
+  const handleRemoveDeckFromArticle = useCallback(
+    async (targetPost: JournalPost) => {
+      await deleteArticleDeckFromCloud({
+        postSlug: targetPost.slug,
+        scope: activeMeetingScope,
+      });
+      setSavedDecksBySlug((prev) => {
+        if (!(targetPost.slug in prev)) return prev;
+        const next = {...prev};
+        delete next[targetPost.slug];
+        return next;
+      });
+    },
+    [activeMeetingScope],
   );
 
   const openSchoolAccessModal = useCallback(
@@ -1505,6 +1593,36 @@ function MainKnowledgeBaseApp() {
     return () => unsubMyCheckins();
   }, [isSchoolAuthorized, user?.uid, isPersonalSite, isMeetingsEnabled, activeMeetingScope]);
 
+  // Subscribe to saved static article slide decks for root site or active personal teacher site
+  useEffect(() => {
+    if (isPersonalSite && !activeTeacherSite) {
+      setSavedDecksBySlug({});
+      return;
+    }
+    const canReadRestrictedDecks = Boolean(
+      isSchoolAuthorized || canManageCurrentSite,
+    );
+    const unsubDecks = subscribeArticleDecks(
+      {
+        siteSlug: activeSiteSlug,
+        canReadRestricted: canReadRestrictedDecks,
+      },
+      (map) => {
+        setSavedDecksBySlug(map);
+      },
+      (err) => {
+        console.warn('Article decks subscription notice:', err.message);
+      },
+    );
+    return () => unsubDecks();
+  }, [
+    activeSiteSlug,
+    isPersonalSite,
+    activeTeacherSite,
+    isSchoolAuthorized,
+    canManageCurrentSite,
+  ]);
+
   const isStudentUser = Boolean(user && isHmesStudentEmail(user.email));
 
   // Admins see all meetings; non-admin logged-in teachers ONLY see meetings whose roster includes them
@@ -1557,7 +1675,7 @@ function MainKnowledgeBaseApp() {
   );
 
   const isFullscreenOverlayOpen = Boolean(
-    deckModalPost ||
+    deckModalState ||
       minutesModalPost ||
       isPresentationModeOpen ||
       viewingPostEbook ||
@@ -3333,7 +3451,7 @@ function MainKnowledgeBaseApp() {
     setIsTeacherAdmin(false);
     setHasAccessToken(false);
     setGalleryAuthError(null);
-    setDeckModalPost(null);
+    setDeckModalState(null);
     setMinutesModalPost(null);
     if (dataSourceMode === 'sheets-api') {
       setDataSourceMode(publicSheetId ? 'sheets-public' : 'seed');
@@ -7620,6 +7738,8 @@ function MainKnowledgeBaseApp() {
             onChangeViewMode={setViewMode}
             onSelectPost={(p) => setActivePost(p)}
             onOpenPostEbook={handleOpenPostEbook}
+            savedDecksBySlug={savedDecksBySlug}
+            onOpenArticleStaticPresentation={handleOpenArticleStaticPresentation}
             onEditPost={
               canEditJournalPosts ? (p) => openEditPostEditor(p) : undefined
             }
@@ -7641,19 +7761,22 @@ function MainKnowledgeBaseApp() {
             onOpenDeckForResource={
               isTeacherAdmin
                 ? (res) =>
-                    setDeckModalPost({
-                      slug: `resource-${res.id}`,
-                      title: res.title,
-                      summary: res.summary,
-                      content: res.content || res.summary || res.title,
-                      category: res.resourceType,
-                      academicYear: res.gradeBand,
-                      publishedAt: res.publishedAt,
-                      author: res.author,
-                      isFeatured: Boolean(res.isPinned),
-                      status: res.isPublic ? 'Published' : 'Draft',
-                      coverImageUrl: res.coverImageUrl,
-                      embedUrl: res.resourceUrl,
+                    setDeckModalState({
+                      post: {
+                        slug: `resource-${res.id}`,
+                        title: res.title,
+                        summary: res.summary,
+                        content: res.content || res.summary || res.title,
+                        category: res.resourceType,
+                        academicYear: res.gradeBand,
+                        publishedAt: res.publishedAt,
+                        author: res.author,
+                        isFeatured: Boolean(res.isPinned),
+                        status: res.isPublic ? 'Published' : 'Draft',
+                        coverImageUrl: res.coverImageUrl,
+                        embedUrl: res.resourceUrl,
+                      },
+                      mode: 'workbench',
                     })
                 : undefined
             }
@@ -7689,6 +7812,7 @@ function MainKnowledgeBaseApp() {
             isLocked={checkPostLocked(activePost)}
             requireXimenLock={isDomainCommunityLocked}
             isSchoolAuthorized={isSchoolAuthorized}
+            savedDeck={savedDecksBySlug[activePost.slug] ?? null}
             onRequestSchoolSignIn={() =>
               openSchoolAccessModal(
                 isDomainCommunityLocked
@@ -7738,8 +7862,12 @@ function MainKnowledgeBaseApp() {
               setSiteQrMode('modal');
             }}
             onGenerateDeck={
-              isTeacherAdmin ? (targetPost) => setDeckModalPost(targetPost) : undefined
+              isTeacherAdmin
+                ? (targetPost) =>
+                    setDeckModalState({post: targetPost, mode: 'workbench'})
+                : undefined
             }
+            onOpenStaticPresentation={handleOpenArticleStaticPresentation}
             onExportMeetingMinutes={
               canManageCurrentSite ? (targetPost) => setMinutesModalPost(targetPost) : undefined
             }
@@ -7748,7 +7876,7 @@ function MainKnowledgeBaseApp() {
               (canEditJournalPosts && postEditorState.isOpen) ||
               Boolean(confirmState?.isOpen) ||
               siteQrMode === 'modal' ||
-              Boolean(isTeacherAdmin && deckModalPost) ||
+              Boolean(deckModalState) ||
               Boolean(canManageCurrentSite && minutesModalPost)
             }
           />
@@ -7826,13 +7954,23 @@ function MainKnowledgeBaseApp() {
           />
         )}
 
-        {isTeacherAdmin && deckModalPost && (
-          <ArticleDeckModal
-            post={deckModalPost}
-            siteTitle={siteSettings.siteTitle}
-            onClose={handleCloseDeckModal}
-          />
-        )}
+        {deckModalState &&
+          (deckModalState.mode === 'static-presentation' || isTeacherAdmin) && (
+            <ArticleDeckModal
+              post={deckModalState.post}
+              siteTitle={siteSettings.siteTitle}
+              savedDeck={savedDecksBySlug[deckModalState.post.slug] ?? null}
+              initialMode={deckModalState.mode}
+              canManageDeck={Boolean(isTeacherAdmin)}
+              onSaveDeckToArticle={
+                isTeacherAdmin ? handleSaveDeckToArticle : undefined
+              }
+              onRemoveDeckFromArticle={
+                isTeacherAdmin ? handleRemoveDeckFromArticle : undefined
+              }
+              onClose={handleCloseDeckModal}
+            />
+          )}
 
         {canManageCurrentSite && minutesModalPost && (
           <MeetingMinutesModal
@@ -8175,19 +8313,22 @@ function MainKnowledgeBaseApp() {
             onOpenDeckForResource={
               isTeacherAdmin
                 ? (res) =>
-                    setDeckModalPost({
-                      slug: `resource-${res.id}`,
-                      title: res.title,
-                      summary: res.summary,
-                      content: res.content || res.summary || res.title,
-                      category: res.resourceType,
-                      academicYear: res.gradeBand,
-                      publishedAt: res.publishedAt,
-                      author: res.author,
-                      isFeatured: Boolean(res.isPinned),
-                      status: res.isPublic ? 'Published' : 'Draft',
-                      coverImageUrl: res.coverImageUrl,
-                      embedUrl: res.resourceUrl,
+                    setDeckModalState({
+                      post: {
+                        slug: `resource-${res.id}`,
+                        title: res.title,
+                        summary: res.summary,
+                        content: res.content || res.summary || res.title,
+                        category: res.resourceType,
+                        academicYear: res.gradeBand,
+                        publishedAt: res.publishedAt,
+                        author: res.author,
+                        isFeatured: Boolean(res.isPinned),
+                        status: res.isPublic ? 'Published' : 'Draft',
+                        coverImageUrl: res.coverImageUrl,
+                        embedUrl: res.resourceUrl,
+                      },
+                      mode: 'workbench',
                     })
                 : undefined
             }
@@ -8204,7 +8345,7 @@ function MainKnowledgeBaseApp() {
               Boolean(activePost) ||
               interactiveStage.isOpen ||
               Boolean(confirmState?.isOpen) ||
-              Boolean(isTeacherAdmin && deckModalPost) ||
+              Boolean(deckModalState) ||
               (isTeacherAdmin && audioOrganizerState.isOpen)
             }
           />
@@ -8452,6 +8593,11 @@ function MainKnowledgeBaseApp() {
             }
             siteTitle={siteSettings.siteTitle}
             checkPostLocked={checkPostLocked}
+            savedDecksBySlug={savedDecksBySlug}
+            onOpenArticleDeck={(targetPost) => {
+              setIsPresentationModeOpen(false);
+              handleOpenArticleStaticPresentation(targetPost);
+            }}
             onClose={() => setIsPresentationModeOpen(false)}
             onSelectPost={(targetPost) => {
               setIsPresentationModeOpen(false);
