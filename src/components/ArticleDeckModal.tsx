@@ -8,6 +8,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   Edit3,
   FileText,
@@ -332,6 +333,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   } | null>(null);
   const [showNotes, setShowNotes] = useState(false);
   const [showCornerQr, setShowCornerQr] = useState(false);
+  const [copiedShareUrl, setCopiedShareUrl] = useState(false);
   const [isEditingSlide, setIsEditingSlide] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [coverBroken, setCoverBroken] = useState(false);
@@ -411,6 +413,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     setPdfError(null);
     setSaveFeedback(null);
     setSaveError(null);
+    setShowCornerQr(false);
+    setCopiedShareUrl(false);
 
     if (activeSaved && post?.slug && activeSaved.postSlug === post.slug) {
       const hydrated: GeneratedArticleDeck = {
@@ -427,15 +431,12 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       setShowNotes(
         initialMode === 'workbench' && activeSaved.audienceStyle === 'co-prep',
       );
-      setShowCornerQr(false);
     } else if (presetDeck) {
       setSlideCountMode('auto');
       setViewSource('preset');
-      setShowCornerQr(false);
     } else {
       setSlideCountMode('auto');
       setViewSource('ai');
-      setShowCornerQr(initialMode !== 'static-presentation');
     }
   }, [post?.slug, presetDeck, initialMode]);
 
@@ -906,12 +907,24 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     }
   }, [isStaticPresentation, isEnlargedView]);
 
+  const handleCopyShareUrl = useCallback(async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShareUrl(true);
+      setTimeout(() => setCopiedShareUrl(false), 2200);
+    } catch {
+      // ignore clipboard errors on restricted contexts
+    }
+  }, [shareUrl]);
+
   const enterStaticPresentation = useCallback(() => {
+    if (!canManageDeck) return;
     setIsEditingSlide(false);
     setZoomScale(1);
     setPresentationMode('static-presentation');
     setIsStageExpanded(true);
-  }, []);
+  }, [canManageDeck]);
 
   const enterWorkbenchMode = useCallback(() => {
     if (!canManageDeck) return;
@@ -950,7 +963,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (isEditingSlide) {
+        if (showCornerQr) {
+          setShowCornerQr(false);
+        } else if (isEditingSlide) {
           setIsEditingSlide(false);
         } else if (zoomScale > 1) {
           setZoomScale(1);
@@ -1631,7 +1646,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     </button>
                   )}
 
-                {!isStaticPresentation && (
+                {!isStaticPresentation && canManageDeck && (
                   <button
                     type="button"
                     onClick={enterStaticPresentation}
@@ -1944,11 +1959,19 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     )}
 
                     {showCornerQr && qrDataUrl && (
-                      <div className="hidden sm:block absolute bottom-4 right-4 bg-white ring-1 ring-slate-200/80 rounded-2xl p-2.5 text-center shadow-lg w-32 sm:w-36 space-y-1">
+                      <div className="hidden lg:block absolute bottom-4 right-4 bg-white ring-1 ring-slate-200/80 rounded-2xl p-2.5 text-center shadow-lg w-36 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowCornerQr(false)}
+                          aria-label="關閉文章 QR Code"
+                          className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white hover:bg-slate-900 flex items-center justify-center shadow-sm"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                         <img
                           src={qrDataUrl}
                           alt="文章原文 QR Code"
-                          className="w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain"
+                          className="w-28 h-28 mx-auto object-contain"
                         />
                         <div className="text-[10px] font-semibold text-slate-700">
                           掃碼看文章原文
@@ -2202,10 +2225,18 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 const renderCornerQrCard = (compact = false) =>
                   showCornerQr && qrDataUrl ? (
                     <div
-                      className={`bg-white rounded-2xl ring-1 ring-slate-200/85 p-2.5 text-center shadow-sm ${
+                      className={`relative bg-white rounded-2xl ring-1 ring-slate-200/85 p-2.5 text-center shadow-sm ${
                         compact ? 'w-32 sm:w-36' : 'w-36 sm:w-44'
                       } space-y-1.5`}
                     >
+                      <button
+                        type="button"
+                        onClick={() => setShowCornerQr(false)}
+                        aria-label="關閉文章 QR Code"
+                        className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-800 text-white hover:bg-slate-900 flex items-center justify-center shadow-sm"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                       <img
                         src={qrDataUrl}
                         alt={`掃碼開啟「${post.title}」`}
@@ -2292,7 +2323,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                       </div>
 
                       {showCornerQr && qrDataUrl ? (
-                        <div className="lg:col-span-5 xl:col-span-4 flex justify-start lg:justify-end">
+                        <div className="hidden lg:flex lg:col-span-5 xl:col-span-4 justify-end">
                           {renderCornerQrCard(false)}
                         </div>
                       ) : hasSideCoverVisual ? (
@@ -2914,6 +2945,88 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
           )}
         </main>
       </div>
+
+      {/* Mobile & Tablet Scannable QR Code Modal Sheet (ensures QR button works immediately on every slide and viewport) */}
+      {showCornerQr && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="文章原文 QR Code"
+          onClick={() => setShowCornerQr(false)}
+          className="lg:hidden fixed inset-0 z-30 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-3xl bg-white text-slate-900 shadow-2xl ring-1 ring-slate-200 p-5 space-y-4 text-center"
+          >
+            <div className="flex items-start justify-between gap-2 text-left">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#1E40AF] flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 shrink-0" />
+                  <span>文章原文 QR Code</span>
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 mt-1 line-clamp-2 leading-snug">
+                  {post.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCornerQr(false)}
+                aria-label="關閉 QR Code 視窗"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 flex items-center justify-center">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`掃碼開啟「${post.title}」`}
+                  className="w-44 h-44 object-contain"
+                />
+              ) : (
+                <div className="w-44 h-44 flex flex-col items-center justify-center gap-2 text-slate-400">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#1E40AF]" />
+                  <span className="text-xs">正在產生條碼...</span>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              使用手機或平板相機掃描條碼，即可直接開啟並閱讀本篇文章原文。
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyShareUrl()}
+                className="flex-1 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                {copiedShareUrl ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>已複製連結</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <span>複製原文網址</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCornerQr(false)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${activeTheme.primaryButton}`}
+              >
+                關閉
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -101,7 +101,7 @@ interface PortalChannelShowcaseProps {
   onOpenArticleStaticPresentation?: (post: JournalPost) => void;
   onEditPost?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
-  onOpenPresentationMode: () => void;
+  onOpenPresentationMode?: () => void;
   includeDrafts: boolean;
   onToggleIncludeDrafts: (checked: boolean) => void;
   canShowDraftsToggle: boolean;
@@ -498,7 +498,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     icon: React.ReactNode;
     onClick: () => void;
   } | null>(() => {
-    if (safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0) {
+    if (
+      safeActiveChannel === 'all' &&
+      resolvedSpotlightItems.length > 0 &&
+      onOpenPresentationMode
+    ) {
       return {
         label: '簡報模式',
         icon: <Presentation className="w-4 h-4 shrink-0" />,
@@ -1562,14 +1566,16 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
             headerAction={
-              <button
-                type="button"
-                onClick={onOpenPresentationMode}
-                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Presentation className="w-3.5 h-3.5 shrink-0" />
-                <span>簡報模式</span>
-              </button>
+              onOpenPresentationMode ? (
+                <button
+                  type="button"
+                  onClick={onOpenPresentationMode}
+                  className="min-h-[36px] px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                  <span>簡報模式</span>
+                </button>
+              ) : undefined
             }
           >
             {resolvedSpotlightItems.length === 1 ? (
