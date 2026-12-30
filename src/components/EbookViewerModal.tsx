@@ -55,7 +55,10 @@ import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
 } from '../utils/pdfWorkerFallback';
-import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
+import {
+  GeneratedEbookInlinePdfOverlay,
+  generateResourceEbookPdf,
+} from '../utils/resourcePdfEbook';
 import {
   handleJournalImageError,
   normalizeDriveImageUrl,
@@ -970,6 +973,7 @@ interface PdfPageCanvasProps {
   theme?: EbookReadingTheme;
   spineEdge?: 'none' | 'left-page' | 'right-page';
   lazyVisibleOnly?: boolean;
+  inlineOverlays?: GeneratedEbookInlinePdfOverlay[];
 }
 
 const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
@@ -981,6 +985,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   theme = 'paper',
   spineEdge = 'none',
   lazyVisibleOnly = false,
+  inlineOverlays,
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1235,7 +1240,50 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           : 'border-stone-300 shadow-[0_8px_24px_rgba(28,25,23,0.12)]'
       }`}
     >
-      <canvas ref={canvasRef} style={filterStyle} className="block" />
+      <div className="relative inline-block leading-none">
+        <canvas ref={canvasRef} style={filterStyle} className="block" />
+        {!rendering &&
+          shouldRender &&
+          inlineOverlays &&
+          inlineOverlays.length > 0 &&
+          inlineOverlays.map((ov) => (
+            <div
+              key={ov.id}
+              data-inline-pdf-overlay="true"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              style={{
+                left: `${ov.xRatio * 100}%`,
+                top: `${ov.yRatio * 100}%`,
+                width: `${ov.wRatio * 100}%`,
+                height: `${ov.hRatio * 100}%`,
+              }}
+              className="absolute z-10 overflow-hidden rounded-b-[14px] border-t border-stone-200 bg-white touch-auto"
+            >
+              <iframe
+                src={ov.iframeUrl}
+                title={ov.title}
+                loading="lazy"
+                allow="autoplay; fullscreen"
+                className="w-full h-full border-0 bg-white block"
+              />
+              <a
+                href={ov.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="absolute bottom-2 right-2 z-20 px-2.5 py-1 rounded-md bg-white/95 hover:bg-white border border-stone-300 shadow-sm text-[11px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1"
+              >
+                <span>新分頁開啟</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          ))}
+      </div>
       {/* Book Spine Gutter Shadow for Facing Spread */}
       {spineEdge === 'left-page' && (
         <div
@@ -1350,6 +1398,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     resourceId: string;
     downloadUrl: string;
     tocEntries: EbookTocEntry[];
+    inlinePdfOverlays: GeneratedEbookInlinePdfOverlay[];
   } | null>(null);
 
   useEffect(() => {
@@ -1367,6 +1416,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       : source.isGeneratedFromNotes
         ? undefined
         : source.downloadUrl;
+
+  const activeInlinePdfOverlays = useMemo(
+    () =>
+      generatedPdfInfo?.resourceId === resource?.id
+        ? generatedPdfInfo?.inlinePdfOverlays ?? []
+        : [],
+    [generatedPdfInfo, resource?.id],
+  );
 
   // Reading Theme & Layout states
   const [readingTheme, setReadingTheme] = useState<EbookReadingTheme>('paper');
@@ -2036,6 +2093,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             resourceId: resource.id,
             downloadUrl: dlUrl,
             tocEntries: generated.tocEntries,
+            inlinePdfOverlays: generated.inlinePdfOverlays,
           });
           const {doc} = await loadPdfDocumentWithFallback({
             buildSourceParams: () => ({data: generated.bytes.slice()}),
@@ -2233,6 +2291,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
               resourceId: resource.id,
               downloadUrl: dlUrl,
               tocEntries: generated.tocEntries,
+              inlinePdfOverlays: generated.inlinePdfOverlays,
             });
             const {doc} = await loadPdfDocumentWithFallback({
               buildSourceParams: () => ({data: generated.bytes.slice()}),
@@ -4801,6 +4860,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   initialPage={currentPage > 1 ? currentPage : initialPage}
                   stageSize={stageSize}
                   theme={readingTheme}
+                  inlinePdfOverlays={activeInlinePdfOverlays}
                   handleRef={pdfFlipHandleRef}
                   onPageChange={(pdfPage, flipIdx, totalFlipPages) => {
                     setCurrentPage(pdfPage);
@@ -4842,6 +4902,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                             zoomFactor={zoomFactor}
                             theme={readingTheme}
                             lazyVisibleOnly
+                            inlineOverlays={activeInlinePdfOverlays.filter(
+                              (ov) => ov.pageNumber === pageNum,
+                            )}
                           />
                           <span
                             className={`text-xs font-mono-tabular ${
@@ -4901,6 +4964,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       targetHeight={pageTargetHeight}
                       zoomFactor={zoomFactor}
                       theme={readingTheme}
+                      inlineOverlays={activeInlinePdfOverlays.filter(
+                        (ov) => ov.pageNumber === currentPage,
+                      )}
                       spineEdge={
                         isSpreadActive && secondPage !== null
                           ? 'left-page'
@@ -4915,6 +4981,9 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                         targetHeight={pageTargetHeight}
                         zoomFactor={zoomFactor}
                         theme={readingTheme}
+                        inlineOverlays={activeInlinePdfOverlays.filter(
+                          (ov) => ov.pageNumber === secondPage,
+                        )}
                         spineEdge="right-page"
                       />
                     )}

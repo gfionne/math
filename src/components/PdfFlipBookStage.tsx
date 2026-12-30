@@ -13,12 +13,14 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Loader2,
 } from 'lucide-react';
 import {formatResourceGradeBand} from '../data/seedResources';
 import {TeachingResource} from '../types/journal';
 import {EbookReadingTheme} from '../utils/epubLoader';
 import {normalizeDriveImageUrl} from '../utils/postFormatting';
+import {GeneratedEbookInlinePdfOverlay} from '../utils/resourcePdfEbook';
 import {
   CoverImageFrame,
   GeometricMotifSvg,
@@ -83,12 +85,14 @@ interface FlipBookComponentRef {
 interface PdfFlipContextValue {
   activePdfPage: number;
   theme: EbookReadingTheme;
+  inlinePdfOverlays: GeneratedEbookInlinePdfOverlay[];
   onJumpToCover: () => void;
 }
 
 const PdfFlipContext = createContext<PdfFlipContextValue>({
   activePdfPage: 1,
   theme: 'paper',
+  inlinePdfOverlays: [],
   onJumpToCover: () => {},
 });
 
@@ -102,10 +106,21 @@ interface PdfFlipPageLeafProps {
 
 const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
   ({pdfDoc, pageNumber, numPages, isRightPageInSpread, resourceTitle}) => {
-    const {activePdfPage, theme} = useContext(PdfFlipContext);
+    const {activePdfPage, theme, inlinePdfOverlays} = useContext(PdfFlipContext);
+    const canvasContainerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const renderedOnceRef = useRef(false);
     const [rendering, setRendering] = useState(true);
+    const [canvasBox, setCanvasBox] = useState<{
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    } | null>(null);
+    const pageOverlays = useMemo(
+      () => inlinePdfOverlays.filter((ov) => ov.pageNumber === pageNumber),
+      [inlinePdfOverlays, pageNumber],
+    );
 
     // Render pages within +-5 of current spread; release distant canvases (>9 pages away) to bound mobile GPU memory
     const distance = Math.abs(pageNumber - activePdfPage);
@@ -227,6 +242,43 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
         ? {filter: 'brightness(0.88) contrast(1.04)'}
         : {};
 
+    useEffect(() => {
+      if (pageOverlays.length === 0 || rendering) {
+        setCanvasBox(null);
+        return;
+      }
+      const container = canvasContainerRef.current;
+      const canvas = canvasRef.current;
+      if (!container || !canvas) return;
+
+      const updateBox = () => {
+        if (!canvasRef.current) return;
+        const w = canvasRef.current.offsetWidth;
+        const h = canvasRef.current.offsetHeight;
+        if (w > 0 && h > 0) {
+          setCanvasBox({
+            left: canvasRef.current.offsetLeft,
+            top: canvasRef.current.offsetTop,
+            width: w,
+            height: h,
+          });
+        }
+      };
+
+      updateBox();
+      const rafId = window.requestAnimationFrame(updateBox);
+      if (typeof ResizeObserver === 'undefined') {
+        return () => window.cancelAnimationFrame(rafId);
+      }
+      const ro = new ResizeObserver(updateBox);
+      ro.observe(container);
+      ro.observe(canvas);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        ro.disconnect();
+      };
+    }, [pageOverlays.length, rendering]);
+
     return (
       <div
         className={`w-full h-full border relative overflow-hidden flex flex-col select-none ${paperClass}`}
@@ -256,12 +308,54 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
         />
 
         {/* PDF Canvas Container */}
-        <div className="relative flex-1 min-h-0 flex items-center justify-center p-0.5 sm:p-1">
+        <div
+          ref={canvasContainerRef}
+          className="relative flex-1 min-h-0 flex items-center justify-center p-0.5 sm:p-1"
+        >
           <canvas
             ref={canvasRef}
             style={filterStyle}
             className="max-w-full max-h-full w-auto h-auto object-contain block"
           />
+          {!rendering &&
+            canvasBox &&
+            pageOverlays.map((ov) => (
+              <div
+                key={ov.id}
+                data-inline-pdf-overlay="true"
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                onTouchMove={(e) => e.stopPropagation()}
+                onTouchEnd={(e) => e.stopPropagation()}
+                style={{
+                  left: `${canvasBox.left + canvasBox.width * ov.xRatio}px`,
+                  top: `${canvasBox.top + canvasBox.height * ov.yRatio}px`,
+                  width: `${canvasBox.width * ov.wRatio}px`,
+                  height: `${canvasBox.height * ov.hRatio}px`,
+                }}
+                className="absolute z-20 overflow-hidden rounded-b-lg border-t border-stone-200 bg-white touch-auto"
+              >
+                <iframe
+                  src={ov.iframeUrl}
+                  title={ov.title}
+                  loading="lazy"
+                  allow="autoplay; fullscreen"
+                  className="w-full h-full border-0 bg-white block"
+                />
+                <a
+                  href={ov.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute bottom-1.5 right-1.5 z-30 px-2 py-0.5 rounded bg-white/95 hover:bg-white border border-stone-300 shadow-sm text-[10px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1"
+                >
+                  <span>新分頁</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              </div>
+            ))}
           {rendering && (
             <div
               className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 ${
@@ -404,6 +498,7 @@ interface PdfFlipBookStageProps {
   initialPage?: number | null;
   stageSize: {width: number; height: number};
   theme: EbookReadingTheme;
+  inlinePdfOverlays?: GeneratedEbookInlinePdfOverlay[];
   onPageChange: (
     pdfPage: number,
     flipIdx: number,
@@ -420,6 +515,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   initialPage,
   stageSize,
   theme,
+  inlinePdfOverlays = [],
   onPageChange,
   handleRef,
 }) => {
@@ -677,9 +773,10 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     () => ({
       activePdfPage,
       theme,
+      inlinePdfOverlays,
       onJumpToCover: () => flipToIndex(0),
     }),
-    [activePdfPage, theme, flipToIndex],
+    [activePdfPage, theme, inlinePdfOverlays, flipToIndex],
   );
 
   const safeAspect = Math.max(0.62, Math.min(1.65, pageAspect || 0.72));
@@ -790,7 +887,7 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
         setIsGestureActive(true);
       } else if (e.touches.length === 1 && zoomRef.current > 1.03) {
         const targetEl = e.target as HTMLElement | null;
-        if (targetEl?.closest('button, a, input')) {
+        if (targetEl?.closest('button, a, input, iframe, [data-inline-pdf-overlay="true"]')) {
           return;
         }
         e.preventDefault();
