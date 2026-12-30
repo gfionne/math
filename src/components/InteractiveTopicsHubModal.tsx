@@ -48,6 +48,7 @@ import {InteractiveTopic, ResourceGradeBand} from '../types/journal';
 import {
   extractGoogleDriveFileId,
   getDriveThumbnailFallbackUrl,
+  handleJournalImageError,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {
@@ -134,7 +135,8 @@ function renderSafeInline(
   highlightQuery?: string,
 ): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const regex =
+    /(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let keyCounter = 0;
@@ -150,7 +152,48 @@ function renderSafeInline(
       );
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('![')) {
+      const imgMatch = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgMatch && isSafeExternalOrLocalUrl(imgMatch[2])) {
+        const altLabel = imgMatch[1].trim() || '教學附圖';
+        const resolvedImgUrl = normalizeDriveImageUrl(imgMatch[2]);
+        parts.push(
+          <span
+            key={`img-${keyCounter++}`}
+            className="block my-2.5 rounded-xl border border-stone-200 bg-[#FBF9F5] p-2 overflow-hidden"
+          >
+            <a
+              href={resolvedImgUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block"
+              title={`點擊開啟原圖：${altLabel}`}
+            >
+              <img
+                src={resolvedImgUrl}
+                alt={altLabel}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleJournalImageError(e.currentTarget)}
+                className="max-h-[380px] w-auto max-w-full mx-auto rounded-lg object-contain"
+              />
+            </a>
+            {imgMatch[1].trim() && (
+              <span className="block mt-1.5 text-center text-[11px] text-stone-500">
+                {imgMatch[1].trim()}
+              </span>
+            )}
+          </span>,
+        );
+      } else {
+        parts.push(
+          <HighlightedText
+            key={`imge-${keyCounter++}`}
+            text={token}
+            query={highlightQuery}
+          />,
+        );
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={`b-${keyCounter++}`} className="font-semibold text-stone-950">
           <HighlightedText text={token.slice(2, -2)} query={highlightQuery} />

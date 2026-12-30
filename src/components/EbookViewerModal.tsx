@@ -56,6 +56,10 @@ import {
   loadPdfDocumentWithFallback,
 } from '../utils/pdfWorkerFallback';
 import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
+import {
+  handleJournalImageError,
+  normalizeDriveImageUrl,
+} from '../utils/postFormatting';
 
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
@@ -500,13 +504,15 @@ function renderInlineMarkdown(
       if (imgMatch) {
         const safeSrc = isSafeMediaOrLinkUrl(imgMatch[2], baseUrl);
         if (safeSrc) {
+          const normalizedImgSrc = normalizeDriveImageUrl(safeSrc);
           parts.push(
             <img
               key={`img-${keyCounter++}`}
-              src={safeSrc}
+              src={normalizedImgSrc}
               alt={imgMatch[1] || '電子書插圖'}
               referrerPolicy="no-referrer"
-              className="max-w-full h-auto rounded-lg border border-stone-200 my-3 mx-auto block"
+              onError={(e) => handleJournalImageError(e.currentTarget)}
+              className="max-w-full max-h-[420px] h-auto rounded-lg border border-stone-200 my-3 mx-auto block object-contain"
             />,
           );
         }
@@ -516,19 +522,23 @@ function renderInlineMarkdown(
       if (linkMatch) {
         const safeHref = isSafeMediaOrLinkUrl(linkMatch[2], baseUrl);
         if (safeHref) {
+          const isPdfOrDoc =
+            /\.pdf(?:[?#]|$)/i.test(safeHref) ||
+            /drive\.google\.com\/|docs\.google\.com\//i.test(safeHref);
           parts.push(
             <a
               key={`a-${keyCounter++}`}
               href={safeHref}
               target="_blank"
               rel="noopener noreferrer"
-              className={`underline underline-offset-2 ${
+              className={`underline underline-offset-2 inline-flex items-center gap-1 ${
                 isDark
                   ? 'text-blue-300 hover:text-blue-200'
                   : 'text-[#1E3A8A] hover:text-[#172554]'
               }`}
             >
-              {renderHighlightedSegment(linkMatch[1], highlightQuery)}
+              {isPdfOrDoc && <FileText className="w-3.5 h-3.5 shrink-0" />}
+              <span>{renderHighlightedSegment(linkMatch[1], highlightQuery)}</span>
             </a>,
           );
         } else {

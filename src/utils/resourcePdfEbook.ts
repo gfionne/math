@@ -223,6 +223,9 @@ interface InlineRun {
 
 function parseInlineRuns(rawText: string): InlineRun[] {
   const cleaned = rawText
+    .replace(/!\[([^\]]*)\]\(([^)\n]+)\)/g, (_, alt) =>
+      alt?.trim() ? `[附圖：${alt.trim()}]` : '[教學附圖]',
+    )
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
     .replace(/\r/g, '');
   const runs: InlineRun[] = [];
@@ -385,12 +388,34 @@ function drawInlineLine(
   }
 }
 
+function isLikelyPdfOrDriveUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    /\.pdf(?:[?#].*)?$/i.test(trimmed) ||
+    /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?)/i.test(trimmed) ||
+    /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(trimmed)
+  );
+}
+
+function isLikelyImageUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    /\.(png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#].*)?$/i.test(trimmed) ||
+    /lh3\.googleusercontent\.com\/(?:u\/\d+\/)?d\//i.test(trimmed) ||
+    /drive\.google\.com\/thumbnail\?/i.test(trimmed)
+  );
+}
+
 type MarkdownBlock =
   | {kind: 'h2'; text: string}
   | {kind: 'h3'; text: string}
   | {kind: 'blockquote'; text: string}
   | {kind: 'ordered'; marker: string; indent: number; text: string}
   | {kind: 'bullet'; indent: number; text: string}
+  | {kind: 'image'; alt: string; url: string}
+  | {kind: 'attachmentLink'; label: string; url: string; isPdf: boolean}
   | {kind: 'hr'}
   | {kind: 'spacer'; height: number}
   | {kind: 'paragraph'; text: string; tight?: boolean};
@@ -513,6 +538,69 @@ function parseMarkdownBlocks(
         text: bulletMatch[2].trim(),
       });
       continue;
+    }
+
+    const standaloneImgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\n]+)\)$/);
+    if (standaloneImgMatch) {
+      flushParagraph();
+      flushQuote();
+      blocks.push({
+        kind: 'image',
+        alt: standaloneImgMatch[1].trim() || '教學附圖',
+        url: standaloneImgMatch[2].trim(),
+      });
+      continue;
+    }
+
+    const standaloneLinkMatch = trimmed.match(/^\[([^\]]+)\]\(([^)\n]+)\)$/);
+    if (standaloneLinkMatch) {
+      const linkLabel = standaloneLinkMatch[1].trim();
+      const linkUrl = standaloneLinkMatch[2].trim();
+      if (isLikelyImageUrl(linkUrl)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'image',
+          alt: linkLabel || '教學附圖',
+          url: linkUrl,
+        });
+        continue;
+      }
+      if (isLikelyPdfOrDriveUrl(linkUrl)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'attachmentLink',
+          label: linkLabel || '串聯 PDF／雲端文件',
+          url: linkUrl,
+          isPdf: true,
+        });
+        continue;
+      }
+    }
+
+    if (/^https?:\/\/\S+$/i.test(trimmed)) {
+      if (isLikelyImageUrl(trimmed)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'image',
+          alt: '教學附圖',
+          url: trimmed,
+        });
+        continue;
+      }
+      if (isLikelyPdfOrDriveUrl(trimmed)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'attachmentLink',
+          label: '串聯 PDF／雲端文件',
+          url: trimmed,
+          isPdf: true,
+        });
+        continue;
+      }
     }
 
     paragraphBuf.push(trimmed);
@@ -778,6 +866,26 @@ export async function generateResourceEbookPdf(
     '此教學資源尚未填寫詳細內文筆記。';
 
   const blocks = parseMarkdownBlocks(rawBody, resource.title || '');
+  const uniqueInlineImageUrls = Array.from(
+    new Set(
+      blocks
+        .filter((b): b is Extract<MarkdownBlock, {kind: 'image'}> => b.kind === 'image')
+        .map((b) => b.url),
+    ),
+  ).slice(0, 12);
+  const inlineImagesMap = new Map<string, HTMLImageElement>();
+  if (uniqueInlineImageUrls.length > 0) {
+    const loadedPairs = await Promise.all(
+      uniqueInlineImageUrls.map(async (u) => {
+        const img = await loadSafeCoverImage(u);
+        return img ? ([u, img] as const) : null;
+      }),
+    );
+    loadedPairs.forEach((pair) => {
+      if (pair) inlineImagesMap.set(pair[0], pair[1]);
+    });
+  }
+
   const tocEntries: EbookTocEntry[] = [
     {
       id: 'ebook-cover',
@@ -819,6 +927,129 @@ export async function generateResourceEbookPdf(
           y += block.height;
         }
       }
+      continue;
+    }
+
+    if (block.kind === 'image') {
+      const loadedImg = inlineImagesMap.get(block.url) || null;
+      if (loadedImg && loadedImg.naturalWidth > 0) {
+        const maxImgW = CONTENT_W;
+        const maxImgH = 680;
+        const ratio = Math.min(
+          maxImgW / loadedImg.naturalWidth,
+          maxImgH / loadedImg.naturalHeight,
+          1,
+        );
+        const drawW = Math.max(160, Math.round(loadedImg.naturalWidth * ratio));
+        const drawH = Math.max(120, Math.round(loadedImg.naturalHeight * ratio));
+        const drawX = MARGIN_X + Math.round((CONTENT_W - drawW) / 2);
+        const captionH = block.alt ? 34 : 0;
+        ensureSpace(drawH + captionH + 30);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(drawX, y, drawW, drawH, 14);
+        ctx.clip();
+        ctx.drawImage(loadedImg, drawX, y, drawW, drawH);
+        ctx.restore();
+
+        ctx.strokeStyle = '#E5DFD3';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(drawX, y, drawW, drawH, 14);
+        ctx.stroke();
+
+        y += drawH + 10;
+        if (block.alt) {
+          ctx.fillStyle = '#57534E';
+          ctx.font = `500 18px ${SANS_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`圖：${block.alt}`, PAGE_W / 2, y);
+          y += 28;
+        }
+        y += 14;
+      } else {
+        ctx.font = `700 22px ${SANS_FONT}`;
+        const labelLines = wrapPlainText(ctx, block.alt || '教學附圖', CONTENT_W - 60, 2);
+        ctx.font = `400 17px ${MONO_FONT}`;
+        const urlLines = wrapPlainText(ctx, block.url, CONTENT_W - 60, 2);
+        const cardH = 38 + labelLines.length * 32 + urlLines.length * 26 + 22;
+        ensureSpace(cardH + 16);
+
+        ctx.fillStyle = '#FBF9F5';
+        ctx.strokeStyle = '#E5DFD3';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(MARGIN_X, y, CONTENT_W, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = palette.primary;
+        ctx.font = `700 17px ${SANS_FONT}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('連結附圖', MARGIN_X + 24, y + 18);
+
+        let ty = y + 48;
+        ctx.fillStyle = '#1C1917';
+        ctx.font = `700 22px ${SANS_FONT}`;
+        for (const l of labelLines) {
+          ctx.fillText(l, MARGIN_X + 24, ty);
+          ty += 32;
+        }
+        ctx.fillStyle = '#57534E';
+        ctx.font = `400 17px ${MONO_FONT}`;
+        for (const u of urlLines) {
+          ctx.fillText(u, MARGIN_X + 24, ty);
+          ty += 26;
+        }
+        y += cardH + 18;
+      }
+      continue;
+    }
+
+    if (block.kind === 'attachmentLink') {
+      ctx.font = `700 23px ${SANS_FONT}`;
+      const labelLines = wrapPlainText(ctx, block.label, CONTENT_W - 64, 2);
+      ctx.font = `400 17px ${MONO_FONT}`;
+      const urlLines = wrapPlainText(ctx, block.url, CONTENT_W - 64, 2);
+      const cardH = 44 + labelLines.length * 34 + urlLines.length * 26 + 20;
+      ensureSpace(cardH + 16);
+
+      ctx.fillStyle = palette.tint;
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(MARGIN_X, y, CONTENT_W, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = palette.primary;
+      ctx.beginPath();
+      ctx.roundRect(MARGIN_X, y, 8, cardH, [12, 0, 0, 12]);
+      ctx.fill();
+
+      ctx.fillStyle = palette.primary;
+      ctx.font = `700 17px ${SANS_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(block.isPdf ? '串聯 PDF／文件附件' : '串聯外部資源', MARGIN_X + 28, y + 18);
+
+      let ty = y + 48;
+      ctx.fillStyle = '#141210';
+      ctx.font = `700 23px ${SANS_FONT}`;
+      for (const l of labelLines) {
+        ctx.fillText(l, MARGIN_X + 28, ty);
+        ty += 34;
+      }
+      ctx.fillStyle = '#57534E';
+      ctx.font = `400 17px ${MONO_FONT}`;
+      for (const u of urlLines) {
+        ctx.fillText(u, MARGIN_X + 28, ty);
+        ty += 26;
+      }
+      y += cardH + 18;
       continue;
     }
 

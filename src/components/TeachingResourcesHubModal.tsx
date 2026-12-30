@@ -9,12 +9,14 @@ import {
   CloudUpload,
   Edit3,
   ExternalLink,
+  Eye,
   FileText,
   FolderOpen,
   Globe,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Link2,
   List,
   Loader2,
   Lock,
@@ -55,9 +57,11 @@ import {
 } from '../types/journal';
 import {
   cleanMarkdownPlainText,
+  cleanRawImageUrlInput,
   extractGoogleDriveFileId,
   formatCategoryDisplay,
   getDriveThumbnailFallbackUrl,
+  handleJournalImageError,
   normalizeDriveImageUrl,
   parseCategories,
 } from '../utils/postFormatting';
@@ -193,15 +197,42 @@ function parseTopicTags(raw: string): string[] {
     .filter(Boolean);
 }
 
+function isLikelyPdfOrDriveUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  return (
+    isPdfOrDriveFileUrl(trimmed) ||
+    isEmbeddedReaderDocumentUrl(trimmed) ||
+    /\.pdf(?:[?#].*)?$/i.test(trimmed) ||
+    /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(
+      trimmed,
+    )
+  );
+}
+
+function isLikelyImageUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  return (
+    /\.(png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#].*)?$/i.test(trimmed) ||
+    /lh3\.googleusercontent\.com\/(?:u\/\d+\/)?d\//i.test(trimmed) ||
+    /drive\.google\.com\/thumbnail\?/i.test(trimmed)
+  );
+}
+
 /**
- * Pure-React safe inline Markdown formatter (bold, inline code, safe links) without raw HTML injection.
+ * Pure-React safe inline Markdown formatter (images, bold, inline code, safe links / PDFs) without raw HTML injection.
  */
 function renderSafeInline(
   text: string,
   highlightQuery?: string,
+  onOpenLinkedPdf?: (url: string, title: string) => void,
 ): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const regex =
+    /(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let keyCounter = 0;
@@ -217,7 +248,48 @@ function renderSafeInline(
       );
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('![')) {
+      const imgMatch = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgMatch && isSafeExternalOrLocalUrl(imgMatch[2])) {
+        const altLabel = imgMatch[1].trim() || '教學附圖';
+        const resolvedImgUrl = normalizeDriveImageUrl(imgMatch[2]);
+        parts.push(
+          <span
+            key={`img-${keyCounter++}`}
+            className="block my-2.5 rounded-xl border border-stone-200 bg-[#FBF9F5] p-2 overflow-hidden"
+          >
+            <a
+              href={resolvedImgUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block"
+              title={`點擊開啟原圖：${altLabel}`}
+            >
+              <img
+                src={resolvedImgUrl}
+                alt={altLabel}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleJournalImageError(e.currentTarget)}
+                className="max-h-[380px] w-auto max-w-full mx-auto rounded-lg object-contain"
+              />
+            </a>
+            {imgMatch[1].trim() && (
+              <span className="block mt-1.5 text-center text-[11px] text-stone-500">
+                {imgMatch[1].trim()}
+              </span>
+            )}
+          </span>,
+        );
+      } else {
+        parts.push(
+          <HighlightedText
+            key={`imge-${keyCounter++}`}
+            text={token}
+            query={highlightQuery}
+          />,
+        );
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={`b-${keyCounter++}`} className="font-semibold text-stone-950">
           <HighlightedText text={token.slice(2, -2)} query={highlightQuery} />
@@ -235,17 +307,36 @@ function renderSafeInline(
     } else if (token.startsWith('[')) {
       const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
       if (linkMatch && isSafeExternalOrLocalUrl(linkMatch[2])) {
-        parts.push(
-          <a
-            key={`a-${keyCounter++}`}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
-          >
-            <HighlightedText text={linkMatch[1]} query={highlightQuery} />
-          </a>,
-        );
+        const linkLabel = linkMatch[1].trim();
+        const linkHref = linkMatch[2].trim();
+        if (isLikelyPdfOrDriveUrl(linkHref) && onOpenLinkedPdf) {
+          parts.push(
+            <button
+              key={`pdf-btn-${keyCounter++}`}
+              type="button"
+              onClick={() => onOpenLinkedPdf(linkHref, linkLabel)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-[#1E3A8A]/8 border border-[#1E3A8A]/25 text-[#1E3A8A] font-semibold hover:bg-[#1E3A8A] hover:text-white transition-colors align-baseline"
+              title="點擊於站內 PDF／文件閱讀器開啟"
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                <HighlightedText text={linkLabel} query={highlightQuery} />
+              </span>
+            </button>,
+          );
+        } else {
+          parts.push(
+            <a
+              key={`a-${keyCounter++}`}
+              href={linkHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
+            >
+              <HighlightedText text={linkLabel} query={highlightQuery} />
+            </a>,
+          );
+        }
       } else {
         parts.push(
           <HighlightedText
@@ -274,9 +365,11 @@ function renderSafeInline(
 function SafeMarkdownNotes({
   content,
   highlightQuery,
+  onOpenLinkedPdf,
 }: {
   content: string;
   highlightQuery?: string;
+  onOpenLinkedPdf?: (url: string, title: string) => void;
 }) {
   const normalized = content
     .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
@@ -302,6 +395,84 @@ function SafeMarkdownNotes({
     pendingEmptyLines = 0;
   };
 
+  const renderStandaloneImageFigure = (
+    rawUrl: string,
+    altLabel: string,
+  ) => {
+    const resolvedSrc = normalizeDriveImageUrl(rawUrl);
+    return (
+      <figure
+        key={`fig-${keyIdx++}`}
+        className="my-3 rounded-xl border border-stone-200 bg-[#FBF9F5] p-2.5 overflow-hidden"
+      >
+        <a
+          href={resolvedSrc}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block group/img"
+          title={`點擊另開原圖：${altLabel}`}
+        >
+          <img
+            src={resolvedSrc}
+            alt={altLabel}
+            referrerPolicy="no-referrer"
+            onError={(e) => handleJournalImageError(e.currentTarget)}
+            className="max-h-[420px] w-auto max-w-full mx-auto rounded-lg object-contain transition-transform group-hover/img:scale-[1.01]"
+          />
+        </a>
+        {altLabel && altLabel !== '教學附圖' && (
+          <figcaption className="mt-2 text-center text-xs text-stone-600">
+            <HighlightedText text={altLabel} query={highlightQuery} />
+          </figcaption>
+        )}
+      </figure>
+    );
+  };
+
+  const renderStandalonePdfCard = (rawUrl: string, titleLabel: string) => {
+    return (
+      <div
+        key={`pdf-card-${keyIdx++}`}
+        className="my-2.5 p-3 rounded-xl border border-[#1E3A8A]/20 bg-[#F7F4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
+            <FileText className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-[#1E3A8A]">
+              串聯 PDF／雲端文件
+            </div>
+            <div className="text-sm font-semibold text-stone-900 break-words">
+              <HighlightedText text={titleLabel} query={highlightQuery} />
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenLinkedPdf && (
+            <button
+              type="button"
+              onClick={() => onOpenLinkedPdf(rawUrl, titleLabel)}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>站內閱讀</span>
+            </button>
+          )}
+          <a
+            href={rawUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <span>開啟連結</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      </div>
+    );
+  };
+
   const flushList = () => {
     if (!listItems) return;
     flushSpacerIfNeeded();
@@ -314,7 +485,7 @@ function SafeMarkdownNotes({
         }`}
       >
         {listItems.items.map((item, i) => (
-          <li key={i}>{renderSafeInline(item, highlightQuery)}</li>
+          <li key={i}>{renderSafeInline(item, highlightQuery, onOpenLinkedPdf)}</li>
         ))}
       </Tag>,
     );
@@ -337,7 +508,7 @@ function SafeMarkdownNotes({
           key={`h4-${keyIdx++}`}
           className="font-editorial text-base font-bold text-stone-900 mt-5 mb-2"
         >
-          {renderSafeInline(line.slice(4), highlightQuery)}
+          {renderSafeInline(line.slice(4), highlightQuery, onOpenLinkedPdf)}
         </h4>,
       );
       continue;
@@ -352,7 +523,7 @@ function SafeMarkdownNotes({
           key={`h3-${keyIdx++}`}
           className="font-editorial text-lg font-bold text-stone-950 mt-6 mb-2.5 pb-1.5 border-b border-stone-200"
         >
-          {renderSafeInline(headingText, highlightQuery)}
+          {renderSafeInline(headingText, highlightQuery, onOpenLinkedPdf)}
         </h3>,
       );
       continue;
@@ -373,10 +544,60 @@ function SafeMarkdownNotes({
           key={`q-${keyIdx++}`}
           className="my-3.5 px-4 py-3 bg-[#F7F4EE] border-l-4 border-[#1E3A8A] rounded-r-lg text-sm sm:text-[15px] text-stone-800 leading-relaxed"
         >
-          {renderSafeInline(line.replace(/^>\s?/, ''), highlightQuery)}
+          {renderSafeInline(
+            line.replace(/^>\s?/, ''),
+            highlightQuery,
+            onOpenLinkedPdf,
+          )}
         </blockquote>,
       );
       continue;
+    }
+
+    const standaloneImgMatch = line.match(/^!\[([^\]]*)\]\(([^)\n]+)\)$/);
+    if (standaloneImgMatch && isSafeExternalOrLocalUrl(standaloneImgMatch[2])) {
+      flushList();
+      flushSpacerIfNeeded();
+      blocks.push(
+        renderStandaloneImageFigure(
+          standaloneImgMatch[2],
+          standaloneImgMatch[1].trim() || '教學附圖',
+        ),
+      );
+      continue;
+    }
+
+    const standaloneLinkMatch = line.match(/^\[([^\]]+)\]\(([^)\n]+)\)$/);
+    if (standaloneLinkMatch && isSafeExternalOrLocalUrl(standaloneLinkMatch[2])) {
+      const linkLabel = standaloneLinkMatch[1].trim();
+      const linkHref = standaloneLinkMatch[2].trim();
+      if (isLikelyImageUrl(linkHref)) {
+        flushList();
+        flushSpacerIfNeeded();
+        blocks.push(renderStandaloneImageFigure(linkHref, linkLabel || '教學附圖'));
+        continue;
+      }
+      if (isLikelyPdfOrDriveUrl(linkHref)) {
+        flushList();
+        flushSpacerIfNeeded();
+        blocks.push(renderStandalonePdfCard(linkHref, linkLabel));
+        continue;
+      }
+    }
+
+    if (/^https?:\/\/\S+$/i.test(line) && isSafeExternalOrLocalUrl(line)) {
+      if (isLikelyImageUrl(line)) {
+        flushList();
+        flushSpacerIfNeeded();
+        blocks.push(renderStandaloneImageFigure(line, '教學附圖'));
+        continue;
+      }
+      if (isLikelyPdfOrDriveUrl(line)) {
+        flushList();
+        flushSpacerIfNeeded();
+        blocks.push(renderStandalonePdfCard(line, '串聯 PDF／雲端文件'));
+        continue;
+      }
     }
 
     const unorderedMatch = line.match(/^[-*•]\s+(.*)$/);
@@ -408,7 +629,7 @@ function SafeMarkdownNotes({
         key={`p-${keyIdx++}`}
         className="text-sm sm:text-[15px] text-stone-700 leading-relaxed my-1.5"
       >
-        {renderSafeInline(line, highlightQuery)}
+        {renderSafeInline(line, highlightQuery, onOpenLinkedPdf)}
       </p>,
     );
   }
@@ -567,9 +788,194 @@ export const TeachingResourcesHubModal: React.FC<
     string | null
   >(null);
   const [isGeneratingDraftPdf, setIsGeneratingDraftPdf] = useState(false);
+  const [notesInsertMode, setNotesInsertMode] = useState<null | 'image' | 'pdf'>(
+    null,
+  );
+  const [notesMediaUrlInput, setNotesMediaUrlInput] = useState('');
+  const [notesMediaLabelInput, setNotesMediaLabelInput] = useState('');
+  const [isUploadingNotesMedia, setIsUploadingNotesMedia] = useState(false);
+  const [notesMediaError, setNotesMediaError] = useState<string | null>(null);
+  const [notesMediaNotice, setNotesMediaNotice] = useState<string | null>(null);
+  const [showNotesPreview, setShowNotesPreview] = useState(false);
   const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const notesTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const notesImageFileInputRef = useRef<HTMLInputElement | null>(null);
+  const notesPdfFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+
+  const insertSnippetIntoNotesDraft = useCallback((rawSnippet: string) => {
+    const snippet = rawSnippet.trim();
+    if (!snippet) return;
+    const textarea = notesTextareaRef.current;
+    setEditorState((prev) => {
+      const current = prev.draft.content || '';
+      if (textarea) {
+        const start = textarea.selectionStart ?? current.length;
+        const end = textarea.selectionEnd ?? current.length;
+        const before = current.slice(0, start);
+        const after = current.slice(end);
+        const needLeadingBreak = before.length > 0 && !before.endsWith('\n');
+        const needTrailingBreak = after.length > 0 && !after.startsWith('\n');
+        const padded = `${needLeadingBreak ? '\n' : ''}${snippet}${needTrailingBreak ? '\n' : ''}`;
+        const nextContent = `${before}${padded}${after}`;
+        requestAnimationFrame(() => {
+          textarea.focus();
+          const nextCursor = before.length + padded.length;
+          textarea.setSelectionRange(nextCursor, nextCursor);
+        });
+        return {
+          ...prev,
+          draft: {...prev.draft, content: nextContent},
+        };
+      }
+      const nextContent = current.trim() ? `${current.trimEnd()}\n${snippet}` : snippet;
+      return {
+        ...prev,
+        draft: {...prev.draft, content: nextContent},
+      };
+    });
+  }, []);
+
+  const handleOpenLinkedNotesPdf = useCallback(
+    (
+      url: string,
+      title: string,
+      baseResource?: TeachingResource | null,
+    ) => {
+      const cleanUrl = url.trim();
+      if (!isSafeExternalOrLocalUrl(cleanUrl)) return;
+      const source = baseResource || readingResource || viewingEbook;
+      const linkedResource: TeachingResource = {
+        id: `${source?.id || 'notes'}-pdf-${cleanUrl.length}`,
+        title: title.trim() || '串聯 PDF 資源',
+        gradeBand: source?.gradeBand || '跨年級通用',
+        resourceType: '電子書',
+        sourceOrigin: source?.sourceOrigin || '原創自製',
+        topicTags: source?.topicTags || '',
+        summary: source?.title ? `來自「${source.title}」教學筆記串聯之 PDF／文件資源` : '',
+        content: '',
+        resourceUrl: cleanUrl,
+        coverImageUrl: source?.coverImageUrl,
+        author: source?.author || 'PesMath 數學領域社群',
+        publishedAt: source?.publishedAt || new Date().toISOString().slice(0, 10),
+        isPublic: true,
+        isPinned: false,
+      };
+      setViewingEbookInitialPage(null);
+      setViewingEbookInitialTocTitle(null);
+      setViewingEbook(linkedResource);
+    },
+    [readingResource, viewingEbook],
+  );
+
+  const handleInsertNotesImageFromUrl = () => {
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    const cleaned = cleanRawImageUrlInput(notesMediaUrlInput);
+    if (!cleaned || !isSafeExternalOrLocalUrl(cleaned)) {
+      setNotesMediaError('請貼上有效的圖片網址（https:// 或 Google Drive 分享連結）。');
+      return;
+    }
+    const normalized = normalizeDriveImageUrl(cleaned);
+    const label = notesMediaLabelInput.trim() || '教學附圖';
+    insertSnippetIntoNotesDraft(`![${label}](${normalized})`);
+    setNotesMediaUrlInput('');
+    setNotesMediaLabelInput('');
+    setNotesInsertMode(null);
+    setNotesMediaNotice('已將圖片插入教學筆記中。');
+  };
+
+  const handleInsertNotesPdfFromUrl = () => {
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    const trimmedUrl = notesMediaUrlInput.trim();
+    if (!trimmedUrl || !isSafeExternalOrLocalUrl(trimmedUrl)) {
+      setNotesMediaError('請貼上有效的 PDF 網址或 Google Drive 檔案分享連結。');
+      return;
+    }
+    const label = notesMediaLabelInput.trim() || '教學 PDF 附件';
+    insertSnippetIntoNotesDraft(`[${label}](${trimmedUrl})`);
+    setNotesMediaUrlInput('');
+    setNotesMediaLabelInput('');
+    setNotesInsertMode(null);
+    setNotesMediaNotice('已將 PDF／雲端連結串聯至教學筆記中。');
+  };
+
+  const handleUploadNotesImage = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    const isImageFile =
+      file.type.startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif|svg)$/i.test(lower);
+    if (!isImageFile) {
+      setNotesMediaError('請選擇圖片檔案（JPG、PNG、WebP 或 SVG）。');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setNotesMediaError('圖片檔案請勿超過 15MB。');
+      return;
+    }
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    setIsUploadingNotesMedia(true);
+    try {
+      let directUrl = '';
+      if (onUploadResourceFile) {
+        const uploaded = await onUploadResourceFile(file, 'NotesImages');
+        directUrl = uploaded.directImageUrl;
+      } else {
+        const token = getAccessToken();
+        if (!token) {
+          throw new Error('請先登入 Google 帳號並授權雲端硬碟存取，或改貼公開圖片連結。');
+        }
+        const uploaded = await uploadImageToGoogleDrive(file, token);
+        directUrl = uploaded.directImageUrl;
+      }
+      const altLabel =
+        notesMediaLabelInput.trim() ||
+        file.name.replace(/\.[^.]+$/, '') ||
+        '教學附圖';
+      insertSnippetIntoNotesDraft(`![${altLabel}](${directUrl})`);
+      setNotesMediaUrlInput('');
+      setNotesMediaLabelInput('');
+      setNotesInsertMode(null);
+      setNotesMediaNotice('已上傳圖片並插入教學筆記中。');
+    } catch (err: any) {
+      setNotesMediaError(err?.message || '上傳圖片至 Google Drive 失敗。');
+    } finally {
+      setIsUploadingNotesMedia(false);
+    }
+  };
+
+  const handleUploadNotesPdf = async (file: File) => {
+    if (file.size > 50 * 1024 * 1024) {
+      setNotesMediaError('PDF／文件檔案請勿超過 50MB。');
+      return;
+    }
+    if (!onUploadResourceFile) {
+      setNotesMediaError('目前尚未連結 Google Drive 上傳功能，請先貼上 Google Drive 或 PDF 連結。');
+      return;
+    }
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    setIsUploadingNotesMedia(true);
+    try {
+      const uploaded = await onUploadResourceFile(file, '教學筆記附件');
+      const linkLabel =
+        notesMediaLabelInput.trim() ||
+        file.name.replace(/\.[^.]+$/, '') ||
+        '教學 PDF 附件';
+      insertSnippetIntoNotesDraft(`[${linkLabel}](${uploaded.webViewLink})`);
+      setNotesMediaUrlInput('');
+      setNotesMediaLabelInput('');
+      setNotesInsertMode(null);
+      setNotesMediaNotice(`已上傳「${file.name}」並串聯至教學筆記中。`);
+    } catch (err: any) {
+      setNotesMediaError(err?.message || '上傳 PDF 檔案失敗。');
+    } finally {
+      setIsUploadingNotesMedia(false);
+    }
+  };
 
   const isResourceNeedingDriveSync = useCallback(
     (res: TeachingResource): boolean => {
@@ -678,12 +1084,12 @@ export const TeachingResourcesHubModal: React.FC<
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (disableEscapeClose) return;
-        if (editorState.isOpen) {
-          setEditorState((prev) => ({...prev, isOpen: false}));
-          return;
-        }
         if (viewingEbook) {
           setViewingEbook(null);
+          return;
+        }
+        if (editorState.isOpen) {
+          setEditorState((prev) => ({...prev, isOpen: false}));
           return;
         }
         if (readingResource) {
@@ -1104,6 +1510,12 @@ export const TeachingResourcesHubModal: React.FC<
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
     setStagedFile(null);
+    setNotesInsertMode(null);
+    setNotesMediaUrlInput('');
+    setNotesMediaLabelInput('');
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    setShowNotesPreview(false);
     setIsManagingTopicTags(false);
     setNewTopicTagInput('');
     setEditingTagIndex(null);
@@ -2853,6 +3265,9 @@ export const TeachingResourcesHubModal: React.FC<
                           <SafeMarkdownNotes
                             content={readingResource.content}
                             highlightQuery={searchQuery}
+                            onOpenLinkedPdf={(url, title) =>
+                              handleOpenLinkedNotesPdf(url, title, readingResource)
+                            }
                           />
                         </div>
                       ) : null}
@@ -3007,6 +3422,9 @@ export const TeachingResourcesHubModal: React.FC<
                       <SafeMarkdownNotes
                         content={readingResource.content}
                         highlightQuery={searchQuery}
+                        onOpenLinkedPdf={(url, title) =>
+                          handleOpenLinkedNotesPdf(url, title, readingResource)
+                        }
                       />
                     </div>
                   ) : null}
@@ -3960,22 +4378,239 @@ export const TeachingResourcesHubModal: React.FC<
                       )}
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-stone-700 mb-1">
-                        詳細教學說明／筆記（支援簡易 Markdown）
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={editorState.draft.content || ''}
-                        onChange={(e) =>
-                          setEditorState((prev) => ({
-                            ...prev,
-                            draft: {...prev.draft, content: e.target.value},
-                          }))
-                        }
-                        placeholder="## 課堂應用建議..."
-                        className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg leading-relaxed"
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-stone-700">
+                          詳細教學說明／筆記（支援簡易 Markdown、串聯 PDF 與圖片）
+                        </label>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotesMediaError(null);
+                              setNotesMediaNotice(null);
+                              setNotesInsertMode((prev) =>
+                                prev === 'image' ? null : 'image',
+                              );
+                            }}
+                            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors ${
+                              notesInsertMode === 'image'
+                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+                            }`}
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>插入圖片</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotesMediaError(null);
+                              setNotesMediaNotice(null);
+                              setNotesInsertMode((prev) =>
+                                prev === 'pdf' ? null : 'pdf',
+                              );
+                            }}
+                            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors ${
+                              notesInsertMode === 'pdf'
+                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+                            }`}
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>串聯 PDF／連結</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowNotesPreview((v) => !v)}
+                            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors ${
+                              showNotesPreview
+                                ? 'bg-stone-900 text-white border-stone-900'
+                                : 'bg-[#FBF9F5] text-stone-700 border-stone-300 hover:bg-stone-100'
+                            }`}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{showNotesPreview ? '返回編輯' : '預覽排版'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <input
+                        ref={notesImageFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) void handleUploadNotesImage(f);
+                        }}
+                        className="hidden"
                       />
+                      <input
+                        ref={notesPdfFileInputRef}
+                        type="file"
+                        accept=".pdf,.doc,.docx,.ppt,.pptx,.html,.htm,.md"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) void handleUploadNotesPdf(f);
+                        }}
+                        className="hidden"
+                      />
+
+                      {notesInsertMode && (
+                        <div className="p-3 rounded-xl border border-[#1E3A8A]/25 bg-[#F7F4EE] space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#1E3A8A] inline-flex items-center gap-1.5">
+                              {notesInsertMode === 'image' ? (
+                                <>
+                                  <ImageIcon className="w-3.5 h-3.5" />
+                                  <span>插入圖片（上傳圖檔或貼圖片連結）</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Link2 className="w-3.5 h-3.5" />
+                                  <span>串聯 PDF／雲端檔案（上傳 PDF 或貼連結）</span>
+                                </>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotesInsertMode(null);
+                                setNotesMediaError(null);
+                              }}
+                              className="p-1 text-stone-400 hover:text-stone-700"
+                              aria-label="關閉插入面板"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              value={notesMediaLabelInput}
+                              onChange={(e) =>
+                                setNotesMediaLabelInput(e.target.value)
+                              }
+                              placeholder={
+                                notesInsertMode === 'image'
+                                  ? '圖片說明（選填，例：方塊拼接示意圖）'
+                                  : '連結顯示名稱（例：課堂學習單 PDF）'
+                              }
+                              className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                            />
+                            <input
+                              type="text"
+                              value={notesMediaUrlInput}
+                              onChange={(e) =>
+                                setNotesMediaUrlInput(e.target.value)
+                              }
+                              placeholder={
+                                notesInsertMode === 'image'
+                                  ? '貼上圖片網址或 Google Drive 圖片連結...'
+                                  : '貼上 PDF 網址或 Google Drive 檔案連結...'
+                              }
+                              className="w-full min-h-[36px] px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={isUploadingNotesMedia}
+                              onClick={() =>
+                                notesInsertMode === 'image'
+                                  ? notesImageFileInputRef.current?.click()
+                                  : notesPdfFileInputRef.current?.click()
+                              }
+                              className="min-h-[34px] px-3 py-1.5 text-xs font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-100 disabled:opacity-50 inline-flex items-center gap-1.5"
+                            >
+                              {isUploadingNotesMedia ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                              ) : (
+                                <Upload className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                              )}
+                              <span>
+                                {isUploadingNotesMedia
+                                  ? '上傳中...'
+                                  : notesInsertMode === 'image'
+                                    ? '選擇本機圖片上傳'
+                                    : '選擇本機 PDF 上傳'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={
+                                isUploadingNotesMedia ||
+                                !notesMediaUrlInput.trim()
+                              }
+                              onClick={() =>
+                                notesInsertMode === 'image'
+                                  ? handleInsertNotesImageFromUrl()
+                                  : handleInsertNotesPdfFromUrl()
+                              }
+                              className="min-h-[34px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-400 inline-flex items-center gap-1.5"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>
+                                {notesInsertMode === 'image'
+                                  ? '插入圖片語法'
+                                  : '串聯並插入連結'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {notesMediaError && (
+                            <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                              {notesMediaError}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {notesMediaNotice && !notesInsertMode && (
+                        <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                          {notesMediaNotice}
+                        </div>
+                      )}
+
+                      {showNotesPreview ? (
+                        <div className="p-3.5 rounded-xl border border-stone-300 bg-white min-h-[160px] max-h-[360px] overflow-y-auto">
+                          {editorState.draft.content?.trim() ? (
+                            <SafeMarkdownNotes
+                              content={editorState.draft.content}
+                              onOpenLinkedPdf={(url, title) =>
+                                handleOpenLinkedNotesPdf(
+                                  url,
+                                  title,
+                                  editorState.draft,
+                                )
+                              }
+                            />
+                          ) : (
+                            <div className="text-xs text-stone-400 py-8 text-center">
+                              尚未輸入教學說明／筆記內容
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <textarea
+                          ref={notesTextareaRef}
+                          rows={7}
+                          value={editorState.draft.content || ''}
+                          onChange={(e) =>
+                            setEditorState((prev) => ({
+                              ...prev,
+                              draft: {...prev.draft, content: e.target.value},
+                            }))
+                          }
+                          placeholder="可輸入分點說明、貼上圖片或 PDF 連結（亦支援 ![圖說](圖片網址) 與 [PDF名稱](PDF網址)）..."
+                          className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg leading-relaxed"
+                        />
+                      )}
                     </div>
 
                   </div>
@@ -4039,7 +4674,14 @@ export const TeachingResourcesHubModal: React.FC<
           onOpenShareQr={onOpenShareQr}
           hubShareUrl={hubShareUrl}
           onRequestSchoolSignIn={onRequestSheetsAuth}
-          renderNotes={(content) => <SafeMarkdownNotes content={content} />}
+          renderNotes={(content) => (
+            <SafeMarkdownNotes
+              content={content}
+              onOpenLinkedPdf={(url, title) =>
+                handleOpenLinkedNotesPdf(url, title, viewingEbook)
+              }
+            />
+          )}
         />
       )}
     </>
