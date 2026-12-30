@@ -482,6 +482,12 @@
   border: 0;
 }
 
+.journal-prose [data-inline-pdf-embed="true"] .journal-embed-frame iframe {
+  aspect-ratio: 1 / 1.414;
+  height: auto !important;
+  min-height: 500px;
+}
+
 .journal-prose code {
   font-family: var(--font-mono);
   font-size: 0.85em;

@@ -434,9 +434,60 @@ type MarkdownBlock =
   | {kind: 'paragraph'; text: string; tight?: boolean};
 
 function htmlEmbedsToMarkdownLinks(raw: string): string {
-  // Preserve <div data-inline-pdf-embed="true" data-pdf-url="..." data-pdf-title="...">...</div>
+  if (!/<(?:div|iframe)\b/i.test(raw)) return raw;
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(`<div>${raw}</div>`, 'text/html');
+      const root = doc.body.firstElementChild;
+      if (root) {
+        doc.querySelectorAll('[data-inline-pdf-embed="true"]').forEach((box) => {
+          const url =
+            box.getAttribute('data-pdf-url') ||
+            box.querySelector('a')?.getAttribute('href') ||
+            box.querySelector('iframe')?.getAttribute('src') ||
+            '';
+          const title = (
+            box.getAttribute('data-pdf-title') ||
+            box.querySelector('span')?.textContent?.replace(/^📄\s*/, '') ||
+            '內嵌 PDF 文件'
+          )
+            .trim()
+            .replace(/[\[\]]/g, '');
+          const replacement = doc.createTextNode(
+            isSafeInlineDocumentUrl(url) ? `\n[${title}](${url})\n` : '',
+          );
+          box.parentNode?.replaceChild(replacement, box);
+        });
+
+        doc.querySelectorAll('.journal-embed-frame').forEach((box) => {
+          const src = (box.querySelector('iframe')?.getAttribute('src') || '').trim();
+          const replacement = doc.createTextNode(
+            isLikelyPdfOrDriveUrl(src) && isSafeInlineDocumentUrl(src)
+              ? `\n[內嵌 PDF／雲端文件](${src})\n`
+              : '',
+          );
+          box.parentNode?.replaceChild(replacement, box);
+        });
+
+        const linesOut: string[] = [];
+        root.childNodes.forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            linesOut.push(node.textContent || '');
+          } else if (node.nodeType === Node.ELEMENT_NODE) {
+            linesOut.push((node as Element).outerHTML);
+          }
+        });
+        return linesOut.join('\n');
+      }
+    } catch {
+      // Fall through to regex fallback below
+    }
+  }
+
   let out = raw.replace(
-    /<div[^>]*data-inline-pdf-embed=["']true["'][^>]*>[\s\S]*?<\/div>/gi,
+    /<div[^>]*data-inline-pdf-embed=["']true["'][^>]*>[\s\S]*?<iframe[\s\S]*?<\/iframe>\s*<\/div>\s*<\/div>/gi,
     (block) => {
       const urlMatch =
         block.match(/data-pdf-url=["']([^"']+)["']/i) ||
@@ -449,7 +500,6 @@ function htmlEmbedsToMarkdownLinks(raw: string): string {
       return isSafeInlineDocumentUrl(url) ? `\n[${title}](${url})\n` : '';
     },
   );
-  // Preserve generic <div...><iframe src="..."></iframe></div> when pointing to a safe PDF/Drive/Docs URL
   out = out.replace(
     /<div[^>]*>\s*<iframe[^>]*src=["']([^"']+)["'][^>]*>[\s\S]*?<\/iframe>\s*<\/div>/gi,
     (_, src: string) => {
@@ -746,7 +796,7 @@ interface RasterizedAttachmentPdf {
 }
 
 const MAX_ATTACHMENT_PDF_BYTES = 20 * 1024 * 1024;
-const MAX_ATTACHMENT_EMBED_PAGES = 10;
+const MAX_ATTACHMENT_EMBED_PAGES = 24;
 
 async function fetchPdfBytesWithTimeout(
   url: string,
@@ -847,8 +897,8 @@ async function fetchAndRasterizeAttachmentPdf(
     loadedDoc = pdfDoc;
     const totalPdfPages = pdfDoc.numPages;
     const renderCount = Math.min(totalPdfPages, MAX_ATTACHMENT_EMBED_PAGES);
-    const maxDrawW = CONTENT_W - 36;
-    const maxDrawH = 1280;
+    const maxDrawW = CONTENT_W - 16;
+    const maxDrawH = 1384;
 
     for (let p = 1; p <= renderCount; p++) {
       const page = await pdfDoc.getPage(p);
@@ -1281,24 +1331,24 @@ export async function generateResourceEbookPdf(
 
       if (rasterized && rasterized.renderedCanvases.length > 0) {
         const totalAttachmentPages = rasterized.totalPdfPages;
-        const maxDrawW = CONTENT_W - 36;
-        const maxDrawH = 1260;
+        const maxDrawW = CONTENT_W - 16;
+        const maxDrawH = 1382;
 
         rasterized.renderedCanvases.forEach((attCanvas, attIdx) => {
           const attPageNo = attIdx + 1;
           const aspect = attCanvas.width / Math.max(1, attCanvas.height);
           const drawW = Math.min(maxDrawW, Math.round(maxDrawH * aspect));
           const drawH = Math.min(maxDrawH, Math.round(drawW / Math.max(0.25, aspect)));
-          const headerH = 54;
-          const padY = 14;
+          const headerH = 44;
+          const padY = 8;
           const footerNoteH =
             attIdx === rasterized.renderedCanvases.length - 1 &&
             totalAttachmentPages > rasterized.renderedCanvases.length
-              ? 36
+              ? 34
               : 0;
           const frameH = headerH + padY + drawH + padY + footerNoteH;
 
-          ensureSpace(frameH + 18);
+          ensureSpace(frameH + 14);
 
           if (attIdx === 0) {
             const bookPageNo = currentPdfPageNumber();
@@ -1328,32 +1378,32 @@ export async function generateResourceEbookPdf(
 
           ctx.fillStyle = palette.primary;
           ctx.beginPath();
-          ctx.roundRect(MARGIN_X + 18, y + 12, 92, 30, 8);
+          ctx.roundRect(MARGIN_X + 16, y + 8, 88, 28, 8);
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = `700 15px ${SANS_FONT}`;
+          ctx.font = `700 14px ${SANS_FONT}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('內嵌 PDF', MARGIN_X + 64, y + 27);
+          ctx.fillText('內嵌 PDF', MARGIN_X + 60, y + 22);
 
           ctx.fillStyle = '#141210';
-          ctx.font = `700 20px ${SANS_FONT}`;
+          ctx.font = `700 19px ${SANS_FONT}`;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
           const titleLine =
-            wrapPlainText(ctx, block.label, CONTENT_W - 310, 1)[0] || block.label;
-          ctx.fillText(titleLine, MARGIN_X + 124, y + 27);
+            wrapPlainText(ctx, block.label, CONTENT_W - 290, 1)[0] || block.label;
+          ctx.fillText(titleLine, MARGIN_X + 116, y + 22);
 
           ctx.fillStyle = '#57534E';
-          ctx.font = `600 16px ${MONO_FONT}`;
+          ctx.font = `600 15px ${MONO_FONT}`;
           ctx.textAlign = 'right';
           ctx.fillText(
             `第 ${attPageNo} / ${totalAttachmentPages} 頁`,
-            MARGIN_X + CONTENT_W - 20,
-            y + 27,
+            MARGIN_X + CONTENT_W - 18,
+            y + 22,
           );
 
-          // Draw PDF page cleanly centered inside the frame
+          // Draw PDF page cleanly centered at maximum natural proportion inside the frame
           const drawX = MARGIN_X + Math.round((CONTENT_W - drawW) / 2);
           const drawY = y + headerH + padY;
           ctx.drawImage(attCanvas, drawX, drawY, drawW, drawH);
@@ -1375,33 +1425,45 @@ export async function generateResourceEbookPdf(
 
           if (footerNoteH > 0) {
             ctx.fillStyle = palette.primary;
-            ctx.font = `500 16px ${SANS_FONT}`;
+            ctx.font = `500 15px ${SANS_FONT}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(
-              `以上為前 ${rasterized.renderedCanvases.length} 頁預覽（原檔共 ${totalAttachmentPages} 頁，點擊上方標題可開啟完整檔案）`,
+              `以上為前 ${rasterized.renderedCanvases.length} 頁完整預覽（原檔共 ${totalAttachmentPages} 頁，點擊上方標題可開啟全檔）`,
               PAGE_W / 2,
-              y + headerH + padY + drawH + padY + 14,
+              y + headerH + padY + drawH + padY + 13,
             );
           }
 
           attCanvas.width = 0;
           attCanvas.height = 0;
-          y += frameH + 22;
+          y += frameH + 18;
         });
         continue;
       }
 
-      // Tier 2: Interactive embedded viewer frame overlay (e.g. static GitHub Pages CORS or Google Docs)
+      // Tier 2: Interactive embedded viewer frame overlay sized proportionally for full document viewing
       const inlineTarget = block.isPdf ? resolveInlinePdfTarget(block.url) : null;
       if (inlineTarget) {
-        const remainingH = CONTENT_BOTTOM_Y - y - 24;
         const headerH = 56;
-        const slotH =
-          remainingH >= 640
-            ? Math.min(820, remainingH)
-            : 840;
-        ensureSpace(slotH + 18);
+        const isPresentation = /docs\.google\.com\/presentation\//i.test(block.url);
+        const fullBodyH = CONTENT_BOTTOM_Y - BODY_TOP_Y - 12; // ~1474px -> full A4 portrait aspect
+        let slotH: number;
+
+        if (isPresentation) {
+          slotH = headerH + Math.round((CONTENT_W - 4) * 0.625);
+          ensureSpace(slotH + 18);
+        } else {
+          const remainingH = CONTENT_BOTTOM_Y - y - 16;
+          if (remainingH >= 1260) {
+            slotH = Math.min(fullBodyH, remainingH);
+          } else {
+            if (y > BODY_TOP_Y + 20) {
+              commitPageAndStartNext();
+            }
+            slotH = fullBodyH;
+          }
+        }
 
         const bookPageNo = currentPdfPageNumber();
         tocEntries.push({

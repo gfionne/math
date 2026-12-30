@@ -11,6 +11,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {extractGoogleDriveFileId} from '../utils/postFormatting';
+import {getAccessToken} from '../services/googleAuth';
 import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
@@ -86,7 +87,7 @@ export function resolveInlinePdfTarget(
       const fileId = extractGoogleDriveFileId(trimmed);
       if (fileId) {
         return {
-          mode: 'iframe',
+          mode: 'pdf-canvas',
           iframeUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
           sourceUrl: trimmed,
           badge: '內嵌 PDF／雲端文件',
@@ -299,18 +300,52 @@ export interface InlinePdfEmbedProps {
   onOpenReader?: (url: string, title: string) => void;
 }
 
+const MAX_INLINE_PDF_BYTES = 25 * 1024 * 1024;
+const INITIAL_FULL_PAGES_LIMIT = 12;
+
+async function fetchPdfBytesForInline(
+  url: string,
+  headers?: Record<string, string>,
+): Promise<Uint8Array | null> {
+  if (typeof window === 'undefined') return null;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, {headers, signal: controller.signal});
+    if (!res.ok) return null;
+    const lenHeader = Number(res.headers.get('content-length') || 0);
+    if (lenHeader > MAX_INLINE_PDF_BYTES) return null;
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_INLINE_PDF_BYTES) {
+      return null;
+    }
+    const bytes = new Uint8Array(buf);
+    const headLen = Math.min(1024, bytes.byteLength);
+    let headText = '';
+    for (let i = 0; i < headLen; i++) {
+      headText += String.fromCharCode(bytes[i]);
+    }
+    return headText.includes('%PDF-') ? bytes : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
   url,
   title,
   isDark = false,
   defaultCollapsed = false,
-  frameHeightClass = 'h-[440px] sm:h-[540px]',
+  frameHeightClass,
   onOpenReader,
 }) => {
   const target = useMemo(() => resolveInlinePdfTarget(url), [url]);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
+  const [showAllPages, setShowAllPages] = useState(false);
   const [canvasLoading, setCanvasLoading] = useState(false);
   const [canvasFailed, setCanvasFailed] = useState(false);
   const [zoomScale, setZoomScale] = useState(1);
@@ -318,6 +353,7 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
   const scrollBoxRef = useRef<HTMLDivElement | null>(null);
 
   const displayTitle = (title || '').trim() || target?.badge || '內嵌 PDF 文件';
+  const isPresentationEmbed = /docs\.google\.com\/presentation\//i.test(url);
 
   useEffect(() => {
     const el = scrollBoxRef.current;
@@ -337,6 +373,7 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
     if (collapsed || !target || target.mode !== 'pdf-canvas') {
       setPdfDoc(null);
       setNumPages(0);
+      setShowAllPages(false);
       setCanvasLoading(false);
       setCanvasFailed(false);
       return;
@@ -351,14 +388,46 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
     setCanvasFailed(false);
     setPdfDoc(null);
     setNumPages(0);
+    setShowAllPages(false);
 
     void (async () => {
       try {
+        const driveId = extractGoogleDriveFileId(target.sourceUrl);
+        let directBytes: Uint8Array | null = null;
+
+        if (driveId) {
+          const isGitHubPages =
+            typeof window !== 'undefined' &&
+            window.location.hostname.endsWith('.github.io');
+          const token = getAccessToken();
+          if (token) {
+            directBytes = await fetchPdfBytesForInline(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media`,
+              {Authorization: `Bearer ${token}`},
+            );
+          }
+          if (!directBytes && !isGitHubPages && !cancelled) {
+            directBytes = await fetchPdfBytesForInline(
+              `/api/drive-pdf/${encodeURIComponent(driveId)}`,
+            );
+          }
+          if (!directBytes) {
+            if (!cancelled) {
+              setCanvasLoading(false);
+              setCanvasFailed(true);
+            }
+            return;
+          }
+        }
+
         const result = await loadPdfDocumentWithFallback({
-          buildSourceParams: () => ({
-            url: target.sourceUrl,
-            withCredentials: false,
-          }),
+          buildSourceParams: () =>
+            directBytes
+              ? {data: directBytes.slice()}
+              : {
+                  url: target.sourceUrl,
+                  withCredentials: false,
+                },
           isCancelled: () => cancelled,
           onTaskChange: (task) => {
             activeTask = task;
@@ -404,6 +473,10 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
   if (!target) return null;
 
   const useIframeFallback = target.mode === 'iframe' || canvasFailed;
+  const visiblePageCount =
+    showAllPages || numPages <= INITIAL_FULL_PAGES_LIMIT
+      ? numPages
+      : INITIAL_FULL_PAGES_LIMIT;
 
   return (
     <div
@@ -517,28 +590,46 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
       {!collapsed && (
         <div
           ref={scrollBoxRef}
-          className={`w-full relative overflow-auto ${frameHeightClass} ${
-            isDark ? 'bg-zinc-950' : 'bg-stone-100/80'
-          }`}
+          className={`w-full relative ${
+            useIframeFallback
+              ? frameHeightClass ||
+                (isPresentationEmbed
+                  ? 'aspect-[16/10] min-h-[260px] sm:min-h-[400px]'
+                  : 'aspect-[1/1.414] min-h-[500px] sm:min-h-[680px]')
+              : frameHeightClass
+                ? `overflow-auto ${frameHeightClass}`
+                : 'overflow-x-auto'
+          } ${isDark ? 'bg-zinc-950' : 'bg-stone-100/80'}`}
           style={{WebkitOverflowScrolling: 'touch'}}
         >
-          {target.mode === 'pdf-canvas' && !canvasFailed ? (
+          {!useIframeFallback ? (
             canvasLoading ? (
-              <div className="h-full flex flex-col items-center justify-center gap-2 text-xs text-stone-500 p-6">
+              <div className="min-h-[220px] flex flex-col items-center justify-center gap-2 text-xs text-stone-500 p-6">
                 <Loader2 className="w-5 h-5 animate-spin text-[#1E3A8A]" />
-                <span>正在載入內嵌 PDF 頁面...</span>
+                <span>正在載入完整內嵌 PDF 頁面...</span>
               </div>
             ) : pdfDoc && numPages > 0 ? (
               <div className="px-2 sm:px-3 py-2 flex flex-col items-center gap-2">
-                {Array.from({length: numPages}, (_, i) => i + 1).map((pageNum) => (
-                  <InlinePdfPageCanvas
-                    key={`${target.sourceUrl}-p-${pageNum}`}
-                    pdfDoc={pdfDoc}
-                    pageNumber={pageNum}
-                    containerWidth={containerWidth}
-                    zoomScale={zoomScale}
-                  />
-                ))}
+                {Array.from({length: visiblePageCount}, (_, i) => i + 1).map(
+                  (pageNum) => (
+                    <InlinePdfPageCanvas
+                      key={`${target.sourceUrl}-p-${pageNum}`}
+                      pdfDoc={pdfDoc}
+                      pageNumber={pageNum}
+                      containerWidth={containerWidth}
+                      zoomScale={zoomScale}
+                    />
+                  ),
+                )}
+                {numPages > INITIAL_FULL_PAGES_LIMIT && !showAllPages && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPages(true)}
+                    className="my-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] transition-colors shadow-xs"
+                  >
+                    展開其餘 {numPages - INITIAL_FULL_PAGES_LIMIT} 頁（共 {numPages} 頁）
+                  </button>
+                )}
               </div>
             ) : null
           ) : (
