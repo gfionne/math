@@ -47,6 +47,19 @@ export function isLikelyInlineImageUrl(rawUrl?: string): boolean {
   );
 }
 
+export function isLikelyInlineInteractiveUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafeInlineDocumentUrl(trimmed)) return false;
+  return (
+    /^https?:\/\/(?:www\.)?scratch\.mit\.edu\/projects\/\d+/i.test(trimmed) ||
+    /^https?:\/\/(?:www\.)?turbowarp\.org\/\d+/i.test(trimmed) ||
+    /^https?:\/\/(?:www\.)?geogebra\.org\/(?:m|classic|graphing|geometry)\//i.test(
+      trimmed,
+    )
+  );
+}
+
 export function isLikelyInlinePdfOrDocUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
   const trimmed = rawUrl.trim();
@@ -58,7 +71,8 @@ export function isLikelyInlinePdfOrDocUrl(rawUrl?: string): boolean {
     /drive\.usercontent\.google\.com\//i.test(trimmed) ||
     /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(
       trimmed,
-    )
+    ) ||
+    isLikelyInlineInteractiveUrl(trimmed)
   );
 }
 
@@ -164,6 +178,42 @@ export function resolveInlinePdfTarget(
       }
     }
 
+    if (parsed.hostname.includes('scratch.mit.edu')) {
+      const scratchMatch = parsed.pathname.match(/\/projects\/(\d+)/i);
+      if (scratchMatch?.[1]) {
+        return {
+          mode: 'iframe',
+          iframeUrl: `https://scratch.mit.edu/projects/${scratchMatch[1]}/embed`,
+          sourceUrl: trimmed,
+          badge: '內嵌 Scratch 互動作品',
+        };
+      }
+    }
+
+    if (parsed.hostname.includes('turbowarp.org')) {
+      const twMatch = parsed.pathname.match(/\/(\d+)/);
+      if (twMatch?.[1]) {
+        return {
+          mode: 'iframe',
+          iframeUrl: `https://turbowarp.org/${twMatch[1]}/embed`,
+          sourceUrl: trimmed,
+          badge: '內嵌 TurboWarp 互動作品',
+        };
+      }
+    }
+
+    if (parsed.hostname.includes('geogebra.org')) {
+      const mMatch = parsed.pathname.match(/\/m\/([a-zA-Z0-9_-]+)/i);
+      return {
+        mode: 'iframe',
+        iframeUrl: mMatch?.[1]
+          ? `https://www.geogebra.org/material/iframe/id/${mMatch[1]}`
+          : trimmed,
+        sourceUrl: trimmed,
+        badge: '內嵌 GeoGebra 動態幾何',
+      };
+    }
+
     if (parsed.hostname.includes('docs.google.com')) {
       if (parsed.pathname.includes('/forms/')) {
         const formUrl = trimmed.includes('embedded=true')
@@ -242,7 +292,11 @@ export function extractInlinePdfLinksFromLine(
     const url = match[0].trim();
     if (isLikelyInlinePdfOrDocUrl(url) && !seen.has(url)) {
       seen.add(url);
-      results.push({url, title: '內嵌 PDF／雲端文件'});
+      const resolved = resolveInlinePdfTarget(url);
+      results.push({
+        url,
+        title: resolved?.badge || '內嵌 PDF／雲端文件',
+      });
     }
   }
 
@@ -434,6 +488,9 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
       : target?.badge || '內嵌 PDF 文件';
   const displayTitle = (title || '').trim() || displayBadge;
   const isPresentationEmbed = /docs\.google\.com\/presentation\//i.test(url);
+  const isScratchEmbed =
+    /(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(url);
+  const isGeogebraEmbed = /geogebra\.org\//i.test(url);
 
   useEffect(() => {
     const el = scrollBoxRef.current;
@@ -762,9 +819,11 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
               : useIframeFallback
                 ? `${
                     frameHeightClass ||
-                    (isPresentationEmbed
-                      ? 'aspect-[16/10] min-h-[260px] sm:min-h-[400px]'
-                      : 'aspect-[1/1.414] min-h-[500px] sm:min-h-[680px]')
+                    (isScratchEmbed
+                      ? 'aspect-[485/402] min-h-[290px] sm:min-h-[420px]'
+                      : isGeogebraEmbed || isPresentationEmbed
+                        ? 'aspect-[16/10] min-h-[260px] sm:min-h-[400px]'
+                        : 'aspect-[1/1.414] min-h-[500px] sm:min-h-[680px]')
                   } ${isDark ? 'bg-zinc-950' : 'bg-stone-100/80'}`
                 : `${
                     frameHeightClass

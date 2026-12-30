@@ -56,6 +56,7 @@ import {
   InlinePdfEmbed,
   isLikelyInlinePdfOrDocUrl,
   isSafeInlineDocumentUrl,
+  resolveInlinePdfTarget,
 } from './InlinePdfEmbed';
 import {
   QUICK_TOPIC_FILTER_OPTIONS,
@@ -381,11 +382,12 @@ function SafeMarkdownNotes({
     }
 
     if (/^https?:\/\/\S+$/i.test(line) && isLikelyInlinePdfOrDocUrl(line)) {
+      const resolved = resolveInlinePdfTarget(line);
       blocks.push(
         <InlinePdfEmbed
           key={`pdf-bare-${keyIdx++}`}
           url={line}
-          title="內嵌 PDF／雲端文件"
+          title={resolved?.badge || '內嵌 PDF／雲端文件'}
         />,
       );
       continue;
@@ -2138,6 +2140,83 @@ export const InteractiveTopicsHubModal: React.FC<
                   </div>
                 </div>
               )}
+
+              {readingTopic.builtInKind !== 'ximen-scratch' &&
+                !checkTopicLocked(readingTopic) &&
+                (Boolean(readingTopic.htmlCode?.trim()) ||
+                  isSafeExternalOrLocalUrl(readingTopic.topicUrl)) &&
+                (() => {
+                  const hasInlineHtml = Boolean(readingTopic.htmlCode?.trim());
+                  const rawTopicUrl = (readingTopic.topicUrl || '').trim();
+                  const resolvedStageUrl = hasInlineHtml
+                    ? ''
+                    : normalizeInteractiveTopicEmbedUrl(rawTopicUrl);
+                  const isScratchUrl =
+                    /(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(
+                      resolvedStageUrl || rawTopicUrl,
+                    );
+                  const isWideInteractive =
+                    /(?:geogebra\.org|docs\.google\.com\/presentation)/i.test(
+                      resolvedStageUrl || rawTopicUrl,
+                    );
+                  return (
+                    <div className="rounded-xl border border-stone-200 bg-[#FBF9F5] overflow-hidden shadow-2xs">
+                      <div className="px-3.5 py-2 bg-[#F7F4EE] border-b border-stone-200 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MonitorPlay className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                          <span className="text-xs font-bold text-stone-900 truncate">
+                            {isScratchUrl
+                              ? 'Scratch 互動舞台（可直接按綠旗操作）'
+                              : hasInlineHtml
+                                ? '即時互動網頁（可直接在框內操作）'
+                                : '即時互動舞台（可直接在框內操作）'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = readingTopic;
+                            setReadingTopic(null);
+                            onOpenTopicStage(target);
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>全螢幕操作</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <div
+                        className={`w-full bg-white ${
+                          isScratchUrl
+                            ? 'aspect-[485/402]'
+                            : isWideInteractive
+                              ? 'aspect-[16/10]'
+                              : 'h-[360px] sm:h-[440px]'
+                        }`}
+                      >
+                        {hasInlineHtml ? (
+                          <iframe
+                            title={readingTopic.title}
+                            srcDoc={prepareInteractiveHtmlSrcDoc(
+                              readingTopic.htmlCode || '',
+                            )}
+                            sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+                            allow="autoplay; fullscreen"
+                            className="w-full h-full border-0 bg-white block"
+                          />
+                        ) : (
+                          <iframe
+                            title={readingTopic.title}
+                            src={resolvedStageUrl}
+                            loading="lazy"
+                            allow="autoplay; fullscreen"
+                            className="w-full h-full border-0 bg-white block"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
               {readingTopic.content ? (
                 <SafeMarkdownNotes

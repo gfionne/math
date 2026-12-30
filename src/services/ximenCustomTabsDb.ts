@@ -114,10 +114,17 @@ export function normalizeXimenEmbedUrl(rawUrl: string): string {
 
   // Scratch project URL -> embed URL
   const scratchMatch = trimmed.match(
-    /^https?:\/\/scratch\.mit\.edu\/projects\/(\d+)/i,
+    /^https?:\/\/(?:www\.)?scratch\.mit\.edu\/projects\/(\d+)/i,
   );
   if (scratchMatch && !trimmed.includes('/embed')) {
     return `https://scratch.mit.edu/projects/${scratchMatch[1]}/embed`;
+  }
+
+  const turbowarpMatch = trimmed.match(
+    /^https?:\/\/(?:www\.)?turbowarp\.org\/(\d+)/i,
+  );
+  if (turbowarpMatch && !trimmed.includes('/embed')) {
+    return `https://turbowarp.org/${turbowarpMatch[1]}/embed`;
   }
 
   // YouTube watch / share URL -> embed URL

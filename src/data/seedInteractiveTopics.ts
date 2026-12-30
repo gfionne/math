@@ -71,10 +71,26 @@ export function normalizeInteractiveTopicEmbedUrl(rawUrl: string): string {
 
   // Scratch project link -> embeddable player URL
   const scratchMatch = trimmed.match(
-    /^https?:\/\/scratch\.mit\.edu\/projects\/(\d+)/i,
+    /^https?:\/\/(?:www\.)?scratch\.mit\.edu\/projects\/(\d+)/i,
   );
   if (scratchMatch && !trimmed.includes('/embed')) {
     return `https://scratch.mit.edu/projects/${scratchMatch[1]}/embed`;
+  }
+
+  // TurboWarp Scratch mirror -> embeddable player URL
+  const turbowarpMatch = trimmed.match(
+    /^https?:\/\/(?:www\.)?turbowarp\.org\/(\d+)/i,
+  );
+  if (turbowarpMatch && !trimmed.includes('/embed')) {
+    return `https://turbowarp.org/${turbowarpMatch[1]}/embed`;
+  }
+
+  // GeoGebra material -> iframe player URL
+  const ggbMatch = trimmed.match(
+    /^https?:\/\/(?:www\.)?geogebra\.org\/m\/([a-zA-Z0-9_-]+)/i,
+  );
+  if (ggbMatch) {
+    return `https://www.geogebra.org/material/iframe/id/${ggbMatch[1]}`;
   }
 
   // Google Slides / Docs / Drive preview normalization

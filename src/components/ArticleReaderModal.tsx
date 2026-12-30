@@ -280,6 +280,7 @@ function sanitizeHtml(
       const titleCandidate =
         div.querySelector('.font-semibold')?.textContent?.replace(/^📄\s*/, '').trim() ||
         anchors[0].textContent?.trim() ||
+        resolveInlinePdfTarget(href)?.badge ||
         '內嵌 PDF／雲端文件';
       const replacement = buildInlinePdfReplacementNode(
         doc,
@@ -312,7 +313,7 @@ function sanitizeHtml(
               href,
               anchorText && !/^https?:\/\//i.test(anchorText)
                 ? anchorText
-                : '內嵌 PDF／雲端文件',
+                : resolveInlinePdfTarget(href)?.badge || '內嵌 PDF／雲端文件',
               allowGoogleCloudEmbeds,
               allowSignInButton,
               upgradePdfLinksToSlot,
@@ -335,7 +336,9 @@ function sanitizeHtml(
           inlinePdfAnchors.push({
             url: href,
             title:
-              label && !/^https?:\/\//i.test(label) ? label : '內嵌 PDF／雲端文件',
+              label && !/^https?:\/\//i.test(label)
+                ? label
+                : resolveInlinePdfTarget(href)?.badge || '內嵌 PDF／雲端文件',
           });
         }
       });

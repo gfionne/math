@@ -748,6 +748,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
             key={iframeSrc}
             src={iframeSrc}
             title={title}
+            allow="autoplay; fullscreen"
             onLoad={() => {
               if (isXimenSite) {
                 syncXimenIframeState();

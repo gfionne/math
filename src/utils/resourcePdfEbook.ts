@@ -1,6 +1,7 @@
 import {jsPDF} from 'jspdf';
 import {
   extractInlinePdfLinksFromLine,
+  isLikelyInlineInteractiveUrl,
   isLikelyInlineVideoUrl,
   isSafeInlineDocumentUrl,
   resolveInlinePdfTarget,
@@ -413,7 +414,8 @@ function isLikelyPdfOrDriveUrl(url: string): boolean {
   return (
     /\.pdf(?:[?#].*)?$/i.test(trimmed) ||
     /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?)/i.test(trimmed) ||
-    /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(trimmed)
+    /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(trimmed) ||
+    isLikelyInlineInteractiveUrl(trimmed)
   );
 }
 
@@ -785,9 +787,10 @@ function parseMarkdownBlocks(
       if (isLikelyPdfOrDriveUrl(trimmed) && isSafeInlineDocumentUrl(trimmed)) {
         flushParagraph();
         flushQuote();
+        const resolved = resolveInlinePdfTarget(trimmed);
         blocks.push({
           kind: 'attachmentLink',
-          label: '內嵌 PDF／雲端文件',
+          label: resolved?.badge || '內嵌 PDF／雲端文件',
           url: trimmed,
           isPdf: true,
           isVideo: false,
@@ -1307,6 +1310,7 @@ export async function generateResourceEbookPdf(
             b.kind === 'attachmentLink' &&
             b.isPdf &&
             !b.isVideo &&
+            !isLikelyInlineInteractiveUrl(b.url) &&
             !driveVideoMetaMap.has(b.url),
         )
         .map((b) => b.url),
@@ -1696,14 +1700,22 @@ export async function generateResourceEbookPdf(
         continue;
       }
 
-      // Tier 2B: Interactive embedded PDF / Google Docs viewer frame overlay sized proportionally
+      // Tier 2B: Interactive embedded PDF / Google Docs / Scratch / GeoGebra viewer frame
       if (inlineTarget) {
-        const headerH = 56;
+        const headerH = 58;
+        const isScratchInteractive =
+          /(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(
+            block.url,
+          );
+        const isGeogebraInteractive = /geogebra\.org\//i.test(block.url);
         const isPresentation = /docs\.google\.com\/presentation\//i.test(block.url);
         const fullBodyH = CONTENT_BOTTOM_Y - BODY_TOP_Y - 12; // ~1474px -> full A4 portrait aspect
         let slotH: number;
 
-        if (isPresentation) {
+        if (isScratchInteractive) {
+          slotH = headerH + Math.round((CONTENT_W - 4) * (402 / 485));
+          ensureSpace(slotH + 18);
+        } else if (isPresentation || isGeogebraInteractive) {
           slotH = headerH + Math.round((CONTENT_W - 4) * 0.625);
           ensureSpace(slotH + 18);
         } else {
@@ -1721,7 +1733,7 @@ export async function generateResourceEbookPdf(
         const bookPageNo = currentPdfPageNumber();
         tocEntries.push({
           id: `pdf-att-${bIdx}-${bookPageNo}`,
-          title: `📄 ${block.label}`,
+          title: `${isScratchInteractive || isGeogebraInteractive ? '🧩' : '📄'} ${block.label}`,
           startPage: bookPageNo,
           pageNote: String(bookPageNo),
           level: 2,
@@ -1742,15 +1754,26 @@ export async function generateResourceEbookPdf(
         ctx.roundRect(MARGIN_X, y, CONTENT_W, headerH, [16, 16, 0, 0]);
         ctx.fill();
 
-        ctx.fillStyle = palette.primary;
+        const badgeColor = isScratchInteractive
+          ? '#D97706'
+          : isGeogebraInteractive
+            ? '#0F766E'
+            : palette.primary;
+        const badgeLabel = isScratchInteractive
+          ? '互動舞台'
+          : isGeogebraInteractive
+            ? '互動幾何'
+            : '內嵌 PDF';
+
+        ctx.fillStyle = badgeColor;
         ctx.beginPath();
-        ctx.roundRect(MARGIN_X + 18, y + 13, 96, 30, 8);
+        ctx.roundRect(MARGIN_X + 18, y + 14, 96, 30, 8);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.font = `700 15px ${SANS_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('內嵌 PDF', MARGIN_X + 66, y + 28);
+        ctx.fillText(badgeLabel, MARGIN_X + 66, y + 29);
 
         ctx.fillStyle = '#141210';
         ctx.font = `700 20px ${SANS_FONT}`;
@@ -1758,7 +1781,7 @@ export async function generateResourceEbookPdf(
         ctx.textBaseline = 'middle';
         const headingText =
           wrapPlainText(ctx, block.label, CONTENT_W - 290, 1)[0] || block.label;
-        ctx.fillText(headingText, MARGIN_X + 128, y + 28);
+        ctx.fillText(headingText, MARGIN_X + 128, y + 29);
 
         // Interior print/fallback box under the live iframe overlay
         const innerY = y + headerH;
