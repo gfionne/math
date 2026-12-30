@@ -272,6 +272,9 @@ export interface ArticleSlideData {
   bullets: string[];
   highlightBox: string;
   speakerNotes: string;
+  mediaUrl?: string;
+  mediaKind?: 'image' | 'video' | 'link';
+  mediaCaption?: string;
 }
 
 export interface SavedArticleDeck {

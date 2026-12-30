@@ -113,6 +113,9 @@ export interface ArticleSlideItem {
   bullets: string[];
   highlightBox: string;
   speakerNotes: string;
+  mediaUrl?: string;
+  mediaKind?: 'image' | 'video' | 'link';
+  mediaCaption?: string;
 }
 
 export interface GeneratedArticleDeck {
@@ -483,6 +486,13 @@ export async function exportArticleDeckPdf(
         ctx.lineTo(1504, curY + 10);
         ctx.stroke();
 
+        const hasMedia = Boolean(slide.mediaUrl && slide.mediaKind);
+        const mediaImg =
+          hasMedia && slide.mediaKind === 'image' && slide.mediaUrl
+            ? await loadImage(slide.mediaUrl)
+            : null;
+        const textMaxW = hasMedia ? 820 : 1300;
+
         curY += 90;
         const isSteps = slide.slideType === 'steps';
         const stageBullets = slide.bullets.filter(Boolean).slice(0, 3);
@@ -504,13 +514,79 @@ export async function exportArticleDeckPdf(
           }
 
           ctx.fillStyle = palette.body;
-          ctx.font = `600 36px ${FONT_SANS}`;
-          const bLines = wrapLines(ctx, stageBullets[bIdx], 1300, 2);
+          ctx.font = `600 ${hasMedia ? 32 : 36}px ${FONT_SANS}`;
+          const bLines = wrapLines(ctx, stageBullets[bIdx], textMaxW, 2);
           for (const bLine of bLines) {
             ctx.fillText(bLine, 174, curY);
-            curY += 54;
+            curY += hasMedia ? 48 : 54;
           }
-          curY += 32;
+          curY += 28;
+        }
+
+        if (hasMedia && slide.mediaUrl) {
+          const panelX = 1044;
+          const panelY = 248;
+          const panelW = 460;
+          const panelH = 380;
+          drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 22);
+          ctx.fillStyle = palette.calloutBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.calloutBorder;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          if (mediaImg) {
+            ctx.save();
+            drawRoundedRect(ctx, panelX + 12, panelY + 12, panelW - 24, 290, 16);
+            ctx.clip();
+            const scale = Math.min(
+              (panelW - 24) / mediaImg.width,
+              290 / mediaImg.height,
+            );
+            const dw = mediaImg.width * scale;
+            const dh = mediaImg.height * scale;
+            ctx.drawImage(
+              mediaImg,
+              panelX + 12 + (panelW - 24 - dw) / 2,
+              panelY + 12 + (290 - dh) / 2,
+              dw,
+              dh,
+            );
+            ctx.restore();
+          } else {
+            ctx.fillStyle = palette.calloutLabel;
+            ctx.font = `700 22px ${FONT_SANS}`;
+            const kindBadge =
+              slide.mediaKind === 'video'
+                ? '影片示範資源'
+                : slide.mediaKind === 'link'
+                  ? '外部互動資源'
+                  : '文章附圖說明';
+            ctx.fillText(kindBadge, panelX + 28, panelY + 62);
+
+            ctx.fillStyle = palette.calloutText;
+            ctx.font = `600 24px ${FONT_SANS}`;
+            const urlLines = wrapLines(ctx, slide.mediaUrl, panelW - 56, 4);
+            let uy = panelY + 120;
+            for (const ul of urlLines) {
+              ctx.fillText(ul, panelX + 28, uy);
+              uy += 36;
+            }
+          }
+
+          ctx.fillStyle = palette.calloutText;
+          ctx.font = `600 20px ${FONT_SANS}`;
+          const capLines = wrapLines(
+            ctx,
+            slide.mediaCaption || '隨附教學媒體',
+            panelW - 40,
+            2,
+          );
+          let cy = panelY + 332;
+          for (const cl of capLines) {
+            ctx.fillText(cl, panelX + 20, cy);
+            cy += 28;
+          }
         }
 
         if (slide.highlightBox) {
@@ -582,6 +658,13 @@ export async function exportArticleDeckPdf(
         ctx.lineTo(1504, curY + 8);
         ctx.stroke();
 
+        const hasMedia = Boolean(slide.mediaUrl && slide.mediaKind);
+        const mediaImg =
+          hasMedia && slide.mediaKind === 'image' && slide.mediaUrl
+            ? await loadImage(slide.mediaUrl)
+            : null;
+        const textMaxW = hasMedia ? 830 : 1320;
+
         curY += 62;
         const isSteps = slide.slideType === 'steps';
         const bullets = slide.bullets.filter(Boolean).slice(0, 5);
@@ -604,12 +687,78 @@ export async function exportArticleDeckPdf(
 
           ctx.fillStyle = palette.body;
           ctx.font = `500 26px ${FONT_SANS}`;
-          const bLines = wrapLines(ctx, bullets[bIdx], 1320, 2);
+          const bLines = wrapLines(ctx, bullets[bIdx], textMaxW, 2);
           for (const bLine of bLines) {
             ctx.fillText(bLine, 158, curY);
             curY += 38;
           }
           curY += 18;
+        }
+
+        if (hasMedia && slide.mediaUrl) {
+          const panelX = 1044;
+          const panelY = 220;
+          const panelW = 460;
+          const panelH = 390;
+          drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 22);
+          ctx.fillStyle = palette.calloutBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.calloutBorder;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          if (mediaImg) {
+            ctx.save();
+            drawRoundedRect(ctx, panelX + 12, panelY + 12, panelW - 24, 300, 16);
+            ctx.clip();
+            const scale = Math.min(
+              (panelW - 24) / mediaImg.width,
+              300 / mediaImg.height,
+            );
+            const dw = mediaImg.width * scale;
+            const dh = mediaImg.height * scale;
+            ctx.drawImage(
+              mediaImg,
+              panelX + 12 + (panelW - 24 - dw) / 2,
+              panelY + 12 + (300 - dh) / 2,
+              dw,
+              dh,
+            );
+            ctx.restore();
+          } else {
+            ctx.fillStyle = palette.calloutLabel;
+            ctx.font = `700 20px ${FONT_SANS}`;
+            const kindBadge =
+              slide.mediaKind === 'video'
+                ? '影片示範資源'
+                : slide.mediaKind === 'link'
+                  ? '外部互動資源'
+                  : '文章附圖說明';
+            ctx.fillText(kindBadge, panelX + 28, panelY + 58);
+
+            ctx.fillStyle = palette.calloutText;
+            ctx.font = `500 22px ${FONT_SANS}`;
+            const urlLines = wrapLines(ctx, slide.mediaUrl, panelW - 56, 5);
+            let uy = panelY + 114;
+            for (const ul of urlLines) {
+              ctx.fillText(ul, panelX + 28, uy);
+              uy += 34;
+            }
+          }
+
+          ctx.fillStyle = palette.calloutText;
+          ctx.font = `600 19px ${FONT_SANS}`;
+          const capLines = wrapLines(
+            ctx,
+            slide.mediaCaption || '隨附教學媒體',
+            panelW - 40,
+            2,
+          );
+          let cy = panelY + 340;
+          for (const cl of capLines) {
+            ctx.fillText(cl, panelX + 20, cy);
+            cy += 26;
+          }
         }
 
         if (slide.highlightBox) {

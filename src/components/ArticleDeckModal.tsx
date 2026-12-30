@@ -11,10 +11,14 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   FileText,
+  Image as ImageIcon,
+  Link2,
   Loader2,
   Maximize2,
   Minimize2,
+  Play,
   Presentation,
   QrCode,
   RefreshCw,
@@ -22,6 +26,7 @@ import {
   Sparkles,
   StickyNote,
   Trash2,
+  Video,
   X,
   ZoomIn,
   ZoomOut,
@@ -32,6 +37,7 @@ import {findPresetDeckForPost} from '../config/presetDecks';
 import {auth} from '../services/googleAuth';
 import {
   formatCategoryDisplay,
+  handleJournalImageError,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {
@@ -42,6 +48,16 @@ import {
   type GeneratedArticleDeck,
   type SlideCountMode,
 } from '../utils/slideDeckExport';
+import {
+  extractMediaFromArticle,
+  getMediaHostLabel,
+  getVideoThumbnailUrl,
+  isDirectVideoFileUrl,
+  isSafeMediaUrl,
+  toSlideEmbeddableUrl,
+  type ExtractedArticleMedia,
+  type SlideMediaKind,
+} from '../utils/slideMedia';
 import type {InThreadPdfWorkerHandle} from '../utils/pdfWorkerFallback';
 
 interface ArticleDeckModalProps {
@@ -335,6 +351,18 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const [showCornerQr, setShowCornerQr] = useState(false);
   const [copiedShareUrl, setCopiedShareUrl] = useState(false);
   const [isEditingSlide, setIsEditingSlide] = useState(false);
+  const [playingVideoSlideIdx, setPlayingVideoSlideIdx] = useState<number | null>(
+    null,
+  );
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    caption: string;
+  } | null>(null);
+  const [embeddedPreview, setEmbeddedPreview] = useState<{
+    url: string;
+    title: string;
+    originalUrl: string;
+  } | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [coverBroken, setCoverBroken] = useState(false);
 
@@ -415,6 +443,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     setSaveError(null);
     setShowCornerQr(false);
     setCopiedShareUrl(false);
+    setPlayingVideoSlideIdx(null);
+    setLightboxImage(null);
+    setEmbeddedPreview(null);
 
     if (activeSaved && post?.slug && activeSaved.postSlug === post.slug) {
       const hydrated: GeneratedArticleDeck = {
@@ -688,6 +719,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
             academicYear: targetPost.academicYear,
             category: formatCategoryDisplay(targetPost.category),
             publishedAt: targetPost.publishedAt,
+            coverImageUrl: targetPost.coverImageUrl,
+            embedUrl: targetPost.embedUrl,
             embedLabel: targetPost.embedLabel,
             audienceStyle: style,
             slideCountMode: countMode,
@@ -946,6 +979,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       const bounded = Math.max(0, Math.min(totalSlides - 1, nextIdx));
       setActiveIndex(bounded);
       setIsEditingSlide(false);
+      setPlayingVideoSlideIdx(null);
       setErrorMsg(null);
     },
     [totalSlides],
@@ -963,7 +997,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (showCornerQr) {
+        if (lightboxImage) {
+          setLightboxImage(null);
+        } else if (embeddedPreview) {
+          setEmbeddedPreview(null);
+        } else if (showCornerQr) {
           setShowCornerQr(false);
         } else if (isEditingSlide) {
           setIsEditingSlide(false);
@@ -1003,6 +1041,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     post,
+    lightboxImage,
+    embeddedPreview,
+    showCornerQr,
     isEditingSlide,
     zoomScale,
     isEnlargedView,
@@ -1163,6 +1204,24 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const activePresetPage = activeIndex + 1;
   const activePresetSlideMeta = presetDeck?.slides[activeIndex];
   const activePresetImage = pdfSlides[activePresetPage] || '';
+  const articleMediaList = useMemo<ExtractedArticleMedia[]>(
+    () =>
+      extractMediaFromArticle({
+        content: post.content,
+        coverImageUrl: post.coverImageUrl,
+        embedUrl: post.embedUrl,
+        embedLabel: post.embedLabel,
+        title: post.title,
+      }),
+    [
+      post.slug,
+      post.content,
+      post.coverImageUrl,
+      post.embedUrl,
+      post.embedLabel,
+      post.title,
+    ],
+  );
   const adaptivePlan = useMemo(
     () =>
       estimateAdaptiveSlidePlan({
@@ -1873,9 +1932,31 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     >
                       {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <span className="text-[10px] text-slate-400 truncate">
-                      {slide.kicker}
-                    </span>
+                    <div className="flex items-center gap-1 min-w-0">
+                      {slide.mediaUrl && isSafeMediaUrl(slide.mediaUrl) && (
+                        <span
+                          title={
+                            slide.mediaKind === 'video'
+                              ? '含影片資源'
+                              : slide.mediaKind === 'link'
+                                ? '含外部連結'
+                                : '含文章配圖'
+                          }
+                          className="text-[#1E40AF] shrink-0"
+                        >
+                          {slide.mediaKind === 'video' ? (
+                            <Video className="w-3 h-3" />
+                          ) : slide.mediaKind === 'link' ? (
+                            <Link2 className="w-3 h-3" />
+                          ) : (
+                            <ImageIcon className="w-3 h-3" />
+                          )}
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-400 truncate">
+                        {slide.kicker}
+                      </span>
+                    </div>
                   </div>
                   <div
                     className={`text-xs line-clamp-2 leading-snug ${
@@ -2207,6 +2288,133 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                       />
                     </div>
                   </div>
+
+                  {/* Multimedia Attachment Picker / Editor */}
+                  <div className="pt-3 border-t border-slate-200/80 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-700">
+                        搭配文章圖檔／影片／外部連結（選填）
+                      </label>
+                      {currentSlide.mediaUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCurrentSlide({
+                              mediaUrl: undefined,
+                              mediaKind: undefined,
+                              mediaCaption: undefined,
+                            })
+                          }
+                          className="text-xs font-medium text-rose-700 hover:text-rose-800 inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>移除此頁媒體</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {articleMediaList.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] text-slate-500">
+                          從本篇文章已擷取的媒體資源一鍵挑選：
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                          {articleMediaList.map((item) => {
+                            const selected = currentSlide.mediaUrl === item.url;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() =>
+                                  updateCurrentSlide({
+                                    mediaUrl: item.url,
+                                    mediaKind: item.kind,
+                                    mediaCaption: item.caption,
+                                  })
+                                }
+                                title={item.url}
+                                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 transition-all max-w-[240px] ${
+                                  selected
+                                    ? 'bg-[#EFF6FF] text-[#1E3A8A] ring-1 ring-[#1E40AF]/45 font-semibold'
+                                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 ring-1 ring-slate-200/80'
+                                }`}
+                              >
+                                {item.kind === 'video' ? (
+                                  <Video className="w-3 h-3 shrink-0 text-rose-600" />
+                                ) : item.kind === 'link' ? (
+                                  <Link2 className="w-3 h-3 shrink-0 text-emerald-700" />
+                                ) : (
+                                  <ImageIcon className="w-3 h-3 shrink-0 text-[#1E40AF]" />
+                                )}
+                                <span className="truncate">{item.caption}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-3 space-y-1">
+                        <label className="text-[11px] font-medium text-slate-600">
+                          資源類型
+                        </label>
+                        <select
+                          value={currentSlide.mediaKind || 'image'}
+                          onChange={(e) =>
+                            updateCurrentSlide({
+                              mediaKind: e.target.value as SlideMediaKind,
+                            })
+                          }
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1E40AF]"
+                        >
+                          <option value="image">教學圖片</option>
+                          <option value="video">教學影片</option>
+                          <option value="link">外部資源連結</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-5 space-y-1">
+                        <label className="text-[11px] font-medium text-slate-600">
+                          媒體網址（URL）
+                        </label>
+                        <input
+                          type="url"
+                          placeholder="https://... 或 Google 雲端／YouTube 連結"
+                          value={currentSlide.mediaUrl || ''}
+                          onChange={(e) => {
+                            const nextUrl = e.target.value.trim();
+                            updateCurrentSlide(
+                              nextUrl
+                                ? {
+                                    mediaUrl: nextUrl,
+                                    mediaKind: currentSlide.mediaKind || 'image',
+                                  }
+                                : {
+                                    mediaUrl: undefined,
+                                    mediaKind: undefined,
+                                    mediaCaption: undefined,
+                                  },
+                            );
+                          }}
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1E40AF]"
+                        />
+                      </div>
+                      <div className="sm:col-span-4 space-y-1">
+                        <label className="text-[11px] font-medium text-slate-600">
+                          圖說或資源名稱
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="簡短說明此圖／影片／連結"
+                          value={currentSlide.mediaCaption || ''}
+                          onChange={(e) =>
+                            updateCurrentSlide({mediaCaption: e.target.value})
+                          }
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#1E40AF]"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               ) : (() => {
                 const isCoverSlide =
@@ -2221,6 +2429,253 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                 const isTakeawaySlide = currentSlide.slideType === 'takeaway';
                 const hasSideCoverVisual =
                   isCoverSlide && hasCover && !(showCornerQr && qrDataUrl);
+                const hasValidMedia = Boolean(
+                  currentSlide.mediaUrl &&
+                    currentSlide.mediaKind &&
+                    isSafeMediaUrl(currentSlide.mediaUrl),
+                );
+                const isDarkSlideTheme = deckTheme === 'obsidian-stage';
+
+                const renderSlideMediaPanel = (compact = false) => {
+                  if (
+                    !hasValidMedia ||
+                    !currentSlide.mediaUrl ||
+                    !currentSlide.mediaKind
+                  ) {
+                    return null;
+                  }
+                  const rawUrl = currentSlide.mediaUrl;
+                  const kind = currentSlide.mediaKind;
+                  const caption =
+                    currentSlide.mediaCaption ||
+                    getMediaHostLabel(rawUrl, kind);
+                  const cardSurface = isDarkSlideTheme
+                    ? 'bg-[#19263B] border border-slate-700/80 text-slate-100'
+                    : 'bg-white border border-slate-200/90 text-slate-800 shadow-xs';
+                  const subSurfaceText = isDarkSlideTheme
+                    ? 'text-slate-300'
+                    : 'text-slate-500';
+
+                  if (kind === 'image') {
+                    const imgSrc = normalizeDriveImageUrl(rawUrl);
+                    return (
+                      <div
+                        className={`w-full rounded-2xl overflow-hidden flex flex-col ${cardSurface}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxImage({url: imgSrc, caption})
+                          }
+                          title="點擊放大檢視圖片"
+                          className={`group relative w-full overflow-hidden flex items-center justify-center ${
+                            isDarkSlideTheme ? 'bg-slate-950/45' : 'bg-slate-50'
+                          } ${compact ? 'h-[155px] sm:h-[185px]' : 'aspect-[16/10] max-h-[250px]'}`}
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={caption}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) =>
+                              handleJournalImageError(e.currentTarget)
+                            }
+                            className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/70 text-white text-[11px] font-medium inline-flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
+                            <ZoomIn className="w-3 h-3" />
+                            <span>放大圖檔</span>
+                          </span>
+                        </button>
+                        <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium truncate min-w-0">
+                            {caption}
+                          </span>
+                          <span
+                            className={`text-[10px] shrink-0 ${subSurfaceText}`}
+                          >
+                            點圖可放大
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (kind === 'video') {
+                    const embeddableVideo = toSlideEmbeddableUrl(rawUrl, 'video');
+                    const directVideo = isDirectVideoFileUrl(rawUrl);
+                    const canPlayInline = Boolean(embeddableVideo || directVideo);
+                    const isPlayingHere = playingVideoSlideIdx === activeIndex;
+                    const thumbUrl = getVideoThumbnailUrl(rawUrl);
+                    const hostLabel = getMediaHostLabel(rawUrl, 'video');
+
+                    return (
+                      <div
+                        className={`w-full rounded-2xl overflow-hidden flex flex-col ${cardSurface}`}
+                      >
+                        <div
+                          className={`relative w-full bg-slate-950 overflow-hidden ${
+                            compact ? 'h-[160px] sm:h-[190px]' : 'aspect-video max-h-[250px]'
+                          }`}
+                        >
+                          {isPlayingHere && canPlayInline ? (
+                            directVideo ? (
+                              <video
+                                src={rawUrl}
+                                controls
+                                autoPlay
+                                playsInline
+                                className="w-full h-full object-contain bg-black"
+                              />
+                            ) : (
+                              <iframe
+                                src={embeddableVideo || rawUrl}
+                                title={caption}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                                className="w-full h-full border-0"
+                              />
+                            )
+                          ) : (
+                            <div className="relative w-full h-full flex items-center justify-center">
+                              {thumbUrl && (
+                                <img
+                                  src={thumbUrl}
+                                  alt={caption}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="absolute inset-0 w-full h-full object-cover opacity-75"
+                                />
+                              )}
+                              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-slate-950/30" />
+                              <div className="relative z-10 flex flex-col items-center gap-2 px-4 text-center">
+                                {canPlayInline ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPlayingVideoSlideIdx(activeIndex)
+                                    }
+                                    className="w-12 h-12 rounded-full bg-white text-slate-900 hover:scale-105 transition-transform shadow-lg flex items-center justify-center"
+                                    aria-label="在簡報內播放影片"
+                                  >
+                                    <Play className="w-5 h-5 fill-current ml-0.5" />
+                                  </button>
+                                ) : (
+                                  <div className="w-11 h-11 rounded-2xl bg-white/15 text-white flex items-center justify-center">
+                                    <Video className="w-5 h-5" />
+                                  </div>
+                                )}
+                                <span className="text-[11px] font-semibold text-white/95 line-clamp-1">
+                                  {hostLabel}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-medium truncate min-w-0 flex-1">
+                            {caption}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {canPlayInline && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPlayingVideoSlideIdx(
+                                    isPlayingHere ? null : activeIndex,
+                                  )
+                                }
+                                className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${activeTheme.primaryButton}`}
+                              >
+                                {isPlayingHere ? '收合播放器' : '簡報內播放'}
+                              </button>
+                            )}
+                            <a
+                              href={rawUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`px-2 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                                isDarkSlideTheme
+                                  ? 'bg-white/10 hover:bg-white/20 text-slate-100'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <span>開新分頁</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // kind === 'link'
+                  const embeddableLink = toSlideEmbeddableUrl(rawUrl, 'link');
+                  const hostLabel = getMediaHostLabel(rawUrl, 'link');
+                  return (
+                    <div
+                      className={`w-full rounded-2xl p-4 flex flex-col justify-between gap-3 ${cardSurface}`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${activeTheme.stepBadge}`}
+                        >
+                          <Link2 className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div
+                            className={`text-[11px] font-bold ${activeTheme.kickerText}`}
+                          >
+                            隨附資源 · {hostLabel}
+                          </div>
+                          <div className="text-sm font-semibold leading-snug line-clamp-2">
+                            {caption}
+                          </div>
+                          <div
+                            className={`text-[11px] truncate font-mono-tabular ${subSurfaceText}`}
+                          >
+                            {rawUrl}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {embeddableLink && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEmbeddedPreview({
+                                url: embeddableLink,
+                                title: caption,
+                                originalUrl: rawUrl,
+                              })
+                            }
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${activeTheme.primaryButton}`}
+                          >
+                            <Maximize2 className="w-3.5 h-3.5" />
+                            <span>簡報內預覽互動</span>
+                          </button>
+                        )}
+                        <a
+                          href={rawUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                            embeddableLink
+                              ? isDarkSlideTheme
+                                ? 'bg-white/10 hover:bg-white/20 text-slate-100'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                              : activeTheme.primaryButton
+                          }`}
+                        >
+                          <span>開啟外部資源</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                };
 
                 const renderCornerQrCard = (compact = false) =>
                   showCornerQr && qrDataUrl ? (
@@ -2393,7 +2848,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
 
                     <div className="my-auto py-2 min-w-0">
                       {isStepsSlide ? (
-                        /* Steps Layout: Horizontal Multi-Column Process Flow Cards */
+                        /* Steps Layout: Horizontal Multi-Column Process Flow Cards + Optional Companion Media */
                         <div className="space-y-4">
                           <div
                             className={`grid grid-cols-1 gap-3.5 ${
@@ -2429,34 +2884,59 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                             ))}
                           </div>
 
-                          <div className="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-4">
-                            {currentSlide.highlightBox && (
-                              <div
-                                className={`flex-1 px-5 py-3.5 rounded-2xl ${activeTheme.highlightBox}`}
-                              >
+                          {(currentSlide.highlightBox ||
+                            hasValidMedia ||
+                            (showCornerQr && qrDataUrl)) && (
+                            <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-4">
+                              {currentSlide.highlightBox && (
                                 <div
-                                  className={`text-xs font-bold mb-1 ${activeTheme.highlightLabel}`}
+                                  className={`${
+                                    hasValidMedia
+                                      ? 'lg:col-span-6'
+                                      : showCornerQr && qrDataUrl
+                                        ? 'lg:col-span-9'
+                                        : 'lg:col-span-12'
+                                  } px-5 py-3.5 rounded-2xl ${activeTheme.highlightBox}`}
                                 >
-                                  {audienceStyle === 'co-prep'
-                                    ? '流程關鍵提醒'
-                                    : '課堂引導提示'}
+                                  <div
+                                    className={`text-xs font-bold mb-1 ${activeTheme.highlightLabel}`}
+                                  >
+                                    {audienceStyle === 'co-prep'
+                                      ? '流程關鍵提醒'
+                                      : '課堂引導提示'}
+                                  </div>
+                                  <p
+                                    className={`text-sm sm:text-base font-medium leading-relaxed ${activeTheme.highlightText}`}
+                                  >
+                                    {currentSlide.highlightBox}
+                                  </p>
                                 </div>
-                                <p
-                                  className={`text-sm sm:text-base font-medium leading-relaxed ${activeTheme.highlightText}`}
+                              )}
+                              {hasValidMedia && (
+                                <div
+                                  className={
+                                    currentSlide.highlightBox
+                                      ? showCornerQr && qrDataUrl
+                                        ? 'lg:col-span-4'
+                                        : 'lg:col-span-6'
+                                      : showCornerQr && qrDataUrl
+                                        ? 'lg:col-span-9'
+                                        : 'lg:col-span-12'
+                                  }
                                 >
-                                  {currentSlide.highlightBox}
-                                </p>
-                              </div>
-                            )}
-                            {showCornerQr && qrDataUrl && (
-                              <div className="hidden lg:flex shrink-0">
-                                {renderCornerQrCard(true)}
-                              </div>
-                            )}
-                          </div>
+                                  {renderSlideMediaPanel(true)}
+                                </div>
+                              )}
+                              {showCornerQr && qrDataUrl && (
+                                <div className="hidden lg:flex lg:col-span-2 justify-end shrink-0">
+                                  {renderCornerQrCard(true)}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ) : isHighlightsSplit ? (
-                        /* Highlights Layout: Two-Zone Focal Split (Points Left + Highlight Showcase Right) */
+                        /* Highlights Layout: Two-Zone Focal Split (Points + Highlight / Media Showcase) */
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
                           <div className="lg:col-span-7 space-y-4">
                             <ul
@@ -2483,25 +2963,48 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                                 </li>
                               ))}
                             </ul>
+
+                            {hasValidMedia && currentSlide.highlightBox && (
+                              <div
+                                className={`rounded-2xl p-4 space-y-1.5 ${activeTheme.highlightBox}`}
+                              >
+                                <div
+                                  className={`text-xs font-bold tracking-wide ${activeTheme.highlightLabel}`}
+                                >
+                                  {audienceStyle === 'co-prep'
+                                    ? '共備焦點 · 學生迷思與關鍵提問'
+                                    : '核心教學亮點'}
+                                </div>
+                                <p
+                                  className={`text-sm sm:text-base font-semibold leading-relaxed ${activeTheme.highlightText}`}
+                                >
+                                  {currentSlide.highlightBox}
+                                </p>
+                              </div>
+                            )}
                           </div>
 
                           <div className="lg:col-span-5 flex flex-col gap-3 items-stretch lg:items-end">
-                            <div
-                              className={`w-full rounded-2xl p-5 sm:p-6 space-y-2 ${activeTheme.highlightBox}`}
-                            >
+                            {hasValidMedia ? (
+                              renderSlideMediaPanel(false)
+                            ) : (
                               <div
-                                className={`text-xs font-bold tracking-wide ${activeTheme.highlightLabel}`}
+                                className={`w-full rounded-2xl p-5 sm:p-6 space-y-2 ${activeTheme.highlightBox}`}
                               >
-                                {audienceStyle === 'co-prep'
-                                  ? '共備焦點 · 學生迷思與關鍵提問'
-                                  : '核心教學亮點'}
+                                <div
+                                  className={`text-xs font-bold tracking-wide ${activeTheme.highlightLabel}`}
+                                >
+                                  {audienceStyle === 'co-prep'
+                                    ? '共備焦點 · 學生迷思與關鍵提問'
+                                    : '核心教學亮點'}
+                                </div>
+                                <p
+                                  className={`text-base sm:text-lg font-semibold leading-relaxed ${activeTheme.highlightText}`}
+                                >
+                                  {currentSlide.highlightBox}
+                                </p>
                               </div>
-                              <p
-                                className={`text-base sm:text-lg font-semibold leading-relaxed ${activeTheme.highlightText}`}
-                              >
-                                {currentSlide.highlightBox}
-                              </p>
-                            </div>
+                            )}
                             {showCornerQr && qrDataUrl && (
                               <div className="hidden lg:flex">
                                 {renderCornerQrCard(true)}
@@ -2510,13 +3013,15 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                           </div>
                         </div>
                       ) : isTakeawaySlide ? (
-                        /* Takeaway Layout: Executive Summary Grid + Synthesis Callout */
+                        /* Takeaway Layout: Executive Summary Grid + Synthesis Callout + Optional Media */
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
                           <div
                             className={`${
-                              showCornerQr && qrDataUrl
-                                ? 'lg:col-span-9'
-                                : 'lg:col-span-12'
+                              hasValidMedia
+                                ? 'lg:col-span-7'
+                                : showCornerQr && qrDataUrl
+                                  ? 'lg:col-span-9'
+                                  : 'lg:col-span-12'
                             } space-y-4`}
                           >
                             <div
@@ -2567,9 +3072,18 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                             )}
                           </div>
 
-                          {showCornerQr && qrDataUrl && (
-                            <div className="hidden lg:flex lg:col-span-3 justify-end self-end">
-                              {renderCornerQrCard(true)}
+                          {(hasValidMedia || (showCornerQr && qrDataUrl)) && (
+                            <div
+                              className={`${
+                                hasValidMedia ? 'lg:col-span-5' : 'hidden lg:flex lg:col-span-3'
+                              } flex flex-col gap-3 items-stretch lg:items-end`}
+                            >
+                              {hasValidMedia && renderSlideMediaPanel(false)}
+                              {showCornerQr && qrDataUrl && (
+                                <div className="hidden lg:flex">
+                                  {renderCornerQrCard(true)}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2578,9 +3092,11 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                           <div
                             className={`${
-                              showCornerQr && qrDataUrl
-                                ? 'lg:col-span-9'
-                                : 'lg:col-span-12'
+                              hasValidMedia
+                                ? 'lg:col-span-7'
+                                : showCornerQr && qrDataUrl
+                                  ? 'lg:col-span-9'
+                                  : 'lg:col-span-12'
                             } space-y-5`}
                           >
                             <ul
@@ -2595,7 +3111,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                                   key={idx}
                                   className={`flex items-start gap-3.5 ${
                                     audienceStyle === 'teaching'
-                                      ? 'text-lg sm:text-2xl lg:text-[25px] font-semibold leading-[1.46]'
+                                      ? hasValidMedia
+                                        ? 'text-base sm:text-xl lg:text-[22px] font-semibold leading-[1.46]'
+                                        : 'text-lg sm:text-2xl lg:text-[25px] font-semibold leading-[1.46]'
                                       : 'text-sm sm:text-base lg:text-[18px] font-medium leading-[1.6]'
                                   } ${activeTheme.bulletText}`}
                                 >
@@ -2628,9 +3146,18 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                             )}
                           </div>
 
-                          {showCornerQr && qrDataUrl && (
-                            <div className="hidden lg:flex lg:col-span-3 justify-end self-end">
-                              {renderCornerQrCard(true)}
+                          {(hasValidMedia || (showCornerQr && qrDataUrl)) && (
+                            <div
+                              className={`${
+                                hasValidMedia ? 'lg:col-span-5' : 'hidden lg:flex lg:col-span-3'
+                              } flex flex-col gap-3 items-stretch lg:items-end`}
+                            >
+                              {hasValidMedia && renderSlideMediaPanel(false)}
+                              {showCornerQr && qrDataUrl && (
+                                <div className="hidden lg:flex">
+                                  {renderCornerQrCard(true)}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2784,6 +3311,14 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                     <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
                       請先選擇簡報呈現風格、產出頁數與報告配色，確認後再點擊「開始生成簡報」。
                     </p>
+                    {articleMediaList.length > 0 && (
+                      <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#1E40AF]">
+                        <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          已偵測本篇文章含 {articleMediaList.length} 項圖文／影音／連結資源，AI 將自動配對置入對應投影片
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3023,6 +3558,109 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
               >
                 關閉
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox Overlay */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="放大檢視投影片圖片"
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-xs flex flex-col items-center justify-center p-4 sm:p-8"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-3 text-white">
+              <div className="text-sm font-semibold truncate min-w-0">
+                {lightboxImage.caption}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={lightboxImage.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span>開啟原圖</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage(null)}
+                  className="px-3 py-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>關閉</span>
+                </button>
+              </div>
+            </div>
+            <div className="rounded-2xl overflow-hidden bg-slate-900/90 ring-1 ring-white/15 flex items-center justify-center p-2 sm:p-4 max-h-[82vh]">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.caption}
+                referrerPolicy="no-referrer"
+                onError={(e) => handleJournalImageError(e.currentTarget)}
+                className="max-w-full max-h-[76vh] object-contain rounded-xl"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-Slide Interactive Embed Preview Overlay */}
+      {embeddedPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="互動教學資源預覽"
+          onClick={() => setEmbeddedPreview(null)}
+          className="fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-6xl h-[86vh] rounded-3xl overflow-hidden bg-white shadow-2xl ring-1 ring-slate-200 flex flex-col"
+          >
+            <div className="px-4 sm:px-5 py-3 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link2 className="w-4 h-4 text-sky-300 shrink-0" />
+                <span className="text-sm font-semibold truncate">
+                  {embeddedPreview.title}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={embeddedPreview.originalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span>開新分頁開啟</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setEmbeddedPreview(null)}
+                  className="px-3 py-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>返回簡報</span>
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-100">
+              <iframe
+                src={embeddedPreview.url}
+                title={embeddedPreview.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
             </div>
           </div>
         </div>

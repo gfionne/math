@@ -25,9 +25,20 @@ interface GenerateSlidesRequestBody {
   academicYear?: string;
   category?: string;
   publishedAt?: string;
+  embedUrl?: string;
   embedLabel?: string;
+  coverImageUrl?: string;
   audienceStyle?: AudienceStyle;
   slideCountMode?: SlideCountMode;
+}
+
+type SlideMediaKind = 'image' | 'video' | 'link';
+
+interface ExtractedMediaItem {
+  id: string;
+  kind: SlideMediaKind;
+  url: string;
+  caption: string;
 }
 
 interface GeneratedSlide {
@@ -37,6 +48,9 @@ interface GeneratedSlide {
   bullets: string[];
   highlightBox: string;
   speakerNotes: string;
+  mediaUrl?: string;
+  mediaKind?: SlideMediaKind;
+  mediaCaption?: string;
 }
 
 interface GeneratedDeck {
@@ -45,10 +59,200 @@ interface GeneratedDeck {
   slides: GeneratedSlide[];
 }
 
+function isSafeServerMediaUrl(raw?: string): boolean {
+  const val = String(raw ?? '').trim();
+  if (!val) return false;
+  if (/^(?:javascript|vbscript|data):/i.test(val)) return false;
+  return val.startsWith('/') || val.startsWith('./') || /^https?:\/\//i.test(val);
+}
+
+function normalizeServerDriveImageUrl(rawUrl?: string): string {
+  let trimmed = String(rawUrl ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!trimmed) return '';
+  if (
+    (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  trimmed = trimmed.replace(/&amp;/gi, '&');
+  if (!trimmed) return '';
+  if (/^www\./i.test(trimmed)) trimmed = `https://${trimmed}`;
+
+  if (
+    !/drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|embeddedfolderview)/i.test(
+      trimmed,
+    ) &&
+    !/docs\.google\.com\/(?:document|spreadsheets|presentation|forms)\//i.test(
+      trimmed,
+    )
+  ) {
+    const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    const lh3Match = trimmed.match(
+      /lh3\.googleusercontent\.com\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i,
+    );
+    const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+    const fileId = fileMatch?.[1] || lh3Match?.[1] || idMatch?.[1] || null;
+    if (
+      fileId &&
+      !/drive\.google\.com\/thumbnail\?/i.test(trimmed) &&
+      !/drive\.usercontent\.google\.com\//i.test(trimmed)
+    ) {
+      return `https://lh3.googleusercontent.com/d/${fileId}`;
+    }
+  }
+  return trimmed;
+}
+
+function isServerVideoUrl(rawUrl: string, label = ''): boolean {
+  if (!rawUrl) return false;
+  if (
+    /(?:youtube\.com\/(?:watch|embed|shorts|live)|youtu\.be\/|vimeo\.com\/)/i.test(
+      rawUrl,
+    )
+  ) {
+    return true;
+  }
+  if (/\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(rawUrl)) return true;
+  if (/drive\.google\.com/i.test(rawUrl) && /影片|video|實錄|錄影|mp4/i.test(label)) {
+    return true;
+  }
+  return false;
+}
+
+function extractArticleMediaCatalog(params: {
+  content?: string;
+  coverImageUrl?: string;
+  embedUrl?: string;
+  embedLabel?: string;
+  title?: string;
+}): ExtractedMediaItem[] {
+  const results: ExtractedMediaItem[] = [];
+  const seen = new Set<string>();
+
+  const pushItem = (kind: SlideMediaKind, rawUrl: string, caption: string) => {
+    const cleaned =
+      kind === 'image'
+        ? normalizeServerDriveImageUrl(rawUrl)
+        : String(rawUrl ?? '').replace(/&amp;/gi, '&').trim();
+    if (!cleaned || !isSafeServerMediaUrl(cleaned)) return;
+    const key = `${kind}:${cleaned}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({
+      id: `M${results.length + 1}`,
+      kind,
+      url: cleaned,
+      caption:
+        String(caption ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60) ||
+        (kind === 'image'
+          ? '文章教學圖片'
+          : kind === 'video'
+            ? '教學影片資源'
+            : '外部教學資源連結'),
+    });
+  };
+
+  const content = String(params.content ?? '');
+  let match: RegExpExecArray | null;
+
+  const mdImgRegex = /!\[([^\]]*)\]\(([^)\n]+?)(?:\s+"([^"]*)")?\)/gi;
+  while ((match = mdImgRegex.exec(content)) !== null) {
+    pushItem('image', match[2] || '', match[1] || match[3] || '文章內文插圖');
+  }
+
+  const htmlImgRegex = /<img\b([^>]*?)>/gi;
+  while ((match = htmlImgRegex.exec(content)) !== null) {
+    const attrs = match[1] || '';
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    const altMatch = attrs.match(/\balt\s*=\s*["']([^"']*)["']/i);
+    if (srcMatch?.[1]) {
+      pushItem('image', srcMatch[1], altMatch?.[1] || '文章內文圖片');
+    }
+  }
+
+  const iframeRegex = /<(?:iframe|video)\b([^>]*?)>/gi;
+  while ((match = iframeRegex.exec(content)) !== null) {
+    const attrs = match[1] || '';
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    const titleMatch = attrs.match(/\btitle\s*=\s*["']([^"']*)["']/i);
+    if (srcMatch?.[1]) {
+      const cap = titleMatch?.[1] || '內嵌互動／影音資源';
+      pushItem(isServerVideoUrl(srcMatch[1], cap) ? 'video' : 'link', srcMatch[1], cap);
+    }
+  }
+
+  const mdLinkRegex = /(^|[^!])\[([^\]]+)\]\(([^)\n]+)\)/g;
+  while ((match = mdLinkRegex.exec(content)) !== null) {
+    const label = match[2] || '';
+    const url = (match[3] || '').split(/\s+/)[0] || '';
+    if (!url || url.startsWith('#') || /^mailto:/i.test(url)) continue;
+    if (/\.(?:png|jpe?g|gif|webp|svg|bmp)(?:[?#].*)?$/i.test(url)) {
+      pushItem('image', url, label);
+    } else if (isServerVideoUrl(url, label)) {
+      pushItem('video', url, label);
+    } else {
+      pushItem('link', url, label);
+    }
+  }
+
+  const htmlLinkRegex = /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  while ((match = htmlLinkRegex.exec(content)) !== null) {
+    const url = match[1] || '';
+    const label = (match[2] || '').replace(/<[^>]+>/g, ' ').trim();
+    if (!url || url.startsWith('#') || /^mailto:/i.test(url)) continue;
+    pushItem(isServerVideoUrl(url, label) ? 'video' : 'link', url, label || '外部連結');
+  }
+
+  const strippedForBare = content
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[[^\]]+\]\([^)]*\)/g, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  const bareUrlRegex = /\bhttps?:\/\/[^\s"'<>()]+/gi;
+  while ((match = bareUrlRegex.exec(strippedForBare)) !== null) {
+    const url = match[0];
+    if (/\.(?:png|jpe?g|gif|webp|svg)(?:[?#].*)?$/i.test(url)) {
+      pushItem('image', url, '文章附圖');
+    } else if (isServerVideoUrl(url)) {
+      pushItem('video', url, '教學影片連結');
+    } else {
+      pushItem('link', url, '外部教學連結');
+    }
+  }
+
+  if (params.embedUrl && isSafeServerMediaUrl(params.embedUrl)) {
+    const label = params.embedLabel || params.title || '隨附數位資源';
+    pushItem(
+      isServerVideoUrl(params.embedUrl, label) ? 'video' : 'link',
+      params.embedUrl,
+      label,
+    );
+  }
+
+  if (params.coverImageUrl && isSafeServerMediaUrl(params.coverImageUrl)) {
+    pushItem('image', params.coverImageUrl, `${params.title || '文章'}封面配圖`);
+  }
+
+  return results.slice(0, 24);
+}
+
 function stripNoisyHtmlToReadableText(raw: string): string {
   return String(raw ?? '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<img\b[^>]*\balt\s*=\s*["']([^"']*)["'][^>]*>/gi, (_, alt) =>
+      alt ? ` [圖片：${alt}] ` : ' [文章圖片] ',
+    )
+    .replace(/<img\b[^>]*>/gi, ' [文章圖片] ')
+    .replace(/<iframe\b[^>]*\btitle\s*=\s*["']([^"']*)["'][^>]*>[\s\S]*?<\/iframe>/gi, (_, t) =>
+      t ? ` [內嵌資源：${t}] ` : ' [內嵌互動網頁資源] ',
+    )
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, ' [內嵌互動網頁資源] ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|h1|h2|h3|h4|tr)>/gi, '\n')
@@ -1537,16 +1741,17 @@ async function startServer() {
     }
 
     const body = (req.body || {}) as GenerateSlidesRequestBody;
+    const rawContent = String(body.content ?? '');
     const title = String(body.title ?? '').trim();
     const summary = stripNoisyHtmlToReadableText(String(body.summary ?? ''));
-    const cleanedContent = stripNoisyHtmlToReadableText(
-      String(body.content ?? ''),
-    ).slice(0, 36000);
+    const cleanedContent = stripNoisyHtmlToReadableText(rawContent).slice(0, 36000);
     const author = String(body.author ?? '').trim();
     const academicYear = String(body.academicYear ?? '').trim();
     const category = String(body.category ?? '').trim();
     const publishedAt = String(body.publishedAt ?? '').trim();
+    const embedUrl = String(body.embedUrl ?? '').trim();
     const embedLabel = String(body.embedLabel ?? '').trim();
+    const coverImageUrl = String(body.coverImageUrl ?? '').trim();
     const audienceStyle: AudienceStyle =
       body.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
     const slideCountMode: SlideCountMode =
@@ -1555,6 +1760,16 @@ async function startServer() {
       body.slideCountMode === 'detailed'
         ? body.slideCountMode
         : 'auto';
+    const mediaCatalog = extractArticleMediaCatalog({
+      content: rawContent,
+      coverImageUrl,
+      embedUrl,
+      embedLabel,
+      title,
+    });
+    const mediaById = new Map(
+      mediaCatalog.map((item) => [item.id.toUpperCase(), item]),
+    );
     const adaptivePlan = estimateAdaptiveSlidePlan({
       cleanedContent,
       summary,
@@ -1579,6 +1794,17 @@ async function startServer() {
       },
     });
 
+    const mediaCatalogText =
+      mediaCatalog.length > 0
+        ? [
+            '【文章圖文／影片／外部連結清單（請積極配對到最對應的投影片上）】',
+            ...mediaCatalog.map(
+              (m) =>
+                `- ${m.id} [${m.kind === 'image' ? '圖片' : m.kind === 'video' ? '影片' : '外部連結'}] ${m.caption}（網址：${m.url}）`,
+            ),
+          ].join('\n')
+        : '';
+
     const userPrompt = [
       `簡報風格定位：${getStyleDirective(audienceStyle)}`,
       `簡報頁數設定：${countDirective.label}`,
@@ -1592,6 +1818,8 @@ async function startServer() {
       publishedAt ? `發布日期：${publishedAt}` : '',
       embedLabel ? `隨附數位資源：${embedLabel}` : '',
       summary ? `文章摘要：${summary}` : '',
+      mediaCatalogText ? '' : '',
+      mediaCatalogText,
       '',
       '【期刊全文內容】',
       cleanedContent || summary || title,
@@ -1623,7 +1851,8 @@ async function startServer() {
                 '2. 後續投影片請依教學邏輯編排（overview / steps / highlights / takeaway），最後一張建議使用 slideType="takeaway" 做總結，每張只講一個明確主題。\n' +
                 '3. 若是「現場投影模式」，每張 bullets 嚴格限制 2 至 3 條、每條 8 至 18 字，方便從教室最後一排清楚閱讀，切忌把長文章塞在同一頁，遇到大量重點時請拆分成多張連續投影片。\n' +
                 '4. 若是「共備說課模式」，每張 bullets 放 3 至 5 條完整教學分析（16 至 36 字），並在 highlightBox 具體點出「學生迷思」與「關鍵提問」。\n' +
-                '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。',
+                '5. speakerNotes 提供給講者在講台或共備時的口頭提醒（2 至 3 句）。\n' +
+                '6. 若【文章圖文／影片／外部連結清單】中有圖片、影片或互動資源，請務必在講解該段概念、示範步驟或案例的投影片填上對應編號（例如 mediaRef="M1"，搭配簡短說明 mediaCaption），讓簡報同時呈現原文章的圖解、影片與外部工具，不要只做純文字簡報；若該頁不需要媒體則將 mediaRef 留空字串 ""。',
               ...(useThinkingMinimal
                 ? {
                     generation_config: {
@@ -1684,6 +1913,16 @@ async function startServer() {
                             type: 'string',
                             description: '給主講者參考的 2 至 3 句口頭講稿',
                           },
+                          mediaRef: {
+                            type: 'string',
+                            description:
+                              '對應【文章圖文／影片／外部連結清單】的編號（例如 M1、M2），不配圖或無媒體時留空字串 ""',
+                          },
+                          mediaCaption: {
+                            type: 'string',
+                            description:
+                              '若指定了 mediaRef，填入 6 至 24 字的圖說、影片標題或資源用途提示，否則留空字串 ""',
+                          },
                         },
                         required: [
                           'slideType',
@@ -1692,6 +1931,8 @@ async function startServer() {
                           'bullets',
                           'highlightBox',
                           'speakerNotes',
+                          'mediaRef',
+                          'mediaCaption',
                         ],
                       },
                     },
@@ -1717,7 +1958,17 @@ async function startServer() {
         return;
       }
 
-      const parsed = parseGeminiJsonPayload<Partial<GeneratedDeck>>(rawJson);
+      const parsed = parseGeminiJsonPayload<
+        Partial<{
+          deckTitle: string;
+          deckSubtitle: string;
+          slides: Array<
+            Partial<GeneratedSlide> & {
+              mediaRef?: string;
+            }
+          >;
+        }>
+      >(rawJson);
       if (!parsed) {
         res.status(502).json({
           error: 'AI 回傳的投影片格式不完整，請點擊「重新生成」再試一次。',
@@ -1735,26 +1986,66 @@ async function startServer() {
       const slides: GeneratedSlide[] = Array.isArray(parsed.slides)
         ? parsed.slides
             .filter((s) => s && (s.heading || (s.bullets && s.bullets.length)))
-            .map((s, idx) => ({
-              slideType:
-                idx === 0
-                  ? 'cover'
-                  : validTypes.has(String(s.slideType))
-                    ? (s.slideType as GeneratedSlide['slideType'])
-                    : 'highlights',
-              kicker: String(s.kicker ?? '').trim() || `第 ${idx + 1} 頁`,
-              heading: String(s.heading ?? '').trim() || title || '教學重點',
-              bullets: Array.isArray(s.bullets)
-                ? s.bullets
-                    .map((b) => String(b ?? '').trim())
-                    .filter(Boolean)
-                    .slice(0, 6)
-                : [],
-              highlightBox: String(s.highlightBox ?? '').trim(),
-              speakerNotes: String(s.speakerNotes ?? '').trim(),
-            }))
+            .map((s, idx) => {
+              const rawRef = String(s.mediaRef ?? '')
+                .replace(/[\[\]]/g, '')
+                .trim()
+                .toUpperCase();
+              const matchedMedia = rawRef ? mediaById.get(rawRef) : undefined;
+              const customCap = String(s.mediaCaption ?? '').trim().slice(0, 80);
+              return {
+                slideType:
+                  idx === 0
+                    ? 'cover'
+                    : validTypes.has(String(s.slideType))
+                      ? (s.slideType as GeneratedSlide['slideType'])
+                      : 'highlights',
+                kicker: String(s.kicker ?? '').trim() || `第 ${idx + 1} 頁`,
+                heading: String(s.heading ?? '').trim() || title || '教學重點',
+                bullets: Array.isArray(s.bullets)
+                  ? s.bullets
+                      .map((b) => String(b ?? '').trim())
+                      .filter(Boolean)
+                      .slice(0, 6)
+                  : [],
+                highlightBox: String(s.highlightBox ?? '').trim(),
+                speakerNotes: String(s.speakerNotes ?? '').trim(),
+                ...(matchedMedia
+                  ? {
+                      mediaUrl: matchedMedia.url,
+                      mediaKind: matchedMedia.kind,
+                      mediaCaption: customCap || matchedMedia.caption,
+                    }
+                  : {}),
+              };
+            })
             .slice(0, 35)
         : [];
+
+      // Deterministic backfill: if article had real images/videos/links and AI left all content slides text-only,
+      // evenly map the extracted media items onto content slides so multimedia articles remain rich and visual.
+      if (slides.length > 1 && mediaCatalog.length > 0) {
+        const contentSlidesWithMedia = slides
+          .slice(1)
+          .filter((s) => Boolean(s.mediaUrl)).length;
+        if (contentSlidesWithMedia === 0) {
+          const contentCount = slides.length - 1;
+          const itemsToAttach = mediaCatalog.slice(0, contentCount);
+          itemsToAttach.forEach((mediaItem, mIdx) => {
+            const targetIdx =
+              1 +
+              Math.min(
+                contentCount - 1,
+                Math.floor((mIdx * contentCount) / itemsToAttach.length),
+              );
+            if (!slides[targetIdx].mediaUrl) {
+              slides[targetIdx].mediaUrl = mediaItem.url;
+              slides[targetIdx].mediaKind = mediaItem.kind;
+              slides[targetIdx].mediaCaption = mediaItem.caption;
+            }
+          });
+        }
+      }
 
       if (slides.length === 0) {
         res.status(502).json({

@@ -94,6 +94,16 @@ function toTimestampMs(raw: unknown): number {
   return Date.now();
 }
 
+function isSafeDeckMediaUrl(raw: string): boolean {
+  if (!raw) return false;
+  if (/^(?:javascript|vbscript|data):/i.test(raw)) return false;
+  return (
+    raw.startsWith('/') ||
+    raw.startsWith('./') ||
+    /^https?:\/\//i.test(raw)
+  );
+}
+
 function normalizeSlideItem(raw: unknown, idx: number): ArticleSlideData | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -113,6 +123,13 @@ function normalizeSlideItem(raw: unknown, idx: number): ArticleSlideData | null 
     : [];
   const highlightBox = String(obj.highlightBox ?? '').trim().slice(0, 320);
   const speakerNotes = String(obj.speakerNotes ?? '').trim().slice(0, 600);
+  const rawMediaUrl = String(obj.mediaUrl ?? '').trim().slice(0, 1200);
+  const rawMediaKind = String(obj.mediaKind ?? '').trim();
+  const mediaKind: ArticleSlideData['mediaKind'] | undefined =
+    rawMediaKind === 'image' || rawMediaKind === 'video' || rawMediaKind === 'link'
+      ? rawMediaKind
+      : undefined;
+  const mediaCaption = String(obj.mediaCaption ?? '').trim().slice(0, 120);
 
   if (!heading && bullets.length === 0) return null;
 
@@ -123,6 +140,13 @@ function normalizeSlideItem(raw: unknown, idx: number): ArticleSlideData | null 
     bullets,
     highlightBox,
     speakerNotes,
+    ...(isSafeDeckMediaUrl(rawMediaUrl) && mediaKind
+      ? {
+          mediaUrl: rawMediaUrl,
+          mediaKind,
+          ...(mediaCaption ? {mediaCaption} : {}),
+        }
+      : {}),
   };
 }
 
