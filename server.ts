@@ -639,21 +639,21 @@ const TEXT_MODEL_FALLBACK_CHAIN: Array<{
   maxAttempts: number;
 }> = [
   {
-    model: 'gemini-3.5-flash-lite',
-    useThinkingMinimal: false,
-    timeoutMs: 20000,
-    maxAttempts: 2,
-  },
-  {
     model: 'gemini-helium',
     useThinkingMinimal: true,
-    timeoutMs: 22000,
-    maxAttempts: 1,
+    timeoutMs: 25000,
+    maxAttempts: 2,
   },
   {
     model: 'gemini-4-hydrogen',
     useThinkingMinimal: false,
     timeoutMs: 35000,
+    maxAttempts: 1,
+  },
+  {
+    model: 'gemini-3.5-flash-lite',
+    useThinkingMinimal: false,
+    timeoutMs: 22000,
     maxAttempts: 1,
   },
 ];
@@ -840,7 +840,7 @@ async function runWithTransientRetry<T>(
       const jitter = Math.floor(Math.random() * 300);
       const delay = 800 * Math.pow(2, attempt - 1) + jitter;
       console.log(
-        `[Gemini retry] ${taskLabel} attempt ${attempt}/${maxAttempts} failed transiently; retrying in ${delay}ms`,
+        `[Gemini retry] ${taskLabel} attempt ${attempt}/${maxAttempts} busy; retrying in ${delay}ms`,
       );
       await sleepMs(delay);
     }
@@ -900,9 +900,9 @@ async function runTextModelWithFallback<T>(
           isTransientGeminiError(err) &&
           attempt < candidate.maxAttempts;
         if (canRetrySameModel) {
-          const delay = 1000 + Math.floor(Math.random() * 400);
+          const delay = 750 + Math.floor(Math.random() * 350);
           console.log(
-            `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} hit transient error; retrying in ${delay}ms`,
+            `[Gemini retry] ${taskLabel} (${candidate.model}) attempt ${attempt} busy; retrying in ${delay}ms`,
           );
           await sleepMs(delay);
           continue;
@@ -915,7 +915,7 @@ async function runTextModelWithFallback<T>(
         }
         const nextModel = TEXT_MODEL_FALLBACK_CHAIN[idx + 1].model;
         console.log(
-          `[Gemini fallback] ${taskLabel} (${candidate.model}) ${didTimeout ? `timed out after ${candidate.timeoutMs}ms` : 'unavailable'}; falling back to ${nextModel}`,
+          `[Gemini fallback] ${taskLabel} (${candidate.model}) ${didTimeout ? `timed out after ${effectiveTimeoutMs}ms` : 'unavailable'}; switching to ${nextModel}`,
         );
         await sleepMs(250);
         break;
@@ -1818,7 +1818,6 @@ async function startServer() {
       publishedAt ? `發布日期：${publishedAt}` : '',
       embedLabel ? `隨附數位資源：${embedLabel}` : '',
       summary ? `文章摘要：${summary}` : '',
-      mediaCatalogText ? '' : '',
       mediaCatalogText,
       '',
       '【期刊全文內容】',
@@ -1830,9 +1829,9 @@ async function startServer() {
     try {
       const minTimeoutMs =
         countDirective.targetMaxSlides >= 18
-          ? 65000
+          ? 45000
           : countDirective.targetMaxSlides >= 12
-            ? 45000
+            ? 35000
             : 25000;
       const interaction = await runTextModelWithFallback(
         'generate-slides',
