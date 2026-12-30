@@ -1588,11 +1588,19 @@ export async function generateResourceEbookPdf(
 
       if (isVideoAttachment) {
         const videoAspect = driveVideoMetaMap.get(block.url)?.aspect || 16 / 9;
-        const headerH = 52;
+        const headerH = 62;
         const innerW = CONTENT_W - 4;
+        const embeddableVideoUrl =
+          toSlideEmbeddableUrl(block.url, 'video') ||
+          inlineTarget?.iframeUrl ||
+          block.url;
+        const isDirectVideo = isDirectVideoFileUrl(block.url);
+        const isDriveVideoViewer =
+          !isDirectVideo && /drive\.google\.com/i.test(embeddableVideoUrl);
+        const baseVideoH = Math.round(innerW / Math.max(0.45, videoAspect));
         const innerH = Math.min(
           1240,
-          Math.max(360, Math.round(innerW / Math.max(0.45, videoAspect))),
+          Math.max(360, baseVideoH + (isDriveVideoViewer ? 320 : 0)),
         );
         const slotH = headerH + innerH;
         ensureSpace(slotH + 18);
@@ -1623,13 +1631,13 @@ export async function generateResourceEbookPdf(
 
         ctx.fillStyle = '#B45309';
         ctx.beginPath();
-        ctx.roundRect(MARGIN_X + 18, y + 11, 96, 30, 8);
+        ctx.roundRect(MARGIN_X + 18, y + 16, 96, 30, 8);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.font = `700 15px ${SANS_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('內嵌影片', MARGIN_X + 66, y + 26);
+        ctx.fillText('內嵌影片', MARGIN_X + 66, y + 31);
 
         ctx.fillStyle = '#141210';
         ctx.font = `700 20px ${SANS_FONT}`;
@@ -1637,9 +1645,9 @@ export async function generateResourceEbookPdf(
         ctx.textBaseline = 'middle';
         const headingText =
           wrapPlainText(ctx, block.label, CONTENT_W - 290, 1)[0] || block.label;
-        ctx.fillText(headingText, MARGIN_X + 128, y + 26);
+        ctx.fillText(headingText, MARGIN_X + 128, y + 31);
 
-        // Dark 16:9 fallback backdrop under interactive player
+        // Dark fallback backdrop under interactive player
         const innerY = y + headerH;
         ctx.fillStyle = '#0F172A';
         ctx.fillRect(MARGIN_X + 2, innerY, innerW, innerH - 2);
@@ -1659,18 +1667,13 @@ export async function generateResourceEbookPdf(
           wrapPlainText(ctx, block.url, CONTENT_W - 120, 1)[0] || block.url;
         ctx.fillText(shortUrlLine, PAGE_W / 2, innerY + innerH * 0.54);
 
-        const embeddableVideoUrl =
-          toSlideEmbeddableUrl(block.url, 'video') ||
-          inlineTarget?.iframeUrl ||
-          block.url;
-
         inlinePdfOverlays.push({
           id: `inline-video-ov-${bIdx}-${bookPageNo}`,
           pageNumber: bookPageNo,
           title: block.label,
           url: block.url,
           iframeUrl: embeddableVideoUrl,
-          mediaType: isDirectVideoFileUrl(block.url) ? 'video' : 'iframe',
+          mediaType: isDirectVideo ? 'video' : 'iframe',
           headerCenterYRatio: (y + headerH / 2) / PAGE_H,
           xRatio: (MARGIN_X + 2) / PAGE_W,
           yRatio: innerY / PAGE_H,

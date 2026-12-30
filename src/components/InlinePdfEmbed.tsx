@@ -612,6 +612,11 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
       ? numPages
       : INITIAL_FULL_PAGES_LIMIT;
 
+  const isDriveVideoEmbed =
+    isVideoTarget &&
+    target.mode === 'video-iframe' &&
+    /drive\.google\.com/i.test(target.iframeUrl);
+
   return (
     <div
       className={`my-4 rounded-xl border overflow-hidden shadow-2xs ${
@@ -737,12 +742,23 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
           style={{
             WebkitOverflowScrolling: 'touch',
             ...(isVideoTarget && !frameHeightClass
-              ? {aspectRatio: String(detectedVideoAspect || 16 / 9)}
+              ? {
+                  aspectRatio: String(
+                    isDriveVideoEmbed
+                      ? Math.min(detectedVideoAspect || 16 / 9, 1.22)
+                      : detectedVideoAspect || 16 / 9,
+                  ),
+                }
               : undefined),
           }}
           className={`w-full relative ${
             isVideoTarget
-              ? `${frameHeightClass || 'min-h-[210px]'} bg-black`
+              ? `${
+                  frameHeightClass ||
+                  (isDriveVideoEmbed
+                    ? 'min-h-[265px] sm:min-h-[380px]'
+                    : 'min-h-[210px]')
+                } bg-black`
               : useIframeFallback
                 ? `${
                     frameHeightClass ||
