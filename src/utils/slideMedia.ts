@@ -65,7 +65,12 @@ export function isVideoLikeUrl(rawUrl?: string, label = ''): boolean {
   if (!str) return false;
   if (extractYouTubeVideoId(str) || extractVimeoVideoId(str)) return true;
   if (/\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(str)) return true;
-  if (/drive\.google\.com/i.test(str) && /影片|video|實錄|錄影|mp4/i.test(label)) {
+  if (
+    /drive\.google\.com/i.test(str) &&
+    /影片|動畫|短片|視頻|實錄|錄影|影音|示範片|片段|video|mp4|mov|webm|clip|movie|animation/i.test(
+      label,
+    )
+  ) {
     return true;
   }
   return false;

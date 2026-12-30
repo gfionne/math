@@ -1246,43 +1246,77 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
           shouldRender &&
           inlineOverlays &&
           inlineOverlays.length > 0 &&
-          inlineOverlays.map((ov) => (
-            <div
-              key={ov.id}
-              data-inline-pdf-overlay="true"
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchMove={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              style={{
-                left: `${ov.xRatio * 100}%`,
-                top: `${ov.yRatio * 100}%`,
-                width: `${ov.wRatio * 100}%`,
-                height: `${ov.hRatio * 100}%`,
-              }}
-              className="absolute z-10 overflow-hidden rounded-b-[14px] border-t border-stone-200 bg-white touch-auto"
-            >
-              <iframe
-                src={ov.iframeUrl}
-                title={ov.title}
-                loading="lazy"
-                allow="autoplay; fullscreen"
-                className="w-full h-full border-0 bg-white block"
-              />
-              <a
-                href={ov.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-2 right-2 z-20 px-2.5 py-1 rounded-md bg-white/95 hover:bg-white border border-stone-300 shadow-sm text-[11px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1"
-              >
-                <span>新分頁開啟</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          ))}
+          inlineOverlays.map((ov) => {
+            const isVideoOverlay =
+              ov.mediaType === 'video' || ov.id.startsWith('inline-video-');
+            return (
+              <React.Fragment key={ov.id}>
+                <div
+                  data-inline-pdf-overlay="true"
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  onTouchMove={(e) => e.stopPropagation()}
+                  onTouchEnd={(e) => e.stopPropagation()}
+                  style={{
+                    left: `${ov.xRatio * 100}%`,
+                    top: `${ov.yRatio * 100}%`,
+                    width: `${ov.wRatio * 100}%`,
+                    height: `${ov.hRatio * 100}%`,
+                  }}
+                  className={`absolute z-10 overflow-hidden rounded-b-[14px] border-t border-stone-200 touch-auto ${
+                    isVideoOverlay ? 'bg-black' : 'bg-white'
+                  }`}
+                >
+                  {ov.mediaType === 'video' ? (
+                    <video
+                      controls
+                      playsInline
+                      preload="metadata"
+                      src={ov.url}
+                      className="w-full h-full object-contain bg-black block"
+                    />
+                  ) : (
+                    <iframe
+                      src={ov.iframeUrl}
+                      title={ov.title}
+                      loading="lazy"
+                      allow="autoplay; fullscreen"
+                      className={`w-full h-full border-0 block ${
+                        isVideoOverlay ? 'bg-black' : 'bg-white'
+                      }`}
+                    />
+                  )}
+                </div>
+                <a
+                  href={ov.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  style={
+                    ov.headerCenterYRatio !== undefined
+                      ? {
+                          right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
+                          top: `${ov.headerCenterYRatio * 100}%`,
+                          transform: 'translateY(-50%)',
+                        }
+                      : {
+                          right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
+                          top: `${Math.max(0.5, ov.yRatio * 100 - 2.2)}%`,
+                        }
+                  }
+                  className="absolute z-20 px-2.5 py-0.5 rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[11px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1 leading-tight"
+                >
+                  <span>另開</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </React.Fragment>
+            );
+          })}
       </div>
       {/* Book Spine Gutter Shadow for Facing Spread */}
       {spineEdge === 'left-page' && (

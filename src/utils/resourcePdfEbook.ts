@@ -1,6 +1,7 @@
 import {jsPDF} from 'jspdf';
 import {
   extractInlinePdfLinksFromLine,
+  isLikelyInlineVideoUrl,
   isSafeInlineDocumentUrl,
   resolveInlinePdfTarget,
 } from '../components/InlinePdfEmbed';
@@ -17,6 +18,11 @@ import {
   extractGoogleDriveFileId,
   normalizeDriveImageUrl,
 } from './postFormatting';
+import {
+  isDirectVideoFileUrl,
+  isVideoLikeUrl,
+  toSlideEmbeddableUrl,
+} from './slideMedia';
 
 const PAGE_W = 1240;
 const PAGE_H = 1754;
@@ -421,6 +427,14 @@ function isLikelyImageUrl(url: string): boolean {
   );
 }
 
+function isVideoAttachmentUrl(url: string, label = ''): boolean {
+  const trimmed = url.trim();
+  if (!trimmed || !isSafeInlineDocumentUrl(trimmed)) return false;
+  return (
+    isVideoLikeUrl(trimmed, label) || isLikelyInlineVideoUrl(trimmed, label)
+  );
+}
+
 type MarkdownBlock =
   | {kind: 'h2'; text: string}
   | {kind: 'h3'; text: string}
@@ -428,7 +442,13 @@ type MarkdownBlock =
   | {kind: 'ordered'; marker: string; indent: number; text: string}
   | {kind: 'bullet'; indent: number; text: string}
   | {kind: 'image'; alt: string; url: string}
-  | {kind: 'attachmentLink'; label: string; url: string; isPdf: boolean}
+  | {
+      kind: 'attachmentLink';
+      label: string;
+      url: string;
+      isPdf: boolean;
+      isVideo?: boolean;
+    }
   | {kind: 'hr'}
   | {kind: 'spacer'; height: number}
   | {kind: 'paragraph'; text: string; tight?: boolean};
@@ -463,10 +483,13 @@ function htmlEmbedsToMarkdownLinks(raw: string): string {
 
         doc.querySelectorAll('.journal-embed-frame').forEach((box) => {
           const src = (box.querySelector('iframe')?.getAttribute('src') || '').trim();
+          const isVideo = isVideoAttachmentUrl(src);
           const replacement = doc.createTextNode(
-            isLikelyPdfOrDriveUrl(src) && isSafeInlineDocumentUrl(src)
-              ? `\n[內嵌 PDF／雲端文件](${src})\n`
-              : '',
+            isVideo
+              ? `\n[內嵌教學影片](${src})\n`
+              : isLikelyPdfOrDriveUrl(src) && isSafeInlineDocumentUrl(src)
+                ? `\n[內嵌 PDF／雲端文件](${src})\n`
+                : '',
           );
           box.parentNode?.replaceChild(replacement, box);
         });
@@ -504,6 +527,9 @@ function htmlEmbedsToMarkdownLinks(raw: string): string {
     /<div[^>]*>\s*<iframe[^>]*src=["']([^"']+)["'][^>]*>[\s\S]*?<\/iframe>\s*<\/div>/gi,
     (_, src: string) => {
       const trimmed = (src || '').trim();
+      if (isVideoAttachmentUrl(trimmed)) {
+        return `\n[內嵌教學影片](${trimmed})\n`;
+      }
       return isLikelyPdfOrDriveUrl(trimmed) && isSafeInlineDocumentUrl(trimmed)
         ? `\n[內嵌 PDF／雲端文件](${trimmed})\n`
         : '';
@@ -531,19 +557,44 @@ function parseMarkdownBlocks(
   let emptyStreak = 0;
 
   const pushInlineAttachmentBlocks = (lineText: string) => {
-    const inlineLinks = extractInlinePdfLinksFromLine(lineText);
-    for (const link of inlineLinks) {
-      if (!isSafeInlineDocumentUrl(link.url)) continue;
+    const seenUrls = new Set<string>();
+    const pushIfNew = (url: string, label: string, isVideo: boolean) => {
+      if (!isSafeInlineDocumentUrl(url) || seenUrls.has(url)) return;
       const last = blocks[blocks.length - 1];
-      if (last && last.kind === 'attachmentLink' && last.url === link.url) {
-        continue;
-      }
+      if (last && last.kind === 'attachmentLink' && last.url === url) return;
+      seenUrls.add(url);
       blocks.push({
         kind: 'attachmentLink',
-        label: link.title || '內嵌 PDF／雲端文件',
-        url: link.url,
-        isPdf: true,
+        label: label || (isVideo ? '內嵌教學影片／動畫' : '內嵌 PDF／雲端文件'),
+        url,
+        isPdf: !isVideo,
+        isVideo,
       });
+    };
+
+    const inlineLinks = extractInlinePdfLinksFromLine(lineText);
+    for (const link of inlineLinks) {
+      const isVideo = isVideoAttachmentUrl(link.url, link.title);
+      pushIfNew(link.url, link.title, isVideo);
+    }
+
+    const mdLinkRegex = /(?<!!)\[([^\]]+)\]\(([^)\n]+)\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = mdLinkRegex.exec(lineText)) !== null) {
+      const label = m[1].trim();
+      const url = m[2].trim();
+      if (isVideoAttachmentUrl(url, label)) {
+        pushIfNew(url, label, true);
+      }
+    }
+
+    const stripped = lineText.replace(mdLinkRegex, ' ');
+    const bareRegex = /https?:\/\/[^\s)<>"]+/gi;
+    while ((m = bareRegex.exec(stripped)) !== null) {
+      const url = m[0].trim();
+      if (isVideoAttachmentUrl(url)) {
+        pushIfNew(url, '內嵌教學影片／動畫', true);
+      }
     }
   };
 
@@ -682,6 +733,18 @@ function parseMarkdownBlocks(
         });
         continue;
       }
+      if (isVideoAttachmentUrl(linkUrl, linkLabel)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'attachmentLink',
+          label: linkLabel || '內嵌教學影片／動畫',
+          url: linkUrl,
+          isPdf: false,
+          isVideo: true,
+        });
+        continue;
+      }
       if (isLikelyPdfOrDriveUrl(linkUrl) && isSafeInlineDocumentUrl(linkUrl)) {
         flushParagraph();
         flushQuote();
@@ -690,6 +753,7 @@ function parseMarkdownBlocks(
           label: linkLabel || '內嵌 PDF／雲端文件',
           url: linkUrl,
           isPdf: true,
+          isVideo: false,
         });
         continue;
       }
@@ -706,6 +770,18 @@ function parseMarkdownBlocks(
         });
         continue;
       }
+      if (isVideoAttachmentUrl(trimmed)) {
+        flushParagraph();
+        flushQuote();
+        blocks.push({
+          kind: 'attachmentLink',
+          label: '內嵌教學影片／動畫',
+          url: trimmed,
+          isPdf: false,
+          isVideo: true,
+        });
+        continue;
+      }
       if (isLikelyPdfOrDriveUrl(trimmed) && isSafeInlineDocumentUrl(trimmed)) {
         flushParagraph();
         flushQuote();
@@ -714,6 +790,7 @@ function parseMarkdownBlocks(
           label: '內嵌 PDF／雲端文件',
           url: trimmed,
           isPdf: true,
+          isVideo: false,
         });
         continue;
       }
@@ -775,6 +852,8 @@ export interface GeneratedEbookInlinePdfOverlay {
   title: string;
   url: string;
   iframeUrl: string;
+  mediaType?: 'iframe' | 'video';
+  headerCenterYRatio?: number;
   xRatio: number;
   yRatio: number;
   wRatio: number;
@@ -1170,12 +1249,65 @@ export async function generateResourceEbookPdf(
     });
   }
 
+  const driveVideoMetaMap = new Map<string, {aspect: number}>();
+  const driveAttachmentUrls = Array.from(
+    new Set(
+      blocks
+        .filter(
+          (b): b is Extract<MarkdownBlock, {kind: 'attachmentLink'}> =>
+            b.kind === 'attachmentLink' && Boolean(extractGoogleDriveFileId(b.url)),
+        )
+        .map((b) => b.url),
+    ),
+  ).slice(0, 8);
+  const accessToken = getAccessToken();
+  if (accessToken && driveAttachmentUrls.length > 0 && typeof window !== 'undefined') {
+    await Promise.all(
+      driveAttachmentUrls.map(async (u) => {
+        const fileId = extractGoogleDriveFileId(u);
+        if (!fileId) return;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=mimeType,videoMediaMetadata`,
+            {
+              headers: {Authorization: `Bearer ${accessToken}`},
+              signal: controller.signal,
+            },
+          );
+          if (!res.ok) return;
+          const meta = (await res.json()) as {
+            mimeType?: string;
+            videoMediaMetadata?: {width?: number; height?: number};
+          };
+          if (meta.mimeType && /^video\//i.test(meta.mimeType)) {
+            const vw = meta.videoMediaMetadata?.width || 0;
+            const vh = meta.videoMediaMetadata?.height || 0;
+            const aspect =
+              vw > 0 && vh > 0
+                ? Math.max(0.5, Math.min(2.4, vw / vh))
+                : 16 / 9;
+            driveVideoMetaMap.set(u, {aspect});
+          }
+        } catch {
+          // Ignore Drive metadata probe failures cleanly
+        } finally {
+          window.clearTimeout(timer);
+        }
+      }),
+    );
+  }
+
   const uniqueAttachmentUrls = Array.from(
     new Set(
       blocks
         .filter(
           (b): b is Extract<MarkdownBlock, {kind: 'attachmentLink'}> =>
-            b.kind === 'attachmentLink' && b.isPdf,
+            b.kind === 'attachmentLink' &&
+            b.isPdf &&
+            !b.isVideo &&
+            !driveVideoMetaMap.has(b.url),
         )
         .map((b) => b.url),
     ),
@@ -1327,7 +1459,13 @@ export async function generateResourceEbookPdf(
     }
 
     if (block.kind === 'attachmentLink') {
-      const rasterized = block.isPdf ? attachmentPdfMap.get(block.url) || null : null;
+      const isVideoAttachment = Boolean(
+        block.isVideo || driveVideoMetaMap.has(block.url),
+      );
+      const rasterized =
+        !isVideoAttachment && block.isPdf
+          ? attachmentPdfMap.get(block.url) || null
+          : null;
 
       if (rasterized && rasterized.renderedCanvases.length > 0) {
         const totalAttachmentPages = rasterized.totalPdfPages;
@@ -1442,8 +1580,120 @@ export async function generateResourceEbookPdf(
         continue;
       }
 
-      // Tier 2: Interactive embedded viewer frame overlay sized proportionally for full document viewing
-      const inlineTarget = block.isPdf ? resolveInlinePdfTarget(block.url) : null;
+      // Tier 2A: Widescreen interactive video / animation viewer overlay (no giant letterbox bars)
+      const inlineTarget =
+        isVideoAttachment || block.isPdf
+          ? resolveInlinePdfTarget(block.url, block.label)
+          : null;
+
+      if (isVideoAttachment) {
+        const videoAspect = driveVideoMetaMap.get(block.url)?.aspect || 16 / 9;
+        const headerH = 52;
+        const innerW = CONTENT_W - 4;
+        const innerH = Math.min(
+          1240,
+          Math.max(360, Math.round(innerW / Math.max(0.45, videoAspect))),
+        );
+        const slotH = headerH + innerH;
+        ensureSpace(slotH + 18);
+
+        const bookPageNo = currentPdfPageNumber();
+        tocEntries.push({
+          id: `video-att-${bIdx}-${bookPageNo}`,
+          title: `🎬 ${block.label}`,
+          startPage: bookPageNo,
+          pageNote: String(bookPageNo),
+          level: 2,
+        });
+
+        // Outer rounded frame
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = palette.border;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(MARGIN_X, y, CONTENT_W, slotH, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Clean top header bar (right edge kept clear for interactive 另開 button)
+        ctx.fillStyle = palette.tint;
+        ctx.beginPath();
+        ctx.roundRect(MARGIN_X, y, CONTENT_W, headerH, [16, 16, 0, 0]);
+        ctx.fill();
+
+        ctx.fillStyle = '#B45309';
+        ctx.beginPath();
+        ctx.roundRect(MARGIN_X + 18, y + 11, 96, 30, 8);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 15px ${SANS_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('內嵌影片', MARGIN_X + 66, y + 26);
+
+        ctx.fillStyle = '#141210';
+        ctx.font = `700 20px ${SANS_FONT}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const headingText =
+          wrapPlainText(ctx, block.label, CONTENT_W - 290, 1)[0] || block.label;
+        ctx.fillText(headingText, MARGIN_X + 128, y + 26);
+
+        // Dark 16:9 fallback backdrop under interactive player
+        const innerY = y + headerH;
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(MARGIN_X + 2, innerY, innerW, innerH - 2);
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = `600 20px ${SANS_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `教學影片／動畫：${headingText}`,
+          PAGE_W / 2,
+          innerY + innerH * 0.44,
+        );
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = `400 15px ${MONO_FONT}`;
+        const shortUrlLine =
+          wrapPlainText(ctx, block.url, CONTENT_W - 120, 1)[0] || block.url;
+        ctx.fillText(shortUrlLine, PAGE_W / 2, innerY + innerH * 0.54);
+
+        const embeddableVideoUrl =
+          toSlideEmbeddableUrl(block.url, 'video') ||
+          inlineTarget?.iframeUrl ||
+          block.url;
+
+        inlinePdfOverlays.push({
+          id: `inline-video-ov-${bIdx}-${bookPageNo}`,
+          pageNumber: bookPageNo,
+          title: block.label,
+          url: block.url,
+          iframeUrl: embeddableVideoUrl,
+          mediaType: isDirectVideoFileUrl(block.url) ? 'video' : 'iframe',
+          headerCenterYRatio: (y + headerH / 2) / PAGE_H,
+          xRatio: (MARGIN_X + 2) / PAGE_W,
+          yRatio: innerY / PAGE_H,
+          wRatio: innerW / PAGE_W,
+          hRatio: (innerH - 2) / PAGE_H,
+        });
+
+        if (isSafeInlineDocumentUrl(block.url)) {
+          pdfLinkAnnotations.push({
+            pageNumber: bookPageNo,
+            x: MARGIN_X,
+            y,
+            w: CONTENT_W,
+            h: slotH,
+            url: block.url,
+          });
+        }
+
+        y += slotH + 22;
+        continue;
+      }
+
+      // Tier 2B: Interactive embedded PDF / Google Docs viewer frame overlay sized proportionally
       if (inlineTarget) {
         const headerH = 56;
         const isPresentation = /docs\.google\.com\/presentation\//i.test(block.url);
@@ -1483,7 +1733,7 @@ export async function generateResourceEbookPdf(
         ctx.fill();
         ctx.stroke();
 
-        // Top frame bar
+        // Top frame bar (right edge kept clear for interactive 另開 button)
         ctx.fillStyle = palette.tint;
         ctx.beginPath();
         ctx.roundRect(MARGIN_X, y, CONTENT_W, headerH, [16, 16, 0, 0]);
@@ -1504,13 +1754,8 @@ export async function generateResourceEbookPdf(
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         const headingText =
-          wrapPlainText(ctx, block.label, CONTENT_W - 320, 1)[0] || block.label;
+          wrapPlainText(ctx, block.label, CONTENT_W - 290, 1)[0] || block.label;
         ctx.fillText(headingText, MARGIN_X + 128, y + 28);
-
-        ctx.fillStyle = palette.primary;
-        ctx.font = `600 15px ${SANS_FONT}`;
-        ctx.textAlign = 'right';
-        ctx.fillText('可在框內直接檢視 / 滑動', MARGIN_X + CONTENT_W - 20, y + 28);
 
         // Interior print/fallback box under the live iframe overlay
         const innerY = y + headerH;
@@ -1539,6 +1784,8 @@ export async function generateResourceEbookPdf(
           title: block.label,
           url: block.url,
           iframeUrl: inlineTarget.iframeUrl,
+          mediaType: 'iframe',
+          headerCenterYRatio: (y + headerH / 2) / PAGE_H,
           xRatio: (MARGIN_X + 2) / PAGE_W,
           yRatio: innerY / PAGE_H,
           wRatio: (CONTENT_W - 4) / PAGE_W,

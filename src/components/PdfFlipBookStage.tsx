@@ -319,43 +319,76 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
           />
           {!rendering &&
             canvasBox &&
-            pageOverlays.map((ov) => (
-              <div
-                key={ov.id}
-                data-inline-pdf-overlay="true"
-                onClick={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-                onTouchMove={(e) => e.stopPropagation()}
-                onTouchEnd={(e) => e.stopPropagation()}
-                style={{
-                  left: `${canvasBox.left + canvasBox.width * ov.xRatio}px`,
-                  top: `${canvasBox.top + canvasBox.height * ov.yRatio}px`,
-                  width: `${canvasBox.width * ov.wRatio}px`,
-                  height: `${canvasBox.height * ov.hRatio}px`,
-                }}
-                className="absolute z-20 overflow-hidden rounded-b-lg border-t border-stone-200 bg-white touch-auto"
-              >
-                <iframe
-                  src={ov.iframeUrl}
-                  title={ov.title}
-                  loading="lazy"
-                  allow="autoplay; fullscreen"
-                  className="w-full h-full border-0 bg-white block"
-                />
-                <a
-                  href={ov.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute bottom-1.5 right-1.5 z-30 px-2 py-0.5 rounded bg-white/95 hover:bg-white border border-stone-300 shadow-sm text-[10px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1"
-                >
-                  <span>新分頁</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
-              </div>
-            ))}
+            pageOverlays.map((ov) => {
+              const isVideoOverlay =
+                ov.mediaType === 'video' || ov.id.startsWith('inline-video-');
+              return (
+                <React.Fragment key={ov.id}>
+                  <div
+                    data-inline-pdf-overlay="true"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
+                    onTouchEnd={(e) => e.stopPropagation()}
+                    style={{
+                      left: `${canvasBox.left + canvasBox.width * ov.xRatio}px`,
+                      top: `${canvasBox.top + canvasBox.height * ov.yRatio}px`,
+                      width: `${canvasBox.width * ov.wRatio}px`,
+                      height: `${canvasBox.height * ov.hRatio}px`,
+                    }}
+                    className={`absolute z-20 overflow-hidden rounded-b-lg border-t border-stone-200 touch-auto ${
+                      isVideoOverlay ? 'bg-black' : 'bg-white'
+                    }`}
+                  >
+                    {ov.mediaType === 'video' ? (
+                      <video
+                        controls
+                        playsInline
+                        preload="metadata"
+                        src={ov.url}
+                        className="w-full h-full object-contain bg-black block"
+                      />
+                    ) : (
+                      <iframe
+                        src={ov.iframeUrl}
+                        title={ov.title}
+                        loading="lazy"
+                        allow="autoplay; fullscreen"
+                        className={`w-full h-full border-0 block ${
+                          isVideoOverlay ? 'bg-black' : 'bg-white'
+                        }`}
+                      />
+                    )}
+                  </div>
+                  <a
+                    href={ov.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
+                    onTouchEnd={(e) => e.stopPropagation()}
+                    style={{
+                      left: `${canvasBox.left + canvasBox.width * (ov.xRatio + ov.wRatio) - 8}px`,
+                      top: `${
+                        ov.headerCenterYRatio !== undefined
+                          ? canvasBox.top + canvasBox.height * ov.headerCenterYRatio
+                          : canvasBox.top + canvasBox.height * ov.yRatio - 16
+                      }px`,
+                      transform: 'translate(-100%, -50%)',
+                    }}
+                    className="absolute z-30 px-2 py-0.5 rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[10px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1 leading-tight"
+                  >
+                    <span>另開</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                </React.Fragment>
+              );
+            })}
           {rendering && (
             <div
               className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 ${

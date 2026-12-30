@@ -5,6 +5,7 @@ import {
   ChevronUp,
   ExternalLink,
   FileText,
+  Film,
   Loader2,
   Maximize2,
   ZoomIn,
@@ -12,6 +13,11 @@ import {
 } from 'lucide-react';
 import {extractGoogleDriveFileId} from '../utils/postFormatting';
 import {getAccessToken} from '../services/googleAuth';
+import {
+  extractVimeoVideoId,
+  extractYouTubeVideoId,
+  isDirectVideoFileUrl,
+} from '../utils/slideMedia';
 import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
@@ -56,8 +62,33 @@ export function isLikelyInlinePdfOrDocUrl(rawUrl?: string): boolean {
   );
 }
 
+export function isLikelyInlineVideoUrl(
+  rawUrl?: string,
+  title = '',
+): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafeInlineDocumentUrl(trimmed)) return false;
+  if (
+    extractYouTubeVideoId(trimmed) ||
+    extractVimeoVideoId(trimmed) ||
+    isDirectVideoFileUrl(trimmed)
+  ) {
+    return true;
+  }
+  if (
+    /drive\.google\.com/i.test(trimmed) &&
+    /影片|動畫|短片|視頻|實錄|錄影|影音|示範片|片段|video|mp4|mov|webm|clip|movie|animation/i.test(
+      title,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export interface ResolvedInlinePdfTarget {
-  mode: 'pdf-canvas' | 'iframe';
+  mode: 'pdf-canvas' | 'iframe' | 'video-iframe' | 'video-tag';
   iframeUrl: string;
   sourceUrl: string;
   badge: string;
@@ -65,11 +96,41 @@ export interface ResolvedInlinePdfTarget {
 
 export function resolveInlinePdfTarget(
   rawUrl: string,
+  title = '',
 ): ResolvedInlinePdfTarget | null {
   const trimmed = rawUrl.trim();
   if (!isSafeInlineDocumentUrl(trimmed)) return null;
 
   try {
+    const ytId = extractYouTubeVideoId(trimmed);
+    if (ytId) {
+      return {
+        mode: 'video-iframe',
+        iframeUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0`,
+        sourceUrl: trimmed,
+        badge: '內嵌 YouTube 影片',
+      };
+    }
+
+    const vimeoId = extractVimeoVideoId(trimmed);
+    if (vimeoId) {
+      return {
+        mode: 'video-iframe',
+        iframeUrl: `https://player.vimeo.com/video/${vimeoId}`,
+        sourceUrl: trimmed,
+        badge: '內嵌 Vimeo 影片',
+      };
+    }
+
+    if (isDirectVideoFileUrl(trimmed)) {
+      return {
+        mode: 'video-tag',
+        iframeUrl: trimmed,
+        sourceUrl: trimmed,
+        badge: '內嵌教學影片',
+      };
+    }
+
     const base =
       typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
     const parsed = new URL(trimmed, base);
@@ -86,6 +147,14 @@ export function resolveInlinePdfTarget(
       }
       const fileId = extractGoogleDriveFileId(trimmed);
       if (fileId) {
+        if (isLikelyInlineVideoUrl(trimmed, title)) {
+          return {
+            mode: 'video-iframe',
+            iframeUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+            sourceUrl: trimmed,
+            badge: '內嵌教學影片／動畫',
+          };
+        }
         return {
           mode: 'pdf-canvas',
           iframeUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
@@ -341,18 +410,29 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
   frameHeightClass,
   onOpenReader,
 }) => {
-  const target = useMemo(() => resolveInlinePdfTarget(url), [url]);
+  const target = useMemo(() => resolveInlinePdfTarget(url, title), [url, title]);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [showAllPages, setShowAllPages] = useState(false);
   const [canvasLoading, setCanvasLoading] = useState(false);
   const [canvasFailed, setCanvasFailed] = useState(false);
+  const [detectedVideoAspect, setDetectedVideoAspect] = useState<number | null>(
+    null,
+  );
   const [zoomScale, setZoomScale] = useState(1);
   const [containerWidth, setContainerWidth] = useState(640);
   const scrollBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const displayTitle = (title || '').trim() || target?.badge || '內嵌 PDF 文件';
+  const isVideoTarget =
+    target?.mode === 'video-iframe' ||
+    target?.mode === 'video-tag' ||
+    detectedVideoAspect !== null;
+  const displayBadge =
+    detectedVideoAspect !== null
+      ? '內嵌教學影片／動畫'
+      : target?.badge || '內嵌 PDF 文件';
+  const displayTitle = (title || '').trim() || displayBadge;
   const isPresentationEmbed = /docs\.google\.com\/presentation\//i.test(url);
 
   useEffect(() => {
@@ -370,12 +450,32 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
   }, [collapsed]);
 
   useEffect(() => {
-    if (collapsed || !target || target.mode !== 'pdf-canvas') {
+    if (collapsed || !target) {
       setPdfDoc(null);
       setNumPages(0);
       setShowAllPages(false);
       setCanvasLoading(false);
       setCanvasFailed(false);
+      setDetectedVideoAspect(null);
+      return;
+    }
+
+    if (target.mode === 'video-iframe' || target.mode === 'video-tag') {
+      setPdfDoc(null);
+      setNumPages(0);
+      setCanvasLoading(false);
+      setCanvasFailed(false);
+      setDetectedVideoAspect(null);
+      return;
+    }
+
+    if (target.mode !== 'pdf-canvas') {
+      setPdfDoc(null);
+      setNumPages(0);
+      setShowAllPages(false);
+      setCanvasLoading(false);
+      setCanvasFailed(false);
+      setDetectedVideoAspect(null);
       return;
     }
 
@@ -389,6 +489,7 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
     setPdfDoc(null);
     setNumPages(0);
     setShowAllPages(false);
+    setDetectedVideoAspect(null);
 
     void (async () => {
       try {
@@ -401,10 +502,39 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
             window.location.hostname.endsWith('.github.io');
           const token = getAccessToken();
           if (token) {
-            directBytes = await fetchPdfBytesForInline(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media`,
-              {Authorization: `Bearer ${token}`},
-            );
+            try {
+              const metaRes = await fetch(
+                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?fields=mimeType,videoMediaMetadata`,
+                {headers: {Authorization: `Bearer ${token}`}},
+              );
+              if (metaRes.ok && !cancelled) {
+                const meta = (await metaRes.json()) as {
+                  mimeType?: string;
+                  videoMediaMetadata?: {width?: number; height?: number};
+                };
+                if (meta?.mimeType?.startsWith('video/')) {
+                  const vw = Number(meta.videoMediaMetadata?.width || 0);
+                  const vh = Number(meta.videoMediaMetadata?.height || 0);
+                  const aspect =
+                    vw > 0 && vh > 0
+                      ? Math.max(9 / 16, Math.min(2.2, vw / vh))
+                      : 16 / 9;
+                  setDetectedVideoAspect(aspect);
+                  setCanvasLoading(false);
+                  setCanvasFailed(true);
+                  return;
+                }
+              }
+            } catch {
+              // ignore metadata probe failure and continue
+            }
+
+            if (!cancelled) {
+              directBytes = await fetchPdfBytesForInline(
+                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media`,
+                {Authorization: `Bearer ${token}`},
+              );
+            }
           }
           if (!directBytes && !isGitHubPages && !cancelled) {
             directBytes = await fetchPdfBytesForInline(
@@ -472,7 +602,11 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
 
   if (!target) return null;
 
-  const useIframeFallback = target.mode === 'iframe' || canvasFailed;
+  const useIframeFallback =
+    target.mode === 'iframe' ||
+    target.mode === 'video-iframe' ||
+    target.mode === 'video-tag' ||
+    canvasFailed;
   const visiblePageCount =
     showAllPages || numPages <= INITIAL_FULL_PAGES_LIMIT
       ? numPages
@@ -495,8 +629,18 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="w-7 h-7 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
-            <FileText className="w-3.5 h-3.5" />
+          <span
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+              isVideoTarget
+                ? 'bg-amber-600/15 text-amber-700'
+                : 'bg-[#1E3A8A]/10 text-[#1E3A8A]'
+            }`}
+          >
+            {isVideoTarget ? (
+              <Film className="w-3.5 h-3.5" />
+            ) : (
+              <FileText className="w-3.5 h-3.5" />
+            )}
           </span>
           <div className="min-w-0">
             <div className="text-xs font-semibold truncate">{displayTitle}</div>
@@ -505,7 +649,7 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
                 isDark ? 'text-stone-400' : 'text-stone-500'
               }`}
             >
-              {numPages > 0 ? `${target.badge} · 共 ${numPages} 頁` : target.badge}
+              {numPages > 0 ? `${displayBadge} · 共 ${numPages} 頁` : displayBadge}
             </div>
           </div>
         </div>
@@ -574,8 +718,8 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
                 ? 'border-zinc-600 bg-zinc-800 text-stone-300 hover:bg-zinc-700'
                 : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-100'
             }`}
-            aria-label={collapsed ? '展開內嵌 PDF' : '收合內嵌 PDF'}
-            title={collapsed ? '展開內嵌 PDF' : '收合內嵌 PDF'}
+            aria-label={collapsed ? '展開內嵌內容' : '收合內嵌內容'}
+            title={collapsed ? '展開內嵌內容' : '收合內嵌內容'}
           >
             {collapsed ? (
               <ChevronDown className="w-3.5 h-3.5" />
@@ -586,27 +730,46 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
         </div>
       </div>
 
-      {/* Inline PDF Body */}
+      {/* Inline Media / PDF Body */}
       {!collapsed && (
         <div
           ref={scrollBoxRef}
+          style={{
+            WebkitOverflowScrolling: 'touch',
+            ...(isVideoTarget && !frameHeightClass
+              ? {aspectRatio: String(detectedVideoAspect || 16 / 9)}
+              : undefined),
+          }}
           className={`w-full relative ${
-            useIframeFallback
-              ? frameHeightClass ||
-                (isPresentationEmbed
-                  ? 'aspect-[16/10] min-h-[260px] sm:min-h-[400px]'
-                  : 'aspect-[1/1.414] min-h-[500px] sm:min-h-[680px]')
-              : frameHeightClass
-                ? `overflow-auto ${frameHeightClass}`
-                : 'overflow-x-auto'
-          } ${isDark ? 'bg-zinc-950' : 'bg-stone-100/80'}`}
-          style={{WebkitOverflowScrolling: 'touch'}}
+            isVideoTarget
+              ? `${frameHeightClass || 'min-h-[210px]'} bg-black`
+              : useIframeFallback
+                ? `${
+                    frameHeightClass ||
+                    (isPresentationEmbed
+                      ? 'aspect-[16/10] min-h-[260px] sm:min-h-[400px]'
+                      : 'aspect-[1/1.414] min-h-[500px] sm:min-h-[680px]')
+                  } ${isDark ? 'bg-zinc-950' : 'bg-stone-100/80'}`
+                : `${
+                    frameHeightClass
+                      ? `overflow-auto ${frameHeightClass}`
+                      : 'overflow-x-auto'
+                  } ${isDark ? 'bg-zinc-950' : 'bg-stone-100/80'}`
+          }`}
         >
-          {!useIframeFallback ? (
+          {target.mode === 'video-tag' ? (
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              src={target.sourceUrl}
+              className="w-full h-full object-contain bg-black block"
+            />
+          ) : !useIframeFallback ? (
             canvasLoading ? (
               <div className="min-h-[220px] flex flex-col items-center justify-center gap-2 text-xs text-stone-500 p-6">
                 <Loader2 className="w-5 h-5 animate-spin text-[#1E3A8A]" />
-                <span>正在載入完整內嵌 PDF 頁面...</span>
+                <span>正在載入完整內嵌內容...</span>
               </div>
             ) : pdfDoc && numPages > 0 ? (
               <div className="px-2 sm:px-3 py-2 flex flex-col items-center gap-2">
@@ -638,7 +801,9 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
               title={displayTitle}
               loading="lazy"
               allow="autoplay; fullscreen"
-              className="w-full h-full border-0 block bg-white"
+              className={`w-full h-full border-0 block ${
+                isVideoTarget ? 'bg-black' : 'bg-white'
+              }`}
             />
           )}
         </div>
