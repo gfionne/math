@@ -585,7 +585,12 @@ const MarkdownBookView: React.FC<{
   highlightQuery?: string;
 }> = ({content, baseUrl, fontSizePx, theme, highlightQuery}) => {
   const isDark = theme === 'dark';
-  const lines = content.split(/\r?\n/);
+  const normalizedContent = content
+    .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|blockquote)>\s*<(?:p|div|li|blockquote)[^>]*>/gi, '\n\n')
+    .replace(/<\/?(?:p|div)[^>]*>/gi, '');
+  const lines = normalizedContent.split('\n');
   const blocks: React.ReactNode[] = [];
   let listState: {ordered: boolean; items: Array<{text: string; lineIdx: number}>} | null = null;
   let quoteLines: Array<{text: string; lineIdx: number}> = [];
@@ -593,14 +598,29 @@ const MarkdownBookView: React.FC<{
   let tableRows: {rows: string[][]; startLineIdx: number} | null = null;
   let keyIdx = 0;
   let headingCounter = 0;
+  let pendingEmptyLines = 0;
 
   const textBodyClass = isDark ? 'text-stone-200' : 'text-stone-800';
   const borderClass = isDark ? 'border-zinc-700' : 'border-stone-200';
   const headingClass = isDark ? 'text-stone-100' : 'text-stone-950';
   const h3Class = isDark ? 'text-blue-300' : 'text-[#1E3A8A]';
 
+  const flushSpacerIfNeeded = () => {
+    if (pendingEmptyLines > 0 && blocks.length > 0) {
+      blocks.push(
+        <div
+          key={`sp-${keyIdx++}`}
+          aria-hidden="true"
+          className={pendingEmptyLines >= 2 ? 'h-4' : 'h-2.5'}
+        />,
+      );
+    }
+    pendingEmptyLines = 0;
+  };
+
   const flushList = () => {
     if (!listState) return;
+    flushSpacerIfNeeded();
     const Tag = listState.ordered ? 'ol' : 'ul';
     const firstLine = listState.items[0]?.lineIdx ?? 0;
     blocks.push(
@@ -707,6 +727,7 @@ const MarkdownBookView: React.FC<{
       flushList();
       flushQuote();
       flushTable();
+      flushSpacerIfNeeded();
       if (codeFence) {
         blocks.push(
           <pre
@@ -733,6 +754,7 @@ const MarkdownBookView: React.FC<{
       flushList();
       flushQuote();
       flushTable();
+      pendingEmptyLines += 1;
       continue;
     }
 
@@ -740,6 +762,7 @@ const MarkdownBookView: React.FC<{
       flushList();
       flushQuote();
       flushTable();
+      flushSpacerIfNeeded();
       blocks.push(<hr key={`hr-${keyIdx++}`} className={`my-6 ${borderClass}`} />);
       continue;
     }
@@ -747,6 +770,7 @@ const MarkdownBookView: React.FC<{
     if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
       flushList();
       flushQuote();
+      flushSpacerIfNeeded();
       const cells = trimmed.slice(1, -1).split('|');
       if (!tableRows) tableRows = {rows: [], startLineIdx: lineIdx};
       tableRows.rows.push(cells);
@@ -756,6 +780,7 @@ const MarkdownBookView: React.FC<{
 
     if (trimmed.startsWith('>')) {
       flushList();
+      flushSpacerIfNeeded();
       quoteLines.push({text: trimmed.replace(/^>\s?/, ''), lineIdx});
       continue;
     }
@@ -764,6 +789,7 @@ const MarkdownBookView: React.FC<{
     const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
       flushList();
+      flushSpacerIfNeeded();
       const level = headingMatch[1].length;
       const headingText = headingMatch[2].replace(/\s*#+\s*$/, '').trim();
       const id = `md-heading-${headingCounter++}`;
@@ -807,7 +833,10 @@ const MarkdownBookView: React.FC<{
     const ulMatch = trimmed.match(/^[-*•]\s+(.*)$/);
     if (ulMatch) {
       if (listState && listState.ordered) flushList();
-      if (!listState) listState = {ordered: false, items: []};
+      if (!listState) {
+        flushSpacerIfNeeded();
+        listState = {ordered: false, items: []};
+      }
       listState.items.push({text: ulMatch[1], lineIdx});
       continue;
     }
@@ -815,17 +844,21 @@ const MarkdownBookView: React.FC<{
     const olMatch = trimmed.match(/^\d+\.\s+(.*)$/);
     if (olMatch) {
       if (listState && !listState.ordered) flushList();
-      if (!listState) listState = {ordered: true, items: []};
+      if (!listState) {
+        flushSpacerIfNeeded();
+        listState = {ordered: true, items: []};
+      }
       listState.items.push({text: olMatch[1], lineIdx});
       continue;
     }
 
     flushList();
+    flushSpacerIfNeeded();
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
         id={`md-line-${lineIdx}`}
-        className={`my-3 leading-[1.85] scroll-mt-6 ${textBodyClass}`}
+        className={`my-1.5 leading-[1.85] scroll-mt-6 ${textBodyClass}`}
       >
         {renderInlineMarkdown(trimmed, baseUrl, highlightQuery, isDark)}
       </p>,
@@ -5142,7 +5175,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   <h3 className="font-editorial text-2xl font-bold text-stone-950">
                     {resource.title}
                   </h3>
-                  <p className="text-sm text-stone-600 leading-relaxed">
+                  <p className="text-sm text-stone-600 leading-relaxed whitespace-pre-line">
                     {resource.summary}
                   </p>
                 </div>
@@ -5510,7 +5543,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
               <div
-                className={`p-3 border rounded-xl text-xs leading-relaxed ${subtlePanelClass}`}
+                className={`p-3 border rounded-xl text-xs leading-relaxed whitespace-pre-line ${subtlePanelClass}`}
               >
                 {resource.summary}
               </div>

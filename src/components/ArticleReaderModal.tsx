@@ -217,6 +217,51 @@ function sanitizeHtml(
       }
     });
 
+    // Preserve explicit line breaks inside raw HTML text nodes (which marked breaks:true leaves untouched)
+    const preserveNewlinesInContainers = new Set([
+      'p',
+      'div',
+      'li',
+      'blockquote',
+      'td',
+      'th',
+      'span',
+      'em',
+      'strong',
+    ]);
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const textNodesToSplit: Text[] = [];
+    let currentTextNode = walker.nextNode();
+    while (currentTextNode) {
+      const textVal = currentTextNode.nodeValue || '';
+      if (textVal.includes('\n')) {
+        const parentEl = currentTextNode.parentElement;
+        const parentTag = parentEl?.tagName.toLowerCase() || '';
+        const insideCodeOrPre = Boolean(parentEl?.closest('pre, code, script, style, textarea'));
+        if (!insideCodeOrPre && preserveNewlinesInContainers.has(parentTag) && textVal.trim().length > 0) {
+          textNodesToSplit.push(currentTextNode as Text);
+        }
+      }
+      currentTextNode = walker.nextNode();
+    }
+
+    textNodesToSplit.forEach((textNode) => {
+      const rawText = (textNode.nodeValue || '').replace(/\r\n|\r|\u2028|\u2029/g, '\n');
+      const cleanedText = rawText.replace(/^\n+|\n+$/g, '');
+      if (!cleanedText.includes('\n')) return;
+      const parts = cleanedText.split('\n');
+      const frag = doc.createDocumentFragment();
+      parts.forEach((part, idx) => {
+        if (idx > 0) {
+          frag.appendChild(doc.createElement('br'));
+        }
+        if (part) {
+          frag.appendChild(doc.createTextNode(part));
+        }
+      });
+      textNode.parentNode?.replaceChild(frag, textNode);
+    });
+
     return doc.body.innerHTML;
   } catch {
     return basicClean;
@@ -333,7 +378,11 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
 
   const renderedHtml = useMemo(() => {
     if (!post || isLocked) return '';
-    const rawContent = normalizeMarkdownDriveImages(post.content || post.summary || '');
+    const normalizedInput = (post.content || post.summary || '').replace(
+      /\r\n|\r|\u2028|\u2029/g,
+      '\n',
+    );
+    const rawContent = normalizeMarkdownDriveImages(normalizedInput);
     const raw = marked.parse(rawContent, {
       async: false,
       gfm: true,
@@ -704,7 +753,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
               </h1>
 
               {post.summary && !isLocked && (
-                <p className="mt-4 text-base sm:text-lg text-stone-600 leading-relaxed max-w-2xl">
+                <p className="mt-4 text-base sm:text-lg text-stone-600 leading-relaxed max-w-2xl whitespace-pre-line">
                   {post.summary}
                 </p>
               )}

@@ -526,7 +526,7 @@ export const ArticleFlipBook: React.FC<ArticleFlipBookProps> = ({
             )}
 
             {post.summary && (
-              <p className="text-sm sm:text-[15px] text-stone-700 leading-[1.6] line-clamp-4 sm:line-clamp-5">
+              <p className="text-sm sm:text-[15px] text-stone-700 leading-[1.6] line-clamp-4 sm:line-clamp-5 whitespace-pre-line">
                 {post.summary}
               </p>
             )}

@@ -152,28 +152,61 @@ function wrapPlainText(
   maxWidth: number,
   maxLines?: number,
 ): string[] {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
+  const rawParagraphs = String(text || '')
+    .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim());
+
+  while (rawParagraphs.length > 0 && !rawParagraphs[0]) rawParagraphs.shift();
+  while (rawParagraphs.length > 0 && !rawParagraphs[rawParagraphs.length - 1]) {
+    rawParagraphs.pop();
+  }
+  if (rawParagraphs.length === 0) return [];
 
   const lines: string[] = [];
-  let current = '';
+  let truncated = false;
 
-  for (const ch of Array.from(clean)) {
-    const next = current + ch;
-    if (ctx.measureText(next).width > maxWidth && current.length > 0) {
-      lines.push(current.trimEnd());
-      current = ch === ' ' ? '' : ch;
-      if (maxLines && lines.length >= maxLines) {
+  for (let pIdx = 0; pIdx < rawParagraphs.length; pIdx++) {
+    if (maxLines && lines.length >= maxLines) {
+      truncated = true;
+      break;
+    }
+    const clean = rawParagraphs[pIdx];
+    if (!clean) {
+      if (lines.length > 0 && (!maxLines || lines.length < maxLines)) {
+        lines.push('');
+      }
+      continue;
+    }
+
+    let current = '';
+    for (const ch of Array.from(clean)) {
+      const next = current + ch;
+      if (ctx.measureText(next).width > maxWidth && current.length > 0) {
+        lines.push(current.trimEnd());
+        current = ch === ' ' ? '' : ch;
+        if (maxLines && lines.length >= maxLines) {
+          truncated = true;
+          break;
+        }
+      } else {
+        current = next;
+      }
+    }
+
+    if (truncated) break;
+
+    if (current.trim()) {
+      if (!maxLines || lines.length < maxLines) {
+        lines.push(current.trimEnd());
+      } else {
+        truncated = true;
         break;
       }
-    } else {
-      current = next;
     }
   }
 
-  if ((!maxLines || lines.length < maxLines) && current.trim()) {
-    lines.push(current.trimEnd());
-  } else if (maxLines && lines.length === maxLines && current.trim()) {
+  if (truncated && maxLines && lines.length === maxLines) {
     const last = lines[maxLines - 1];
     lines[maxLines - 1] =
       last.length > 2 ? `${last.slice(0, -1)}…` : `${last}…`;
@@ -359,31 +392,44 @@ type MarkdownBlock =
   | {kind: 'ordered'; marker: string; indent: number; text: string}
   | {kind: 'bullet'; indent: number; text: string}
   | {kind: 'hr'}
-  | {kind: 'paragraph'; text: string};
+  | {kind: 'spacer'; height: number}
+  | {kind: 'paragraph'; text: string; tight?: boolean};
 
 function parseMarkdownBlocks(
   rawMarkdown: string,
   bookTitle: string,
 ): MarkdownBlock[] {
   const sanitized = rawMarkdown
+    .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
     .replace(/<div[^>]*>\s*<iframe[^>]*>[\s\S]*?<\/iframe>\s*<\/div>/gi, '')
-    .replace(/<\/?(?:div|iframe)[^>]*>/gi, '');
-  const lines = sanitized.replace(/\r\n/g, '\n').split('\n');
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|blockquote)>\s*<(?:p|div|li|blockquote)[^>]*>/gi, '\n\n')
+    .replace(/<\/?(?:p|div|iframe)[^>]*>/gi, '');
+  const lines = sanitized.split('\n');
   const blocks: MarkdownBlock[] = [];
   let paragraphBuf: string[] = [];
   let quoteBuf: string[] = [];
+  let emptyStreak = 0;
 
   const flushParagraph = () => {
     if (paragraphBuf.length > 0) {
-      const joined = paragraphBuf.join(' ').trim();
-      if (joined) blocks.push({kind: 'paragraph', text: joined});
+      paragraphBuf.forEach((pLine, idx) => {
+        const cleanLine = pLine.trim();
+        if (cleanLine) {
+          blocks.push({
+            kind: 'paragraph',
+            text: cleanLine,
+            tight: idx < paragraphBuf.length - 1,
+          });
+        }
+      });
       paragraphBuf = [];
     }
   };
 
   const flushQuote = () => {
     if (quoteBuf.length > 0) {
-      const joined = quoteBuf.join(' ').trim();
+      const joined = quoteBuf.join('\n').trim();
       if (joined) blocks.push({kind: 'blockquote', text: joined});
       quoteBuf = [];
     }
@@ -397,8 +443,13 @@ function parseMarkdownBlocks(
     if (!trimmed) {
       flushParagraph();
       flushQuote();
+      emptyStreak += 1;
+      if (blocks.length > 0 && emptyStreak >= 2) {
+        blocks.push({kind: 'spacer', height: 14});
+      }
       continue;
     }
+    emptyStreak = 0;
 
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       flushParagraph();
@@ -469,6 +520,9 @@ function parseMarkdownBlocks(
 
   flushParagraph();
   flushQuote();
+  while (blocks.length > 0 && blocks[blocks.length - 1].kind === 'spacer') {
+    blocks.pop();
+  }
   return blocks;
 }
 
@@ -757,6 +811,17 @@ export async function generateResourceEbookPdf(
     const block = blocks[bIdx];
     const currentPdfPageNumber = () => pages.length + 1;
 
+    if (block.kind === 'spacer') {
+      if (y > BODY_TOP_Y + 8) {
+        if (y + block.height > CONTENT_BOTTOM_Y) {
+          commitPageAndStartNext();
+        } else {
+          y += block.height;
+        }
+      }
+      continue;
+    }
+
     if (block.kind === 'hr') {
       ensureSpace(44);
       y += 14;
@@ -947,7 +1012,7 @@ export async function generateResourceEbookPdf(
         drawInlineLine(ctx, lines[i], MARGIN_X, y, fontSize, '#292524', palette);
         y += lineH;
       }
-      y += 18;
+      y += block.tight ? 6 : 18;
     }
   }
 

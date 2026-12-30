@@ -932,7 +932,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               </button>
             </h3>
 
-            <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3">
+            <p className="text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] line-clamp-3 whitespace-pre-line">
               {cleanMarkdownPlainText(res.summary) ||
                 '點擊開啟完整教材說明與互動電子書閱覽。'}
             </p>

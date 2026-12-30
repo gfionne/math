@@ -278,18 +278,38 @@ function SafeMarkdownNotes({
   content: string;
   highlightQuery?: string;
 }) {
-  const lines = content.split(/\r?\n/);
+  const normalized = content
+    .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|blockquote)>\s*<(?:p|div|li|blockquote)[^>]*>/gi, '\n\n')
+    .replace(/<\/?(?:p|div)[^>]*>/gi, '');
+  const lines = normalized.split('\n');
   const blocks: React.ReactNode[] = [];
   let listItems: {ordered: boolean; items: string[]} | null = null;
   let keyIdx = 0;
+  let pendingEmptyLines = 0;
+
+  const flushSpacerIfNeeded = () => {
+    if (pendingEmptyLines > 0 && blocks.length > 0) {
+      blocks.push(
+        <div
+          key={`sp-${keyIdx++}`}
+          aria-hidden="true"
+          className={pendingEmptyLines >= 2 ? 'h-4' : 'h-2'}
+        />,
+      );
+    }
+    pendingEmptyLines = 0;
+  };
 
   const flushList = () => {
     if (!listItems) return;
+    flushSpacerIfNeeded();
     const Tag = listItems.ordered ? 'ol' : 'ul';
     blocks.push(
       <Tag
         key={`list-${keyIdx++}`}
-        className={`my-3 pl-5 space-y-1.5 text-sm sm:text-[15px] text-stone-700 leading-relaxed ${
+        className={`my-2.5 pl-5 space-y-1.5 text-sm sm:text-[15px] text-stone-700 leading-relaxed ${
           listItems.ordered ? 'list-decimal' : 'list-disc'
         }`}
       >
@@ -305,11 +325,13 @@ function SafeMarkdownNotes({
     const line = rawLine.trim();
     if (!line) {
       flushList();
+      pendingEmptyLines += 1;
       continue;
     }
 
     if (line.startsWith('### ')) {
       flushList();
+      flushSpacerIfNeeded();
       blocks.push(
         <h4
           key={`h4-${keyIdx++}`}
@@ -323,6 +345,7 @@ function SafeMarkdownNotes({
 
     if (line.startsWith('## ') || line.startsWith('# ')) {
       flushList();
+      flushSpacerIfNeeded();
       const headingText = line.startsWith('## ') ? line.slice(3) : line.slice(2);
       blocks.push(
         <h3
@@ -337,12 +360,14 @@ function SafeMarkdownNotes({
 
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
       flushList();
+      flushSpacerIfNeeded();
       blocks.push(<hr key={`hr-${keyIdx++}`} className="my-5 border-stone-200" />);
       continue;
     }
 
     if (line.startsWith('>')) {
       flushList();
+      flushSpacerIfNeeded();
       blocks.push(
         <blockquote
           key={`q-${keyIdx++}`}
@@ -357,7 +382,10 @@ function SafeMarkdownNotes({
     const unorderedMatch = line.match(/^[-*•]\s+(.*)$/);
     if (unorderedMatch) {
       if (listItems && listItems.ordered) flushList();
-      if (!listItems) listItems = {ordered: false, items: []};
+      if (!listItems) {
+        flushSpacerIfNeeded();
+        listItems = {ordered: false, items: []};
+      }
       listItems.items.push(unorderedMatch[1]);
       continue;
     }
@@ -365,16 +393,20 @@ function SafeMarkdownNotes({
     const orderedMatch = line.match(/^\d+\.\s+(.*)$/);
     if (orderedMatch) {
       if (listItems && !listItems.ordered) flushList();
-      if (!listItems) listItems = {ordered: true, items: []};
+      if (!listItems) {
+        flushSpacerIfNeeded();
+        listItems = {ordered: true, items: []};
+      }
       listItems.items.push(orderedMatch[1]);
       continue;
     }
 
     flushList();
+    flushSpacerIfNeeded();
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
-        className="text-sm sm:text-[15px] text-stone-700 leading-relaxed my-2.5"
+        className="text-sm sm:text-[15px] text-stone-700 leading-relaxed my-1.5"
       >
         {renderSafeInline(line, highlightQuery)}
       </p>,
@@ -1818,7 +1850,7 @@ export const TeachingResourcesHubModal: React.FC<
                 </button>
               </h3>
 
-              <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3">
+              <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3 whitespace-pre-line">
                 <HighlightedText
                   text={cleanMarkdownPlainText(res.summary)}
                   query={searchQuery}
@@ -2800,7 +2832,7 @@ export const TeachingResourcesHubModal: React.FC<
                 }}
               />
 
-              <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed">
+              <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed whitespace-pre-line">
                 <HighlightedText
                   text={cleanMarkdownPlainText(readingResource.summary)}
                   query={searchQuery}
@@ -2810,6 +2842,8 @@ export const TeachingResourcesHubModal: React.FC<
               {(() => {
                 const directoryMeta =
                   buildResourceDirectoryOverview(readingResource);
+                const hasStructuredBookToc =
+                  resolveBookTocMeta(readingResource, []).entries.length > 0;
                 const canOpenEbook = isResourceEbookReadable(readingResource);
                 if (directoryMeta.entries.length === 0) {
                   return (
@@ -2834,6 +2868,7 @@ export const TeachingResourcesHubModal: React.FC<
                   );
                 }
                 return (
+                  <div className="space-y-3">
                   <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
                     <div className="px-4 py-3 bg-[#FBF9F5] border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -2966,6 +3001,15 @@ export const TeachingResourcesHubModal: React.FC<
                         );
                       })}
                     </div>
+                  </div>
+                  {!hasStructuredBookToc && readingResource.content?.trim() ? (
+                    <div className="p-4 rounded-xl border border-stone-200 bg-white">
+                      <SafeMarkdownNotes
+                        content={readingResource.content}
+                        highlightQuery={searchQuery}
+                      />
+                    </div>
+                  ) : null}
                   </div>
                 );
               })()}

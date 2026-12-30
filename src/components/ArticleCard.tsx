@@ -177,7 +177,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </h3>
 
           <p
-            className={`text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] ${
+            className={`text-[16px] sm:text-sm text-[var(--site-ink-secondary)] leading-[1.65] whitespace-pre-line ${
               !isLocked ? 'line-clamp-3' : 'line-clamp-4'
             }`}
           >
