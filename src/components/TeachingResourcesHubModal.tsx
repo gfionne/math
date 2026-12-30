@@ -90,6 +90,10 @@ import {
   HighlightedText,
 } from './HighlightedText';
 import {VerticalCardStream} from './VerticalCardStream';
+import {
+  extractInlinePdfLinksFromLine,
+  InlinePdfEmbed,
+} from './InlinePdfEmbed';
 import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
 
 interface TeachingResourcesHubModalProps {
@@ -431,45 +435,12 @@ function SafeMarkdownNotes({
 
   const renderStandalonePdfCard = (rawUrl: string, titleLabel: string) => {
     return (
-      <div
-        key={`pdf-card-${keyIdx++}`}
-        className="my-2.5 p-3 rounded-xl border border-[#1E3A8A]/20 bg-[#F7F4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-      >
-        <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
-            <FileText className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-[#1E3A8A]">
-              串聯 PDF／雲端文件
-            </div>
-            <div className="text-sm font-semibold text-stone-900 break-words">
-              <HighlightedText text={titleLabel} query={highlightQuery} />
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {onOpenLinkedPdf && (
-            <button
-              type="button"
-              onClick={() => onOpenLinkedPdf(rawUrl, titleLabel)}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>站內閱讀</span>
-            </button>
-          )}
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-2.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-          >
-            <span>開啟連結</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      </div>
+      <InlinePdfEmbed
+        key={`pdf-embed-${keyIdx++}`}
+        url={rawUrl}
+        title={titleLabel}
+        onOpenReader={onOpenLinkedPdf}
+      />
     );
   };
 
@@ -477,6 +448,16 @@ function SafeMarkdownNotes({
     if (!listItems) return;
     flushSpacerIfNeeded();
     const Tag = listItems.ordered ? 'ol' : 'ul';
+    const embeddedLinks: Array<{url: string; title: string}> = [];
+    const seenUrls = new Set<string>();
+    listItems.items.forEach((item) => {
+      extractInlinePdfLinksFromLine(item).forEach((link) => {
+        if (!seenUrls.has(link.url)) {
+          seenUrls.add(link.url);
+          embeddedLinks.push(link);
+        }
+      });
+    });
     blocks.push(
       <Tag
         key={`list-${keyIdx++}`}
@@ -489,6 +470,9 @@ function SafeMarkdownNotes({
         ))}
       </Tag>,
     );
+    embeddedLinks.forEach((link) => {
+      blocks.push(renderStandalonePdfCard(link.url, link.title));
+    });
     listItems = null;
   };
 
@@ -624,6 +608,7 @@ function SafeMarkdownNotes({
 
     flushList();
     flushSpacerIfNeeded();
+    const inlinePdfLinks = extractInlinePdfLinksFromLine(line);
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
@@ -632,6 +617,9 @@ function SafeMarkdownNotes({
         {renderSafeInline(line, highlightQuery, onOpenLinkedPdf)}
       </p>,
     );
+    inlinePdfLinks.forEach((link) => {
+      blocks.push(renderStandalonePdfCard(link.url, link.title));
+    });
   }
 
   flushList();
@@ -899,7 +887,7 @@ export const TeachingResourcesHubModal: React.FC<
     setNotesMediaUrlInput('');
     setNotesMediaLabelInput('');
     setNotesInsertMode(null);
-    setNotesMediaNotice('已將 PDF／雲端連結串聯至教學筆記中。');
+    setNotesMediaNotice('已將 PDF／雲端文件內嵌至教學筆記中（閱讀文章時將直接展開預覽）。');
   };
 
   const handleUploadNotesImage = async (file: File) => {
@@ -969,7 +957,7 @@ export const TeachingResourcesHubModal: React.FC<
       setNotesMediaUrlInput('');
       setNotesMediaLabelInput('');
       setNotesInsertMode(null);
-      setNotesMediaNotice(`已上傳「${file.name}」並串聯至教學筆記中。`);
+      setNotesMediaNotice(`已上傳「${file.name}」並內嵌至教學筆記中（閱讀時直接顯示）。`);
     } catch (err: any) {
       setNotesMediaError(err?.message || '上傳 PDF 檔案失敗。');
     } finally {
@@ -4381,7 +4369,7 @@ export const TeachingResourcesHubModal: React.FC<
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-medium text-stone-700">
-                          詳細教學說明／筆記（支援簡易 Markdown、串聯 PDF 與圖片）
+                          詳細教學說明／筆記（支援簡易 Markdown、內嵌 PDF 與圖片）
                         </label>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
@@ -4418,7 +4406,7 @@ export const TeachingResourcesHubModal: React.FC<
                             }`}
                           >
                             <FileText className="w-3.5 h-3.5" />
-                            <span>串聯 PDF／連結</span>
+                            <span>內嵌 PDF</span>
                           </button>
                           <button
                             type="button"
@@ -4470,7 +4458,7 @@ export const TeachingResourcesHubModal: React.FC<
                               ) : (
                                 <>
                                   <Link2 className="w-3.5 h-3.5" />
-                                  <span>串聯 PDF／雲端檔案（上傳 PDF 或貼連結）</span>
+                                  <span>內嵌 PDF／雲端文件（直接嵌入文中顯示）</span>
                                 </>
                               )}
                             </span>
@@ -4497,7 +4485,7 @@ export const TeachingResourcesHubModal: React.FC<
                               placeholder={
                                 notesInsertMode === 'image'
                                   ? '圖片說明（選填，例：方塊拼接示意圖）'
-                                  : '連結顯示名稱（例：課堂學習單 PDF）'
+                                  : '內嵌文件標題（例：課堂學習單 PDF）'
                               }
                               className="w-full min-h-[36px] px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                             />
@@ -4537,7 +4525,7 @@ export const TeachingResourcesHubModal: React.FC<
                                   ? '上傳中...'
                                   : notesInsertMode === 'image'
                                     ? '選擇本機圖片上傳'
-                                    : '選擇本機 PDF 上傳'}
+                                    : '上傳本機 PDF 並內嵌'}
                               </span>
                             </button>
 
@@ -4558,7 +4546,7 @@ export const TeachingResourcesHubModal: React.FC<
                               <span>
                                 {notesInsertMode === 'image'
                                   ? '插入圖片語法'
-                                  : '串聯並插入連結'}
+                                  : '內嵌至筆記中'}
                               </span>
                             </button>
                           </div>

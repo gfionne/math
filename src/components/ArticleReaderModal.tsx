@@ -34,6 +34,12 @@ import {
   normalizeMarkdownDriveImages,
 } from '../utils/postFormatting';
 import {isEmbeddedReaderDocumentUrl} from '../utils/ebookToc';
+import {
+  InlinePdfEmbed,
+  isLikelyInlinePdfOrDocUrl,
+  isSafeInlineDocumentUrl,
+  resolveInlinePdfTarget,
+} from './InlinePdfEmbed';
 
 interface ArticleReaderModalProps {
   post: JournalPost | null;
@@ -73,12 +79,144 @@ function isGoogleCloudHost(urlStr: string): boolean {
   }
 }
 
+function buildLockNoticeElement(
+  doc: Document,
+  allowSignInButton: boolean,
+): HTMLDivElement {
+  const notice = doc.createElement('div');
+  notice.setAttribute(
+    'class',
+    'my-4 rounded-xl border border-stone-200 bg-[#F7F4EE] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-stone-700',
+  );
+
+  const infoWrap = doc.createElement('div');
+  infoWrap.setAttribute('class', 'min-w-0 space-y-1');
+
+  const titleEl = doc.createElement('div');
+  titleEl.setAttribute(
+    'class',
+    'font-semibold text-[var(--site-primary)] text-xs sm:text-sm leading-snug',
+  );
+  titleEl.textContent = '已鎖定 · 限登入教師觀看';
+
+  const descEl = doc.createElement('div');
+  descEl.setAttribute('class', 'text-xs text-stone-600 leading-relaxed');
+  descEl.textContent = '此內嵌雲端內容需登入教師 Google 帳號才能觀看，請先登入。';
+
+  infoWrap.appendChild(titleEl);
+  infoWrap.appendChild(descEl);
+  notice.appendChild(infoWrap);
+
+  if (allowSignInButton) {
+    const signInBtn = doc.createElement('button');
+    signInBtn.setAttribute('type', 'button');
+    signInBtn.setAttribute('data-school-signin-btn', 'true');
+    signInBtn.setAttribute(
+      'class',
+      'px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+    );
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const iconSvg = doc.createElementNS(svgNs, 'svg');
+    iconSvg.setAttribute('viewBox', '0 0 24 24');
+    iconSvg.setAttribute('fill', 'none');
+    iconSvg.setAttribute('stroke', 'currentColor');
+    iconSvg.setAttribute('stroke-width', '2');
+    iconSvg.setAttribute('stroke-linecap', 'round');
+    iconSvg.setAttribute('stroke-linejoin', 'round');
+    iconSvg.setAttribute('class', 'w-3.5 h-3.5 shrink-0');
+    iconSvg.setAttribute('aria-hidden', 'true');
+    const rect = doc.createElementNS(svgNs, 'rect');
+    rect.setAttribute('width', '18');
+    rect.setAttribute('height', '11');
+    rect.setAttribute('x', '3');
+    rect.setAttribute('y', '11');
+    rect.setAttribute('rx', '2');
+    rect.setAttribute('ry', '2');
+    const path = doc.createElementNS(svgNs, 'path');
+    path.setAttribute('d', 'M7 11V7a5 5 0 0 1 10 0v4');
+    iconSvg.appendChild(rect);
+    iconSvg.appendChild(path);
+
+    const btnLabel = doc.createElement('span');
+    btnLabel.textContent = '登入教師帳號';
+    signInBtn.appendChild(iconSvg);
+    signInBtn.appendChild(btnLabel);
+    notice.appendChild(signInBtn);
+  }
+
+  return notice;
+}
+
+function buildInlinePdfReplacementNode(
+  doc: Document,
+  pdfUrl: string,
+  pdfTitle: string,
+  allowGoogleCloudEmbeds: boolean,
+  allowSignInButton: boolean,
+  upgradePdfLinksToSlot: boolean,
+): Node | null {
+  const cleanUrl = pdfUrl.trim();
+  if (!isSafeInlineDocumentUrl(cleanUrl)) return null;
+  if (!allowGoogleCloudEmbeds && isGoogleCloudHost(cleanUrl)) {
+    return buildLockNoticeElement(doc, allowSignInButton);
+  }
+  const cleanTitle = (pdfTitle || '').trim() || '內嵌 PDF／雲端文件';
+  if (upgradePdfLinksToSlot) {
+    const payload = encodeURIComponent(
+      JSON.stringify({url: cleanUrl, title: cleanTitle}),
+    );
+    return doc.createComment(`INLINE_PDF_SLOT:${payload}`);
+  }
+  const target = resolveInlinePdfTarget(cleanUrl);
+  if (!target) return null;
+
+  const box = doc.createElement('div');
+  box.setAttribute(
+    'class',
+    'my-4 rounded-xl border border-stone-200 bg-[#FBF9F5] overflow-hidden',
+  );
+  const header = doc.createElement('div');
+  header.setAttribute(
+    'class',
+    'px-3 py-2 bg-[#F7F4EE] border-b border-stone-200 flex items-center justify-between gap-2 text-xs',
+  );
+  const titleSpan = doc.createElement('span');
+  titleSpan.setAttribute('class', 'font-semibold text-stone-900 truncate');
+  titleSpan.textContent = cleanTitle;
+  const extLink = doc.createElement('a');
+  extLink.setAttribute('href', cleanUrl);
+  extLink.setAttribute('target', '_blank');
+  extLink.setAttribute('rel', 'noopener noreferrer');
+  extLink.setAttribute('class', 'text-[11px] font-medium text-[#1E3A8A] underline shrink-0');
+  extLink.textContent = '另開檔案';
+  header.appendChild(titleSpan);
+  header.appendChild(extLink);
+
+  const frameWrap = doc.createElement('div');
+  frameWrap.setAttribute('class', 'journal-embed-frame');
+  frameWrap.style.margin = '0';
+  frameWrap.style.border = '0';
+  frameWrap.style.borderRadius = '0';
+  const iframe = doc.createElement('iframe');
+  iframe.setAttribute('src', target.iframeUrl);
+  iframe.setAttribute('title', cleanTitle);
+  iframe.setAttribute('loading', 'lazy');
+  iframe.setAttribute('allow', 'autoplay; fullscreen');
+  frameWrap.appendChild(iframe);
+
+  box.appendChild(header);
+  box.appendChild(frameWrap);
+  return box;
+}
+
 function sanitizeHtml(
   html: string,
   allowGoogleCloudEmbeds = true,
   allowSignInButton = true,
+  upgradePdfLinksToSlot = true,
 ): string {
   const basicClean = html
+    .replace(/<!--\s*INLINE_PDF_SLOT:[\s\S]*?-->/gi, '')
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/\son\w+="[^"]*"/gi, '')
     .replace(/\son\w+='[^']*'/gi, '')
@@ -104,6 +242,122 @@ function sanitizeHtml(
       img.setAttribute('referrerpolicy', 'no-referrer');
     });
 
+    // Upgrade explicit inline PDF embed containers from RichFormatEditor
+    doc.querySelectorAll('[data-inline-pdf-embed="true"]').forEach((box) => {
+      const rawUrl =
+        box.getAttribute('data-pdf-url') ||
+        box.querySelector('a')?.getAttribute('href') ||
+        box.querySelector('iframe')?.getAttribute('src') ||
+        '';
+      const rawTitle =
+        box.getAttribute('data-pdf-title') ||
+        box.querySelector('span')?.textContent?.replace(/^📄\s*/, '') ||
+        '內嵌 PDF 文件';
+      const replacement = buildInlinePdfReplacementNode(
+        doc,
+        rawUrl,
+        rawTitle,
+        allowGoogleCloudEmbeds,
+        allowSignInButton,
+        upgradePdfLinksToSlot,
+      );
+      if (replacement) {
+        box.parentNode?.replaceChild(replacement, box);
+      } else {
+        box.remove();
+      }
+    });
+
+    // Upgrade legacy link-only Drive file cards into inline PDF embeds
+    Array.from(doc.querySelectorAll('div')).forEach((div) => {
+      if (div.querySelector('iframe')) return;
+      const cls = div.getAttribute('class') || '';
+      if (!cls.includes('rounded-xl') || !cls.includes('my-6')) return;
+      const anchors = Array.from(div.querySelectorAll('a'));
+      if (anchors.length !== 1) return;
+      const href = (anchors[0].getAttribute('href') || '').trim();
+      if (!isLikelyInlinePdfOrDocUrl(href)) return;
+      const titleCandidate =
+        div.querySelector('.font-semibold')?.textContent?.replace(/^📄\s*/, '').trim() ||
+        anchors[0].textContent?.trim() ||
+        '內嵌 PDF／雲端文件';
+      const replacement = buildInlinePdfReplacementNode(
+        doc,
+        href,
+        titleCandidate,
+        allowGoogleCloudEmbeds,
+        allowSignInButton,
+        upgradePdfLinksToSlot,
+      );
+      if (replacement) {
+        div.parentNode?.replaceChild(replacement, div);
+      }
+    });
+
+    // Upgrade standalone <p><a href="...pdf / drive">...</a></p> or paragraphs/lists mentioning PDF links
+    Array.from(doc.querySelectorAll('p, ul, ol')).forEach((blockEl) => {
+      if (blockEl.closest('[data-inline-pdf-embed="true"], .journal-embed-frame')) {
+        return;
+      }
+      if (blockEl.tagName.toLowerCase() === 'p') {
+        const anchors = Array.from(blockEl.querySelectorAll('a'));
+        if (anchors.length === 1) {
+          const anchor = anchors[0];
+          const href = (anchor.getAttribute('href') || '').trim();
+          const wholeText = (blockEl.textContent || '').trim();
+          const anchorText = (anchor.textContent || '').trim();
+          if (wholeText === anchorText && isLikelyInlinePdfOrDocUrl(href)) {
+            const replacement = buildInlinePdfReplacementNode(
+              doc,
+              href,
+              anchorText && !/^https?:\/\//i.test(anchorText)
+                ? anchorText
+                : '內嵌 PDF／雲端文件',
+              allowGoogleCloudEmbeds,
+              allowSignInButton,
+              upgradePdfLinksToSlot,
+            );
+            if (replacement) {
+              blockEl.parentNode?.replaceChild(replacement, blockEl);
+              return;
+            }
+          }
+        }
+      }
+
+      const inlinePdfAnchors: Array<{url: string; title: string}> = [];
+      const seen = new Set<string>();
+      Array.from(blockEl.querySelectorAll('a')).forEach((a) => {
+        const href = (a.getAttribute('href') || '').trim();
+        if (isLikelyInlinePdfOrDocUrl(href) && !seen.has(href)) {
+          seen.add(href);
+          const label = (a.textContent || '').trim();
+          inlinePdfAnchors.push({
+            url: href,
+            title:
+              label && !/^https?:\/\//i.test(label) ? label : '內嵌 PDF／雲端文件',
+          });
+        }
+      });
+
+      if (inlinePdfAnchors.length > 0 && blockEl.parentNode) {
+        for (let i = inlinePdfAnchors.length - 1; i >= 0; i--) {
+          const item = inlinePdfAnchors[i];
+          const node = buildInlinePdfReplacementNode(
+            doc,
+            item.url,
+            item.title,
+            allowGoogleCloudEmbeds,
+            allowSignInButton,
+            upgradePdfLinksToSlot,
+          );
+          if (node) {
+            blockEl.parentNode.insertBefore(node, blockEl.nextSibling);
+          }
+        }
+      }
+    });
+
     doc.querySelectorAll('iframe, video, embed, object').forEach((el) => {
       const iframeSrc = el.getAttribute('src') || '';
       if (
@@ -111,67 +365,7 @@ function sanitizeHtml(
         !allowGoogleCloudEmbeds &&
         isGoogleCloudHost(iframeSrc)
       ) {
-        const notice = doc.createElement('div');
-        notice.setAttribute(
-          'class',
-          'my-4 rounded-xl border border-stone-200 bg-[#F7F4EE] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-stone-700',
-        );
-
-        const infoWrap = doc.createElement('div');
-        infoWrap.setAttribute('class', 'min-w-0 space-y-1');
-
-        const titleEl = doc.createElement('div');
-        titleEl.setAttribute(
-          'class',
-          'font-semibold text-[var(--site-primary)] text-xs sm:text-sm leading-snug',
-        );
-        titleEl.textContent = '已鎖定 · 限登入教師觀看';
-
-        const descEl = doc.createElement('div');
-        descEl.setAttribute('class', 'text-xs text-stone-600 leading-relaxed');
-        descEl.textContent = '此內嵌雲端內容需登入教師 Google 帳號才能觀看，請先登入。';
-
-        infoWrap.appendChild(titleEl);
-        infoWrap.appendChild(descEl);
-        notice.appendChild(infoWrap);
-
-        if (allowSignInButton) {
-          const signInBtn = doc.createElement('button');
-          signInBtn.setAttribute('type', 'button');
-          signInBtn.setAttribute('data-school-signin-btn', 'true');
-          signInBtn.setAttribute(
-            'class',
-            'px-3.5 py-2 text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-          );
-          const svgNs = 'http://www.w3.org/2000/svg';
-          const iconSvg = doc.createElementNS(svgNs, 'svg');
-          iconSvg.setAttribute('viewBox', '0 0 24 24');
-          iconSvg.setAttribute('fill', 'none');
-          iconSvg.setAttribute('stroke', 'currentColor');
-          iconSvg.setAttribute('stroke-width', '2');
-          iconSvg.setAttribute('stroke-linecap', 'round');
-          iconSvg.setAttribute('stroke-linejoin', 'round');
-          iconSvg.setAttribute('class', 'w-3.5 h-3.5 shrink-0');
-          iconSvg.setAttribute('aria-hidden', 'true');
-          const rect = doc.createElementNS(svgNs, 'rect');
-          rect.setAttribute('width', '18');
-          rect.setAttribute('height', '11');
-          rect.setAttribute('x', '3');
-          rect.setAttribute('y', '11');
-          rect.setAttribute('rx', '2');
-          rect.setAttribute('ry', '2');
-          const path = doc.createElementNS(svgNs, 'path');
-          path.setAttribute('d', 'M7 11V7a5 5 0 0 1 10 0v4');
-          iconSvg.appendChild(rect);
-          iconSvg.appendChild(path);
-
-          const btnLabel = doc.createElement('span');
-          btnLabel.textContent = '登入教師帳號';
-          signInBtn.appendChild(iconSvg);
-          signInBtn.appendChild(btnLabel);
-          notice.appendChild(signInBtn);
-        }
-
+        const notice = buildLockNoticeElement(doc, allowSignInButton);
         el.parentNode?.replaceChild(notice, el);
         return;
       }
@@ -376,8 +570,8 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const isFeaturedPublic = Boolean(post?.isFeatured && post.status !== 'Draft');
   const allowCloudAccess = Boolean(isSchoolAuthorized || isFeaturedPublic);
 
-  const renderedHtml = useMemo(() => {
-    if (!post || isLocked) return '';
+  const {renderedHtml, flipbookHtml} = useMemo(() => {
+    if (!post || isLocked) return {renderedHtml: '', flipbookHtml: ''};
     const normalizedInput = (post.content || post.summary || '').replace(
       /\r\n|\r|\u2028|\u2029/g,
       '\n',
@@ -388,8 +582,53 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
       gfm: true,
       breaks: true,
     }) as string;
-    return sanitizeHtml(raw, allowCloudAccess, hasSchoolSignInHandler);
+    return {
+      renderedHtml: sanitizeHtml(raw, allowCloudAccess, hasSchoolSignInHandler, true),
+      flipbookHtml: sanitizeHtml(raw, allowCloudAccess, hasSchoolSignInHandler, false),
+    };
   }, [post, isLocked, allowCloudAccess, hasSchoolSignInHandler]);
+
+  const scrollBodySegments = useMemo(() => {
+    const segments: Array<
+      | {type: 'html'; html: string}
+      | {type: 'pdf'; url: string; title: string}
+    > = [];
+    if (!renderedHtml) return segments;
+    const tokenRegex = /<!--INLINE_PDF_SLOT:([A-Za-z0-9%_.~-]+)-->/g;
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRegex.exec(renderedHtml)) !== null) {
+      if (match.index > lastIdx) {
+        const htmlPart = renderedHtml.slice(lastIdx, match.index);
+        if (htmlPart.trim()) {
+          segments.push({type: 'html', html: htmlPart});
+        }
+      }
+      try {
+        const parsed = JSON.parse(decodeURIComponent(match[1])) as {
+          url?: string;
+          title?: string;
+        };
+        if (parsed.url && isSafeInlineDocumentUrl(parsed.url)) {
+          segments.push({
+            type: 'pdf',
+            url: parsed.url,
+            title: parsed.title || '內嵌 PDF 文件',
+          });
+        }
+      } catch {
+        // Ignore malformed comment payload
+      }
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < renderedHtml.length) {
+      const tailHtml = renderedHtml.slice(lastIdx);
+      if (tailHtml.trim()) {
+        segments.push({type: 'html', html: tailHtml});
+      }
+    }
+    return segments;
+  }, [renderedHtml]);
 
   React.useEffect(() => {
     if (!post || disableEscapeClose) return;
@@ -830,7 +1069,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
           ) : readingMode === 'flipbook' ? (
             <ArticleFlipBook
               post={post}
-              sanitizedHtml={renderedHtml}
+              sanitizedHtml={flipbookHtml}
               embedMeta={embedMeta}
               isSchoolAuthorized={allowCloudAccess}
               onRequestSchoolSignIn={onRequestSchoolSignIn}
@@ -933,8 +1172,22 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                       onRequestSchoolSignIn?.();
                     }
                   }}
-                  dangerouslySetInnerHTML={{__html: renderedHtml}}
-                />
+                >
+                  {scrollBodySegments.map((seg, idx) =>
+                    seg.type === 'html' ? (
+                      <div
+                        key={`seg-html-${idx}`}
+                        dangerouslySetInnerHTML={{__html: seg.html}}
+                      />
+                    ) : (
+                      <InlinePdfEmbed
+                        key={`seg-pdf-${idx}-${seg.url}`}
+                        url={seg.url}
+                        title={seg.title}
+                      />
+                    ),
+                  )}
+                </div>
 
                 {/* Embedded Google Drive / Meet / Forms / Interactive HTML Attachment */}
                 {post.embedUrl && embedMeta && (

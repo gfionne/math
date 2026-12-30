@@ -1,0 +1,557 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {extractGoogleDriveFileId} from '../utils/postFormatting';
+import {
+  InThreadPdfWorkerHandle,
+  loadPdfDocumentWithFallback,
+} from '../utils/pdfWorkerFallback';
+
+export function isSafeInlineDocumentUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('./') || trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function isLikelyInlineImageUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  return (
+    /\.(png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#].*)?$/i.test(trimmed) ||
+    /lh3\.googleusercontent\.com\/(?:u\/\d+\/)?d\//i.test(trimmed) ||
+    /drive\.google\.com\/thumbnail\?/i.test(trimmed)
+  );
+}
+
+export function isLikelyInlinePdfOrDocUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isSafeInlineDocumentUrl(trimmed)) return false;
+  if (isLikelyInlineImageUrl(trimmed)) return false;
+  return (
+    /\.pdf(?:[?#].*)?$/i.test(trimmed) ||
+    /drive\.google\.com\/(?:file\/d\/|open\?|uc\?)/i.test(trimmed) ||
+    /drive\.usercontent\.google\.com\//i.test(trimmed) ||
+    /docs\.google\.com\/(?:document|presentation|spreadsheets|forms)\//i.test(
+      trimmed,
+    )
+  );
+}
+
+export interface ResolvedInlinePdfTarget {
+  mode: 'pdf-canvas' | 'iframe';
+  iframeUrl: string;
+  sourceUrl: string;
+  badge: string;
+}
+
+export function resolveInlinePdfTarget(
+  rawUrl: string,
+): ResolvedInlinePdfTarget | null {
+  const trimmed = rawUrl.trim();
+  if (!isSafeInlineDocumentUrl(trimmed)) return null;
+
+  try {
+    const base =
+      typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const parsed = new URL(trimmed, base);
+
+    if (parsed.hostname.includes('drive.google.com')) {
+      const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/i);
+      if (folderMatch?.[1]) {
+        return {
+          mode: 'iframe',
+          iframeUrl: `https://drive.google.com/embeddedfolderview?id=${folderMatch[1]}#list`,
+          sourceUrl: trimmed,
+          badge: 'Google Drive 資料夾',
+        };
+      }
+      const fileId = extractGoogleDriveFileId(trimmed);
+      if (fileId) {
+        return {
+          mode: 'iframe',
+          iframeUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+          sourceUrl: trimmed,
+          badge: '內嵌 PDF／雲端文件',
+        };
+      }
+    }
+
+    if (parsed.hostname.includes('docs.google.com')) {
+      if (parsed.pathname.includes('/forms/')) {
+        const formUrl = trimmed.includes('embedded=true')
+          ? trimmed
+          : trimmed.includes('?')
+            ? `${trimmed}&embedded=true`
+            : `${trimmed}?embedded=true`;
+        return {
+          mode: 'iframe',
+          iframeUrl: formUrl,
+          sourceUrl: trimmed,
+          badge: '內嵌 Google 表單',
+        };
+      }
+      const docMatch = parsed.pathname.match(
+        /\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/i,
+      );
+      if (docMatch?.[1] && docMatch?.[2]) {
+        return {
+          mode: 'iframe',
+          iframeUrl: `https://docs.google.com/${docMatch[1]}/d/${docMatch[2]}/preview`,
+          sourceUrl: trimmed,
+          badge: '內嵌 Google 文件',
+        };
+      }
+    }
+
+    const sameOriginOrExternal =
+      typeof window !== 'undefined' && parsed.origin === window.location.origin
+        ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+        : trimmed;
+
+    if (
+      /\.pdf$/i.test(parsed.pathname) ||
+      /drive\.usercontent\.google\.com\//i.test(trimmed)
+    ) {
+      return {
+        mode: 'pdf-canvas',
+        iframeUrl: `${sameOriginOrExternal}${sameOriginOrExternal.includes('#') ? '' : '#view=FitH'}`,
+        sourceUrl: sameOriginOrExternal,
+        badge: '內嵌 PDF 文件',
+      };
+    }
+
+    return {
+      mode: 'iframe',
+      iframeUrl: sameOriginOrExternal,
+      sourceUrl: sameOriginOrExternal,
+      badge: '內嵌文件預覽',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function extractInlinePdfLinksFromLine(
+  line: string,
+): Array<{url: string; title: string}> {
+  const results: Array<{url: string; title: string}> = [];
+  const seen = new Set<string>();
+
+  const mdLinkRegex = /(?<!!)\[([^\]]+)\]\(([^)\n]+)\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = mdLinkRegex.exec(line)) !== null) {
+    const title = match[1].trim();
+    const url = match[2].trim();
+    if (isLikelyInlinePdfOrDocUrl(url) && !seen.has(url)) {
+      seen.add(url);
+      results.push({url, title: title || '內嵌 PDF 文件'});
+    }
+  }
+
+  const strippedMdLinks = line.replace(mdLinkRegex, ' ');
+  const bareUrlRegex = /https?:\/\/[^\s)<>"]+/gi;
+  while ((match = bareUrlRegex.exec(strippedMdLinks)) !== null) {
+    const url = match[0].trim();
+    if (isLikelyInlinePdfOrDocUrl(url) && !seen.has(url)) {
+      seen.add(url);
+      results.push({url, title: '內嵌 PDF／雲端文件'});
+    }
+  }
+
+  return results;
+}
+
+interface InlinePdfPageCanvasProps {
+  pdfDoc: pdfjsLib.PDFDocumentProxy;
+  pageNumber: number;
+  containerWidth: number;
+  zoomScale: number;
+}
+
+const InlinePdfPageCanvas: React.FC<InlinePdfPageCanvasProps> = ({
+  pdfDoc,
+  pageNumber,
+  containerWidth,
+  zoomScale,
+}) => {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [visible, setVisible] = useState(pageNumber <= 2);
+  const [rendering, setRendering] = useState(true);
+
+  useEffect(() => {
+    if (visible) return;
+    const el = wrapperRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          obs.disconnect();
+        }
+      },
+      {rootMargin: '400px 0px'},
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    let renderTask: ReturnType<pdfjsLib.PDFPageProxy['render']> | null = null;
+    setRendering(true);
+
+    void (async () => {
+      try {
+        const page = await pdfDoc.getPage(pageNumber);
+        if (cancelled) return;
+        const baseViewport = page.getViewport({scale: 1});
+        const targetCssWidth = Math.max(
+          220,
+          Math.round((containerWidth - 24) * zoomScale),
+        );
+        const cssScale = targetCssWidth / Math.max(1, baseViewport.width);
+        const dpr = Math.min(2.2, window.devicePixelRatio || 1.5);
+        const renderViewport = page.getViewport({scale: cssScale * dpr});
+        const canvas = canvasRef.current;
+        if (!canvas || cancelled) return;
+
+        canvas.width = Math.max(1, Math.floor(renderViewport.width));
+        canvas.height = Math.max(1, Math.floor(renderViewport.height));
+        canvas.style.width = `${Math.max(1, Math.round(baseViewport.width * cssScale))}px`;
+        canvas.style.height = `${Math.max(1, Math.round(baseViewport.height * cssScale))}px`;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        renderTask = page.render({
+          canvasContext: ctx,
+          viewport: renderViewport,
+          canvas,
+        });
+        await renderTask.promise;
+        if (!cancelled) {
+          setRendering(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setRendering(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      try {
+        renderTask?.cancel();
+      } catch {
+        // ignore cancel
+      }
+    };
+  }, [pdfDoc, pageNumber, containerWidth, zoomScale, visible]);
+
+  return (
+    <div
+      ref={wrapperRef}
+      className="relative flex flex-col items-center py-2 first:pt-1"
+    >
+      <div className="relative bg-white shadow-sm border border-stone-200 rounded-md overflow-hidden min-h-[180px] flex items-center justify-center">
+        <canvas ref={canvasRef} className="block max-w-full h-auto" />
+        {rendering && (
+          <div className="absolute inset-0 flex items-center justify-center bg-stone-50/80 text-[11px] text-stone-500 gap-1.5">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+            <span>第 {pageNumber} 頁載入中...</span>
+          </div>
+        )}
+      </div>
+      <div className="mt-1 text-[10px] font-mono-tabular text-stone-400">
+        第 {pageNumber} 頁
+      </div>
+    </div>
+  );
+};
+
+export interface InlinePdfEmbedProps {
+  url: string;
+  title?: string;
+  isDark?: boolean;
+  defaultCollapsed?: boolean;
+  frameHeightClass?: string;
+  onOpenReader?: (url: string, title: string) => void;
+}
+
+export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
+  url,
+  title,
+  isDark = false,
+  defaultCollapsed = false,
+  frameHeightClass = 'h-[440px] sm:h-[540px]',
+  onOpenReader,
+}) => {
+  const target = useMemo(() => resolveInlinePdfTarget(url), [url]);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [numPages, setNumPages] = useState(0);
+  const [canvasLoading, setCanvasLoading] = useState(false);
+  const [canvasFailed, setCanvasFailed] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [containerWidth, setContainerWidth] = useState(640);
+  const scrollBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const displayTitle = (title || '').trim() || target?.badge || '內嵌 PDF 文件';
+
+  useEffect(() => {
+    const el = scrollBoxRef.current;
+    if (!el || collapsed) return;
+    const updateWidth = () => {
+      const w = el.clientWidth;
+      if (w > 0) setContainerWidth(w);
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [collapsed]);
+
+  useEffect(() => {
+    if (collapsed || !target || target.mode !== 'pdf-canvas') {
+      setPdfDoc(null);
+      setNumPages(0);
+      setCanvasLoading(false);
+      setCanvasFailed(false);
+      return;
+    }
+
+    let cancelled = false;
+    let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    let fallbackWorkerHandle: InThreadPdfWorkerHandle | null = null;
+    let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
+
+    setCanvasLoading(true);
+    setCanvasFailed(false);
+    setPdfDoc(null);
+    setNumPages(0);
+
+    void (async () => {
+      try {
+        const result = await loadPdfDocumentWithFallback({
+          buildSourceParams: () => ({
+            url: target.sourceUrl,
+            withCredentials: false,
+          }),
+          isCancelled: () => cancelled,
+          onTaskChange: (task) => {
+            activeTask = task;
+          },
+          onFallbackWorkerChange: (handle) => {
+            fallbackWorkerHandle = handle;
+          },
+        });
+        if (cancelled) {
+          void result.doc?.cleanup().catch(() => {});
+          result.fallbackWorker?.destroy();
+          return;
+        }
+        if (result.doc) {
+          loadedDoc = result.doc;
+          setPdfDoc(result.doc);
+          setNumPages(result.doc.numPages);
+          setCanvasLoading(false);
+        } else {
+          setCanvasLoading(false);
+          setCanvasFailed(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setCanvasLoading(false);
+          setCanvasFailed(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (activeTask) {
+        void activeTask.destroy().catch(() => {});
+      }
+      if (loadedDoc) {
+        void loadedDoc.cleanup().catch(() => {});
+      }
+      fallbackWorkerHandle?.destroy();
+    };
+  }, [collapsed, target]);
+
+  if (!target) return null;
+
+  const useIframeFallback = target.mode === 'iframe' || canvasFailed;
+
+  return (
+    <div
+      className={`my-4 rounded-xl border overflow-hidden shadow-2xs ${
+        isDark
+          ? 'border-zinc-700 bg-zinc-900'
+          : 'border-stone-200 bg-[#FBF9F5]'
+      }`}
+    >
+      {/* Compact Header Toolbar */}
+      <div
+        className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${
+          isDark
+            ? 'border-zinc-700 bg-zinc-800/80 text-stone-100'
+            : 'border-stone-200 bg-[#F7F4EE] text-stone-900'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="w-7 h-7 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0">
+            <FileText className="w-3.5 h-3.5" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate">{displayTitle}</div>
+            <div
+              className={`text-[10px] font-mono-tabular ${
+                isDark ? 'text-stone-400' : 'text-stone-500'
+              }`}
+            >
+              {numPages > 0 ? `${target.badge} · 共 ${numPages} 頁` : target.badge}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!collapsed && !useIframeFallback && numPages > 0 && (
+            <div className="hidden sm:inline-flex items-center bg-white border border-stone-200 rounded-lg p-0.5 text-stone-700">
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomScale((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))
+                }
+                aria-label="縮小"
+                className="p-1 hover:bg-stone-100 rounded"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 text-[10px] font-mono-tabular">
+                {Math.round(zoomScale * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setZoomScale((z) => Math.min(2, Number((z + 0.15).toFixed(2))))
+                }
+                aria-label="放大"
+                className="p-1 hover:bg-stone-100 rounded"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {onOpenReader && (
+            <button
+              type="button"
+              onClick={() => onOpenReader(url, displayTitle)}
+              className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              title="全螢幕放大閱讀"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>放大</span>
+            </button>
+          )}
+
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`px-2 py-1 text-[11px] font-medium rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+              isDark
+                ? 'border-zinc-600 bg-zinc-800 text-stone-200 hover:bg-zinc-700'
+                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+            }`}
+            title="於新分頁開啟原始檔案"
+          >
+            <span>另開</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className={`p-1 rounded-lg border transition-colors ${
+              isDark
+                ? 'border-zinc-600 bg-zinc-800 text-stone-300 hover:bg-zinc-700'
+                : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-100'
+            }`}
+            aria-label={collapsed ? '展開內嵌 PDF' : '收合內嵌 PDF'}
+            title={collapsed ? '展開內嵌 PDF' : '收合內嵌 PDF'}
+          >
+            {collapsed ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Inline PDF Body */}
+      {!collapsed && (
+        <div
+          ref={scrollBoxRef}
+          className={`w-full relative overflow-auto ${frameHeightClass} ${
+            isDark ? 'bg-zinc-950' : 'bg-stone-100/80'
+          }`}
+          style={{WebkitOverflowScrolling: 'touch'}}
+        >
+          {target.mode === 'pdf-canvas' && !canvasFailed ? (
+            canvasLoading ? (
+              <div className="h-full flex flex-col items-center justify-center gap-2 text-xs text-stone-500 p-6">
+                <Loader2 className="w-5 h-5 animate-spin text-[#1E3A8A]" />
+                <span>正在載入內嵌 PDF 頁面...</span>
+              </div>
+            ) : pdfDoc && numPages > 0 ? (
+              <div className="px-2 sm:px-3 py-2 flex flex-col items-center gap-2">
+                {Array.from({length: numPages}, (_, i) => i + 1).map((pageNum) => (
+                  <InlinePdfPageCanvas
+                    key={`${target.sourceUrl}-p-${pageNum}`}
+                    pdfDoc={pdfDoc}
+                    pageNumber={pageNum}
+                    containerWidth={containerWidth}
+                    zoomScale={zoomScale}
+                  />
+                ))}
+              </div>
+            ) : null
+          ) : (
+            <iframe
+              src={target.iframeUrl}
+              title={displayTitle}
+              loading="lazy"
+              allow="autoplay; fullscreen"
+              className="w-full h-full border-0 block bg-white"
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

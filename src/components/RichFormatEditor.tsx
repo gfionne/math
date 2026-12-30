@@ -39,6 +39,7 @@ import {
   normalizeDriveImageUrl,
   normalizeMarkdownDriveImages,
 } from '../utils/postFormatting';
+import {resolveInlinePdfTarget} from './InlinePdfEmbed';
 
 interface RichFormatEditorProps {
   value: string;
@@ -325,6 +326,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const visualEditorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const embedPdfInputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const lastVisualMarkdownRef = useRef<string>(value);
 
@@ -359,6 +361,8 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedLabel, setEmbedLabel] = useState('');
   const [embedType, setEmbedType] = useState<'drive' | 'youtube' | 'forms' | 'meet'>('drive');
+  const [isUploadingEmbedPdf, setIsUploadingEmbedPdf] = useState(false);
+  const [embedUploadError, setEmbedUploadError] = useState<string | null>(null);
 
   const isStaticGithubPages =
     typeof window !== 'undefined' &&
@@ -819,10 +823,60 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     setLinkText('');
   };
 
+  const buildInlinePdfEmbedHtml = (rawUrl: string, rawLabel: string): string => {
+    const safeEsc = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const target = resolveInlinePdfTarget(rawUrl);
+    if (!target) {
+      return `<div class="my-6 p-4 rounded-xl border border-stone-200 bg-[#F7F4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"><div class="min-w-0 flex-1"><div class="text-xs font-semibold text-stone-900">📄 ${safeEsc(rawLabel)}</div><div class="text-[11px] text-stone-500 truncate">${safeEsc(rawUrl)}</div></div><a href="${safeEsc(rawUrl)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 text-xs font-medium text-white no-underline bg-[#1E3A8A] rounded-lg hover:bg-[#172554] shrink-0 text-center">開啟雲端檔案</a></div><p><br></p>`;
+    }
+    return `<div class="my-6 rounded-xl border border-stone-200 bg-[#FBF9F5] overflow-hidden" data-inline-pdf-embed="true" data-pdf-url="${safeEsc(rawUrl)}" data-pdf-title="${safeEsc(rawLabel)}"><div class="px-3.5 py-2.5 bg-[#F7F4EE] border-b border-stone-200 flex items-center justify-between gap-2"><span class="text-xs font-semibold text-stone-900 truncate">📄 ${safeEsc(rawLabel)}</span><a href="${safeEsc(rawUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-medium text-[#1E3A8A] underline shrink-0">另開檔案</a></div><div class="journal-embed-frame"><iframe src="${safeEsc(target.iframeUrl)}" loading="lazy" allow="autoplay; fullscreen"></iframe></div></div><p><br></p>`;
+  };
+
+  const handleUploadEmbedPdf = async (file: File) => {
+    if (!accessToken) {
+      setEmbedUploadError('請先登入 Google 帳號並授權雲端硬碟存取，才能直接上傳 PDF；或先貼上 PDF／Drive 公開連結。');
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setEmbedUploadError('PDF 檔案請勿超過 50MB。');
+      return;
+    }
+    setIsUploadingEmbedPdf(true);
+    setEmbedUploadError(null);
+    try {
+      const res = await uploadImageToGoogleDrive(file, accessToken);
+      const docUrl =
+        res.webViewLink ||
+        `https://drive.google.com/file/d/${encodeURIComponent(res.fileId)}/view`;
+      const docTitle =
+        embedLabel.trim() ||
+        file.name.replace(/\.[^.]+$/, '') ||
+        '文章內嵌 PDF';
+      const htmlEmbed = buildInlinePdfEmbedHtml(docUrl, docTitle);
+      if (viewMode === 'visual') {
+        insertHtmlIntoVisualEditor(htmlEmbed);
+      } else {
+        insertMarkdownText('', `\n${htmlEmbed}\n`, '');
+      }
+      setModalType(null);
+      setEmbedUrl('');
+      setEmbedLabel('');
+    } catch (err: any) {
+      setEmbedUploadError(err?.message || '上傳 PDF 至 Google Drive 失敗。');
+    } finally {
+      setIsUploadingEmbedPdf(false);
+    }
+  };
+
   const handleInsertEmbed = () => {
     if (!embedUrl.trim()) return;
     const url = embedUrl.trim();
-    const label = embedLabel.trim() || '雲端資源連結';
+    const label = embedLabel.trim() || '內嵌 PDF／雲端文件';
 
     let htmlOrMdEmbed = '';
     if (embedType === 'youtube') {
@@ -836,7 +890,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
             : `\n[${label}](${url})\n`;
       }
     } else if (embedType === 'drive') {
-      htmlOrMdEmbed = `<div class="my-6 p-4 rounded-xl border border-stone-200 bg-[#F7F4EE] flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"><div class="min-w-0 flex-1"><div class="text-xs font-semibold text-stone-900">📄 ${label}</div><div class="text-[11px] text-stone-500 truncate">${url}</div></div><a href="${url}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 text-xs font-medium text-white no-underline bg-[#1E3A8A] rounded-lg hover:bg-[#172554] shrink-0 text-center">開啟雲端檔案</a></div><p><br></p>`;
+      htmlOrMdEmbed = buildInlinePdfEmbedHtml(url, label);
     } else if (embedType === 'forms') {
       htmlOrMdEmbed = `<div class="my-6 p-4 rounded-xl border border-purple-200 bg-purple-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"><div class="min-w-0 flex-1"><div class="text-xs font-semibold text-purple-950">📝 雲端測驗／問卷表單：${label}</div><div class="text-[11px] text-purple-700 truncate">${url}</div></div><a href="${url}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 text-xs font-medium text-white no-underline bg-purple-700 rounded-lg hover:bg-purple-800 shrink-0 text-center">填寫表單</a></div><p><br></p>`;
     } else {
@@ -851,6 +905,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
     setModalType(null);
     setEmbedUrl('');
     setEmbedLabel('');
+    setEmbedUploadError(null);
   };
 
   const handleOpenLinkModal = () => {
@@ -1619,7 +1674,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
             <div className="flex items-center gap-1 p-1 bg-[#F7F4EE] rounded-lg text-xs">
               {(
                 [
-                  {id: 'drive', label: '雲端檔案'},
+                  {id: 'drive', label: 'PDF／雲端內嵌'},
                   {id: 'youtube', label: 'YouTube'},
                   {id: 'forms', label: 'Forms 表單'},
                   {id: 'meet', label: 'Meet 會議'},
@@ -1628,7 +1683,10 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setEmbedType(t.id)}
+                  onClick={() => {
+                    setEmbedType(t.id);
+                    setEmbedUploadError(null);
+                  }}
                   className={`flex-1 py-1.5 rounded text-center transition-colors ${
                     embedType === t.id
                       ? 'bg-white text-stone-950 font-semibold shadow-2xs'
@@ -1640,13 +1698,49 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
               ))}
             </div>
 
+            {embedType === 'drive' && (
+              <div className="p-3 bg-[#F7F4EE] border border-stone-200 rounded-xl space-y-2">
+                <div className="text-xs font-semibold text-stone-900 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                  <span>直接上傳 PDF 並內嵌於文章中</span>
+                </div>
+                <input
+                  ref={embedPdfInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleUploadEmbedPdf(f);
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingEmbedPdf}
+                  onClick={() => embedPdfInputRef.current?.click()}
+                  className="w-full py-2 px-3 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {isUploadingEmbedPdf ? 'PDF 上傳內嵌中...' : '選擇本機 PDF 上傳並內嵌'}
+                  </span>
+                </button>
+                {embedUploadError && (
+                  <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5">
+                    {embedUploadError}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-stone-700 mb-1">
                   {embedType === 'youtube'
                     ? 'YouTube 影片網址'
                     : embedType === 'drive'
-                      ? 'Google Drive 檔案共用網址'
+                      ? '或貼上 PDF 網址／Google Drive 檔案連結（將直接內嵌顯示）'
                       : embedType === 'forms'
                         ? 'Google Forms 表單連結'
                         : 'Google Meet 會議網址'}
@@ -1668,7 +1762,7 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
                   type="text"
                   value={embedLabel}
                   onChange={(e) => setEmbedLabel(e.target.value)}
-                  placeholder="例如：四年級公開觀課教案簡報"
+                  placeholder="例如：四年級公開觀課學習單 PDF"
                   className="w-full px-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                 />
               </div>
@@ -1685,10 +1779,10 @@ export const RichFormatEditor: React.FC<RichFormatEditorProps> = ({
               <button
                 type="button"
                 onClick={handleInsertEmbed}
-                disabled={!embedUrl.trim()}
+                disabled={!embedUrl.trim() || isUploadingEmbedPdf}
                 className="px-4 py-1.5 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:bg-stone-300 transition-colors"
               >
-                插入物件
+                {embedType === 'drive' ? '內嵌至文章' : '插入物件'}
               </button>
             </div>
           </div>

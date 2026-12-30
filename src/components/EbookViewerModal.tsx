@@ -60,6 +60,12 @@ import {
   handleJournalImageError,
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
+import {
+  extractInlinePdfLinksFromLine,
+  InlinePdfEmbed,
+  isLikelyInlinePdfOrDocUrl,
+  isSafeInlineDocumentUrl,
+} from './InlinePdfEmbed';
 
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
@@ -633,6 +639,16 @@ const MarkdownBookView: React.FC<{
     flushSpacerIfNeeded();
     const Tag = listState.ordered ? 'ol' : 'ul';
     const firstLine = listState.items[0]?.lineIdx ?? 0;
+    const listPdfLinks: Array<{url: string; title: string}> = [];
+    const seenListPdfUrls = new Set<string>();
+    listState.items.forEach((item) => {
+      extractInlinePdfLinksFromLine(item.text).forEach((link) => {
+        if (!seenListPdfUrls.has(link.url)) {
+          seenListPdfUrls.add(link.url);
+          listPdfLinks.push(link);
+        }
+      });
+    });
     blocks.push(
       <Tag
         key={`list-${keyIdx++}`}
@@ -648,6 +664,16 @@ const MarkdownBookView: React.FC<{
         ))}
       </Tag>,
     );
+    listPdfLinks.forEach((link) => {
+      blocks.push(
+        <InlinePdfEmbed
+          key={`pdf-list-${keyIdx++}`}
+          url={link.url}
+          title={link.title}
+          isDark={isDark}
+        />,
+      );
+    });
     listState = null;
   };
 
@@ -864,6 +890,34 @@ const MarkdownBookView: React.FC<{
 
     flushList();
     flushSpacerIfNeeded();
+    const standalonePdfLink = trimmed.match(/^\[([^\]]+)\]\(([^)\n]+)\)$/);
+    if (
+      standalonePdfLink &&
+      isSafeInlineDocumentUrl(standalonePdfLink[2]) &&
+      isLikelyInlinePdfOrDocUrl(standalonePdfLink[2])
+    ) {
+      blocks.push(
+        <div key={`pdf-wrap-${keyIdx++}`} id={`md-line-${lineIdx}`} className="scroll-mt-6">
+          <InlinePdfEmbed
+            url={standalonePdfLink[2].trim()}
+            title={standalonePdfLink[1].trim()}
+            isDark={isDark}
+          />
+        </div>,
+      );
+      continue;
+    }
+
+    if (/^https?:\/\/\S+$/i.test(trimmed) && isLikelyInlinePdfOrDocUrl(trimmed)) {
+      blocks.push(
+        <div key={`pdf-bare-${keyIdx++}`} id={`md-line-${lineIdx}`} className="scroll-mt-6">
+          <InlinePdfEmbed url={trimmed} title="內嵌 PDF／雲端文件" isDark={isDark} />
+        </div>,
+      );
+      continue;
+    }
+
+    const inlinePdfLinks = extractInlinePdfLinksFromLine(trimmed);
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
@@ -873,6 +927,16 @@ const MarkdownBookView: React.FC<{
         {renderInlineMarkdown(trimmed, baseUrl, highlightQuery, isDark)}
       </p>,
     );
+    inlinePdfLinks.forEach((link) => {
+      blocks.push(
+        <InlinePdfEmbed
+          key={`pdf-inline-${keyIdx++}`}
+          url={link.url}
+          title={link.title}
+          isDark={isDark}
+        />,
+      );
+    });
   }
 
   flushList();

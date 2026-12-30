@@ -52,6 +52,12 @@ import {
   normalizeDriveImageUrl,
 } from '../utils/postFormatting';
 import {
+  extractInlinePdfLinksFromLine,
+  InlinePdfEmbed,
+  isLikelyInlinePdfOrDocUrl,
+  isSafeInlineDocumentUrl,
+} from './InlinePdfEmbed';
+import {
   QUICK_TOPIC_FILTER_OPTIONS,
   QuickTopicFilterTag,
   matchesInteractiveTopicQuickTag,
@@ -358,6 +364,34 @@ function SafeMarkdownNotes({
 
     flushList();
     flushSpacerIfNeeded();
+    const standalonePdfLink = line.match(/^\[([^\]]+)\]\(([^)\n]+)\)$/);
+    if (
+      standalonePdfLink &&
+      isSafeInlineDocumentUrl(standalonePdfLink[2]) &&
+      isLikelyInlinePdfOrDocUrl(standalonePdfLink[2])
+    ) {
+      blocks.push(
+        <InlinePdfEmbed
+          key={`pdf-standalone-${keyIdx++}`}
+          url={standalonePdfLink[2].trim()}
+          title={standalonePdfLink[1].trim()}
+        />,
+      );
+      continue;
+    }
+
+    if (/^https?:\/\/\S+$/i.test(line) && isLikelyInlinePdfOrDocUrl(line)) {
+      blocks.push(
+        <InlinePdfEmbed
+          key={`pdf-bare-${keyIdx++}`}
+          url={line}
+          title="內嵌 PDF／雲端文件"
+        />,
+      );
+      continue;
+    }
+
+    const inlinePdfLinks = extractInlinePdfLinksFromLine(line);
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
@@ -366,6 +400,15 @@ function SafeMarkdownNotes({
         {renderSafeInline(line, highlightQuery)}
       </p>,
     );
+    inlinePdfLinks.forEach((link) => {
+      blocks.push(
+        <InlinePdfEmbed
+          key={`pdf-inline-${keyIdx++}`}
+          url={link.url}
+          title={link.title}
+        />,
+      );
+    });
   }
 
   flushList();
