@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Film,
   List,
   Loader2,
   Lock,
@@ -67,8 +68,15 @@ import {
   extractInlinePdfLinksFromLine,
   InlinePdfEmbed,
   isLikelyInlinePdfOrDocUrl,
+  isLikelyInlineVideoUrl,
   isSafeInlineDocumentUrl,
 } from './InlinePdfEmbed';
+import {DriveVideoEmbedFrame} from './DriveVideoEmbedFrame';
+import {
+  extractVimeoVideoId,
+  extractYouTubeVideoId,
+  isDirectVideoFileUrl,
+} from '../utils/slideMedia';
 
 const LOCAL_DRIVE_PDF_MIRRORS: Record<string, string> = {
   '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv':
@@ -278,12 +286,51 @@ function resolveEbookSource(
       };
     }
 
+    const ytId = extractYouTubeVideoId(trimmed);
+    if (ytId) {
+      return {
+        mode: 'iframe',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0`,
+        rawUrl: trimmed,
+        formatLabel: 'YouTube 教學影片',
+      };
+    }
+
+    const vimeoId = extractVimeoVideoId(trimmed);
+    if (vimeoId) {
+      return {
+        mode: 'iframe',
+        embedUrl: `https://player.vimeo.com/video/${vimeoId}`,
+        rawUrl: trimmed,
+        formatLabel: 'Vimeo 教學影片',
+      };
+    }
+
+    if (isDirectVideoFileUrl(trimmed)) {
+      return {
+        mode: 'iframe',
+        embedUrl: trimmed,
+        rawUrl: trimmed,
+        formatLabel: '教學影片播放器',
+      };
+    }
+
     if (
       parsed.hostname.includes('drive.google.com') ||
       parsed.hostname.includes('drive.usercontent.google.com')
     ) {
       const fileId = extractDriveFileId(trimmed);
       if (fileId) {
+        if (isLikelyInlineVideoUrl(trimmed, resourceTitle || '')) {
+          return {
+            mode: 'iframe',
+            embedUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+            rawUrl: trimmed,
+            formatLabel: '雲端教學影片',
+            driveFileId: fileId,
+            fallbackPreviewUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+          };
+        }
         const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
         const titleMirrorUrl = resolveLocalMirrorPdfByTitle(resourceTitle);
         const mirroredLocalUrl =
@@ -1277,6 +1324,13 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                       src={ov.url}
                       className="w-full h-full object-contain bg-black block"
                     />
+                  ) : isVideoOverlay && /drive\.google\.com/i.test(ov.iframeUrl) ? (
+                    <DriveVideoEmbedFrame
+                      src={ov.iframeUrl}
+                      title={ov.title}
+                      loading="lazy"
+                      className="w-full h-full"
+                    />
                   ) : (
                     <iframe
                       src={ov.iframeUrl}
@@ -1544,6 +1598,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   // HTML5 / iframe states
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeLoading, setIframeLoading] = useState(true);
+  const [detectedDriveVideo, setDetectedDriveVideo] = useState<{
+    isVideo: boolean;
+    aspect: number;
+  } | null>(null);
+  const [iframeVideoLayoutOverride, setIframeVideoLayoutOverride] = useState<
+    'auto' | 'video' | 'full'
+  >('auto');
 
   // Search & Bookmarks & Drawers
   const [showSearchDrawer, setShowSearchDrawer] = useState(false);
@@ -1562,6 +1623,24 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
   const activeMode: ViewerMode =
     source.mode === 'pdf' && pdfCorsFallback ? 'iframe' : source.mode;
+
+  const isDirectVideoSource = isDirectVideoFileUrl(source.rawUrl);
+  const isWebVideoSource = Boolean(
+    isDirectVideoSource ||
+      extractYouTubeVideoId(source.rawUrl) ||
+      extractVimeoVideoId(source.rawUrl),
+  );
+  const autoVideoByText = isLikelyInlineVideoUrl(
+    source.rawUrl,
+    `${resource?.title || ''} ${resource?.summary || ''} ${resource?.topicTags || ''}`,
+  );
+  const isVideoIframeMode =
+    isWebVideoSource ||
+    (iframeVideoLayoutOverride === 'video'
+      ? true
+      : iframeVideoLayoutOverride === 'full'
+        ? false
+        : Boolean(detectedDriveVideo?.isVideo || autoVideoByText));
 
   const shareLinkUrl = source.rawUrl || hubShareUrl || '';
   const handleCopyShareLink = async () => {
@@ -1787,6 +1866,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setCopiedLink(false);
     setIframeKey((k) => k + 1);
     setIframeLoading(true);
+    setDetectedDriveVideo(null);
+    setIframeVideoLayoutOverride('auto');
   }, [resource?.id, resource?.resourceUrl, initialPage, initialTocTitle]);
 
   // Close tools overflow menu on outside pointerdown or Escape
@@ -1831,6 +1912,74 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     activeMode,
     iframeKey,
   ]);
+
+  // Detect whether a Drive /preview iframe is a widescreen video (via OAuth metadata or zero-CORS thumbnail aspect)
+  useEffect(() => {
+    if (!resource || activeMode !== 'iframe' || !source.driveFileId) return;
+    let cancelled = false;
+    const driveId = source.driveFileId;
+
+    void (async () => {
+      const token = getAccessToken();
+      if (token) {
+        try {
+          const metaRes = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?fields=mimeType,videoMediaMetadata`,
+            {headers: {Authorization: `Bearer ${token}`}},
+          );
+          if (metaRes.ok && !cancelled) {
+            const meta = (await metaRes.json()) as {
+              mimeType?: string;
+              videoMediaMetadata?: {width?: number; height?: number};
+            };
+            if (meta?.mimeType?.startsWith('video/')) {
+              const vw = Number(meta.videoMediaMetadata?.width || 0);
+              const vh = Number(meta.videoMediaMetadata?.height || 0);
+              const aspect =
+                vw > 0 && vh > 0
+                  ? Math.max(9 / 16, Math.min(2.2, vw / vh))
+                  : 16 / 9;
+              setDetectedDriveVideo({isVideo: true, aspect});
+              return;
+            }
+            if (meta?.mimeType) {
+              setDetectedDriveVideo({isVideo: false, aspect: 16 / 9});
+              return;
+            }
+          }
+        } catch {
+          // Fall through to thumbnail aspect probe below
+        }
+      }
+
+      if (cancelled || typeof Image === 'undefined') return;
+      const docTitlePattern =
+        /電子書|手冊|講義|學習單|試卷|測驗|評量|簡報|投影片|\.pdf/i;
+      if (docTitlePattern.test(resource.title || '')) return;
+
+      const probe = new Image();
+      probe.referrerPolicy = 'no-referrer';
+      probe.onload = () => {
+        if (cancelled) return;
+        const nw = probe.naturalWidth || 0;
+        const nh = probe.naturalHeight || 0;
+        if (nw > 0 && nh > 0) {
+          const ratio = nw / nh;
+          if (ratio >= 1.45) {
+            setDetectedDriveVideo({
+              isVideo: true,
+              aspect: Math.min(2.1, ratio),
+            });
+          }
+        }
+      };
+      probe.src = `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w640`;
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resource?.id, resource?.title, activeMode, source.driveFileId]);
 
   // Track stage viewport dimensions for fit-to-screen PDF scaling
   useEffect(() => {
@@ -3713,6 +3862,29 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                     <span>重載</span>
                   </button>
+                  {source.driveFileId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setIframeVideoLayoutOverride(
+                          isVideoIframeMode ? 'full' : 'video',
+                        )
+                      }
+                      className={`min-h-[36px] px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                        isVideoIframeMode
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                          : btnNeutralClass
+                      }`}
+                      title={
+                        isVideoIframeMode
+                          ? '切換為滿版高度檢視'
+                          : '切換為影片比例舞台（避免手機控制列遮擋畫面）'
+                      }
+                    >
+                      <Film className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isVideoIframeMode ? '影片比例' : '滿版檢視'}</span>
+                    </button>
+                  )}
                   {source.rawUrl && (
                     <a
                       href={source.rawUrl}
@@ -5255,10 +5427,14 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             </div>
           )}
 
-          {/* Mode 4: HTML5 / Cloud Drive Embed */}
+          {/* Mode 4: HTML5 / Cloud Drive Embed / Theater Video Stage */}
           {activeMode === 'iframe' && (
-            <div className="flex-1 min-h-0 relative bg-white flex flex-col">
-              {iframeTargetPage !== null && (
+            <div
+              className={`flex-1 min-h-0 relative flex flex-col ${
+                isVideoIframeMode ? 'bg-[#0B1120]' : 'bg-white'
+              }`}
+            >
+              {iframeTargetPage !== null && !isVideoIframeMode && (
                 <div className="px-3 py-1.5 bg-[#F7F4EE] border-b border-stone-200 text-[11px] text-stone-700 flex items-center justify-between gap-2 shrink-0">
                   <span>
                     已選取章節起始頁碼：第{' '}
@@ -5269,30 +5445,110 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   </span>
                 </div>
               )}
-              <div className="flex-1 min-h-0 relative overflow-auto">
-                {iframeLoading && (
-                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-md flex items-center gap-2 text-xs font-medium text-stone-700 pointer-events-none">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
-                    <span>正在載入電子書預覽…</span>
-                  </div>
-                )}
-                <iframe
-                  key={`${resolvedIframeSrc}-${iframeKey}`}
-                  src={resolvedIframeSrc}
-                  title={resource.title}
-                  onLoad={() => setIframeLoading(false)}
-                  allow="autoplay; fullscreen"
-                  allowFullScreen
-                  style={
-                    readingTheme === 'dark'
-                      ? {filter: 'brightness(0.92)'}
-                      : readingTheme === 'sepia'
-                        ? {filter: 'sepia(0.12)'}
-                        : undefined
-                  }
-                  className="w-full h-full border-0 bg-white block"
-                />
-              </div>
+              {isVideoIframeMode ? (
+                (() => {
+                  const isDriveTarget = /drive\.google\.com/i.test(
+                    resolvedIframeSrc,
+                  );
+                  const baseAspect = detectedDriveVideo?.aspect || 16 / 9;
+                  const stageAspect = isDriveTarget
+                    ? Math.min(baseAspect, 1.56)
+                    : baseAspect;
+                  const padX = stageSize.width < 640 ? 16 : 48;
+                  const padY = stageSize.width < 640 ? 24 : 48;
+                  const availW = Math.min(
+                    1024,
+                    Math.max(240, stageSize.width - padX),
+                  );
+                  const availH = Math.max(180, stageSize.height - padY - 28);
+                  const boxW = Math.min(
+                    availW,
+                    Math.round(availH * stageAspect),
+                  );
+                  const boxH = Math.round(boxW / stageAspect);
+
+                  return (
+                    <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-6 gap-2.5 overflow-hidden">
+                      <div
+                        style={{width: `${boxW}px`, height: `${boxH}px`}}
+                        className="relative rounded-xl overflow-hidden bg-black border border-white/10 shadow-2xl shrink-0"
+                      >
+                        {iframeLoading && !isDirectVideoSource && (
+                          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-md flex items-center gap-2 text-xs font-medium text-stone-700 pointer-events-none">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                            <span>正在載入教學影片…</span>
+                          </div>
+                        )}
+                        {isDirectVideoSource ? (
+                          <video
+                            key={`${source.rawUrl}-${iframeKey}`}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            src={source.rawUrl}
+                            onLoadedData={() => setIframeLoading(false)}
+                            className="w-full h-full object-contain bg-black block"
+                          />
+                        ) : isDriveTarget ? (
+                          <DriveVideoEmbedFrame
+                            key={`${resolvedIframeSrc}-${iframeKey}`}
+                            src={resolvedIframeSrc}
+                            title={resource.title}
+                            loading="eager"
+                            onLoad={() => setIframeLoading(false)}
+                            style={
+                              readingTheme === 'dark'
+                                ? {filter: 'brightness(0.92)'}
+                                : readingTheme === 'sepia'
+                                  ? {filter: 'sepia(0.12)'}
+                                  : undefined
+                            }
+                            className="w-full h-full"
+                          />
+                        ) : (
+                          <iframe
+                            key={`${resolvedIframeSrc}-${iframeKey}`}
+                            src={resolvedIframeSrc}
+                            title={resource.title}
+                            onLoad={() => setIframeLoading(false)}
+                            allow="autoplay; fullscreen"
+                            allowFullScreen
+                            className="w-full h-full border-0 bg-black block"
+                          />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-300/80 text-center px-3 leading-snug">
+                        橫轉手機或點擊播放器右下角全螢幕圖示可放大觀看
+                      </p>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="flex-1 min-h-0 relative overflow-auto">
+                  {iframeLoading && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-md flex items-center gap-2 text-xs font-medium text-stone-700 pointer-events-none">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
+                      <span>正在載入電子書預覽…</span>
+                    </div>
+                  )}
+                  <iframe
+                    key={`${resolvedIframeSrc}-${iframeKey}`}
+                    src={resolvedIframeSrc}
+                    title={resource.title}
+                    onLoad={() => setIframeLoading(false)}
+                    allow="autoplay; fullscreen"
+                    allowFullScreen
+                    style={
+                      readingTheme === 'dark'
+                        ? {filter: 'brightness(0.92)'}
+                        : readingTheme === 'sepia'
+                          ? {filter: 'sepia(0.12)'}
+                          : undefined
+                    }
+                    className="w-full h-full border-0 bg-white block"
+                  />
+                </div>
+              )}
             </div>
           )}
 

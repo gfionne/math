@@ -1604,7 +1604,7 @@ export async function generateResourceEbookPdf(
         const baseVideoH = Math.round(innerW / Math.max(0.45, videoAspect));
         const innerH = Math.min(
           1240,
-          Math.max(360, baseVideoH + (isDriveVideoViewer ? 320 : 0)),
+          Math.max(360, baseVideoH + (isDriveVideoViewer ? 76 : 0)),
         );
         const slotH = headerH + innerH;
         ensureSpace(slotH + 18);

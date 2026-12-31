@@ -22,6 +22,7 @@ import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
 } from '../utils/pdfWorkerFallback';
+import {DriveVideoEmbedFrame} from './DriveVideoEmbedFrame';
 
 export function isSafeInlineDocumentUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
@@ -804,7 +805,7 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
               ? {
                   aspectRatio: String(
                     isDriveVideoEmbed
-                      ? Math.min(detectedVideoAspect || 16 / 9, 1.22)
+                      ? Math.min(detectedVideoAspect || 16 / 9, 1.55)
                       : detectedVideoAspect || 16 / 9,
                   ),
                 }
@@ -872,6 +873,13 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
                 )}
               </div>
             ) : null
+          ) : isDriveVideoEmbed ? (
+            <DriveVideoEmbedFrame
+              src={target.iframeUrl}
+              title={displayTitle}
+              loading="lazy"
+              className="w-full h-full"
+            />
           ) : (
             <iframe
               src={target.iframeUrl}

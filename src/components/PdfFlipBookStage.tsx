@@ -27,6 +27,7 @@ import {
   resolveResourceCoverTheme,
 } from './CoverImageFrame';
 import {destroyPageFlipInstance} from '../utils/pageFlipCleanup';
+import {DriveVideoEmbedFrame} from './DriveVideoEmbedFrame';
 import {
   isCompetencyAssessmentBookResource,
   isFoundationalMathBookResource,
@@ -349,6 +350,13 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
                         preload="metadata"
                         src={ov.url}
                         className="w-full h-full object-contain bg-black block"
+                      />
+                    ) : isVideoOverlay && /drive\.google\.com/i.test(ov.iframeUrl) ? (
+                      <DriveVideoEmbedFrame
+                        src={ov.iframeUrl}
+                        title={ov.title}
+                        loading="lazy"
+                        className="w-full h-full"
                       />
                     ) : (
                       <iframe
