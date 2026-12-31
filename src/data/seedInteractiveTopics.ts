@@ -144,13 +144,18 @@ export function normalizeScratchProjectEntry(
   const trimmedUrl = rawUrl.trim().replace(/[),.;]+$/, '');
   if (!trimmedUrl) return null;
 
+  const cleanHint = (titleHint || '')
+    .replace(/[\s|｜:：\-–—]+$/g, '')
+    .replace(/^[\s|｜:：\-–—]+/g, '')
+    .trim();
+
   const scratchMatch = trimmedUrl.match(SCRATCH_URL_PATTERN);
   if (scratchMatch) {
     const projectId = scratchMatch[1];
     const embedUrl = `https://scratch.mit.edu/projects/${projectId}/embed`;
     const sourceUrl = `https://scratch.mit.edu/projects/${projectId}/`;
     const cleanTitle =
-      titleHint?.trim() || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
+      cleanHint || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
     return {
       id: `scratch-${projectId}`,
       title: cleanTitle,
@@ -166,7 +171,7 @@ export function normalizeScratchProjectEntry(
     const embedUrl = `https://turbowarp.org/${projectId}/embed`;
     const sourceUrl = `https://turbowarp.org/${projectId}`;
     const cleanTitle =
-      titleHint?.trim() || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
+      cleanHint || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
     return {
       id: `turbowarp-${projectId}`,
       title: cleanTitle,
@@ -181,12 +186,14 @@ export function normalizeScratchProjectEntry(
 
 export function extractScratchProjectsFromText(
   text?: string,
+  options?: {joinSplitTitleLines?: boolean},
 ): ScratchShowcaseProject[] {
   if (!text?.trim()) return [];
 
   const results: ScratchShowcaseProject[] = [];
   const seenEmbeds = new Set<string>();
   const lines = text.replace(/\r\n|\r/g, '\n').split('\n');
+  let pendingTitleHint = '';
 
   const pushUnique = (entry: ScratchShowcaseProject | null) => {
     if (!entry) return;
@@ -197,7 +204,10 @@ export function extractScratchProjectsFromText(
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (!line) continue;
+    if (!line) {
+      pendingTitleHint = '';
+      continue;
+    }
 
     // 1. Markdown links: [title](url) (also strips leading list marker if present)
     const mdRegex = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
@@ -214,25 +224,45 @@ export function extractScratchProjectsFromText(
         pushUnique(candidate);
       }
     }
-    if (matchedAnyMd) continue;
+    if (matchedAnyMd) {
+      pendingTitleHint = '';
+      continue;
+    }
 
-    // 2. Pipe / delimiter / inline text before URL: "作品名稱 | https://..." or "401 王小明 https://..."
-    const cleanedLine = line.replace(/^[-*•\d.)\s]+/, '').trim();
+    // 2. Pipe / delimiter / inline text before URL: "404子翔、博凱_戲服街 | https://..."
+    // Only strip explicit bullet prefixes or "1. " / "2) " list prefixes — never strip numeric class codes like 404.
+    const cleanedLine = line
+      .replace(/^(?:[-*•]\s+|\d{1,2}[.)、]\s+)/, '')
+      .trim();
     const urlMatch =
       cleanedLine.match(SCRATCH_URL_PATTERN) ||
       cleanedLine.match(TURBOWARP_URL_PATTERN);
-    if (!urlMatch || urlMatch.index === undefined) continue;
+
+    if (!urlMatch || urlMatch.index === undefined) {
+      if (options?.joinSplitTitleLines && !cleanedLine.startsWith('#')) {
+        const candidatePending = cleanedLine
+          .replace(/[\s|｜]+$/g, '')
+          .trim();
+        pendingTitleHint = candidatePending;
+      } else {
+        pendingTitleHint = '';
+      }
+      continue;
+    }
 
     const rawUrl = urlMatch[0];
     const beforeUrl = cleanedLine
       .slice(0, urlMatch.index)
-      .replace(/[|｜:：\-–—]+$/, '')
+      .replace(/[\s|｜:：\-–—]+$/g, '')
+      .replace(/^[\s|｜:：\-–—]+/g, '')
       .trim();
     const afterUrl = cleanedLine
       .slice(urlMatch.index + rawUrl.length)
-      .replace(/^[|｜:：\-–—]+/, '')
+      .replace(/^[\s|｜:：\-–—]+/g, '')
+      .replace(/[\s|｜:：\-–—]+$/g, '')
       .trim();
-    const titleHint = beforeUrl || afterUrl || '';
+    const titleHint = beforeUrl || afterUrl || pendingTitleHint || '';
+    pendingTitleHint = '';
     pushUnique(
       normalizeScratchProjectEntry(rawUrl, titleHint, results.length + 1),
     );
@@ -260,14 +290,19 @@ export function extractScratchProjectsFromTopic(topic: InteractiveTopic): Array<
   > = [];
 
   const fromContent = extractScratchProjectsFromText(topic.content);
+  const contentEmbeds = new Set(fromContent.map((p) => p.embedUrl));
   const fromTopicUrl = normalizeScratchProjectEntry(
     topic.topicUrl || '',
     fromContent.length === 0 ? topic.title : undefined,
     1,
   );
 
+  // Preserve titled entries parsed from topic.content so item #1 keeps its real title
+  // instead of being shadowed by the untitled topic.topicUrl embed URL.
   const ordered = [
-    ...(fromTopicUrl ? [fromTopicUrl] : []),
+    ...(fromTopicUrl && !contentEmbeds.has(fromTopicUrl.embedUrl)
+      ? [fromTopicUrl]
+      : []),
     ...fromContent,
   ];
 
@@ -289,7 +324,7 @@ export function extractScratchProjectsFromTopic(topic: InteractiveTopic): Array<
 export function parseBulkScratchLinesToProjects(
   rawInput: string,
 ): ScratchShowcaseProject[] {
-  return extractScratchProjectsFromText(rawInput);
+  return extractScratchProjectsFromText(rawInput, {joinSplitTitleLines: true});
 }
 
 export function formatScratchProjectsToBulkInput(
