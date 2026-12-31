@@ -7,8 +7,8 @@ interface VerticalCardStreamProps<T> {
   desktopCols?: 3 | 4;
   ariaLabel?: string;
   /**
-   * When false (default), index 0 shares the snap frame with its section header at the top
-   * so the first upward swipe cleanly advances to card 1 instead of snagging on card 0.
+   * When false (default), index 0 (and its row) shares the snap frame with its section header at the top
+   * so the first upward swipe cleanly advances to the next card/row instead of snagging on row 0.
    */
   snapFirstCard?: boolean;
 }
@@ -26,6 +26,14 @@ function findVerticalScrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+function setsEqual(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const val of a) {
+    if (!b.has(val)) return false;
+  }
+  return true;
+}
+
 export function VerticalCardStream<T>({
   items,
   getKey,
@@ -36,7 +44,25 @@ export function VerticalCardStream<T>({
 }: VerticalCardStreamProps<T>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [focusedIndices, setFocusedIndices] = useState<Set<number>>(
+    () => new Set([0]),
+  );
+  const [rowStartIndices, setRowStartIndices] = useState<Set<number>>(
+    () => new Set([0]),
+  );
+  const [isCardSlideViewport, setIsCardSlideViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023px), (pointer: coarse)');
+    const sync = () => setIsCardSlideViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const updateFocusedCard = useCallback(() => {
     const container = containerRef.current;
@@ -52,31 +78,19 @@ export function VerticalCardStream<T>({
     const viewportBottom = viewportTop + viewportHeight;
     const containerRect = container.getBoundingClientRect();
 
-    if (
-      containerRect.bottom < viewportTop + viewportHeight * 0.08 ||
-      containerRect.top > viewportTop + viewportHeight * 0.85
-    ) {
-      setFocusedIndex((prev) => (prev === -1 ? prev : -1));
-      return;
-    }
-
-    if (
-      scrollParent &&
-      scrollParent.scrollTop <= 14 &&
-      !snapFirstCard &&
-      containerRect.top <= viewportTop + viewportHeight * 0.58
-    ) {
-      setFocusedIndex((prev) => (prev === 0 ? prev : 0));
-      return;
-    }
-
-    const focalY = viewportTop + viewportHeight * 0.42;
-
-    let bestIdx = -1;
-    let bestVisible = 0;
-    let bestDist = Infinity;
-
+    // Build visual rows from actual rendered DOM coordinates so 1-col phones and 2/3-col tablets both work cleanly.
     const children = container.children;
+    interface VisualRow {
+      startIdx: number;
+      indices: number[];
+      top: number;
+      bottom: number;
+      visibleH: number;
+      midY: number;
+    }
+    const rows: VisualRow[] = [];
+    const nextRowStarts = new Set<number>();
+
     for (let i = 0; i < children.length; i++) {
       const child = children[i] as HTMLElement;
       const rect = child.getBoundingClientRect();
@@ -84,24 +98,78 @@ export function VerticalCardStream<T>({
         0,
         Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop),
       );
-      const midY = rect.top + rect.height / 2;
-      const dist = Math.abs(midY - focalY);
-      if (
-        visibleH > bestVisible + 8 ||
-        (Math.abs(visibleH - bestVisible) <= 8 && dist < bestDist)
-      ) {
-        bestVisible = visibleH;
-        bestDist = dist;
-        bestIdx = i;
+      const lastRow = rows[rows.length - 1];
+      if (!lastRow || Math.abs(rect.top - lastRow.top) > 14) {
+        nextRowStarts.add(i);
+        rows.push({
+          startIdx: i,
+          indices: [i],
+          top: rect.top,
+          bottom: rect.bottom,
+          visibleH,
+          midY: rect.top + rect.height / 2,
+        });
+      } else {
+        lastRow.indices.push(i);
+        lastRow.bottom = Math.max(lastRow.bottom, rect.bottom);
+        lastRow.visibleH = Math.max(lastRow.visibleH, visibleH);
+        lastRow.midY = (lastRow.top + lastRow.bottom) / 2;
       }
     }
 
-    const resolvedIdx = bestVisible > 24 ? bestIdx : -1;
-    setFocusedIndex((prev) => (prev === resolvedIdx ? prev : resolvedIdx));
+    setRowStartIndices((prev) =>
+      setsEqual(prev, nextRowStarts) ? prev : nextRowStarts,
+    );
+
+    if (
+      containerRect.bottom < viewportTop + viewportHeight * 0.08 ||
+      containerRect.top > viewportTop + viewportHeight * 0.85
+    ) {
+      setFocusedIndices((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+
+    if (
+      scrollParent &&
+      scrollParent.scrollTop <= 14 &&
+      !snapFirstCard &&
+      containerRect.top <= viewportTop + viewportHeight * 0.58 &&
+      rows.length > 0
+    ) {
+      const firstRowSet = new Set(rows[0].indices);
+      setFocusedIndices((prev) =>
+        setsEqual(prev, firstRowSet) ? prev : firstRowSet,
+      );
+      return;
+    }
+
+    const focalY = viewportTop + viewportHeight * 0.43;
+
+    let bestRow: VisualRow | null = null;
+    let bestVisible = 0;
+    let bestDist = Infinity;
+
+    for (const row of rows) {
+      const dist = Math.abs(row.midY - focalY);
+      if (
+        row.visibleH > bestVisible + 8 ||
+        (Math.abs(row.visibleH - bestVisible) <= 8 && dist < bestDist)
+      ) {
+        bestVisible = row.visibleH;
+        bestDist = dist;
+        bestRow = row;
+      }
+    }
+
+    const nextFocused =
+      bestRow && bestVisible > 24 ? new Set(bestRow.indices) : new Set<number>();
+    setFocusedIndices((prev) =>
+      setsEqual(prev, nextFocused) ? prev : nextFocused,
+    );
   }, [snapFirstCard]);
 
   useEffect(() => {
-    setFocusedIndex(0);
+    setFocusedIndices(new Set([0]));
     const container = containerRef.current;
     if (!container) return;
 
@@ -154,17 +222,27 @@ export function VerticalCardStream<T>({
       className={`grid ${gridColsClass} gap-4 sm:gap-5 min-w-0`}
     >
       {items.map((item, idx) => {
-        const isFocused = idx === focusedIndex;
-        const shouldSnap = idx > 0 || snapFirstCard;
+        const isFocused = !isCardSlideViewport || focusedIndices.has(idx);
+        const isRowStart = rowStartIndices.has(idx);
+        const isFirstRow = idx === 0 || !isRowStart ? idx === 0 : false;
+        const shouldSnap = isCardSlideViewport
+          ? isRowStart && (snapFirstCard || idx > 0)
+          : idx > 0 || snapFirstCard;
+        const showFocusDepth = isCardSlideViewport && items.length > 1;
         return (
           <div
             key={getKey(item, idx)}
-            className={`min-w-0 flex flex-col [&>*]:flex-1 max-md:min-h-[56dvh] md:min-h-0 max-md:origin-center max-md:will-change-transform max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.6] max-md:[&_p]:line-clamp-3 md:[&_p]:line-clamp-3 ${
+            data-first-row={isFirstRow ? 'true' : undefined}
+            className={`min-w-0 flex flex-col [&>*]:flex-1 ${
+              isCardSlideViewport
+                ? 'max-md:min-h-[56dvh] md:min-h-[42dvh] origin-center max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.6] [&_p]:line-clamp-3'
+                : 'min-h-0 [&_p]:line-clamp-3'
+            } ${
               shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
             } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              items.length > 1 && !isFocused
-                ? 'max-md:scale-[0.935] max-md:opacity-70'
-                : 'max-md:scale-100 max-md:opacity-100'
+              showFocusDepth && !isFocused
+                ? 'max-md:scale-[0.935] max-md:opacity-70 md:scale-[0.955] md:opacity-75'
+                : 'scale-100 opacity-100'
             }`}
           >
             {renderCard(item, idx, isFocused)}
