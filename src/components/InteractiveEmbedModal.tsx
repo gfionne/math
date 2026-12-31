@@ -490,7 +490,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     return url;
   }, [isXimenSite, isClass403Site, activeTab, activeClassTab, url, customMapBg]);
 
-  if (!isOpen || (!url && !hasHtmlCode)) return null;
+  if (!isOpen || (!url && !hasHtmlCode && !hasScratchWall)) return null;
 
   const safeDownloadFilename = `${
     title.replace(/[\\/:*?"<>|]/g, '_').trim() || 'interactive-topic'
@@ -498,7 +498,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#FBF9F5] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[55] bg-[#FBF9F5] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="interactive-embed-title"
@@ -538,13 +538,14 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onOpenShareQr &&
               (!isXimenSite || activeTab !== 'gallery') &&
-              (!hasHtmlCode || Boolean(shareUrl)) && (
+              ((!hasHtmlCode && !hasScratchWall) || Boolean(shareUrl)) && (
                 <button
                   type="button"
                   onClick={() => {
-                    const targetHref = hasHtmlCode
-                      ? shareUrl || window.location.href
-                      : standaloneHref;
+                    const targetHref =
+                      hasHtmlCode || hasScratchWall
+                        ? shareUrl || window.location.href
+                        : standaloneHref;
                     const absoluteUrl = new URL(
                       targetHref,
                       window.location.href,

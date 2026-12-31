@@ -1357,7 +1357,10 @@ function MainKnowledgeBaseApp() {
         });
         return;
       }
-      const resolvedUrl = normalizeInteractiveTopicEmbedUrl(topic.topicUrl);
+      const resolvedUrl =
+        normalizeInteractiveTopicEmbedUrl(topic.topicUrl) ||
+        multiScratchProjects[0]?.embedUrl ||
+        '';
       if (resolvedUrl) {
         setInteractiveStage({
           isOpen: true,
