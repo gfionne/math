@@ -183,14 +183,16 @@ function buildInlinePdfReplacementNode(
   const titleSpan = doc.createElement('span');
   titleSpan.setAttribute('class', 'font-semibold text-stone-900 truncate');
   titleSpan.textContent = cleanTitle;
-  const extLink = doc.createElement('a');
-  extLink.setAttribute('href', cleanUrl);
-  extLink.setAttribute('target', '_blank');
-  extLink.setAttribute('rel', 'noopener noreferrer');
-  extLink.setAttribute('class', 'text-[11px] font-medium text-[#1E3A8A] underline shrink-0');
-  extLink.textContent = '另開檔案';
   header.appendChild(titleSpan);
-  header.appendChild(extLink);
+  if (!/(?:scratch\.mit\.edu|turbowarp\.org)/i.test(target.iframeUrl)) {
+    const extLink = doc.createElement('a');
+    extLink.setAttribute('href', cleanUrl);
+    extLink.setAttribute('target', '_blank');
+    extLink.setAttribute('rel', 'noopener noreferrer');
+    extLink.setAttribute('class', 'text-[11px] font-medium text-[#1E3A8A] underline shrink-0');
+    extLink.textContent = '另開檔案';
+    header.appendChild(extLink);
+  }
 
   const frameWrap = doc.createElement('div');
   frameWrap.setAttribute('class', 'journal-embed-frame');

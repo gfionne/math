@@ -11,7 +11,10 @@ import {
   QrCode,
   X,
 } from 'lucide-react';
-import {prepareInteractiveHtmlSrcDoc} from '../data/seedInteractiveTopics';
+import {
+  isScratchOrTurboWarpUrl,
+  prepareInteractiveHtmlSrcDoc,
+} from '../data/seedInteractiveTopics';
 import {isClass403AdminEmail} from '../services/googleAuth';
 import {
   createXimenCustomTab,
@@ -159,6 +162,8 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     scratchProjects && scratchProjects.length > 1,
   );
   const hasHtmlCode = !hasScratchWall && Boolean(htmlCode && htmlCode.trim());
+  const isSingleScratchStage =
+    !hasScratchWall && !hasHtmlCode && isScratchOrTurboWarpUrl(url);
   const isXimenSite = useMemo(
     () => !hasScratchWall && !hasHtmlCode && url.includes('ximen-scratch.html'),
     [hasScratchWall, hasHtmlCode, url],
@@ -538,12 +543,13 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {onOpenShareQr &&
               (!isXimenSite || activeTab !== 'gallery') &&
-              ((!hasHtmlCode && !hasScratchWall) || Boolean(shareUrl)) && (
+              ((!hasHtmlCode && !hasScratchWall && !isSingleScratchStage) ||
+                Boolean(shareUrl)) && (
                 <button
                   type="button"
                   onClick={() => {
                     const targetHref =
-                      hasHtmlCode || hasScratchWall
+                      hasHtmlCode || hasScratchWall || isSingleScratchStage
                         ? shareUrl || window.location.href
                         : standaloneHref;
                     const absoluteUrl = new URL(
@@ -567,7 +573,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   <span className="hidden md:inline">網頁 QR</span>
                 </button>
               )}
-            {hasScratchWall ? null : hasHtmlCode ? (
+            {hasScratchWall || isSingleScratchStage ? null : hasHtmlCode ? (
               htmlDownloadUrl && (
                 <a
                   href={htmlDownloadUrl}

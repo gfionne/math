@@ -228,17 +228,28 @@ function renderSafeInline(
     } else if (token.startsWith('[')) {
       const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
       if (linkMatch && isSafeExternalOrLocalUrl(linkMatch[2])) {
-        parts.push(
-          <a
-            key={`a-${keyCounter++}`}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
-          >
-            <HighlightedText text={linkMatch[1]} query={highlightQuery} />
-          </a>,
-        );
+        if (isScratchOrTurboWarpUrl(linkMatch[2])) {
+          parts.push(
+            <span
+              key={`scratch-label-${keyCounter++}`}
+              className="font-medium text-stone-800"
+            >
+              <HighlightedText text={linkMatch[1]} query={highlightQuery} />
+            </span>,
+          );
+        } else {
+          parts.push(
+            <a
+              key={`a-${keyCounter++}`}
+              href={linkMatch[2]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#1E3A8A] underline underline-offset-2 hover:text-[#172554]"
+            >
+              <HighlightedText text={linkMatch[1]} query={highlightQuery} />
+            </a>,
+          );
+        }
       } else {
         parts.push(
           <HighlightedText
@@ -1218,7 +1229,13 @@ export const InteractiveTopicsHubModal: React.FC<
     if (topic.builtInKind === 'ximen-scratch' && typeof window !== 'undefined') {
       return `${window.location.origin}${window.location.pathname}?ximen=map`;
     }
-    if (topic.htmlCode?.trim() && !topic.topicUrl && typeof window !== 'undefined') {
+    const isScratchTopic =
+      isScratchOrTurboWarpUrl(topic.topicUrl) ||
+      extractScratchProjectsFromTopic(topic).length > 0;
+    if (
+      (isScratchTopic || (topic.htmlCode?.trim() && !topic.topicUrl)) &&
+      typeof window !== 'undefined'
+    ) {
       return `${window.location.origin}${window.location.pathname}${
         spreadsheetId
           ? `?sheet=${encodeURIComponent(spreadsheetId)}&tab=interactive&topic=${encodeURIComponent(topic.id)}`
@@ -2396,25 +2413,30 @@ export const InteractiveTopicsHubModal: React.FC<
                   );
                 })()}
 
-              {readingTopic.content ? (
-                <SafeMarkdownNotes
-                  highlightQuery={searchQuery}
-                  hideInlineScratchEmbeds={
-                    !checkTopicLocked(readingTopic) &&
-                    extractScratchProjectsFromTopic(readingTopic).length > 1
-                  }
-                  content={
-                    readingTopic.builtInKind === 'ximen-scratch' &&
-                    readingTopic.content.includes('內含四大互動模組') &&
-                    !readingTopic.content.includes('補充教材')
-                      ? `${readingTopic.content.replace(
-                          '內含四大互動模組',
-                          '內含五大互動模組',
-                        )}\n5. **補充教材**：彙整空間座標延伸概念、廣播接力除錯檢查卡與課堂分鏡構想參考。`
-                      : readingTopic.content
-                  }
-                />
-              ) : null}
+              {(() => {
+                if (!readingTopic.content) return null;
+                const hasMultiScratchGrid =
+                  !checkTopicLocked(readingTopic) &&
+                  extractScratchProjectsFromTopic(readingTopic).length > 1;
+                const noteContent = hasMultiScratchGrid
+                  ? stripGeneratedScratchWallSection(readingTopic.content)
+                  : readingTopic.builtInKind === 'ximen-scratch' &&
+                      readingTopic.content.includes('內含四大互動模組') &&
+                      !readingTopic.content.includes('補充教材')
+                    ? `${readingTopic.content.replace(
+                        '內含四大互動模組',
+                        '內含五大互動模組',
+                      )}\n5. **補充教材**：彙整空間座標延伸概念、廣播接力除錯檢查卡與課堂分鏡構想參考。`
+                    : readingTopic.content;
+                if (!noteContent.trim()) return null;
+                return (
+                  <SafeMarkdownNotes
+                    highlightQuery={searchQuery}
+                    hideInlineScratchEmbeds={hasMultiScratchGrid}
+                    content={noteContent}
+                  />
+                );
+              })()}
             </div>
 
             <div className="px-5 py-3.5 bg-[#FBF9F5] border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -2441,7 +2463,9 @@ export const InteractiveTopicsHubModal: React.FC<
                 </button>
 
                 {!checkTopicLocked(readingTopic) &&
-                  isSafeExternalOrLocalUrl(readingTopic.topicUrl) && (
+                  isSafeExternalOrLocalUrl(readingTopic.topicUrl) &&
+                  !isScratchOrTurboWarpUrl(readingTopic.topicUrl) &&
+                  extractScratchProjectsFromTopic(readingTopic).length === 0 && (
                     <a
                       href={readingTopic.topicUrl}
                       target="_blank"

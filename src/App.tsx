@@ -184,6 +184,7 @@ import {
 } from './data/seedResources';
 import {
   extractScratchProjectsFromTopic,
+  isScratchOrTurboWarpUrl,
   normalizeInteractiveTopicEmbedUrl,
   SEED_INTERACTIVE_TOPICS,
 } from './data/seedInteractiveTopics';
@@ -1362,12 +1363,20 @@ function MainKnowledgeBaseApp() {
         multiScratchProjects[0]?.embedUrl ||
         '';
       if (resolvedUrl) {
+        const isScratchSingle = isScratchOrTurboWarpUrl(resolvedUrl);
+        const activeSheet = sheetMeta?.spreadsheetId || publicSheetId;
+        const sheetQuery = activeSheet
+          ? `?sheet=${encodeURIComponent(activeSheet)}&tab=interactive&topic=${encodeURIComponent(topic.id)}`
+          : `?tab=interactive&topic=${encodeURIComponent(topic.id)}`;
         setInteractiveStage({
           isOpen: true,
           url: resolvedUrl,
           htmlCode: undefined,
           scratchProjects: undefined,
-          shareUrl: undefined,
+          shareUrl:
+            isScratchSingle && typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}${sheetQuery}`
+              : undefined,
           title: topic.title,
           initialTab: 'map',
         });

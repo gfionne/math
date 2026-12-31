@@ -1289,31 +1289,35 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
                     />
                   )}
                 </div>
-                <a
-                  href={ov.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  style={
-                    ov.headerCenterYRatio !== undefined
-                      ? {
-                          right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
-                          top: `${ov.headerCenterYRatio * 100}%`,
-                          transform: 'translateY(-50%)',
-                        }
-                      : {
-                          right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
-                          top: `${Math.max(0.5, ov.yRatio * 100 - 2.2)}%`,
-                        }
-                  }
-                  className="absolute z-20 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[11px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1 leading-none"
-                >
-                  <span>另開</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
+                {!/(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(
+                  ov.url,
+                ) && (
+                  <a
+                    href={ov.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    style={
+                      ov.headerCenterYRatio !== undefined
+                        ? {
+                            right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
+                            top: `${ov.headerCenterYRatio * 100}%`,
+                            transform: 'translateY(-50%)',
+                          }
+                        : {
+                            right: `${(1 - (ov.xRatio + ov.wRatio)) * 100 + 1.1}%`,
+                            top: `${Math.max(0.5, ov.yRatio * 100 - 2.2)}%`,
+                          }
+                    }
+                    className="absolute z-20 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[11px] font-semibold text-[#1E3A8A] inline-flex items-center gap-1 leading-none"
+                  >
+                    <span>另開</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                )}
               </React.Fragment>
             );
           })}

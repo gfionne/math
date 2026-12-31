@@ -757,20 +757,22 @@ export const InlinePdfEmbed: React.FC<InlinePdfEmbedProps> = ({
             </button>
           )}
 
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`px-2 py-1 text-[11px] font-medium rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-              isDark
-                ? 'border-zinc-600 bg-zinc-800 text-stone-200 hover:bg-zinc-700'
-                : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
-            }`}
-            title="於新分頁開啟原始檔案"
-          >
-            <span>另開</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
+          {!isScratchEmbed && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`px-2 py-1 text-[11px] font-medium rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                isDark
+                  ? 'border-zinc-600 bg-zinc-800 text-stone-200 hover:bg-zinc-700'
+                  : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+              }`}
+              title="於新分頁開啟原始檔案"
+            >
+              <span>另開</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
 
           <button
             type="button"

@@ -362,35 +362,39 @@ const PdfFlipPageLeaf: React.FC<PdfFlipPageLeafProps> = React.memo(
                       />
                     )}
                   </div>
-                  <div
-                    style={{
-                      left: `${canvasBox.left + canvasBox.width * ov.xRatio}px`,
-                      top: `${
-                        ov.headerCenterYRatio !== undefined
-                          ? canvasBox.top + canvasBox.height * ov.headerCenterYRatio
-                          : canvasBox.top + canvasBox.height * ov.yRatio - 14
-                      }px`,
-                      width: `${canvasBox.width * ov.wRatio}px`,
-                      transform: 'translateY(-50%)',
-                    }}
-                    className="pointer-events-none absolute z-30 flex justify-end pr-2"
-                  >
-                    <a
-                      href={ov.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onTouchStart={(e) => e.stopPropagation()}
-                      onTouchMove={(e) => e.stopPropagation()}
-                      onTouchEnd={(e) => e.stopPropagation()}
-                      className="pointer-events-auto whitespace-nowrap shrink-0 px-2 py-[2px] rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[9.5px] sm:text-[10px] font-semibold text-[#1E3A8A] inline-flex items-center gap-0.5 leading-none"
+                  {!/(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(
+                    ov.url,
+                  ) && (
+                    <div
+                      style={{
+                        left: `${canvasBox.left + canvasBox.width * ov.xRatio}px`,
+                        top: `${
+                          ov.headerCenterYRatio !== undefined
+                            ? canvasBox.top + canvasBox.height * ov.headerCenterYRatio
+                            : canvasBox.top + canvasBox.height * ov.yRatio - 14
+                        }px`,
+                        width: `${canvasBox.width * ov.wRatio}px`,
+                        transform: 'translateY(-50%)',
+                      }}
+                      className="pointer-events-none absolute z-30 flex justify-end pr-2"
                     >
-                      <span>另開</span>
-                      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                    </a>
-                  </div>
+                      <a
+                        href={ov.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        onTouchMove={(e) => e.stopPropagation()}
+                        onTouchEnd={(e) => e.stopPropagation()}
+                        className="pointer-events-auto whitespace-nowrap shrink-0 px-2 py-[2px] rounded-full bg-white/95 hover:bg-white border border-stone-300 shadow-xs text-[9.5px] sm:text-[10px] font-semibold text-[#1E3A8A] inline-flex items-center gap-0.5 leading-none"
+                      >
+                        <span>另開</span>
+                        <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                      </a>
+                    </div>
+                  )}
                 </React.Fragment>
               );
             })}

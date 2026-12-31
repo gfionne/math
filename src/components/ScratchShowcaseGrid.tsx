@@ -2,7 +2,6 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {
   Columns2,
   Columns3,
-  ExternalLink,
   Maximize2,
   MonitorPlay,
   Plus,
@@ -283,16 +282,6 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                     <Maximize2 className="w-3 h-3 shrink-0" />
                     <span>放大</span>
                   </button>
-                  <a
-                    href={proj.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="於 Scratch 原網頁開啟"
-                    className="h-7 w-7 text-stone-500 bg-white border border-stone-200 rounded-md hover:text-[#1E3A8A] hover:border-[#1E3A8A]/45 inline-flex items-center justify-center transition-colors shrink-0"
-                    aria-label={`於 Scratch 原頁開啟 ${proj.title}`}
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
                 </div>
               </div>
 
@@ -380,15 +369,6 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                 </h4>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={zoomedProject.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="h-8 px-3 text-xs font-semibold text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <span>Scratch 原頁</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
                 <button
                   type="button"
                   onClick={() => setZoomedProject(null)}
