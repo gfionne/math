@@ -588,8 +588,13 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const currentFlipIdxRef = useRef(initialFlipIdx);
   currentFlipIdxRef.current = currentFlipIdx;
 
+  const isLandscapePage = (pageAspect || 0.72) > 1.15;
+  const isWideStage = isLandscapePage
+    ? stageSize.width >= 1220 && stageSize.width >= stageSize.height * 1.35
+    : stageSize.width >= 900 && stageSize.width >= stageSize.height * 1.05;
+
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(
-    stageSize.width >= 768 ? 'landscape' : 'portrait',
+    isWideStage ? 'landscape' : 'portrait',
   );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
@@ -676,8 +681,6 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       controller.flip?.({x: targetX, y: targetY});
     };
   }, []);
-
-  const isWideStage = stageSize.width >= 768;
 
   // React clears flipBookRef.current before useEffect cleanup runs on unmount/remount,
   // so capture the live PageFlip instance and deterministically destroy it on cleanup.
@@ -829,8 +832,8 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     [activePdfPage, theme, inlinePdfOverlays, flipToIndex],
   );
 
-  const safeAspect = Math.max(0.62, Math.min(1.65, pageAspect || 0.72));
-  const basePageWidth = safeAspect > 1.05 ? 560 : 450;
+  const safeAspect = Math.max(0.62, Math.min(1.85, pageAspect || 0.72));
+  const basePageWidth = safeAspect > 1.05 ? 600 : 450;
   const basePageHeight = Math.round(basePageWidth / safeAspect);
   const exactBookRatio = basePageWidth / basePageHeight;
 
@@ -1351,9 +1354,9 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
                 height={basePageHeight}
                 size="stretch"
                 minWidth={flipMinWidth}
-                maxWidth={960}
+                maxWidth={1400}
                 minHeight={120}
-                maxHeight={1200}
+                maxHeight={1600}
                 startPage={currentFlipIdxRef.current}
                 drawShadow={true}
                 flippingTime={prefersReducedMotion ? 1 : 720}

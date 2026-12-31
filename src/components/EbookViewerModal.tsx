@@ -2938,8 +2938,13 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     }
   }, [isFullscreen, exitFullscreen]);
 
+  const isLandscapePdf = (pdfPageAspect || 0.72) > 1.15;
   const canSpread =
-    activeMode === 'pdf' && stageSize.width >= 768 && numPages > 1;
+    activeMode === 'pdf' &&
+    numPages > 1 &&
+    (isLandscapePdf
+      ? stageSize.width >= 1220 && stageSize.width >= stageSize.height * 1.35
+      : stageSize.width >= 900 && stageSize.width >= stageSize.height * 1.05);
   const effectivePdfLayout: PdfViewLayout =
     pdfLayout === 'spread' && !canSpread ? 'single' : pdfLayout;
   const isSpreadActive = effectivePdfLayout === 'spread';
@@ -3259,7 +3264,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       : 48;
   const verticalPadding = stageSize.width < 640 ? 16 : 32;
   const scrollTargetWidth = Math.min(
-    780,
+    isLandscapePdf ? 1040 : 820,
     Math.max(260, stageSize.width - (stageSize.width < 640 ? 16 : 48)),
   );
   const pageTargetWidth =
