@@ -529,18 +529,17 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
             <span className="font-mono-tabular text-xs font-bold text-[#1E3A8A] whitespace-nowrap">
               {isLocallyFiltered
-                ? `篩選顯示 ${filteredProjects.length} / 共 ${projects.length} 件 Scratch 作品`
-                : `共 ${projects.length} 件 Scratch 作品`}
+                ? `${filteredProjects.length} / ${projects.length} 件`
+                : `共 ${projects.length} 件`}
             </span>
-            <span aria-hidden="true" className="text-stone-300 hidden sm:inline">
+            <span aria-hidden="true" className="text-stone-300">
               ·
             </span>
             <span className="text-xs text-stone-600">
-              點擊任一舞台中央綠旗即啟動遊玩（為防止裝置閃退，最多同時運行{' '}
-              {maxActiveLive} 個舞台）
+              點綠旗播放（最多同時 {maxActiveLive} 個）
             </span>
           </div>
 
