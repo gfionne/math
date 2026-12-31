@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {
   Columns2,
   Columns3,
+  Flag,
   Maximize2,
   MonitorPlay,
   Plus,
@@ -30,11 +31,35 @@ interface ScratchShowcaseGridProps {
   hasActiveFilters?: boolean;
 }
 
-const DEFAULT_PAGE_SIZE = 12;
+const DEFAULT_PAGE_SIZE = 24;
+const MAX_ACTIVE_LIVE_MOBILE = 2;
+const MAX_ACTIVE_LIVE_DESKTOP = 4;
 
 function formatGradeShort(grade?: string): string {
   if (!grade) return '';
   return formatResourceGradeBand(grade as ResourceGradeBand);
+}
+
+function getScratchThumbnailCandidates(
+  projectId: string,
+): {primary: string; fallback: string} {
+  return {
+    primary: `https://uploads.scratch.mit.edu/get_image/project/${projectId}_480x360.png`,
+    fallback: `https://cdn2.scratch.mit.edu/get_image/project/${projectId}_480x360.png`,
+  };
+}
+
+function buildAutoStartEmbedUrl(embedUrl: string): string {
+  if (!embedUrl) return '';
+  const separator = embedUrl.includes('?') ? '&' : '?';
+  if (embedUrl.includes('turbowarp.org')) {
+    return embedUrl.includes('autoplay')
+      ? embedUrl
+      : `${embedUrl}${separator}autoplay`;
+  }
+  return embedUrl.includes('autostart=')
+    ? embedUrl
+    : `${embedUrl}${separator}autostart=true`;
 }
 
 export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
@@ -49,11 +74,35 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
 }) => {
   const [desktopCols, setDesktopCols] = useState<2 | 3>(compact ? 2 : 2);
   const [selectedGroup, setSelectedGroup] = useState<string>('全部分組');
+  const [activeTileOrder, setActiveTileOrder] = useState<string[]>([]);
   const [resetCounts, setResetCounts] = useState<Record<string, number>>({});
+  const [thumbStage, setThumbStage] = useState<Record<string, 0 | 1 | 2>>({});
   const [zoomedProject, setZoomedProject] =
     useState<ScratchShowcaseItem | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [showAllAtOnce, setShowAllAtOnce] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const maxActiveLive = isMobileViewport
+    ? MAX_ACTIVE_LIVE_MOBILE
+    : MAX_ACTIVE_LIVE_DESKTOP;
+
+  useEffect(() => {
+    setActiveTileOrder((prev) =>
+      prev.length > maxActiveLive ? prev.slice(-maxActiveLive) : prev,
+    );
+  }, [maxActiveLive]);
 
   const groupOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -70,7 +119,6 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
 
   useEffect(() => {
     if (
-      selectedGroup !== '全部分類' &&
       selectedGroup !== '全部分組' &&
       !groupOptions.some((g) => g.name === selectedGroup)
     ) {
@@ -85,6 +133,7 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
 
   useEffect(() => {
     setPageIndex(0);
+    setActiveTileOrder([]);
   }, [selectedGroup, projects.length]);
 
   const totalPages = Math.max(
@@ -113,7 +162,16 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [zoomedProject]);
 
+  const handleStartProject = (key: string) => {
+    setActiveTileOrder((prev) => {
+      const without = prev.filter((item) => item !== key);
+      const next = [...without, key];
+      return next.length > maxActiveLive ? next.slice(-maxActiveLive) : next;
+    });
+  };
+
   const handleResetProject = (key: string) => {
+    setActiveTileOrder((prev) => prev.filter((item) => item !== key));
     setResetCounts((prev) => ({
       ...prev,
       [key]: (prev[key] || 0) + 1,
@@ -173,11 +231,23 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
             ·
           </span>
           <span className="text-xs text-stone-600">
-            所有舞台皆已就緒，點擊畫面中央綠旗即可開始播放
+            點擊任一舞台中央綠旗即啟動遊玩（為防止裝置閃退，最多同時運行{' '}
+            {maxActiveLive} 個舞台）
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeTileOrder.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTileOrder([])}
+              className="h-8 px-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span>全部重設</span>
+            </button>
+          )}
+
           {groupOptions.length > 1 && (
             <select
               aria-label="篩選作品所屬專題"
@@ -231,13 +301,18 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
         </div>
       </div>
 
-      {/* Multi-Scratch Embed Grid */}
+      {/* Multi-Scratch Embed Grid: lightweight thumbnails with Green Flag trigger -> LRU live iframe */}
       <div className={gridClass}>
         {visibleProjects.map((proj, idx) => {
           const globalIndex =
             (showAllAtOnce ? 0 : clampedPageIndex * DEFAULT_PAGE_SIZE) + idx + 1;
           const tileKey = `${proj.topicId || 'wall'}-${proj.id}-${idx}`;
           const resetSeq = resetCounts[tileKey] || 0;
+          const isLive = !zoomedProject && activeTileOrder.includes(tileKey);
+          const stageFailure = thumbStage[tileKey] || 0;
+          const thumbUrls = getScratchThumbnailCandidates(proj.projectId);
+          const thumbSrc =
+            stageFailure === 0 ? thumbUrls.primary : thumbUrls.fallback;
           const gradeText = formatGradeShort(proj.gradeBand);
           const metaParts = [
             `#${String(globalIndex).padStart(2, '0')}`,
@@ -264,15 +339,17 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleResetProject(tileKey)}
-                    title="重設回綠旗待機畫面"
-                    className="h-7 px-2 text-[11px] font-semibold text-stone-700 bg-white border border-stone-200 rounded-md hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>重設</span>
-                  </button>
+                  {isLive && (
+                    <button
+                      type="button"
+                      onClick={() => handleResetProject(tileKey)}
+                      title="重設回綠旗待機畫面"
+                      className="h-7 px-2 text-[11px] font-semibold text-stone-700 bg-white border border-stone-200 rounded-md hover:border-[#1E3A8A]/45 hover:text-[#1E3A8A] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span>重設</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setZoomedProject(proj)}
@@ -285,28 +362,74 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                 </div>
               </div>
 
-              <div className="w-full aspect-[485/402] bg-[#F7F4EE]">
-                <iframe
-                  key={`${tileKey}-r${resetSeq}`}
-                  src={proj.embedUrl}
-                  title={proj.title}
-                  loading="lazy"
-                  allow="autoplay; fullscreen"
-                  className="w-full h-full border-0 block bg-white"
-                />
+              <div className="relative w-full aspect-[485/402] bg-[#F7F4EE] overflow-hidden">
+                {isLive ? (
+                  <iframe
+                    key={`${tileKey}-r${resetSeq}`}
+                    src={buildAutoStartEmbedUrl(proj.embedUrl)}
+                    title={proj.title}
+                    allow="autoplay; fullscreen"
+                    className="w-full h-full border-0 block bg-white"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartProject(tileKey)}
+                    aria-label={`點擊綠旗播放：${proj.title}`}
+                    className="group relative w-full h-full block text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1E3A8A]"
+                  >
+                    {stageFailure < 2 ? (
+                      <img
+                        src={thumbSrc}
+                        alt={proj.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setThumbStage((prev) => ({
+                            ...prev,
+                            [tileKey]: Math.min(2, (prev[tileKey] ?? 0) + 1) as
+                              | 0
+                              | 1
+                              | 2,
+                          }))
+                        }
+                        className="w-full h-full object-cover bg-white transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-[#EFF4FA] flex items-center justify-center px-6 text-center">
+                        <span className="font-editorial text-base font-bold text-[#1E3A8A] line-clamp-2">
+                          {proj.title}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="absolute inset-0 bg-stone-950/12 group-hover:bg-stone-950/5 transition-colors flex flex-col items-center justify-center gap-2.5 p-4">
+                      <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/95 border border-stone-200/90 shadow-lg flex items-center justify-center transition-transform duration-200 group-hover:scale-110 group-active:scale-95">
+                        <Flag
+                          className="w-8 h-8 sm:w-10 sm:h-10 text-[#16A34A] fill-[#16A34A]"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span className="px-3 py-1 rounded-md bg-white/95 border border-stone-200/90 shadow-xs text-[11px] sm:text-xs font-semibold text-stone-900 whitespace-nowrap">
+                        點擊綠旗播放
+                      </span>
+                    </div>
+                  </button>
+                )}
               </div>
             </article>
           );
         })}
       </div>
 
-      {/* Pagination Bar (activates cleanly when > 12 projects so WebGL stays responsive) */}
+      {/* Pagination Bar */}
       {filteredProjects.length > DEFAULT_PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FBF9F5] border border-stone-200 rounded-xl text-xs">
           <div className="text-stone-600">
             {showAllAtOnce
-              ? `目前一次顯示全部 ${filteredProjects.length} 件舞台`
-              : `為維持瀏覽器流暢度，每頁顯示 ${DEFAULT_PAGE_SIZE} 件（第 ${clampedPageIndex + 1} / ${totalPages} 頁）`}
+              ? `目前同頁顯示全部 ${filteredProjects.length} 件舞台`
+              : `每頁顯示 ${DEFAULT_PAGE_SIZE} 件（第 ${clampedPageIndex + 1} / ${totalPages} 頁）`}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {!showAllAtOnce &&
@@ -337,7 +460,7 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               onClick={() => setShowAllAtOnce((v) => !v)}
               className="h-7 px-2.5 font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-md hover:bg-[#EFF4FA] transition-colors whitespace-nowrap shrink-0"
             >
-              {showAllAtOnce ? '改為分頁載入' : '全部同頁展開'}
+              {showAllAtOnce ? '改為分頁顯示' : '全部同頁展開'}
             </button>
           </div>
         </div>
