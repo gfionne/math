@@ -43,6 +43,7 @@ import type {
   InteractiveStageTab,
   XimenScratchTab,
 } from './components/InteractiveEmbedModal';
+import type {ScratchShowcaseItem} from './components/ScratchShowcaseGrid';
 import {
   PORTAL_MAJOR_CHANNELS,
   PortalChannelShowcase,
@@ -182,6 +183,7 @@ import {
   SEED_TEACHING_RESOURCES,
 } from './data/seedResources';
 import {
+  extractScratchProjectsFromTopic,
   normalizeInteractiveTopicEmbedUrl,
   SEED_INTERACTIVE_TOPICS,
 } from './data/seedInteractiveTopics';
@@ -663,6 +665,7 @@ function MainKnowledgeBaseApp() {
     isOpen: boolean;
     url: string;
     htmlCode?: string;
+    scratchProjects?: ScratchShowcaseItem[];
     shareUrl?: string;
     title: string;
     initialTab: InteractiveStageTab;
@@ -1315,6 +1318,26 @@ function MainKnowledgeBaseApp() {
         openXimenStage(ximenTab);
         return;
       }
+      const multiScratchProjects = extractScratchProjectsFromTopic(topic);
+      if (multiScratchProjects.length > 1) {
+        const activeSheet = sheetMeta?.spreadsheetId || publicSheetId;
+        const sheetQuery = activeSheet
+          ? `?sheet=${encodeURIComponent(activeSheet)}&tab=interactive&topic=${encodeURIComponent(topic.id)}`
+          : `?tab=interactive&topic=${encodeURIComponent(topic.id)}`;
+        setInteractiveStage({
+          isOpen: true,
+          url: '',
+          htmlCode: undefined,
+          scratchProjects: multiScratchProjects,
+          shareUrl:
+            typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}${sheetQuery}`
+              : '',
+          title: topic.title,
+          initialTab: 'map',
+        });
+        return;
+      }
       if (topic.htmlCode?.trim()) {
         const activeSheet = sheetMeta?.spreadsheetId || publicSheetId;
         const sheetQuery = activeSheet
@@ -1324,6 +1347,7 @@ function MainKnowledgeBaseApp() {
           isOpen: true,
           url: '',
           htmlCode: topic.htmlCode,
+          scratchProjects: undefined,
           shareUrl:
             typeof window !== 'undefined'
               ? `${window.location.origin}${window.location.pathname}${sheetQuery}`
@@ -1339,6 +1363,7 @@ function MainKnowledgeBaseApp() {
           isOpen: true,
           url: resolvedUrl,
           htmlCode: undefined,
+          scratchProjects: undefined,
           shareUrl: undefined,
           title: topic.title,
           initialTab: 'map',
@@ -7986,6 +8011,7 @@ function MainKnowledgeBaseApp() {
             isOpen={true}
             url={interactiveStage.url}
             htmlCode={interactiveStage.htmlCode}
+            scratchProjects={interactiveStage.scratchProjects}
             shareUrl={interactiveStage.shareUrl}
             title={interactiveStage.title}
             initialTab={interactiveStage.initialTab}

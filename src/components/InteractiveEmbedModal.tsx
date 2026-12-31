@@ -24,6 +24,10 @@ import {
 } from '../services/ximenCustomTabsDb';
 import {XimenCustomTabEditorModal} from './XimenCustomTabView';
 import {XimenGalleryPanel} from './XimenGalleryPanel';
+import {
+  ScratchShowcaseGrid,
+  ScratchShowcaseItem,
+} from './ScratchShowcaseGrid';
 
 export type XimenBuiltInTab =
   | 'map'
@@ -77,6 +81,7 @@ interface InteractiveEmbedModalProps {
   isOpen: boolean;
   url: string;
   htmlCode?: string;
+  scratchProjects?: ScratchShowcaseItem[];
   shareUrl?: string;
   title: string;
   initialTab?: InteractiveStageTab;
@@ -131,6 +136,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   isOpen,
   url,
   htmlCode,
+  scratchProjects,
   shareUrl,
   title,
   initialTab = 'map',
@@ -149,14 +155,17 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
   onOpenShareQr,
   disableEscapeClose = false,
 }) => {
-  const hasHtmlCode = Boolean(htmlCode && htmlCode.trim());
+  const hasScratchWall = Boolean(
+    scratchProjects && scratchProjects.length > 1,
+  );
+  const hasHtmlCode = !hasScratchWall && Boolean(htmlCode && htmlCode.trim());
   const isXimenSite = useMemo(
-    () => !hasHtmlCode && url.includes('ximen-scratch.html'),
-    [hasHtmlCode, url],
+    () => !hasScratchWall && !hasHtmlCode && url.includes('ximen-scratch.html'),
+    [hasScratchWall, hasHtmlCode, url],
   );
   const isClass403Site = useMemo(
-    () => !hasHtmlCode && url.includes('class-403.html'),
-    [hasHtmlCode, url],
+    () => !hasScratchWall && !hasHtmlCode && url.includes('class-403.html'),
+    [hasScratchWall, hasHtmlCode, url],
   );
   const preparedSrcDoc = useMemo(
     () => (hasHtmlCode ? prepareInteractiveHtmlSrcDoc(htmlCode || '') : ''),
@@ -557,7 +566,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   <span className="hidden md:inline">網頁 QR</span>
                 </button>
               )}
-            {hasHtmlCode ? (
+            {hasScratchWall ? null : hasHtmlCode ? (
               htmlDownloadUrl && (
                 <a
                   href={htmlDownloadUrl}
@@ -733,7 +742,13 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
             />
           </div>
         )}
-        {hasHtmlCode ? (
+        {hasScratchWall && scratchProjects ? (
+          <div className="h-full w-full overflow-y-auto bg-[#FBF9F5] p-3 sm:p-6">
+            <div className="max-w-7xl mx-auto pb-8">
+              <ScratchShowcaseGrid projects={scratchProjects} />
+            </div>
+          </div>
+        ) : hasHtmlCode ? (
           <iframe
             ref={iframeRef}
             key={`srcdoc-${title}-${preparedSrcDoc.length}`}

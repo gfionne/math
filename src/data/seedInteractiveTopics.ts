@@ -114,6 +114,232 @@ export function normalizeInteractiveTopicEmbedUrl(rawUrl: string): string {
 const SANDBOX_STORAGE_SHIM =
   '<script>(function(){try{var s=window.localStorage;if(s)s.getItem("__pes_chk");}catch(_e){var mk=function(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null;},setItem:function(k,v){d[String(k)]=String(v);},removeItem:function(k){delete d[String(k)];},clear:function(){d={};},key:function(i){return Object.keys(d)[i]||null;},get length(){return Object.keys(d).length;}};};try{Object.defineProperty(window,"localStorage",{value:mk(),configurable:true});}catch(_){}try{Object.defineProperty(window,"sessionStorage",{value:mk(),configurable:true});}catch(_){}}})();</script>';
 
+export interface ScratchShowcaseProject {
+  id: string;
+  title: string;
+  embedUrl: string;
+  sourceUrl: string;
+  projectId: string;
+}
+
+const SCRATCH_URL_PATTERN =
+  /https?:\/\/(?:www\.)?scratch\.mit\.edu\/projects\/(\d+)(?:[^\s)>\]"']*)/i;
+const TURBOWARP_URL_PATTERN =
+  /https?:\/\/(?:www\.)?turbowarp\.org\/(\d+)(?:[^\s)>\]"']*)/i;
+const SCRATCH_WALL_HEADING = '## Scratch 互動作品清單';
+
+export function isScratchOrTurboWarpUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  return (
+    SCRATCH_URL_PATTERN.test(rawUrl.trim()) ||
+    TURBOWARP_URL_PATTERN.test(rawUrl.trim())
+  );
+}
+
+export function normalizeScratchProjectEntry(
+  rawUrl: string,
+  titleHint?: string,
+  fallbackIndex = 1,
+): ScratchShowcaseProject | null {
+  const trimmedUrl = rawUrl.trim().replace(/[),.;]+$/, '');
+  if (!trimmedUrl) return null;
+
+  const scratchMatch = trimmedUrl.match(SCRATCH_URL_PATTERN);
+  if (scratchMatch) {
+    const projectId = scratchMatch[1];
+    const embedUrl = `https://scratch.mit.edu/projects/${projectId}/embed`;
+    const sourceUrl = `https://scratch.mit.edu/projects/${projectId}/`;
+    const cleanTitle =
+      titleHint?.trim() || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
+    return {
+      id: `scratch-${projectId}`,
+      title: cleanTitle,
+      embedUrl,
+      sourceUrl,
+      projectId,
+    };
+  }
+
+  const turboMatch = trimmedUrl.match(TURBOWARP_URL_PATTERN);
+  if (turboMatch) {
+    const projectId = turboMatch[1];
+    const embedUrl = `https://turbowarp.org/${projectId}/embed`;
+    const sourceUrl = `https://turbowarp.org/${projectId}`;
+    const cleanTitle =
+      titleHint?.trim() || `Scratch 作品 #${projectId}（第 ${fallbackIndex} 件）`;
+    return {
+      id: `turbowarp-${projectId}`,
+      title: cleanTitle,
+      embedUrl,
+      sourceUrl,
+      projectId,
+    };
+  }
+
+  return null;
+}
+
+export function extractScratchProjectsFromText(
+  text?: string,
+): ScratchShowcaseProject[] {
+  if (!text?.trim()) return [];
+
+  const results: ScratchShowcaseProject[] = [];
+  const seenEmbeds = new Set<string>();
+  const lines = text.replace(/\r\n|\r/g, '\n').split('\n');
+
+  const pushUnique = (entry: ScratchShowcaseProject | null) => {
+    if (!entry) return;
+    if (seenEmbeds.has(entry.embedUrl)) return;
+    seenEmbeds.add(entry.embedUrl);
+    results.push(entry);
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // 1. Markdown links: [title](url) (also strips leading list marker if present)
+    const mdRegex = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+    let mdMatch: RegExpExecArray | null;
+    let matchedAnyMd = false;
+    while ((mdMatch = mdRegex.exec(line)) !== null) {
+      const candidate = normalizeScratchProjectEntry(
+        mdMatch[2],
+        mdMatch[1],
+        results.length + 1,
+      );
+      if (candidate) {
+        matchedAnyMd = true;
+        pushUnique(candidate);
+      }
+    }
+    if (matchedAnyMd) continue;
+
+    // 2. Pipe / delimiter / inline text before URL: "作品名稱 | https://..." or "401 王小明 https://..."
+    const cleanedLine = line.replace(/^[-*•\d.)\s]+/, '').trim();
+    const urlMatch =
+      cleanedLine.match(SCRATCH_URL_PATTERN) ||
+      cleanedLine.match(TURBOWARP_URL_PATTERN);
+    if (!urlMatch || urlMatch.index === undefined) continue;
+
+    const rawUrl = urlMatch[0];
+    const beforeUrl = cleanedLine
+      .slice(0, urlMatch.index)
+      .replace(/[|｜:：\-–—]+$/, '')
+      .trim();
+    const afterUrl = cleanedLine
+      .slice(urlMatch.index + rawUrl.length)
+      .replace(/^[|｜:：\-–—]+/, '')
+      .trim();
+    const titleHint = beforeUrl || afterUrl || '';
+    pushUnique(
+      normalizeScratchProjectEntry(rawUrl, titleHint, results.length + 1),
+    );
+  }
+
+  return results;
+}
+
+export function extractScratchProjectsFromTopic(topic: InteractiveTopic): Array<
+  ScratchShowcaseProject & {
+    topicId: string;
+    groupTitle: string;
+    author: string;
+    gradeBand: string;
+  }
+> {
+  const seen = new Set<string>();
+  const combined: Array<
+    ScratchShowcaseProject & {
+      topicId: string;
+      groupTitle: string;
+      author: string;
+      gradeBand: string;
+    }
+  > = [];
+
+  const fromContent = extractScratchProjectsFromText(topic.content);
+  const fromTopicUrl = normalizeScratchProjectEntry(
+    topic.topicUrl || '',
+    fromContent.length === 0 ? topic.title : undefined,
+    1,
+  );
+
+  const ordered = [
+    ...(fromTopicUrl ? [fromTopicUrl] : []),
+    ...fromContent,
+  ];
+
+  for (const proj of ordered) {
+    if (seen.has(proj.embedUrl)) continue;
+    seen.add(proj.embedUrl);
+    combined.push({
+      ...proj,
+      topicId: topic.id,
+      groupTitle: topic.title,
+      author: topic.author,
+      gradeBand: topic.gradeBand,
+    });
+  }
+
+  return combined;
+}
+
+export function parseBulkScratchLinesToProjects(
+  rawInput: string,
+): ScratchShowcaseProject[] {
+  return extractScratchProjectsFromText(rawInput);
+}
+
+export function formatScratchProjectsToBulkInput(
+  projects: ScratchShowcaseProject[],
+): string {
+  return projects
+    .map((p) => `${p.title} | ${p.sourceUrl}`)
+    .join('\n');
+}
+
+export function formatScratchProjectsMarkdown(
+  projects: ScratchShowcaseProject[],
+): string {
+  if (projects.length === 0) return '';
+  const listLines = projects.map((p) => {
+    const safeTitle = p.title.replace(/[\[\]]/g, '');
+    return `- [${safeTitle}](${p.sourceUrl})`;
+  });
+  return `${SCRATCH_WALL_HEADING}\n${listLines.join('\n')}`;
+}
+
+export function stripGeneratedScratchWallSection(content?: string): string {
+  if (!content?.trim()) return '';
+  const lines = content.replace(/\r\n|\r/g, '\n').split('\n');
+  const kept: string[] = [];
+  let inWallSection = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === SCRATCH_WALL_HEADING) {
+      inWallSection = true;
+      continue;
+    }
+    if (inWallSection) {
+      if (
+        /^[-*•]\s+.*(?:scratch\.mit\.edu\/projects\/\d+|turbowarp\.org\/\d+)/i.test(
+          trimmed,
+        ) ||
+        trimmed === ''
+      ) {
+        continue;
+      }
+      inWallSection = false;
+    }
+    kept.push(line);
+  }
+
+  return kept.join('\n').trim();
+}
+
 export function prepareInteractiveHtmlSrcDoc(rawHtml: string): string {
   const trimmed = rawHtml.trim();
   if (!trimmed) return '';

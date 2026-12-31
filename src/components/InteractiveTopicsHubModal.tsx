@@ -31,11 +31,17 @@ import {
   X,
 } from 'lucide-react';
 import {
+  extractScratchProjectsFromTopic,
+  formatScratchProjectsMarkdown,
+  formatScratchProjectsToBulkInput,
   INTERACTIVE_TOPIC_CATEGORIES,
-  SUGGESTED_INTERACTIVE_TOPIC_TAGS,
+  isScratchOrTurboWarpUrl,
   normalizeInteractiveTopicEmbedUrl,
+  parseBulkScratchLinesToProjects,
   parseInteractiveTopicList,
   prepareInteractiveHtmlSrcDoc,
+  stripGeneratedScratchWallSection,
+  SUGGESTED_INTERACTIVE_TOPIC_TAGS,
 } from '../data/seedInteractiveTopics';
 import {formatResourceGradeBand, RESOURCE_GRADE_BANDS} from '../data/seedResources';
 import {
@@ -72,6 +78,10 @@ import {
 } from './HighlightedText';
 import {VerticalCardStream} from './VerticalCardStream';
 import {XimenScratchTab} from './InteractiveEmbedModal';
+import {
+  ScratchShowcaseGrid,
+  ScratchShowcaseItem,
+} from './ScratchShowcaseGrid';
 import {
   subscribeXimenCustomTabs,
   XimenCustomTab,
@@ -115,7 +125,7 @@ interface InteractiveTopicsHubModalProps {
 }
 
 type GradeFilter = '全部年段' | ResourceGradeBand;
-type HubViewMode = 'cards' | 'directory';
+type HubViewMode = 'cards' | 'directory' | 'scratch-wall';
 
 function isSafeExternalOrLocalUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
@@ -257,9 +267,11 @@ function renderSafeInline(
 function SafeMarkdownNotes({
   content,
   highlightQuery,
+  hideInlineScratchEmbeds = false,
 }: {
   content: string;
   highlightQuery?: string;
+  hideInlineScratchEmbeds?: boolean;
 }) {
   const normalized = content
     .replace(/\r\n|\r|\u2028|\u2029/g, '\n')
@@ -369,7 +381,8 @@ function SafeMarkdownNotes({
     if (
       standalonePdfLink &&
       isSafeInlineDocumentUrl(standalonePdfLink[2]) &&
-      isLikelyInlinePdfOrDocUrl(standalonePdfLink[2])
+      isLikelyInlinePdfOrDocUrl(standalonePdfLink[2]) &&
+      !(hideInlineScratchEmbeds && isScratchOrTurboWarpUrl(standalonePdfLink[2]))
     ) {
       blocks.push(
         <InlinePdfEmbed
@@ -381,7 +394,11 @@ function SafeMarkdownNotes({
       continue;
     }
 
-    if (/^https?:\/\/\S+$/i.test(line) && isLikelyInlinePdfOrDocUrl(line)) {
+    if (
+      /^https?:\/\/\S+$/i.test(line) &&
+      isLikelyInlinePdfOrDocUrl(line) &&
+      !(hideInlineScratchEmbeds && isScratchOrTurboWarpUrl(line))
+    ) {
       const resolved = resolveInlinePdfTarget(line);
       blocks.push(
         <InlinePdfEmbed
@@ -393,7 +410,9 @@ function SafeMarkdownNotes({
       continue;
     }
 
-    const inlinePdfLinks = extractInlinePdfLinksFromLine(line);
+    const inlinePdfLinks = extractInlinePdfLinksFromLine(line).filter(
+      (link) => !(hideInlineScratchEmbeds && isScratchOrTurboWarpUrl(link.url)),
+    );
     blocks.push(
       <p
         key={`p-${keyIdx++}`}
@@ -489,7 +508,10 @@ export const InteractiveTopicsHubModal: React.FC<
     draft: createEmptyTopicForm(defaultAuthorName),
   });
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
-  const [topicSourceMode, setTopicSourceMode] = useState<'url' | 'html'>('url');
+  const [topicSourceMode, setTopicSourceMode] = useState<
+    'url' | 'scratch-wall' | 'html'
+  >('url');
+  const [scratchBulkInput, setScratchBulkInput] = useState('');
   const [showHtmlPreview, setShowHtmlPreview] = useState(false);
   const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
@@ -713,6 +735,21 @@ export const InteractiveTopicsHubModal: React.FC<
     }));
   }, [filteredTopics, selectedCategory]);
 
+  const scratchWallProjects = useMemo<ScratchShowcaseItem[]>(() => {
+    const all: ScratchShowcaseItem[] = [];
+    for (const topic of filteredTopics) {
+      if (checkTopicLocked(topic)) continue;
+      const extracted = extractScratchProjectsFromTopic(topic);
+      all.push(...extracted);
+    }
+    return all;
+  }, [filteredTopics, checkTopicLocked]);
+
+  const parsedScratchBulkProjects = useMemo(
+    () => parseBulkScratchLinesToProjects(scratchBulkInput),
+    [scratchBulkInput],
+  );
+
   if (!isOpen) return null;
 
   const hubShareUrl =
@@ -835,14 +872,17 @@ export const InteractiveTopicsHubModal: React.FC<
     }));
   };
 
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = (
+    initialSourceMode: 'url' | 'scratch-wall' = 'url',
+  ) => {
     setFormError(null);
     setUploadNotice(null);
     setStagedFile(null);
     setCoverUploadMsg(null);
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
-    setTopicSourceMode('url');
+    setTopicSourceMode(initialSourceMode);
+    setScratchBulkInput('');
     setShowHtmlPreview(false);
     setShowAdvancedFields(false);
     setIsManagingTopicTags(false);
@@ -850,10 +890,21 @@ export const InteractiveTopicsHubModal: React.FC<
     setEditingTagIndex(null);
     setEditingTagValue('');
     setTopicTagFeedbackMsg(null);
+    const baseDraft = createEmptyTopicForm(
+      defaultAuthorName || '黃佩詩 老師 (PesMath)',
+    );
     setEditorState({
       isOpen: true,
       isNew: true,
-      draft: createEmptyTopicForm(defaultAuthorName || '黃佩詩 老師 (PesMath)'),
+      draft:
+        initialSourceMode === 'scratch-wall'
+          ? {
+              ...baseDraft,
+              category: 'Scratch 程式專題',
+              actionLabel: '開啟作品牆',
+              kicker: 'Scratch 多作品展示 × 點擊綠旗即時互動',
+            }
+          : baseDraft,
     });
   };
 
@@ -864,16 +915,33 @@ export const InteractiveTopicsHubModal: React.FC<
     setCoverUploadMsg(null);
     setCoverImgFailed(false);
     setTriedCoverFallback(false);
-    setTopicSourceMode(topic.htmlCode?.trim() ? 'html' : 'url');
+    const extractedScratch = extractScratchProjectsFromTopic(topic);
+    const isMultiScratchTopic =
+      !topic.htmlCode?.trim() && extractedScratch.length >= 2;
+    setTopicSourceMode(
+      topic.htmlCode?.trim()
+        ? 'html'
+        : isMultiScratchTopic
+          ? 'scratch-wall'
+          : 'url',
+    );
+    setScratchBulkInput(
+      isMultiScratchTopic
+        ? formatScratchProjectsToBulkInput(extractedScratch)
+        : '',
+    );
     setShowHtmlPreview(false);
     setIsManagingTopicTags(false);
     setNewTopicTagInput('');
     setEditingTagIndex(null);
     setEditingTagValue('');
     setTopicTagFeedbackMsg(null);
+    const cleanedRemainingNotes = isMultiScratchTopic
+      ? stripGeneratedScratchWallSection(topic.content)
+      : topic.content || '';
     setShowAdvancedFields(
       Boolean(
-        topic.content?.trim() ||
+        cleanedRemainingNotes.trim() ||
           topic.coverImageUrl?.trim() ||
           (topic.actionLabel && topic.actionLabel !== '開啟互動專題'),
       ),
@@ -1007,6 +1075,7 @@ export const InteractiveTopicsHubModal: React.FC<
 
     let finalUrl = '';
     let finalHtmlCode: string | undefined;
+    let finalContent = editorState.draft.content?.trim() || undefined;
 
     if (topicSourceMode === 'html') {
       const cleanHtml = (editorState.draft.htmlCode || '').trim();
@@ -1022,6 +1091,23 @@ export const InteractiveTopicsHubModal: React.FC<
       }
       finalHtmlCode = cleanHtml;
       finalUrl = '';
+    } else if (topicSourceMode === 'scratch-wall') {
+      const bulkProjects = parseBulkScratchLinesToProjects(scratchBulkInput);
+      if (bulkProjects.length === 0) {
+        setFormError(
+          '請至少貼上 1 個有效的 Scratch 作品網址（例如 https://scratch.mit.edu/projects/12345678）。',
+        );
+        return;
+      }
+      finalUrl = bulkProjects[0].embedUrl;
+      finalHtmlCode = undefined;
+      const wallMarkdown = formatScratchProjectsMarkdown(bulkProjects);
+      const customNotes = stripGeneratedScratchWallSection(
+        editorState.draft.content,
+      );
+      finalContent = customNotes
+        ? `${wallMarkdown}\n\n${customNotes}`
+        : wallMarkdown;
     } else {
       let cleanUrl = (editorState.draft.topicUrl || '').trim();
       if (!stagedFile && !cleanUrl) {
@@ -1062,7 +1148,9 @@ export const InteractiveTopicsHubModal: React.FC<
       const cleanCategory =
         normalizedCategories.length > 0
           ? normalizedCategories.join(', ')
-          : '跨領域 STEAM';
+          : topicSourceMode === 'scratch-wall'
+            ? 'Scratch 程式專題'
+            : '跨領域 STEAM';
       const normalizedTags = parseInteractiveTopicList(editorState.draft.tags);
       const cleanTags =
         normalizedTags.length > 0 ? normalizedTags.join(', ') : undefined;
@@ -1086,7 +1174,7 @@ export const InteractiveTopicsHubModal: React.FC<
         tags: cleanTags,
         kicker: cleanKicker,
         summary: cleanSummary,
-        content: editorState.draft.content?.trim() || undefined,
+        content: finalContent,
         topicUrl: normalizedUrl,
         ...(finalHtmlCode ? {htmlCode: finalHtmlCode} : {htmlCode: undefined}),
         actionLabel:
@@ -1197,7 +1285,11 @@ export const InteractiveTopicsHubModal: React.FC<
             {isTeacherAdmin && (
               <button
                 type="button"
-                onClick={handleOpenCreateModal}
+                onClick={() =>
+                  handleOpenCreateModal(
+                    viewMode === 'scratch-wall' ? 'scratch-wall' : 'url',
+                  )
+                }
                 className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 shrink-0" />
@@ -1252,7 +1344,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('directory')}
-                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                     viewMode === 'directory'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1264,7 +1356,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('cards')}
-                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                     viewMode === 'cards'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1272,6 +1364,18 @@ export const InteractiveTopicsHubModal: React.FC<
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                   <span>卡片</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('scratch-wall')}
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    viewMode === 'scratch-wall'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+                  <span>作品牆</span>
                 </button>
               </div>
             </div>
@@ -1366,7 +1470,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('directory')}
-                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                     viewMode === 'directory'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1378,7 +1482,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('cards')}
-                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                     viewMode === 'cards'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1386,6 +1490,23 @@ export const InteractiveTopicsHubModal: React.FC<
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
                   <span>卡片</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('scratch-wall')}
+                  className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    viewMode === 'scratch-wall'
+                      ? 'bg-white text-[var(--site-primary)] shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-950'
+                  }`}
+                >
+                  <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Scratch 作品牆
+                    {scratchWallProjects.length > 0
+                      ? ` (${scratchWallProjects.length})`
+                      : ''}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1492,7 +1613,15 @@ export const InteractiveTopicsHubModal: React.FC<
               </div>
             )}
 
-            {filteredTopics.length === 0 ? (
+            {viewMode === 'scratch-wall' ? (
+              <ScratchShowcaseGrid
+                projects={scratchWallProjects}
+                canCreateWall={isTeacherAdmin}
+                onRequestCreateWall={() => handleOpenCreateModal('scratch-wall')}
+                hasActiveFilters={hasActiveFilters}
+                onResetFilters={resetAllFilters}
+              />
+            ) : filteredTopics.length === 0 ? (
               <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 text-center space-y-3 max-w-lg mx-auto my-8">
                 <MonitorPlay className="w-8 h-8 text-stone-400 mx-auto" />
                 <div className="font-editorial text-lg font-semibold text-stone-900">
@@ -1538,6 +1667,8 @@ export const InteractiveTopicsHubModal: React.FC<
                         const topicTagList = parseInteractiveTopicList(
                           topic.tags,
                         );
+                        const topicScratchCount =
+                          extractScratchProjectsFromTopic(topic).length;
                         return (
                           <article
                             onClick={() => setReadingTopic(topic)}
@@ -1576,6 +1707,14 @@ export const InteractiveTopicsHubModal: React.FC<
                                   <span>
                                     {formatResourceGradeBand(topic.gradeBand)}
                                   </span>
+                                  {topicScratchCount > 1 && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono-tabular font-semibold text-[#1E3A8A]">
+                                        內含 {topicScratchCount} 件作品
+                                      </span>
+                                    </>
+                                  )}
                                   {topic.isFeatured && (
                                     <>
                                       <span aria-hidden="true">·</span>
@@ -1711,7 +1850,10 @@ export const InteractiveTopicsHubModal: React.FC<
                                   <span>
                                     {locked
                                       ? '請登入觀看'
-                                      : topic.actionLabel || '開啟互動專題'}
+                                      : topic.actionLabel ||
+                                        (topicScratchCount > 1
+                                          ? '開啟作品牆'
+                                          : '開啟互動專題')}
                                   </span>
                                 </button>
 
@@ -2144,8 +2286,44 @@ export const InteractiveTopicsHubModal: React.FC<
               {readingTopic.builtInKind !== 'ximen-scratch' &&
                 !checkTopicLocked(readingTopic) &&
                 (Boolean(readingTopic.htmlCode?.trim()) ||
-                  isSafeExternalOrLocalUrl(readingTopic.topicUrl)) &&
+                  isSafeExternalOrLocalUrl(readingTopic.topicUrl) ||
+                  extractScratchProjectsFromTopic(readingTopic).length > 0) &&
                 (() => {
+                  const multiScratch =
+                    extractScratchProjectsFromTopic(readingTopic);
+                  if (multiScratch.length > 1) {
+                    return (
+                      <div className="rounded-xl border border-stone-200 bg-[#FBF9F5] overflow-hidden shadow-2xs">
+                        <div className="px-3.5 py-2 bg-[#F7F4EE] border-b border-stone-200 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <MonitorPlay className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                            <span className="text-xs font-bold text-stone-900 truncate">
+                              Scratch 互動作品牆（共 {multiScratch.length} 件，點綠旗直接玩）
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = readingTopic;
+                              setReadingTopic(null);
+                              onOpenTopicStage(target);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <span>全螢幕作品牆</span>
+                            <ArrowUpRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="p-3 sm:p-4">
+                          <ScratchShowcaseGrid
+                            projects={multiScratch}
+                            compact
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+
                   const hasInlineHtml = Boolean(readingTopic.htmlCode?.trim());
                   const rawTopicUrl = (readingTopic.topicUrl || '').trim();
                   const resolvedStageUrl = hasInlineHtml
@@ -2221,6 +2399,10 @@ export const InteractiveTopicsHubModal: React.FC<
               {readingTopic.content ? (
                 <SafeMarkdownNotes
                   highlightQuery={searchQuery}
+                  hideInlineScratchEmbeds={
+                    !checkTopicLocked(readingTopic) &&
+                    extractScratchProjectsFromTopic(readingTopic).length > 1
+                  }
                   content={
                     readingTopic.builtInKind === 'ximen-scratch' &&
                     readingTopic.content.includes('內含四大互動模組') &&
@@ -2377,7 +2559,7 @@ export const InteractiveTopicsHubModal: React.FC<
                     專題內容來源 *
                   </label>
                   <div
-                    className="inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5"
+                    className="inline-flex flex-wrap bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 gap-0.5"
                     role="group"
                     aria-label="選擇互動專題來源方式"
                   >
@@ -2388,14 +2570,30 @@ export const InteractiveTopicsHubModal: React.FC<
                         setShowHtmlPreview(false);
                         setFormError(null);
                       }}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                         topicSourceMode === 'url'
                           ? 'bg-white text-[#1E3A8A] shadow-2xs'
                           : 'text-stone-600 hover:text-stone-950'
                       }`}
                     >
                       <Globe className="w-3.5 h-3.5 shrink-0" />
-                      <span>網頁網址／雲端檔案</span>
+                      <span>單一網址／雲端檔</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopicSourceMode('scratch-wall');
+                        setShowHtmlPreview(false);
+                        setFormError(null);
+                      }}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                        topicSourceMode === 'scratch-wall'
+                          ? 'bg-white text-[#1E3A8A] shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-950'
+                      }`}
+                    >
+                      <MonitorPlay className="w-3.5 h-3.5 shrink-0" />
+                      <span>Scratch 多作品牆</span>
                     </button>
                     <button
                       type="button"
@@ -2403,14 +2601,14 @@ export const InteractiveTopicsHubModal: React.FC<
                         setTopicSourceMode('html');
                         setFormError(null);
                       }}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                         topicSourceMode === 'html'
                           ? 'bg-white text-[#1E3A8A] shadow-2xs'
                           : 'text-stone-600 hover:text-stone-950'
                       }`}
                     >
                       <Code2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>直接填入 HTML 程式</span>
+                      <span>HTML 程式</span>
                     </button>
                   </div>
                 </div>
@@ -2459,6 +2657,56 @@ export const InteractiveTopicsHubModal: React.FC<
                     {uploadNotice && (
                       <div className="mt-1.5 text-[11px] text-emerald-900 font-medium">
                         {uploadNotice}
+                      </div>
+                    )}
+                  </div>
+                ) : topicSourceMode === 'scratch-wall' ? (
+                  <div className="space-y-2.5 p-3 rounded-xl bg-[#FBF9F5] border border-stone-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-stone-700">
+                        一行一個 Scratch / TurboWarp 連結，儲存後會排成一整頁等待按綠旗的舞台牆
+                      </span>
+                      <span className="font-mono-tabular text-[11px] font-bold text-[#1E3A8A] shrink-0">
+                        已辨識 {parsedScratchBulkProjects.length} 件作品
+                      </span>
+                    </div>
+
+                    <textarea
+                      rows={6}
+                      spellCheck={false}
+                      value={scratchBulkInput}
+                      onChange={(e) => setScratchBulkInput(e.target.value)}
+                      placeholder={
+                        '401 王小明・西門舞台秀 | https://scratch.mit.edu/projects/123456789\n402 陳小華・座標大冒險 | https://scratch.mit.edu/projects/987654321\nhttps://scratch.mit.edu/projects/112233445'
+                      }
+                      className="w-full px-3.5 py-2.5 text-xs font-mono-tabular leading-relaxed bg-white text-stone-900 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                    />
+
+                    <div className="text-[11px] text-stone-500">
+                      支援格式：<code className="bg-white px-1 rounded border border-stone-200">作品標題 | 網址</code>、
+                      <code className="bg-white px-1 rounded border border-stone-200">作品標題 網址</code> 或直接貼上 Scratch 網址。
+                    </div>
+
+                    {parsedScratchBulkProjects.length > 0 && (
+                      <div className="max-h-36 overflow-y-auto rounded-lg bg-white border border-stone-200 divide-y divide-stone-100">
+                        {parsedScratchBulkProjects.map((proj, idx) => (
+                          <div
+                            key={`${proj.id}-${idx}`}
+                            className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="font-mono-tabular text-[11px] font-bold text-[#1E3A8A] shrink-0">
+                                #{String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="font-medium text-stone-900 truncate">
+                                {proj.title}
+                              </span>
+                            </div>
+                            <span className="font-mono-tabular text-[11px] text-stone-500 shrink-0">
+                              ID {proj.projectId}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
