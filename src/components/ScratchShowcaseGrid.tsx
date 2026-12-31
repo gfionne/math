@@ -1,5 +1,6 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  ArrowUp,
   Columns2,
   Columns3,
   Filter,
@@ -96,6 +97,27 @@ interface IndexedScratchShowcaseItem extends ScratchShowcaseItem {
   classLabel: string;
 }
 
+function findVerticalScrollParent(el: HTMLElement | null): HTMLElement | null {
+  let current = el?.parentElement ?? null;
+  while (current) {
+    const style = window.getComputedStyle(current);
+    const overflowY = style.overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
+function setsEqual(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const val of a) {
+    if (!b.has(val)) return false;
+  }
+  return true;
+}
+
 export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
   projects,
   compact = false,
@@ -120,11 +142,35 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
+  const [isCardSlideViewport, setIsCardSlideViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches;
+  });
+  const [focusedIndices, setFocusedIndices] = useState<Set<number>>(
+    () => new Set([0]),
+  );
+  const [rowStartIndices, setRowStartIndices] = useState<Set<number>>(
+    () => new Set([0]),
+  );
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 767px)');
     const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023px), (pointer: coarse)');
+    const sync = () => setIsCardSlideViewport(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
@@ -266,6 +312,157 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [zoomedProject]);
 
+  const updateScrollPresentation = useCallback(() => {
+    const root = rootRef.current;
+    const grid = gridRef.current;
+    const scrollParent = findVerticalScrollParent(root);
+
+    const scrollTop = scrollParent ? scrollParent.scrollTop : window.scrollY;
+    setShowBackToTop(!compact && scrollTop > 180);
+
+    if (compact || !grid || grid.children.length === 0) {
+      return;
+    }
+
+    const viewportTop = scrollParent
+      ? scrollParent.getBoundingClientRect().top
+      : 0;
+    const viewportHeight = scrollParent
+      ? scrollParent.clientHeight
+      : window.innerHeight;
+    const viewportBottom = viewportTop + viewportHeight;
+    const gridRect = grid.getBoundingClientRect();
+
+    interface VisualRow {
+      indices: number[];
+      top: number;
+      bottom: number;
+      visibleH: number;
+      midY: number;
+    }
+    const rows: VisualRow[] = [];
+    const nextRowStarts = new Set<number>();
+
+    const children = grid.children;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as HTMLElement;
+      const rect = child.getBoundingClientRect();
+      const visibleH = Math.max(
+        0,
+        Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop),
+      );
+      const lastRow = rows[rows.length - 1];
+      if (!lastRow || Math.abs(rect.top - lastRow.top) > 14) {
+        nextRowStarts.add(i);
+        rows.push({
+          indices: [i],
+          top: rect.top,
+          bottom: rect.bottom,
+          visibleH,
+          midY: rect.top + rect.height / 2,
+        });
+      } else {
+        lastRow.indices.push(i);
+        lastRow.bottom = Math.max(lastRow.bottom, rect.bottom);
+        lastRow.visibleH = Math.max(lastRow.visibleH, visibleH);
+        lastRow.midY = (lastRow.top + lastRow.bottom) / 2;
+      }
+    }
+
+    setRowStartIndices((prev) =>
+      setsEqual(prev, nextRowStarts) ? prev : nextRowStarts,
+    );
+
+    if (
+      gridRect.bottom < viewportTop + viewportHeight * 0.08 ||
+      gridRect.top > viewportTop + viewportHeight * 0.88
+    ) {
+      setFocusedIndices((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+
+    if (scrollTop <= 14 && rows.length > 0) {
+      const firstRowSet = new Set(rows[0].indices);
+      setFocusedIndices((prev) =>
+        setsEqual(prev, firstRowSet) ? prev : firstRowSet,
+      );
+      return;
+    }
+
+    const focalY = viewportTop + viewportHeight * 0.44;
+    let bestRow: VisualRow | null = null;
+    let bestVisible = 0;
+    let bestDist = Infinity;
+
+    for (const row of rows) {
+      const dist = Math.abs(row.midY - focalY);
+      if (
+        row.visibleH > bestVisible + 8 ||
+        (Math.abs(row.visibleH - bestVisible) <= 8 && dist < bestDist)
+      ) {
+        bestVisible = row.visibleH;
+        bestDist = dist;
+        bestRow = row;
+      }
+    }
+
+    const nextFocused =
+      bestRow && bestVisible > 24 ? new Set(bestRow.indices) : new Set<number>();
+    setFocusedIndices((prev) =>
+      setsEqual(prev, nextFocused) ? prev : nextFocused,
+    );
+  }, [compact]);
+
+  useEffect(() => {
+    if (compact) return;
+    setFocusedIndices(new Set([0]));
+    const root = rootRef.current;
+    const grid = gridRef.current;
+    if (!root) return;
+
+    const scrollParent = findVerticalScrollParent(root);
+    const target: HTMLElement | Window = scrollParent || window;
+
+    const onScroll = () => {
+      if (scrollRafRef.current !== null) return;
+      scrollRafRef.current = window.requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        updateScrollPresentation();
+      });
+    };
+
+    const initRaf = window.requestAnimationFrame(updateScrollPresentation);
+    target.addEventListener('scroll', onScroll, {passive: true});
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        onScroll();
+      });
+      if (grid) resizeObserver.observe(grid);
+      if (scrollParent) resizeObserver.observe(scrollParent);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(initRaf);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+      target.removeEventListener('scroll', onScroll);
+      resizeObserver?.disconnect();
+    };
+  }, [compact, visibleProjects.length, desktopCols, updateScrollPresentation]);
+
+  const handleScrollToTop = () => {
+    const scrollParent = findVerticalScrollParent(rootRef.current);
+    if (scrollParent) {
+      scrollParent.scrollTo({top: 0, behavior: 'smooth'});
+    } else {
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+  };
+
   const handleStartProject = (key: string) => {
     setActiveTileOrder((prev) => {
       const without = prev.filter((item) => item !== key);
@@ -324,9 +521,13 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
       : 'grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6';
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       {/* Control & Filter Strip */}
-      <div className="bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 space-y-2.5">
+      <div
+        className={`bg-white border border-stone-200 rounded-xl px-3.5 py-2.5 space-y-2.5 ${
+          !compact ? 'snap-start scroll-mt-3 sm:scroll-mt-4' : ''
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
             <span className="font-mono-tabular text-xs font-bold text-[#1E3A8A] whitespace-nowrap">
@@ -527,8 +728,8 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
           </button>
         </div>
       ) : (
-        <div className={gridClass}>
-          {visibleProjects.map((proj) => {
+        <div ref={gridRef} className={gridClass}>
+          {visibleProjects.map((proj, idx) => {
             const tileKey = `${proj.topicId || 'wall'}-${proj.id}-${proj.originalIndex}`;
             const resetSeq = resetCounts[tileKey] || 0;
             const isLive = !zoomedProject && activeTileOrder.includes(tileKey);
@@ -546,10 +747,25 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               proj.author || undefined,
             ].filter(Boolean);
 
+            const isRowStart = rowStartIndices.has(idx);
+            const shouldSnap =
+              !compact &&
+              (isCardSlideViewport ? isRowStart && idx > 0 : idx > 0);
+            const showFocusDepth =
+              !compact && isCardSlideViewport && visibleProjects.length > 1;
+            const isFocused =
+              !showFocusDepth || focusedIndices.has(idx) || isLive;
+
             return (
               <article
                 key={tileKey}
-                className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-2xs hover:border-[#1E3A8A]/40 transition-colors flex flex-col"
+                className={`rounded-2xl bg-white border-2 border-stone-300/85 overflow-hidden shadow-2xs hover:border-[#1E3A8A]/45 flex flex-col origin-center transition-[transform,opacity,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                  shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
+                } ${
+                  showFocusDepth && !isFocused
+                    ? 'max-md:scale-[0.94] max-md:opacity-75 md:scale-[0.955] md:opacity-80'
+                    : 'scale-100 opacity-100 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.12)]'
+                }`}
               >
                 <div className="px-3.5 py-2.5 bg-[#FBF9F5] border-b border-stone-200 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -649,7 +865,11 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
 
       {/* Pagination Bar */}
       {filteredProjects.length > DEFAULT_PAGE_SIZE && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FBF9F5] border border-stone-200 rounded-xl text-xs">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FBF9F5] border border-stone-200 rounded-xl text-xs ${
+            !compact ? 'snap-start scroll-mt-3 sm:scroll-mt-4' : ''
+          }`}
+        >
           <div className="text-stone-600">
             {showAllAtOnce
               ? `目前同頁顯示全部 ${filteredProjects.length} 件舞台`
@@ -668,7 +888,10 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => setPageIndex(idx)}
+                    onClick={() => {
+                      setPageIndex(idx);
+                      handleScrollToTop();
+                    }}
                     className={`h-7 px-2.5 font-mono-tabular font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
@@ -687,6 +910,61 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               {showAllAtOnce ? '改為分頁顯示' : '全部同頁展開'}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Sticky Light Frosted Back-to-Top Dock */}
+      {!compact && !zoomedProject && (
+        <div
+          aria-hidden={!showBackToTop}
+          className={`pointer-events-none sticky bottom-[max(0.85rem,env(safe-area-inset-bottom))] sm:bottom-5 z-30 flex justify-end transition-all duration-200 ease-out ${
+            showBackToTop
+              ? 'opacity-100 translate-y-0'
+              : 'opacity-0 translate-y-3'
+          }`}
+        >
+          {activeTileOrder.length > 0 ? (
+            <div
+              className={`${
+                showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
+              } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border border-stone-300/80 shadow-[0_8px_24px_-8px_rgba(28,25,23,0.18)]`}
+            >
+              <button
+                type="button"
+                tabIndex={showBackToTop ? 0 : -1}
+                onClick={() => setActiveTileOrder([])}
+                className="min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-[#EFF4FA]/95 hover:bg-[#E2EBF8] border border-[#1E3A8A]/25 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap active:scale-[0.98]"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>重設舞台 ({activeTileOrder.length})</span>
+              </button>
+              <button
+                type="button"
+                tabIndex={showBackToTop ? 0 : -1}
+                onClick={handleScrollToTop}
+                title="回到作品牆頂端"
+                aria-label="回到作品牆頂端"
+                className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-700 bg-stone-100/90 hover:bg-stone-200/90 border border-stone-300/80 rounded-xl inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap active:scale-[0.98]"
+              >
+                <ArrowUp className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+                <span>頂端</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              tabIndex={showBackToTop ? 0 : -1}
+              onClick={handleScrollToTop}
+              title="回到作品牆頂端"
+              aria-label="回到作品牆頂端"
+              className={`${
+                showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
+              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/85 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/30 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_-6px_rgba(30,58,138,0.18)] transition-all whitespace-nowrap active:scale-[0.97]`}
+            >
+              <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <span>回頂端</span>
+            </button>
+          )}
         </div>
       )}
 

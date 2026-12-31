@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowUp,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -542,10 +543,15 @@ export const InteractiveTopicsHubModal: React.FC<
   const [topicTagFeedbackMsg, setTopicTagFeedbackMsg] = useState<string | null>(
     null,
   );
+  const [showHubBackToTop, setShowHubBackToTop] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setShowHubBackToTop(false);
+  }, [viewMode, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1592,8 +1598,11 @@ export const InteractiveTopicsHubModal: React.FC<
       <div
         key={`topics-scroll-${viewMode}`}
         ref={scrollAreaRef}
+        onScroll={(e) => {
+          setShowHubBackToTop(e.currentTarget.scrollTop > 180);
+        }}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
-          viewMode === 'cards' && !hasSubModalOpen
+          (viewMode === 'cards' || viewMode === 'scratch-wall') && !hasSubModalOpen
             ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
             : ''
         }`}
@@ -2119,6 +2128,34 @@ export const InteractiveTopicsHubModal: React.FC<
             )}
           </div>
         </div>
+
+        {/* Floating Light Frosted Back-to-Top Button for Cards View (Scratch Wall renders its own dock) */}
+        {viewMode === 'cards' && !hasSubModalOpen && (
+          <div
+            aria-hidden={!showHubBackToTop}
+            className={`pointer-events-none absolute bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6 right-4 sm:right-6 z-30 transition-all duration-200 ease-out ${
+              showHubBackToTop
+                ? 'opacity-100 translate-y-0'
+                : 'opacity-0 translate-y-3'
+            }`}
+          >
+            <button
+              type="button"
+              tabIndex={showHubBackToTop ? 0 : -1}
+              onClick={() =>
+                scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'})
+              }
+              title="回到頁面頂端"
+              aria-label="回到頁面頂端"
+              className={`${
+                showHubBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
+              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/85 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/30 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_-6px_rgba(30,58,138,0.18)] transition-all whitespace-nowrap active:scale-[0.97]`}
+            >
+              <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <span>回頂端</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sub-Modal: Interactive Topic Guide & Built-in Module Shortcuts */}
