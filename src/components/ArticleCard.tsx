@@ -197,7 +197,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             <span className="mx-1.5" aria-hidden="true">·</span>
             <span className="font-mono-tabular">{post.publishedAt}</span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
             {canEdit && onEdit && (
               <button
                 type="button"

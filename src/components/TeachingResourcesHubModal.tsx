@@ -2283,7 +2283,7 @@ export const TeachingResourcesHubModal: React.FC<
                 </button>
               </h3>
 
-              <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed line-clamp-3 whitespace-pre-line">
+              <p className="text-[15px] sm:text-sm text-stone-600 leading-relaxed max-md:line-clamp-2 line-clamp-3 whitespace-pre-line">
                 <HighlightedText
                   text={cleanMarkdownPlainText(res.summary)}
                   query={searchQuery}
@@ -2361,9 +2361,9 @@ export const TeachingResourcesHubModal: React.FC<
               })()}
 
               {tags.length > 0 && (
-                <div className="text-[13px] sm:text-xs text-stone-500 flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5 max-md:max-h-11 max-md:overflow-hidden">
+                <div className="text-[13px] sm:text-xs text-stone-500 flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5 max-md:flex-nowrap max-md:overflow-x-auto max-md:no-scrollbar max-md:whitespace-nowrap">
                   {tags.map((tag) => (
-                    <span key={tag}>
+                    <span key={tag} className="shrink-0">
                       #<HighlightedText text={tag} query={searchQuery} />
                     </span>
                   ))}
@@ -2455,7 +2455,7 @@ export const TeachingResourcesHubModal: React.FC<
                 )}
 
               {isTeacherAdmin && (
-                <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 min-w-0 max-w-full">
                   {res.resourceType === '專題講座' &&
                     res.isPublic &&
                     onOpenDeckForResource && (
@@ -3091,11 +3091,11 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
+            ? 'snap-y snap-proximity'
             : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-36 space-y-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-36 space-y-6">
             {/* Compact Admin Notices & Errors */}
             {syncError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-900">

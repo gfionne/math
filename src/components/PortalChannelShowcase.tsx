@@ -974,7 +974,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             </span>
             <span className="font-mono-tabular">{res.publishedAt}</span>
           </span>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
             {isTeacherAdmin && onEditResource && (
               <button
                 type="button"
@@ -1597,9 +1597,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         ref={stageScrollRef}
         onScroll={updateFloatingCtaVisibility}
         className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain ${
-          safeActiveChannel !== 'all'
-            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
-            : ''
+          safeActiveChannel !== 'all' ? 'snap-y snap-proximity' : ''
         }`}
       >
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-0 space-y-5 min-w-0">

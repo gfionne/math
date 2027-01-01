@@ -750,7 +750,7 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
           </div>
         )}
         {hasScratchWall && scratchProjects ? (
-          <div className="h-full w-full overflow-y-auto overscroll-contain snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity bg-[#FBF9F5] p-3 sm:p-6">
+          <div className="h-full w-full overflow-y-auto overscroll-contain snap-y snap-proximity bg-[#FBF9F5] p-3 sm:p-6">
             <div className="max-w-7xl mx-auto pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-16">
               <ScratchShowcaseGrid projects={scratchProjects} />
             </div>

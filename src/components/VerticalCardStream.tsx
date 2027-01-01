@@ -235,13 +235,13 @@ export function VerticalCardStream<T>({
             data-first-row={isFirstRow ? 'true' : undefined}
             className={`min-w-0 flex flex-col [&>*]:flex-1 ${
               isCardSlideViewport
-                ? 'max-md:min-h-[56dvh] md:min-h-[42dvh] origin-center max-md:[&_h3]:text-[20px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.6] [&_p]:line-clamp-3'
-                : 'min-h-0 [&_p]:line-clamp-3'
+                ? 'max-md:min-h-[46dvh] md:min-h-[42dvh] origin-center max-md:[&_h3]:text-[19px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[15px] max-md:[&_p]:leading-[1.55]'
+                : 'min-h-0'
             } ${
-              shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
+              shouldSnap ? 'snap-start scroll-mt-3 sm:scroll-mt-4' : ''
             } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               showFocusDepth && !isFocused
-                ? 'max-md:scale-[0.935] max-md:opacity-70 md:scale-[0.955] md:opacity-75'
+                ? 'max-md:scale-[0.94] max-md:opacity-75 md:scale-[0.96] md:opacity-80'
                 : 'scale-100 opacity-100'
             }`}
           >

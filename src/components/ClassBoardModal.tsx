@@ -575,11 +575,11 @@ export const ClassBoardModal: React.FC<ClassBoardModalProps> = ({
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
+            ? 'snap-y snap-proximity'
             : ''
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-28 sm:pb-36 space-y-5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-36 space-y-5">
           {errorMessage && (
             <div
               role="alert"
