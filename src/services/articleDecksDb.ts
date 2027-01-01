@@ -404,6 +404,87 @@ export async function saveArticleDeckToCloud(params: {
   }
 }
 
+export async function setArticleDeckPublicToCloud(params: {
+  postSlug: string;
+  isPublic: boolean;
+  scope?: ArticleDeckScope;
+}): Promise<SavedArticleDeck> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('請先以管理者 Google 帳號登入後，再切換簡報前台開放設定。');
+  }
+
+  const siteSlug = params.scope?.siteSlug?.trim().toLowerCase() || null;
+  const postSlug = String(params.postSlug ?? '').trim().slice(0, 200);
+  if (!postSlug) {
+    throw new Error('找不到對應的文章索引代號，無法切換前台開放設定。');
+  }
+
+  const uid = currentUser.uid.slice(0, 128);
+  const deckId = toArticleDeckDocId(postSlug);
+  const colSegments = getCollectionSegments(siteSlug);
+  const docPath = `${colSegments.join('/')}/${deckId}`;
+  const docRef = doc(db, colSegments[0], ...colSegments.slice(1), deckId);
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (!existingSnap.exists()) {
+      throw new Error('請先點選「放進文章」載入簡報，再設定是否在前台開放。');
+    }
+
+    await updateDoc(docRef, {
+      isPublic: params.isPublic,
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+
+    const d = existingSnap.data();
+    const slides = parseSlidesJson(d.slidesJson);
+    const audienceStyle: DeckAudienceStyle =
+      d.audienceStyle === 'co-prep' ? 'co-prep' : 'teaching';
+    const slideCountMode: DeckSlideCountMode =
+      d.slideCountMode === 'auto' ||
+      d.slideCountMode === 'compact' ||
+      d.slideCountMode === 'detailed'
+        ? d.slideCountMode
+        : 'standard';
+
+    const updated: SavedArticleDeck = {
+      id: deckId,
+      postSlug: String(d.postSlug ?? postSlug),
+      postTitle: String(d.postTitle ?? ''),
+      deckTitle: String(d.deckTitle ?? ''),
+      deckSubtitle: String(d.deckSubtitle ?? ''),
+      audienceStyle,
+      slideCountMode,
+      slides,
+      isPublic: params.isPublic,
+      ...(typeof d.siteOwnerUid === 'string' && d.siteOwnerUid
+        ? {siteOwnerUid: d.siteOwnerUid}
+        : {}),
+      updatedByUid: uid,
+      createdAtMs: toTimestampMs(d.createdAt),
+      updatedAtMs: Date.now(),
+    };
+
+    const nextCache = {
+      ...readDecksCache(siteSlug),
+      [updated.postSlug]: updated,
+    };
+    writeDecksCache(siteSlug, nextCache);
+    return updated;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.UPDATE, docPath);
+    } catch (wrapped) {
+      throw formatFriendlyDeckError(
+        wrapped,
+        '切換文章簡報前台開放狀態失敗，請稍後再試。',
+      );
+    }
+  }
+}
+
 export async function deleteArticleDeckFromCloud(params: {
   postSlug: string;
   scope?: ArticleDeckScope;
@@ -435,3 +516,4 @@ export async function deleteArticleDeckFromCloud(params: {
     }
   }
 }
+

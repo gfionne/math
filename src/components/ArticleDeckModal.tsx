@@ -13,9 +13,11 @@ import {
   Edit3,
   ExternalLink,
   FileText,
+  Globe,
   Image as ImageIcon,
   Link2,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
   Play,
@@ -71,8 +73,13 @@ interface ArticleDeckModalProps {
     deck: GeneratedArticleDeck,
     audienceStyle: AudienceStyle,
     slideCountMode: SlideCountMode,
+    explicitIsPublic?: boolean,
   ) => Promise<void>;
   onRemoveDeckFromArticle?: (post: JournalPost) => Promise<void>;
+  onToggleDeckPublic?: (
+    post: JournalPost,
+    nextIsPublic: boolean,
+  ) => Promise<SavedArticleDeck | void>;
   onClose: () => void;
 }
 
@@ -313,6 +320,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   canManageDeck = true,
   onSaveDeckToArticle,
   onRemoveDeckFromArticle,
+  onToggleDeckPublic,
   onClose,
 }) => {
   const presetDeck = useMemo(
@@ -335,6 +343,8 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSavingDeck, setIsSavingDeck] = useState(false);
   const [isRemovingDeck, setIsRemovingDeck] = useState(false);
+  const [isTogglingPublic, setIsTogglingPublic] = useState(false);
+  const [pendingPublicOnAttach, setPendingPublicOnAttach] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -441,6 +451,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     setPdfError(null);
     setSaveFeedback(null);
     setSaveError(null);
+    setIsTogglingPublic(false);
     setShowCornerQr(false);
     setCopiedShareUrl(false);
     setPlayingVideoSlideIdx(null);
@@ -457,6 +468,7 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       cacheRef.current[key] = hydrated;
       setAudienceStyle(activeSaved.audienceStyle);
       setSlideCountMode(activeSaved.slideCountMode);
+      setPendingPublicOnAttach(Boolean(activeSaved.isPublic));
       setDeck(hydrated);
       setViewSource('ai');
       setShowNotes(
@@ -464,9 +476,15 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       );
     } else if (presetDeck) {
       setSlideCountMode('auto');
+      setPendingPublicOnAttach(
+        Boolean(post?.isFeatured && post?.status !== 'Draft'),
+      );
       setViewSource('preset');
     } else {
       setSlideCountMode('auto');
+      setPendingPublicOnAttach(
+        Boolean(post?.isFeatured && post?.status !== 'Draft'),
+      );
       setViewSource('ai');
     }
   }, [post?.slug, presetDeck, initialMode]);
@@ -1119,8 +1137,22 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
     setSaveError(null);
     setSaveFeedback(null);
     try {
-      await onSaveDeckToArticle(post, deck, audienceStyle, slideCountMode);
-      setSaveFeedback('已放進文章！之後可從文章按「簡報模式」單獨放大報告。');
+      const nextPublic =
+        savedDeck && savedDeck.postSlug === post.slug
+          ? Boolean(savedDeck.isPublic)
+          : pendingPublicOnAttach;
+      await onSaveDeckToArticle(
+        post,
+        deck,
+        audienceStyle,
+        slideCountMode,
+        nextPublic,
+      );
+      setSaveFeedback(
+        nextPublic
+          ? '已放進文章並同步開放前台演講（講者無須登入即可直接開啟簡報模式）。'
+          : '已放進文章（目前僅限管理者檢視；演講前可隨時按「開放前台演講」讓未登入講者投影）。',
+      );
     } catch (err: unknown) {
       setSaveError(
         err instanceof Error ? err.message : '放進文章失敗，請稍後再試。',
@@ -1131,11 +1163,51 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
   }, [
     post,
     deck,
+    savedDeck,
+    pendingPublicOnAttach,
     onSaveDeckToArticle,
     isSavingDeck,
     isLoading,
     audienceStyle,
     slideCountMode,
+  ]);
+
+  const handleToggleDeckPublic = useCallback(async () => {
+    if (!post || isTogglingPublic || isSavingDeck || isRemovingDeck) return;
+    const attached = Boolean(savedDeck && savedDeck.postSlug === post.slug);
+    if (!attached) {
+      setPendingPublicOnAttach((prev) => !prev);
+      return;
+    }
+    if (!onToggleDeckPublic) return;
+    const nextIsPublic = !savedDeck?.isPublic;
+    setIsTogglingPublic(true);
+    setSaveError(null);
+    setSaveFeedback(null);
+    try {
+      await onToggleDeckPublic(post, nextIsPublic);
+      setPendingPublicOnAttach(nextIsPublic);
+      setSaveFeedback(
+        nextIsPublic
+          ? '已開放前台演講！講者在未登入狀態也能直接點開簡報投影，演講後可隨時關閉。'
+          : '已關閉前台開放，目前僅限已登入之管理者檢視此簡報。',
+      );
+    } catch (err: unknown) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : '切換前台開放狀態失敗，請稍後再試。',
+      );
+    } finally {
+      setIsTogglingPublic(false);
+    }
+  }, [
+    post,
+    savedDeck,
+    onToggleDeckPublic,
+    isTogglingPublic,
+    isSavingDeck,
+    isRemovingDeck,
   ]);
 
   const handleRemoveFromArticle = useCallback(async () => {
@@ -1241,6 +1313,9 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
       : rawCountMeta;
 
   const isAttachedToPost = Boolean(savedDeck && savedDeck.postSlug === post.slug);
+  const effectiveDeckIsPublic = isAttachedToPost
+    ? Boolean(savedDeck?.isPublic)
+    : pendingPublicOnAttach;
   const isCurrentDeckSyncedToPost = Boolean(
     isAttachedToPost &&
       deck &&
@@ -1671,38 +1746,81 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   canManageDeck &&
                   effectiveSource === 'ai' &&
                   onSaveDeckToArticle && (
-                    <button
-                      type="button"
-                      disabled={isSavingDeck || isLoading}
-                      onClick={() => void handleSaveToArticle()}
-                      title={
-                        isCurrentDeckSyncedToPost
-                          ? '此簡報已放進文章，點按可再次同步'
-                          : '將這份 AI 生成簡報直接儲存並放進文章，方便現場一鍵開啟簡報模式'
-                      }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-55 ${
-                        isCurrentDeckSyncedToPost
-                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/25 hover:bg-emerald-100/80'
-                          : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs'
-                      }`}
-                    >
-                      {isSavingDeck ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : isCurrentDeckSyncedToPost ? (
-                        <BookmarkCheck className="w-3.5 h-3.5" />
-                      ) : (
-                        <BookmarkPlus className="w-3.5 h-3.5" />
+                    <>
+                      <button
+                        type="button"
+                        disabled={isSavingDeck || isLoading}
+                        onClick={() => void handleSaveToArticle()}
+                        title={
+                          isCurrentDeckSyncedToPost
+                            ? '此簡報已放進文章，點按可再次同步'
+                            : '將這份簡報直接儲存並放進文章，方便現場一鍵開啟簡報模式'
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-55 ${
+                          isCurrentDeckSyncedToPost
+                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-600/25 hover:bg-emerald-100/80'
+                            : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs'
+                        }`}
+                      >
+                        {isSavingDeck ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isCurrentDeckSyncedToPost ? (
+                          <BookmarkCheck className="w-3.5 h-3.5" />
+                        ) : (
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isSavingDeck
+                            ? '儲存中...'
+                            : isCurrentDeckSyncedToPost
+                              ? '已放進文章'
+                              : isAttachedToPost
+                                ? '更新文章簡報'
+                                : '放進文章'}
+                        </span>
+                      </button>
+
+                      {(!isAttachedToPost || Boolean(onToggleDeckPublic)) && (
+                        <button
+                          type="button"
+                          disabled={isTogglingPublic || isSavingDeck || isLoading}
+                          onClick={() => void handleToggleDeckPublic()}
+                          title={
+                            isAttachedToPost
+                              ? effectiveDeckIsPublic
+                                ? '目前已開放前台演講（免登入可看），點按可關閉前台開放'
+                                : '目前僅限管理者，點按可開放於前台供未登入講者直接演講'
+                              : effectiveDeckIsPublic
+                                ? '預設儲存後同步開放前台演講（點擊切換）'
+                                : '預設儲存後僅限管理者（點擊切換為同時開放前台演講）'
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ring-1 disabled:opacity-55 ${
+                            effectiveDeckIsPublic
+                              ? 'bg-sky-50 text-sky-900 ring-sky-600/30 hover:bg-sky-100'
+                              : 'bg-amber-50/80 text-amber-900 ring-amber-400/50 hover:bg-amber-100/80'
+                          }`}
+                        >
+                          {isTogglingPublic ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : effectiveDeckIsPublic ? (
+                            <Globe className="w-3.5 h-3.5 text-sky-700" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-amber-700" />
+                          )}
+                          <span>
+                            {isTogglingPublic
+                              ? '切換中...'
+                              : isAttachedToPost
+                                ? effectiveDeckIsPublic
+                                  ? '前台已開放'
+                                  : '開放前台演講'
+                                : effectiveDeckIsPublic
+                                  ? '放入並開放前台'
+                                  : '放入僅限管理'}
+                          </span>
+                        </button>
                       )}
-                      <span>
-                        {isSavingDeck
-                          ? '儲存中...'
-                          : isCurrentDeckSyncedToPost
-                            ? '已放進文章'
-                            : isAttachedToPost
-                              ? '更新文章簡報'
-                              : '放進文章'}
-                      </span>
-                    </button>
+                    </>
                   )}
 
                 {!isStaticPresentation && canManageDeck && (
@@ -1763,6 +1881,42 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
                   </button>
                 )}
 
+                {isStaticPresentation &&
+                  canManageDeck &&
+                  isAttachedToPost &&
+                  onToggleDeckPublic && (
+                    <button
+                      type="button"
+                      disabled={isTogglingPublic}
+                      onClick={() => void handleToggleDeckPublic()}
+                      title={
+                        effectiveDeckIsPublic
+                          ? '前台已開放（未登入可投影），演講結束後點按可關閉'
+                          : '目前僅限管理者，點按即可開放於前台供免登入演講'
+                      }
+                      className={`inline-flex px-2.5 py-1.5 rounded-xl text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-55 ${
+                        effectiveDeckIsPublic
+                          ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/40 hover:bg-emerald-500/35'
+                          : 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/35 hover:bg-amber-500/30'
+                      }`}
+                    >
+                      {isTogglingPublic ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : effectiveDeckIsPublic ? (
+                        <Globe className="w-3.5 h-3.5" />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isTogglingPublic
+                          ? '切換中...'
+                          : effectiveDeckIsPublic
+                            ? '前台已開放'
+                            : '開放前台'}
+                      </span>
+                    </button>
+                  )}
+
                 {isStaticPresentation && canManageDeck && (
                   <button
                     type="button"
@@ -1811,6 +1965,27 @@ export const ArticleDeckModal: React.FC<ArticleDeckModalProps> = ({
             <span>{saveError || saveFeedback}</span>
           </div>
           <div className="flex items-center gap-2">
+            {!saveError && isAttachedToPost && onToggleDeckPublic && (
+              <button
+                type="button"
+                disabled={isTogglingPublic}
+                onClick={() => void handleToggleDeckPublic()}
+                className={`px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1 transition-colors border disabled:opacity-55 ${
+                  effectiveDeckIsPublic
+                    ? 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50'
+                    : 'bg-white text-[#264A3E] border-[#9EC3B0] hover:bg-[#E4EFE9]'
+                }`}
+              >
+                {effectiveDeckIsPublic ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {effectiveDeckIsPublic ? '關閉前台開放' : '開放前台演講'}
+                </span>
+              </button>
+            )}
             {!saveError && currentSlide && (
               <button
                 type="button"

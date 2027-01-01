@@ -11,6 +11,8 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Globe,
+  Loader2,
   Lock,
   Maximize2,
   MonitorPlay,
@@ -60,6 +62,10 @@ interface ArticleReaderModalProps {
   onOpenShareQr?: () => void;
   onGenerateDeck?: (post: JournalPost) => void;
   onOpenStaticPresentation?: (post: JournalPost) => void;
+  onToggleDeckPublic?: (
+    post: JournalPost,
+    nextIsPublic: boolean,
+  ) => Promise<SavedArticleDeck | void>;
   onExportMeetingMinutes?: (post: JournalPost) => void;
   disableEscapeClose?: boolean;
 }
@@ -538,6 +544,7 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   onOpenShareQr,
   onGenerateDeck,
   onOpenStaticPresentation,
+  onToggleDeckPublic,
   onExportMeetingMinutes,
   disableEscapeClose = false,
 }) => {
@@ -548,16 +555,24 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
   const attachedDeckSlideCount = savedDeck
     ? savedDeck.slides.length
     : presetDeck?.slides.length ?? 0;
+  const hasPublicSavedDeck = Boolean(savedDeck?.isPublic);
   const hasAttachedStaticDeck = Boolean(
-    !isLocked && (savedDeck || presetDeck) && onOpenStaticPresentation,
+    onOpenStaticPresentation &&
+      (hasPublicSavedDeck || (!isLocked && (savedDeck || presetDeck))),
   );
   const [copied, setCopied] = useState(false);
   const [showInlineEmbed, setShowInlineEmbed] = useState(false);
   const [readingMode, setReadingMode] = useState<'scroll' | 'flipbook'>('scroll');
+  const [isTogglingDeckPublic, setIsTogglingDeckPublic] = useState(false);
+  const [deckVisibilityError, setDeckVisibilityError] = useState<string | null>(
+    null,
+  );
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     setShowInlineEmbed(false);
+    setDeckVisibilityError(null);
+    setIsTogglingDeckPublic(false);
     const hasAttachedDoc = Boolean(
       post?.embedUrl && isEmbeddedReaderDocumentUrl(post.embedUrl),
     );
@@ -570,6 +585,25 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
     setReadingMode(isEbookPost ? 'flipbook' : 'scroll');
     scrollBodyRef.current?.scrollTo({top: 0});
   }, [post?.slug, post?.title, post?.category, post?.embedUrl]);
+
+  const handleToggleDeckVisibility = async () => {
+    if (!post || !savedDeck || !onToggleDeckPublic || isTogglingDeckPublic) {
+      return;
+    }
+    setIsTogglingDeckPublic(true);
+    setDeckVisibilityError(null);
+    try {
+      await onToggleDeckPublic(post, !savedDeck.isPublic);
+    } catch (err: unknown) {
+      setDeckVisibilityError(
+        err instanceof Error
+          ? err.message
+          : '更新前台開放狀態失敗，請稍後再試。',
+      );
+    } finally {
+      setIsTogglingDeckPublic(false);
+    }
+  };
 
   const hasSchoolSignInHandler = Boolean(onRequestSchoolSignIn);
   const isFeaturedPublic = Boolean(post?.isFeatured && post.status !== 'Draft');
@@ -1053,6 +1087,24 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   </p>
                 </div>
 
+                {hasPublicSavedDeck && onOpenStaticPresentation && (
+                  <div className="pt-2 border-t border-stone-200/80 space-y-2.5">
+                    <p className="text-xs text-[#264A3E] font-medium">
+                      管理者已於前台限時開放本篇附設簡報，無須登入即可直接投影演講。
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenStaticPresentation(post)}
+                      className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-lg inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                    >
+                      <Presentation className="w-4 h-4 shrink-0" />
+                      <span>
+                        開啟簡報模式（免登入演講 · {attachedDeckSlideCount} 頁）
+                      </span>
+                    </button>
+                  </div>
+                )}
+
                 {onRequestSchoolSignIn && (
                   <div className="pt-2">
                     <button
@@ -1115,46 +1167,111 @@ export const ArticleReaderModal: React.FC<ArticleReaderModalProps> = ({
                   aria-label="本篇附設簡報"
                   className="px-4 sm:px-12 pt-5 sm:pt-6 bg-white min-w-0"
                 >
-                  <div className="max-w-2xl mx-auto rounded-2xl bg-[#F2F6F3] border border-[#C7DBD0] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-2xs">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-[#C7DBD0] text-[#3E6B5C] flex items-center justify-center shrink-0">
-                        <Presentation className="w-5 h-5" />
+                  <div className="max-w-2xl mx-auto rounded-2xl bg-[#F2F6F3] border border-[#C7DBD0] p-4 sm:p-5 space-y-3 shadow-2xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-[#C7DBD0] text-[#3E6B5C] flex items-center justify-center shrink-0">
+                          <Presentation className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="text-xs font-semibold text-[#3E6B5C] flex flex-wrap items-center gap-1.5">
+                            <span>已附設簡報</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono-tabular">
+                              {attachedDeckSlideCount} 頁
+                            </span>
+                            {savedDeck && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {savedDeck.audienceStyle === 'co-prep'
+                                    ? '共備說課版'
+                                    : '現場投影版'}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={`inline-flex items-center gap-1 font-semibold ${
+                                    savedDeck.isPublic
+                                      ? 'text-emerald-800'
+                                      : 'text-amber-800'
+                                  }`}
+                                >
+                                  {savedDeck.isPublic ? (
+                                    <>
+                                      <Globe className="w-3 h-3 shrink-0" />
+                                      <span>前台已開放演講</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Lock className="w-3 h-3 shrink-0" />
+                                      <span>僅限管理者</span>
+                                    </>
+                                  )}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="text-sm font-bold text-stone-900 truncate">
+                            {savedDeck?.deckTitle ||
+                              presetDeck?.deckTitle ||
+                              post.title}
+                          </div>
+                          <p className="text-xs text-stone-600">
+                            按下「簡報模式」即可單獨放大投影片，以靜態報告方式現場切換報告。
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="text-xs font-semibold text-[#3E6B5C] flex flex-wrap items-center gap-1.5">
-                          <span>已附設簡報</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">
-                            {attachedDeckSlideCount} 頁
-                          </span>
-                          {savedDeck && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                {savedDeck.audienceStyle === 'co-prep'
-                                  ? '共備說課版'
-                                  : '現場投影版'}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <div className="text-sm font-bold text-stone-900 truncate">
-                          {savedDeck?.deckTitle || presetDeck?.deckTitle || post.title}
-                        </div>
-                        <p className="text-xs text-stone-600">
-                          按下「簡報模式」即可單獨放大投影片，以靜態報告方式現場切換報告。
-                        </p>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+                        {savedDeck && onToggleDeckPublic && (
+                          <button
+                            type="button"
+                            disabled={isTogglingDeckPublic}
+                            onClick={() => void handleToggleDeckVisibility()}
+                            title={
+                              savedDeck.isPublic
+                                ? '目前未登入也可開啟簡報模式，點擊可關閉前台開放'
+                                : '開放於前台，讓講者在未登入時也能直接開啟簡報演講'
+                            }
+                            className={`w-full sm:w-auto px-3.5 py-2.5 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border disabled:opacity-55 ${
+                              savedDeck.isPublic
+                                ? 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50'
+                                : 'bg-white text-[#264A3E] border-[#9EC3B0] hover:bg-[#E4EFE9]'
+                            }`}
+                          >
+                            {isTogglingDeckPublic ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            ) : savedDeck.isPublic ? (
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isTogglingDeckPublic
+                                ? '更新中...'
+                                : savedDeck.isPublic
+                                  ? '關閉前台開放'
+                                  : '開放前台演講'}
+                            </span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenStaticPresentation(post)}
+                          className="w-full sm:w-auto px-4 py-2.5 text-xs font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                        >
+                          <Presentation className="w-4 h-4 shrink-0" />
+                          <span>開啟簡報模式</span>
+                        </button>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onOpenStaticPresentation(post)}
-                      className="w-full sm:w-auto px-4 py-2.5 text-xs font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-xl inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                    >
-                      <Presentation className="w-4 h-4 shrink-0" />
-                      <span>開啟簡報模式</span>
-                    </button>
+                    {deckVisibilityError && (
+                      <div className="text-xs text-rose-700 font-medium">
+                        {deckVisibilityError}
+                      </div>
+                    )}
                   </div>
                 </section>
               )}

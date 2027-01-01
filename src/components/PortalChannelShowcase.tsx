@@ -1420,8 +1420,12 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
   const renderSpotlightEntryCard = (entry: SpotlightEntry, idx: number) => {
     if (entry.kind === 'post') {
+      const savedDeck = savedDecksBySlug?.[entry.post.slug];
+      const hasPublicStaticDeck = Boolean(savedDeck?.isPublic);
       const hasStaticDeck = Boolean(
-        savedDecksBySlug?.[entry.post.slug] || findPresetDeckForPost(entry.post),
+        hasPublicStaticDeck ||
+          ((isTeacherAdmin || canEditJournal) &&
+            (savedDeck || findPresetDeckForPost(entry.post))),
       );
       return (
         <ArticleCard
@@ -1429,6 +1433,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
           onSelect={onSelectPost}
           onOpenEbook={onOpenPostEbook}
           hasStaticDeck={hasStaticDeck}
+          hasPublicStaticDeck={hasPublicStaticDeck}
           onOpenPresentation={onOpenArticleStaticPresentation}
           canEdit={canEditJournal}
           onEdit={onEditPost}
@@ -1927,10 +1932,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     ariaLabel={`${journalTitle}滑動卡片列表`}
                     renderCard={(post) => {
                       const isPostLocked = checkPostLocked(post);
+                      const savedDeck = savedDecksBySlug?.[post.slug];
+                      const hasPublicStaticDeck = Boolean(savedDeck?.isPublic);
                       const hasStaticDeck = Boolean(
-                        !isPostLocked &&
-                          (savedDecksBySlug?.[post.slug] ||
-                            findPresetDeckForPost(post)),
+                        hasPublicStaticDeck ||
+                          ((isTeacherAdmin || canEditJournal) &&
+                            !isPostLocked &&
+                            (savedDeck || findPresetDeckForPost(post))),
                       );
                       return (
                         <ArticleCard
@@ -1938,6 +1946,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                           onSelect={onSelectPost}
                           onOpenEbook={onOpenPostEbook}
                           hasStaticDeck={hasStaticDeck}
+                          hasPublicStaticDeck={hasPublicStaticDeck}
                           onOpenPresentation={onOpenArticleStaticPresentation}
                           canEdit={canEditJournal}
                           onEdit={onEditPost}

@@ -18,6 +18,7 @@ interface ArticleCardProps {
   onSelect: (post: JournalPost) => void;
   onOpenEbook?: (post: JournalPost) => void;
   hasStaticDeck?: boolean;
+  hasPublicStaticDeck?: boolean;
   onOpenPresentation?: (post: JournalPost) => void;
   canEdit?: boolean;
   onEdit?: (post: JournalPost) => void;
@@ -32,6 +33,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   onSelect,
   onOpenEbook,
   hasStaticDeck = false,
+  hasPublicStaticDeck = false,
   onOpenPresentation,
   canEdit = false,
   onEdit,
@@ -211,20 +213,25 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
                 <span>修改</span>
               </button>
             )}
-            {!isLocked && hasStaticDeck && onOpenPresentation && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenPresentation(post);
-                }}
-                title="單獨放大此篇簡報，以靜態模式現場報告"
-                className="px-2.5 py-1 rounded-md font-semibold bg-[#3E6B5C] text-white hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap transition-colors shadow-2xs"
-              >
-                <Presentation className="w-3.5 h-3.5 shrink-0" />
-                <span>簡報模式</span>
-              </button>
-            )}
+            {onOpenPresentation &&
+              ((!isLocked && hasStaticDeck) || hasPublicStaticDeck) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenPresentation(post);
+                  }}
+                  title={
+                    hasPublicStaticDeck
+                      ? '本篇簡報已開放前台演講（不需登入即可單獨投影報告）'
+                      : '單獨放大此篇簡報，以靜態模式現場報告'
+                  }
+                  className="px-2.5 py-1 rounded-md font-semibold bg-[#3E6B5C] text-white hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap transition-colors shadow-2xs"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isLocked && hasPublicStaticDeck ? '簡報演講' : '簡報模式'}</span>
+                </button>
+              )}
             {isEbookAttachment && onOpenEbook && (
               <button
                 type="button"

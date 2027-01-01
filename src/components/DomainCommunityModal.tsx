@@ -20,14 +20,16 @@ import {
   Loader2,
   Lock,
   Plus,
+  Presentation,
   QrCode,
   Search,
   ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
-import {JournalPost, PostStatus} from '../types/journal';
+import {JournalPost, PostStatus, SavedArticleDeck} from '../types/journal';
 import {resolvePostCoverImageUrl} from '../data/postDefaultCovers';
+import {findPresetDeckForPost} from '../config/presetDecks';
 import {ACADEMIC_YEAR_OPTIONS, CATEGORY_OPTIONS} from '../data/seedPosts';
 import {isHmesStudentEmail} from '../services/googleAuth';
 import {DriveUploadResult} from '../services/driveUpload';
@@ -86,6 +88,8 @@ interface DomainCommunityModalProps {
   onOpenMeetingCheckin?: () => void;
   onSelectPost: (post: JournalPost) => void;
   onOpenPostEbook?: (post: JournalPost) => void;
+  savedDecksBySlug?: Record<string, SavedArticleDeck>;
+  onOpenArticleStaticPresentation?: (post: JournalPost) => void;
   checkPostLocked: (post: JournalPost) => boolean;
   onOpenShareQr: (url: string, title: string) => void;
   canEdit: boolean;
@@ -145,6 +149,8 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   onOpenMeetingCheckin,
   onSelectPost,
   onOpenPostEbook,
+  savedDecksBySlug,
+  onOpenArticleStaticPresentation,
   checkPostLocked,
   onOpenShareQr,
   canEdit,
@@ -879,6 +885,17 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                           renderCard={(post) => {
                             const locked = checkPostLocked(post);
                             const readLabel = formatPostReadTimeLabel(post);
+                            const savedDeck = savedDecksBySlug?.[post.slug];
+                            const hasPublicStaticDeck = Boolean(
+                              savedDeck?.isPublic,
+                            );
+                            const canOpenStaticPresentation = Boolean(
+                              onOpenArticleStaticPresentation &&
+                                (hasPublicStaticDeck ||
+                                  (canEdit &&
+                                    !locked &&
+                                    (savedDeck || findPresetDeckForPost(post)))),
+                            );
                             const canOpenPostEbook = Boolean(
                               !locked &&
                                 post.embedUrl &&
@@ -1028,6 +1045,29 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                   </div>
 
                                   <div className="flex flex-wrap items-center gap-2">
+                                    {canOpenStaticPresentation &&
+                                      onOpenArticleStaticPresentation && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onOpenArticleStaticPresentation(post)
+                                          }
+                                          title={
+                                            locked && hasPublicStaticDeck
+                                              ? '管理者已開放此篇簡報免登入現場演講'
+                                              : '單獨放大附設簡報進行現場報告'
+                                          }
+                                          className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                        >
+                                          <Presentation className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                                          <span>
+                                            {locked && hasPublicStaticDeck
+                                              ? '簡報演講'
+                                              : '簡報模式'}
+                                          </span>
+                                        </button>
+                                      )}
+
                                     {canOpenPostEbook && onOpenPostEbook && (
                                       <button
                                         type="button"
@@ -1100,6 +1140,17 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                         <div className="divide-y divide-stone-100">
                           {grp.posts.map((post, idx) => {
                             const locked = checkPostLocked(post);
+                            const savedDeck = savedDecksBySlug?.[post.slug];
+                            const hasPublicStaticDeck = Boolean(
+                              savedDeck?.isPublic,
+                            );
+                            const canOpenStaticPresentation = Boolean(
+                              onOpenArticleStaticPresentation &&
+                                (hasPublicStaticDeck ||
+                                  (canEdit &&
+                                    !locked &&
+                                    (savedDeck || findPresetDeckForPost(post)))),
+                            );
                             const canOpenEbook = Boolean(
                               !locked &&
                                 post.embedUrl &&
@@ -1165,6 +1216,29 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                                   className="flex flex-wrap items-center gap-1.5 shrink-0"
                                   onClick={(e) => e.stopPropagation()}
                                 >
+                                  {canOpenStaticPresentation &&
+                                    onOpenArticleStaticPresentation && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onOpenArticleStaticPresentation(post)
+                                        }
+                                        title={
+                                          locked && hasPublicStaticDeck
+                                            ? '管理者已開放此篇簡報免登入現場演講'
+                                            : '單獨放大附設簡報進行現場報告'
+                                        }
+                                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-[#3E6B5C] hover:bg-[#2F574A] rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                                      >
+                                        <Presentation className="w-3.5 h-3.5 shrink-0" />
+                                        <span>
+                                          {locked && hasPublicStaticDeck
+                                            ? '簡報演講'
+                                            : '簡報模式'}
+                                        </span>
+                                      </button>
+                                    )}
+
                                   {canOpenEbook && onOpenPostEbook ? (
                                     <button
                                       type="button"
