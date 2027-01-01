@@ -324,7 +324,7 @@ export function extractGuideHighlightTerms(
   const terms: string[] = [];
   const pushTerm = (raw: string) => {
     const clean = raw.trim();
-    if (clean.length < 2 || clean.length > 24) return;
+    if (clean.length < 2 || clean.length > 10) return;
     const key = clean.toLowerCase();
     if (QUERY_STOPWORDS.has(key) || QUERY_STOPWORDS.has(clean)) return;
     if (seenLower.has(key)) return;
@@ -339,7 +339,7 @@ export function extractGuideHighlightTerms(
   const baseTokens = cleanQuery
     .split(/[\s,，、。？！?!／/·・()（）【】「」]+/)
     .map((t) => t.trim())
-    .filter(Boolean);
+    .filter((t) => t.length >= 2 && t.length <= 8);
   for (const tok of baseTokens) {
     pushTerm(tok);
   }
@@ -358,12 +358,12 @@ export function extractGuideHighlightTerms(
 
   const cjkRuns = combinedQuery.match(/[\u4e00-\u9fff]{2,}/g) || [];
   for (const run of cjkRuns) {
-    if (run.length <= 6) {
+    if (run.length <= 5) {
       pushTerm(run);
     }
   }
 
-  return terms.sort((a, b) => b.length - a.length).slice(0, 32);
+  return terms.sort((a, b) => b.length - a.length).slice(0, 24);
 }
 
 function isPdfUrlCheck(url?: string): boolean {
