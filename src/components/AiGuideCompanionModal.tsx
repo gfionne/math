@@ -41,7 +41,7 @@ interface AiGuideMessage {
 }
 
 const HIGHLIGHT_MARK_CLASS =
-  'bg-[var(--site-primary-soft-strong)] text-[var(--site-primary-text)] font-bold px-0.5 rounded-[3px]';
+  'bg-[var(--guide-highlight-bg)] text-[var(--guide-highlight-text)] font-bold px-0.5 rounded-[3px]';
 
 function escapeHighlightRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -414,7 +414,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                           <span className="font-medium text-[var(--site-ink-muted)] shrink-0">
                             對應關鍵字：
                           </span>
-                          <span className="font-bold text-[var(--site-primary-text)] tracking-[0.01em]">
+                          <span className="font-bold text-[var(--guide-highlight-accent)] tracking-[0.01em]">
                             {msg.matchedKeywords.join(' · ')}
                           </span>
                         </div>

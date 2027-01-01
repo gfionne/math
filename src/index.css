@@ -33,6 +33,15 @@
     --site-panel-radius: 16px;
     --site-card-accent-h: 6px;
     --site-card-shadow: 0 6px 18px -4px rgba(28, 25, 23, 0.12);
+    --guide-highlight-bg: rgba(254, 240, 138, 0.48);
+    --guide-highlight-text: #92400E;
+    --guide-highlight-accent: #B45309;
+  }
+
+  :root[data-site-template="dark-chalkboard"] {
+    --guide-highlight-bg: rgba(251, 191, 36, 0.2);
+    --guide-highlight-text: #FDE68A;
+    --guide-highlight-accent: #FCD34D;
   }
 
   body {
