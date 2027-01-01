@@ -2314,6 +2314,8 @@ async function startServer() {
 
     const body = (req.body || {}) as {
       query?: string;
+      queryMode?: string;
+      exactTerms?: string[];
       siteTitle?: string;
       history?: GuideHistoryTurnInput[];
       catalog?: GuideCatalogCandidateInput[];
@@ -2324,6 +2326,15 @@ async function startServer() {
       res.status(400).json({error: '請先輸入想找的年級、單元或教學主題。'});
       return;
     }
+
+    const exactTerms = (Array.isArray(body.exactTerms) ? body.exactTerms : [])
+      .map((t) => String(t ?? '').trim().slice(0, 30))
+      .filter(Boolean)
+      .slice(0, 8);
+    const queryMode: 'exact-phrase' | 'any-spaced' =
+      body.queryMode === 'any-spaced' || exactTerms.length > 1
+        ? 'any-spaced'
+        : 'exact-phrase';
 
     const siteTitle =
       String(body.siteTitle ?? '國小數學教學知識庫').trim().slice(0, 60) ||
@@ -2412,6 +2423,13 @@ async function startServer() {
         ? `【近期對話脈絡】\n${historyTurns.join('\n')}`
         : '',
       `【使用者本次詢問】\n${query}`,
+      exactTerms.length > 0
+        ? `【比對模式】${
+            queryMode === 'exact-phrase'
+              ? `嚴格連字詞組比對（不可拆字）：「${exactTerms[0]}」必須完整相連出現`
+              : `空格多關鍵字比對（符合任一即可，同時符合多項優先）：${exactTerms.join(' / ')}`
+          }`
+        : '',
       '',
       `【站內可前往的公開教學資源清單（僅限從下列 ID 挑選最符合的項目）】\n${catalogLines.join('\n')}`,
     ]
@@ -2438,22 +2456,21 @@ async function startServer() {
               store: false,
               system_instruction:
                 '你是台灣國小數學與跨領域 STEAM 教學網站的「AI 教學導覽夥伴」。' +
-                '使用者（老師、家長或學生）會用自然語言詢問想找的教學內容，例如：「三年級」、「中年級」、「角度」、「面積」、「素養導向」、「評量」、「STEAM」、「Scratch」或特定單元疑問。' +
-                '你的任務是根據「站內可前往的公開教學資源清單」，精準挑出最相關的項目（1 至 6 筆），並用親切簡潔的繁體中文回覆，讓使用者直接點擊卡片跳轉開啟。' +
-                '\n重要台灣國小數學課綱與年段對應知識：\n' +
-                '1. 年段對應：「低年級」包含一年級、二年級 (1-2)；「中年級」包含三年級、四年級 (3-4)；「高年級」包含五年級、六年級 (5-6)；標註「跨年級通用／全部年段」的書籍或專題若含該年級章節（見收錄章節）也高度推薦。\n' +
-                '2. 主題對應：\n' +
-                '   - 「角度」：常見於三年級（角與直角）、四年級（量角器與角度計算）、幾何探索。\n' +
-                '   - 「面積」：常見於三年級（平方公分、認識面積）、四年級（長方形與正方形周長及面積）、五年級（平行四邊形、三角形、梯形面積）。\n' +
-                '   - 「素養導向 / 探究」：優先推薦素養題專區、數學領域素養導向評量示例彙編、建構反應題書籍、數學繪本或奠基活動，以及標記素養題／探究的文章。\n' +
-                '   - 「評量 / 題庫」：優先推薦 assessment（學力檢測題庫）、形成性評量篇與素養評量資源。\n' +
-                '   - 「STEAM / 跨領域 / 程式」：優先推薦 interactive（百年西門 Scratch 舞台秀等互動專題）及 STEAM、AIGC、XR 相關書籍與文章。\n' +
+                '使用者（老師、家長或學生）會輸入關鍵字或疑問尋找教學內容。' +
+                '你的任務是嚴格依據「比對模式」與「站內可前往的公開教學資源清單」，挑出最符合的項目（0 至 6 筆），並用親切簡潔的繁體中文回覆。' +
+                '\n關鍵字連字與空格嚴格規則（最高優先級，務必遵守）：\n' +
+                '- 若使用者查詢為**未含空格的連續詞組**（例如「素養評量」），代表必須找到「素養評量」這幾個字**完整相連在一起**的內容，**絕對不可拆開字詞**去把僅含「素養」或僅含「評量」的項目充數推薦；`matchedKeywords` 也必須維持完整詞組（例如 `["素養評量"]`），不可拆成 `["素養","評量"]`。\n' +
+                '- 若清單中確實沒有完整連字的項目，請誠實回覆「目前站內沒有出現該連字詞組的項目」，`recommendations` 回傳空陣列，並在 `followUpPrompts` 提供加空格的搜尋建議（例如「素養 評量」）。\n' +
+                '- 唯有當使用者**用空格分隔多個關鍵字**（例如「素養 評量」、「三年級 面積」）或明確為多個詞時，才可分別比對各關鍵字，符合任一即可納入並優先排列同時符合多項者。\n' +
+                '\n台灣國小數學課綱與年段對應參考：\n' +
+                '1. 年段對應：「低年級」對應一年級、二年級 (1-2)；「中年級」對應三年級、四年級 (3-4)；「高年級」對應五年級、六年級 (5-6)。\n' +
+                '2. 主題參考：角度（直角、量角器）、面積（平方公分、周長、多邊形面積）、STEAM / Scratch / XR 互動專題。\n' +
                 '\n回覆規範：\n' +
                 '- 只能使用清單中真實存在的 ID，絕對不可自行編造 ID 或網址。\n' +
-                '- reply：2 至 3 句親切精煉的繁體中文，直接告訴使用者為他找到哪些資源與建議切入順序（不要使用 Markdown 符號、不加條列編號，卡片區會直接呈現項目）。若無完全吻合項目，誠實說明並推薦最相近的跨年級資源或題庫。\n' +
-                '- recommendations：選出 1 至 6 個最相關的 ID（若清單完全無關則回傳空陣列或 1 至 2 筆最相近的總覽入口），每筆附 12 至 38 字具體推薦理由（reason），點出年級、單元亮點或適合課堂/複習的方式。\n' +
-                '- followUpPrompts：提供 2 至 3 個簡短自然的延伸提問按鈕文字（各 6 至 16 字），方便使用者繼續追問。\n' +
-                '- matchedKeywords：列出 2 至 6 個本次實際對應並命中的核心關鍵詞（例如「三年級」「中年級」「面積」「平方公分」「素養導向」「評量」「STEAM」），每個詞 2 至 10 字，供前端以醒目字體標示在回覆與推薦卡片中。',
+                '- reply：2 至 3 句親切精煉的繁體中文（不使用 Markdown 符號、不加條列編號）。\n' +
+                '- recommendations：選出 1 至 6 個符合規則的 ID（若無符合條件項目則回傳空陣列 `[]`），每筆附 12 至 38 字具體推薦理由（reason）。\n' +
+                '- followUpPrompts：提供 2 至 3 個簡短自然的延伸提問建議（各 4 至 16 字）。\n' +
+                '- matchedKeywords：列出 1 至 6 個本次實際命中的核心關鍵詞（連字查詢不可拆字），供前端以醒目字體標示。',
               ...(useThinkingMinimal
                 ? {
                     generation_config: {
@@ -2561,6 +2578,10 @@ async function startServer() {
             .slice(0, 3)
         : [];
 
+      const singlePhraseLower =
+        queryMode === 'exact-phrase' && exactTerms.length === 1
+          ? exactTerms[0].toLowerCase()
+          : '';
       const seenKwLower = new Set<string>();
       const matchedKeywords = Array.isArray(parsed.matchedKeywords)
         ? parsed.matchedKeywords
@@ -2568,6 +2589,13 @@ async function startServer() {
             .filter((kw) => {
               if (kw.length < 2) return false;
               const lower = kw.toLowerCase();
+              if (
+                singlePhraseLower &&
+                singlePhraseLower.length > lower.length &&
+                singlePhraseLower.includes(lower)
+              ) {
+                return false;
+              }
               if (seenKwLower.has(lower)) return false;
               seenKwLower.add(lower);
               return true;

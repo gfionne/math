@@ -93,12 +93,12 @@ interface AiGuideCompanionModalProps {
 }
 
 const STARTER_PROMPTS: string[] = [
-  '想找三年級數學教學內容',
-  '中年級適合哪些教案與活動',
-  '想找角度與量角器教學資源',
-  '面積單元教案或測驗題',
-  '素養導向與評量相關資源',
-  '跨領域 STEAM 與互動專題',
+  '三年級 數學',
+  '中年級 教案',
+  '角度 量角器',
+  '面積 測驗',
+  '素養 評量',
+  'STEAM 互動專題',
 ];
 
 function renderKindIcon(kind: GuideEntryKind): React.ReactNode {
@@ -347,7 +347,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             <div className="space-y-5 py-2">
               <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 sm:p-5 space-y-2">
                 <p className="text-sm sm:text-base font-medium text-[var(--site-ink)] leading-relaxed">
-                  您好！我是站內的 AI 教學導覽夥伴。無論想找特定年級、角度或面積等單元教案、素養評量還是 STEAM 互動專題，都可以直接問我，我會立刻整理直達卡片給您。
+                  您好！我是站內的 AI 教學導覽夥伴。連續輸入字詞會進行精準連字查找（如「素養評量」）；若希望同時找包含個別詞彙的資源，請在詞彙間加上空格（如「素養 評量」或「三年級 面積」）。
                 </p>
                 <p className="text-xs text-[var(--site-ink-muted)]">
                   可搜尋站內公開教學內容 · 共 {entries.length} 筆資源索引（支援線上與靜態網頁模式）
@@ -580,7 +580,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             maxLength={300}
-            placeholder="輸入想找的年級、單元或關鍵字（例如：三年級面積、素養評量、STEAM）"
+            placeholder="輸入精準詞組（如：素養評量）或用空格組合多詞（如：三年級 面積）"
             className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[var(--site-bg)] border border-[var(--site-border)] focus:border-[var(--site-primary)] focus:outline-none text-sm text-[var(--site-ink)] placeholder:text-[var(--site-ink-muted)]"
           />
           <button

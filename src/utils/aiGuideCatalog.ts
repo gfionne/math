@@ -247,54 +247,59 @@ const QUERY_STOPWORDS = new Set([
   '呢',
 ]);
 
-function expandQueryTerms(rawQuery: string): {
+function stripConversationalQueryWrappers(rawQuery: string): string {
+  return rawQuery
+    .trim()
+    .replace(/^(?:請問有沒有|請問有?|有沒有|請幫我找|幫我找|我想找|想找|想看|想要)+/g, '')
+    .replace(/(?:嗎|呢|[？?！!。])+$/g, '')
+    .trim();
+}
+
+export function isExplicitFollowUpQuery(rawQuery: string): boolean {
+  const clean = rawQuery.trim();
+  return /^(?:那|還有|請問有|改找|換|再找|那麼)/.test(clean) && clean.length <= 16;
+}
+
+export function parseGuideQueryTerms(rawQuery: string): {
+  rawTokens: string[];
   exactTokens: string[];
   expandedTokens: string[];
+  hasMultipleTerms: boolean;
   wantsGradeSpecific: boolean;
 } {
-  const lower = rawQuery.toLowerCase().trim();
-  const baseTokens = lower
-    .split(/[\s,，、。？！?!／/·・()（）【】]+/)
+  const stripped = stripConversationalQueryWrappers(rawQuery) || rawQuery.trim();
+  const lower = stripped.toLowerCase();
+
+  // Only split on explicit whitespace or list separators so contiguous phrases (e.g. "素養評量") stay unbroken
+  const rawTokens = lower
+    .split(/[\s,，、；;()（）【】「」]+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 1 && !QUERY_STOPWORDS.has(t));
 
-  const expandedSet = new Set<string>(baseTokens);
-  const exactSet = new Set<string>(baseTokens);
+  const hasMultipleTerms = rawTokens.length > 1;
+  const exactSet = new Set<string>(rawTokens);
+  const expandedSet = new Set<string>(rawTokens);
 
-  for (const group of SYNONYM_GROUPS) {
-    const matched = group.triggers.some((trig) => lower.includes(trig));
-    if (matched) {
-      for (const trig of group.triggers) {
-        if (lower.includes(trig)) exactSet.add(trig);
-      }
-      for (const exp of group.expansions) {
-        expandedSet.add(exp.toLowerCase());
-      }
-    }
-  }
-
-  // Extract meaningful CJK 2-char bigrams for fallback coverage on compound queries
-  const cjkRuns = lower.match(/[\u4e00-\u9fff]{2,}/g) || [];
-  for (const run of cjkRuns) {
-    if (run.length <= 4 && !QUERY_STOPWORDS.has(run)) {
-      exactSet.add(run);
-      expandedSet.add(run);
-    }
-    for (let i = 0; i <= run.length - 2; i++) {
-      const gram = run.slice(i, i + 2);
-      if (!QUERY_STOPWORDS.has(gram)) {
-        expandedSet.add(gram);
+  // Synonym expansion ONLY triggers on exact whole-token equality (never substring matching inside compounds like "素養評量")
+  for (const tok of rawTokens) {
+    for (const group of SYNONYM_GROUPS) {
+      if (group.triggers.some((trig) => trig === tok)) {
+        for (const exp of group.expansions) {
+          expandedSet.add(exp.toLowerCase());
+        }
       }
     }
   }
 
-  const wantsGradeSpecific = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
-    lower,
-  );
+  const gradeTokenRegex =
+    /^(?:[一二三四五六1-6]年級|低年級|中年級|高年級|1-2|3-4|5-6|小[一二三四五六]|[一二三四五六][上下])$/;
+  const wantsGradeSpecific = rawTokens.some((tok) => gradeTokenRegex.test(tok));
 
   return {
+    rawTokens,
     exactTokens: Array.from(exactSet),
     expandedTokens: Array.from(expandedSet),
+    hasMultipleTerms,
     wantsGradeSpecific,
   };
 }
@@ -309,58 +314,44 @@ export function extractGuideHighlightTerms(
     .reverse()
     .find((h) => h.role === 'user' && h.text.trim())?.text;
 
-  const isShortFollowUp =
-    cleanQuery.length <= 14 || /^(?:那|還有|請問有|改找|換|想看)/.test(cleanQuery);
   const queryHasGrade = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
     cleanQuery,
   );
   const combinedQuery =
-    isShortFollowUp && prevUserQuery && !queryHasGrade
+    isExplicitFollowUpQuery(cleanQuery) && prevUserQuery && !queryHasGrade
       ? `${prevUserQuery} ${cleanQuery}`
       : cleanQuery;
-  const lower = combinedQuery.toLowerCase();
 
+  const parsed = parseGuideQueryTerms(combinedQuery);
   const seenLower = new Set<string>();
   const terms: string[] = [];
+
+  const isProperSubstringOfSingleRawToken = (candidateLower: string): boolean => {
+    if (parsed.hasMultipleTerms || parsed.rawTokens.length !== 1) return false;
+    const single = parsed.rawTokens[0];
+    return single.length > candidateLower.length && single.includes(candidateLower);
+  };
+
   const pushTerm = (raw: string) => {
     const clean = raw.trim();
-    if (clean.length < 2 || clean.length > 10) return;
+    if (clean.length < 2 || clean.length > 14) return;
     const key = clean.toLowerCase();
     if (QUERY_STOPWORDS.has(key) || QUERY_STOPWORDS.has(clean)) return;
+    // Never highlight partial sub-words (e.g. "素養" or "評量") when user searched unbroken "素養評量"
+    if (isProperSubstringOfSingleRawToken(key)) return;
     if (seenLower.has(key)) return;
     seenLower.add(key);
     terms.push(clean);
   };
 
+  for (const tok of parsed.rawTokens) {
+    pushTerm(tok);
+  }
   for (const kw of extraKeywords) {
     pushTerm(kw);
   }
-
-  const baseTokens = cleanQuery
-    .split(/[\s,，、。？！?!／/·・()（）【】「」]+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && t.length <= 8);
-  for (const tok of baseTokens) {
-    pushTerm(tok);
-  }
-
-  for (const group of SYNONYM_GROUPS) {
-    const matched = group.triggers.some((trig) => lower.includes(trig));
-    if (matched) {
-      for (const trig of group.triggers) {
-        if (lower.includes(trig)) pushTerm(trig);
-      }
-      for (const exp of group.expansions) {
-        pushTerm(exp);
-      }
-    }
-  }
-
-  const cjkRuns = combinedQuery.match(/[\u4e00-\u9fff]{2,}/g) || [];
-  for (const run of cjkRuns) {
-    if (run.length <= 5) {
-      pushTerm(run);
-    }
+  for (const exp of parsed.expandedTokens) {
+    pushTerm(exp);
   }
 
   return terms.sort((a, b) => b.length - a.length).slice(0, 24);
@@ -783,30 +774,58 @@ export function selectGuideCatalogCandidates(
   rawQuery: string,
   maxCandidates = 56,
 ): GuideCatalogCandidatePayload[] {
-  const {exactTokens, expandedTokens, wantsGradeSpecific} =
-    expandQueryTerms(rawQuery);
+  const {
+    rawTokens,
+    exactTokens,
+    expandedTokens,
+    hasMultipleTerms,
+    wantsGradeSpecific,
+  } = parseGuideQueryTerms(rawQuery);
 
-  // Also infer requested ResourceGradeBand if user asked for specific grade/band
   let targetBand: '低年級 (1-2)' | '中年級 (3-4)' | '高年級 (5-6)' | null = null;
-  if (/低年級|一年級|二年級|1-2/.test(rawQuery)) targetBand = '低年級 (1-2)';
-  else if (/中年級|三年級|四年級|3-4/.test(rawQuery)) targetBand = '中年級 (3-4)';
-  else if (/高年級|五年級|六年級|5-6/.test(rawQuery)) targetBand = '高年級 (5-6)';
+  if (rawTokens.some((t) => /^(?:低年級|一年級|二年級|1-2|小一|小二)$/.test(t))) {
+    targetBand = '低年級 (1-2)';
+  } else if (
+    rawTokens.some((t) => /^(?:中年級|三年級|四年級|3-4|小三|小四)$/.test(t))
+  ) {
+    targetBand = '中年級 (3-4)';
+  } else if (
+    rawTokens.some((t) => /^(?:高年級|五年級|六年級|5-6|小五|小六)$/.test(t))
+  ) {
+    targetBand = '高年級 (5-6)';
+  }
 
   const scored = entries.map((entry) => {
-    let score = entry.isFeatured ? 3 : 0;
+    let score = 0;
+    let matchedHits = 0;
     const titleLower = entry.title.toLowerCase();
     const catLower = `${entry.category} ${entry.gradeBand} ${entry.tags}`.toLowerCase();
 
     for (const tok of exactTokens) {
-      if (titleLower.includes(tok)) score += 16;
-      else if (catLower.includes(tok)) score += 12;
-      else if (entry.searchText.includes(tok)) score += 7;
+      if (titleLower.includes(tok)) {
+        score += 22;
+        matchedHits++;
+      } else if (catLower.includes(tok)) {
+        score += 15;
+        matchedHits++;
+      } else if (entry.searchText.includes(tok)) {
+        score += 10;
+        matchedHits++;
+      }
     }
 
     for (const tok of expandedTokens) {
-      if (titleLower.includes(tok)) score += 7;
-      else if (catLower.includes(tok)) score += 5;
-      else if (entry.searchText.includes(tok)) score += 3;
+      if (exactTokens.includes(tok)) continue;
+      if (titleLower.includes(tok)) {
+        score += 9;
+        matchedHits++;
+      } else if (catLower.includes(tok)) {
+        score += 6;
+        matchedHits++;
+      } else if (entry.searchText.includes(tok)) {
+        score += 4;
+        matchedHits++;
+      }
     }
 
     // Check chapter-level matches inside eBooks & hubs
@@ -823,14 +842,18 @@ export function selectGuideCatalogCandidates(
       }
       if (matchedChapters.length > 0) {
         score += Math.min(20, matchedChapters.length * 6);
+        matchedHits++;
       }
     }
 
-    // Slight preference to hub/resource/post cards over tiny raw question floods unless question specifically matches topic
+    if (matchedHits > 0 && entry.isFeatured) {
+      score += 2;
+    }
+
     if (entry.kind === 'assessment' && entry.target.kind === 'assessment') {
       if (entry.target.mode === 'question') {
-        score = score > 16 ? score + 2 : Math.max(0, score - 3);
-      } else {
+        score = matchedHits > 0 && score > 16 ? score + 2 : Math.max(0, score - 3);
+      } else if (matchedHits > 0) {
         score += 4;
       }
     }
@@ -838,16 +861,26 @@ export function selectGuideCatalogCandidates(
     return {
       entry,
       score,
+      matchedHits,
       matchedChapters: matchedChapters.slice(0, 4).join('；'),
     };
   });
 
-  scored.sort((a, b) => b.score - a.score);
+  // Strict single-phrase mode: if no spaces were typed, ONLY keep entries that genuinely matched the contiguous phrase (or its exact whole-token synonyms)
+  const eligible =
+    rawTokens.length > 0
+      ? scored.filter((item) => item.matchedHits > 0)
+      : scored;
 
-  // Ensure diversity: reserve up to ~12 assessment hubs/questions max so resources/posts/interactive aren't crowded out
+  eligible.sort((a, b) => b.score - a.score);
+
+  // If multi-term space-separated query OR empty, ensure diversity up to maxCandidates
+  const pool =
+    eligible.length > 0 || !hasMultipleTerms ? eligible : [];
+
   const selected: typeof scored = [];
   let assessmentQuestionCount = 0;
-  for (const item of scored) {
+  for (const item of pool) {
     if (selected.length >= maxCandidates) break;
     if (
       item.entry.kind === 'assessment' &&
@@ -886,6 +919,19 @@ export interface LocalStaticGuideResult {
   matchedKeywords: string[];
 }
 
+function buildSpacedSuggestion(rawToken: string): string | null {
+  const clean = rawToken.trim();
+  if (clean.includes(' ') || clean.length < 4) return null;
+  if (/^[\u4e00-\u9fff]{4}$/.test(clean)) {
+    return `${clean.slice(0, 2)} ${clean.slice(2)}`;
+  }
+  if (/^[\u4e00-\u9fff]{5,}$/.test(clean)) {
+    const mid = Math.floor(clean.length / 2);
+    return `${clean.slice(0, mid)} ${clean.slice(mid)}`;
+  }
+  return null;
+}
+
 export function runLocalCurriculumGuideSearch(
   rawQuery: string,
   entries: GuideCatalogEntry[],
@@ -896,56 +942,85 @@ export function runLocalCurriculumGuideSearch(
     .reverse()
     .find((h) => h.role === 'user' && h.text.trim())?.text;
 
-  // Carry over prior grade or topic context for short follow-ups ("那評量呢", "四年級有嗎", "電子書呢")
-  const isShortFollowUp =
-    cleanQuery.length <= 14 || /^(?:那|還有|請問有|改找|換|想看)/.test(cleanQuery);
   const queryHasGrade = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
     cleanQuery,
   );
   const combinedQuery =
-    isShortFollowUp && prevUserQuery && !queryHasGrade
+    isExplicitFollowUpQuery(cleanQuery) && prevUserQuery && !queryHasGrade
       ? `${prevUserQuery} ${cleanQuery}`
       : cleanQuery;
 
-  const {exactTokens, expandedTokens, wantsGradeSpecific} =
-    expandQueryTerms(combinedQuery);
+  const {
+    rawTokens,
+    exactTokens,
+    expandedTokens,
+    hasMultipleTerms,
+    wantsGradeSpecific,
+  } = parseGuideQueryTerms(combinedQuery);
 
   let targetBand: '低年級 (1-2)' | '中年級 (3-4)' | '高年級 (5-6)' | null = null;
-  if (/低年級|一年級|二年級|1-2/.test(combinedQuery)) targetBand = '低年級 (1-2)';
-  else if (/中年級|三年級|四年級|3-4/.test(combinedQuery)) targetBand = '中年級 (3-4)';
-  else if (/高年級|五年級|六年級|5-6/.test(combinedQuery)) targetBand = '高年級 (5-6)';
+  if (rawTokens.some((t) => /^(?:低年級|一年級|二年級|1-2|小一|小二)$/.test(t))) {
+    targetBand = '低年級 (1-2)';
+  } else if (
+    rawTokens.some((t) => /^(?:中年級|三年級|四年級|3-4|小三|小四)$/.test(t))
+  ) {
+    targetBand = '中年級 (3-4)';
+  } else if (
+    rawTokens.some((t) => /^(?:高年級|五年級|六年級|5-6|小五|小六)$/.test(t))
+  ) {
+    targetBand = '高年級 (5-6)';
+  }
 
-  const wantsAssessment = /評量|題庫|測驗|檢測|考題|練習/.test(combinedQuery);
-  const wantsLiteracy = /素養|生活情境|建構反應|探究/.test(combinedQuery);
-  const wantsSteam = /steam|跨領域|跨域|scratch|程式|xr|aigc/i.test(
-    combinedQuery,
+  const wantsAssessment = exactTokens.some((t) =>
+    /^(?:評量|題庫|測驗|檢測|考題|練習|練習題)$/.test(t),
   );
-  const wantsEbook = /電子書|繪本|彙編|手冊|pdf/i.test(combinedQuery);
-  const wantsDeck = /簡報|演講|投影片/.test(combinedQuery);
+  const wantsLiteracy = exactTokens.some((t) =>
+    /^(?:素養|素養導向|素養題|生活情境|建構反應|探究)$/.test(t),
+  );
+  const wantsSteam = exactTokens.some((t) =>
+    /^(?:steam|跨領域|跨域|scratch|程式|xr|aigc|ai)$/i.test(t),
+  );
+  const wantsEbook = exactTokens.some((t) =>
+    /^(?:電子書|繪本|彙編|手冊|pdf)$/i.test(t),
+  );
+  const wantsDeck = exactTokens.some((t) => /^(?:簡報|演講|投影片)$/.test(t));
 
   const scored = entries.map((entry) => {
-    let score = entry.isFeatured ? 2 : 0;
+    let score = 0;
     const titleLower = entry.title.toLowerCase();
     const catLower = `${entry.category} ${entry.gradeBand} ${entry.tags}`.toLowerCase();
     const matchedKeywords: string[] = [];
+    const matchedExactSet = new Set<string>();
 
     for (const tok of exactTokens) {
       if (titleLower.includes(tok)) {
-        score += 20;
+        score += 24;
         matchedKeywords.push(tok);
+        matchedExactSet.add(tok);
       } else if (catLower.includes(tok)) {
-        score += 14;
+        score += 16;
         matchedKeywords.push(tok);
+        matchedExactSet.add(tok);
       } else if (entry.searchText.includes(tok)) {
-        score += 8;
+        score += 10;
         matchedKeywords.push(tok);
+        matchedExactSet.add(tok);
       }
     }
 
+    let matchedExpandedHits = 0;
     for (const tok of expandedTokens) {
-      if (titleLower.includes(tok)) score += 7;
-      else if (catLower.includes(tok)) score += 5;
-      else if (entry.searchText.includes(tok)) score += 3;
+      if (exactTokens.includes(tok)) continue;
+      if (titleLower.includes(tok)) {
+        score += 8;
+        matchedExpandedHits++;
+      } else if (catLower.includes(tok)) {
+        score += 5;
+        matchedExpandedHits++;
+      } else if (entry.searchText.includes(tok)) {
+        score += 3;
+        matchedExpandedHits++;
+      }
     }
 
     const matchedChapters: string[] = [];
@@ -964,37 +1039,50 @@ export function runLocalCurriculumGuideSearch(
       }
     }
 
-    if (wantsAssessment && entry.kind === 'assessment') score += 12;
-    if (wantsLiteracy && /素養|建構反應|探究|繪本/.test(entry.searchText)) {
-      score += 10;
-    }
-    if (wantsSteam && (entry.kind === 'interactive' || /steam|scratch/i.test(entry.searchText))) {
-      score += 14;
-    }
-    if (wantsEbook && entry.target.kind === 'resource' && entry.target.isEbook) {
-      score += 10;
-    }
-    if (wantsDeck && (entry.kind === 'deck' || entry.hasDeck)) {
-      score += 12;
-    }
+    const totalRealHits =
+      matchedExactSet.size + matchedExpandedHits + matchedChapters.length;
 
-    if (entry.kind === 'assessment' && entry.target.kind === 'assessment') {
-      if (entry.target.mode === 'question') {
-        // Only boost individual questions when they actually match topic tokens beyond just generic grade
-        const topicHit = matchedKeywords.some(
-          (k) => !/年級|評量|題庫|測驗|數學/.test(k),
-        );
-        score = topicHit ? score + 6 : Math.max(0, score - 6);
-      } else {
-        score += 5;
+    if (totalRealHits > 0) {
+      // Multi-term space-separated bonus when an entry hits multiple spaced terms at once
+      if (hasMultipleTerms && matchedExactSet.size > 1) {
+        score += matchedExactSet.size * 18;
+      }
+      if (entry.isFeatured) score += 2;
+      if (wantsAssessment && entry.kind === 'assessment') score += 12;
+      if (wantsLiteracy && /素養|建構反應|探究|繪本/.test(entry.searchText)) {
+        score += 10;
+      }
+      if (
+        wantsSteam &&
+        (entry.kind === 'interactive' || /steam|scratch/i.test(entry.searchText))
+      ) {
+        score += 14;
+      }
+      if (wantsEbook && entry.target.kind === 'resource' && entry.target.isEbook) {
+        score += 10;
+      }
+      if (wantsDeck && (entry.kind === 'deck' || entry.hasDeck)) {
+        score += 12;
+      }
+
+      if (entry.kind === 'assessment' && entry.target.kind === 'assessment') {
+        if (entry.target.mode === 'question') {
+          const topicHit = matchedKeywords.some(
+            (k) => !/年級|評量|題庫|測驗|數學/.test(k),
+          );
+          score = topicHit ? score + 6 : Math.max(1, score - 6);
+        } else {
+          score += 5;
+        }
       }
     }
 
     return {
       entry,
       score,
+      totalRealHits,
       matchedChapters,
-      matchedKeywords: Array.from(new Set(matchedKeywords)).slice(0, 3),
+      matchedKeywords: Array.from(new Set(matchedKeywords)).slice(0, 4),
     };
   });
 
@@ -1004,6 +1092,7 @@ export function runLocalCurriculumGuideSearch(
   let rawQuestionCount = 0;
   for (const item of scored) {
     if (picked.length >= 6) break;
+    if (item.totalRealHits === 0 || item.score <= 0) continue;
     if (item.score <= 4 && picked.length >= 2) break;
     if (
       item.entry.kind === 'assessment' &&
@@ -1013,38 +1102,28 @@ export function runLocalCurriculumGuideSearch(
       if (rawQuestionCount >= 2) continue;
       rawQuestionCount++;
     }
-    if (item.score > 2) {
-      picked.push(item);
-    }
+    picked.push(item);
   }
 
-  // Fallback anchors if zero items scored above threshold
+  // When zero items match (especially strict contiguous phrases like "素養評量"), DO NOT substitute partial split matches
   if (picked.length === 0) {
-    const anchors = entries
-      .filter((e) => e.isFeatured || e.kind === 'interactive' || e.id.startsWith('assess-hub:'))
-      .slice(0, 4);
-    for (const anchor of anchors) {
-      picked.push({
-        entry: anchor,
-        score: 1,
-        matchedChapters: [],
-        matchedKeywords: [],
-      });
+    const spacedHint =
+      rawTokens.length === 1 ? buildSpacedSuggestion(rawTokens[0]) : null;
+    const followUps: string[] = [];
+    if (spacedHint) {
+      followUps.push(spacedHint);
     }
+    followUps.push('三年級 數學', '素養 評量', 'STEAM 互動專題');
+
     return {
-      reply: `目前站內尚未找到完全符合「${cleanQuery}」的單一項目，先為您列出幾個最核心的教學資源與評量總覽入口，歡迎直接點選或換個年級與單元關鍵字再找找看！`,
-      recommendations: picked.map((p) => ({
-        id: p.entry.id,
-        reason: `${p.entry.gradeBand} · ${p.entry.summary.slice(0, 34)}`,
-      })),
-      followUpPrompts: [
-        '三年級數學教學內容',
-        '素養導向與評量資源',
-        '跨領域 STEAM 與互動專題',
-      ],
+      reply: spacedHint
+        ? `站內目前沒有出現「${cleanQuery}」字詞完全連在一起的教學內容。若想搜尋只要符合「${spacedHint.replace(/\s+/g, '」或「')}」的相關資源，請在關鍵字之間加上空格（例如「${spacedHint}」）再搜尋！`
+        : `目前站內尚未找到完全符合「${cleanQuery}」的教學資源，您可以改用空格分隔不同關鍵字（例如「素養 評量」）擴大查找範圍！`,
+      recommendations: [],
+      followUpPrompts: Array.from(new Set(followUps)).slice(0, 3),
       matchedKeywords: extractGuideHighlightTerms(cleanQuery, [], history).slice(
         0,
-        6,
+        4,
       ),
     };
   }
@@ -1068,22 +1147,24 @@ export function runLocalCurriculumGuideSearch(
   });
 
   const displayKeywords = exactTokens.slice(0, 3).join('、') || cleanQuery;
-  const reply = `已為您從站內知識庫比對「${displayKeywords}」相關課綱與章節，整理出 ${recommendations.length} 筆最吻合的教學內容，點擊下方任一卡片即可直接前往開啟！`;
+  const reply = hasMultipleTerms
+    ? `已為您比對空格條件「${displayKeywords}」相關課綱與章節，整理出 ${recommendations.length} 筆最吻合的教學內容，點擊下方卡片即可直接前往開啟！`
+    : `已為您從站內知識庫精準找到包含「${displayKeywords}」的 ${recommendations.length} 筆教學內容，點擊下方任一卡片即可直接前往開啟！`;
 
   const followUps: string[] = [];
   if (!wantsAssessment) {
     followUps.push(
-      targetBand === '中年級 (3-4)' ? '三年級或四年級評量題庫' : '有相關的評量與素養題嗎',
+      targetBand === '中年級 (3-4)' ? '三年級 評量' : '素養 評量',
     );
   }
   if (!wantsSteam) {
-    followUps.push('想看 STEAM 與互動學習專題');
+    followUps.push('STEAM 互動專題');
   }
   if (!wantsEbook) {
-    followUps.push('推薦可閱讀的教學電子書');
+    followUps.push('教學 電子書');
   }
   if (followUps.length < 3) {
-    followUps.push('改看高年級探究與數學資源');
+    followUps.push('高年級 探究');
   }
 
   const collectedKeywords: string[] = [];
@@ -1093,6 +1174,14 @@ export function runLocalCurriculumGuideSearch(
     if (clean.length < 2) return;
     const key = clean.toLowerCase();
     if (QUERY_STOPWORDS.has(key) || seenCollected.has(key)) return;
+    if (
+      !hasMultipleTerms &&
+      rawTokens.length === 1 &&
+      rawTokens[0].length > key.length &&
+      rawTokens[0].includes(key)
+    ) {
+      return;
+    }
     seenCollected.add(key);
     collectedKeywords.push(clean);
   };
@@ -1100,16 +1189,18 @@ export function runLocalCurriculumGuideSearch(
   for (const item of picked) {
     for (const kw of item.matchedKeywords) addKeyword(kw);
   }
-  const combinedTextForExpansions = picked
-    .map(
-      (p) =>
-        `${p.entry.title} ${p.entry.gradeBand} ${p.entry.category} ${p.entry.tags} ${p.matchedChapters.join(' ')}`,
-    )
-    .join(' ')
-    .toLowerCase();
-  for (const exp of expandedTokens) {
-    if (exp.length >= 2 && combinedTextForExpansions.includes(exp)) {
-      addKeyword(exp);
+  if (hasMultipleTerms) {
+    const combinedTextForExpansions = picked
+      .map(
+        (p) =>
+          `${p.entry.title} ${p.entry.gradeBand} ${p.entry.category} ${p.entry.tags} ${p.matchedChapters.join(' ')}`,
+      )
+      .join(' ')
+      .toLowerCase();
+    for (const exp of expandedTokens) {
+      if (exp.length >= 2 && combinedTextForExpansions.includes(exp)) {
+        addKeyword(exp);
+      }
     }
   }
 

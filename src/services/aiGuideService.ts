@@ -1,5 +1,7 @@
 import {
   GuideCatalogEntry,
+  isExplicitFollowUpQuery,
+  parseGuideQueryTerms,
   runLocalCurriculumGuideSearch,
   selectGuideCatalogCandidates,
 } from '../utils/aiGuideCatalog';
@@ -66,11 +68,38 @@ export async function askAiGuideAssistant(params: {
     };
   }
 
+  const prevUserQuery = [...params.history]
+    .reverse()
+    .find((h) => h.role === 'user' && h.text.trim())?.text;
+  const queryHasGrade = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
+    params.query,
+  );
+  const effectiveQuery =
+    isExplicitFollowUpQuery(params.query) && prevUserQuery && !queryHasGrade
+      ? `${prevUserQuery} ${params.query}`
+      : params.query;
+
+  const parsedTerms = parseGuideQueryTerms(effectiveQuery);
   const candidates = selectGuideCatalogCandidates(
     params.entries,
-    params.query,
+    effectiveQuery,
     56,
   );
+
+  // If zero catalog entries satisfy the query (e.g., unbroken compound "素養評量" not present contiguously),
+  // return the exact-match feedback and spaced-query suggestion immediately instead of forcing unrelated items.
+  if (candidates.length === 0) {
+    const localEmpty = runLocalCurriculumGuideSearch(
+      params.query,
+      params.entries,
+      params.history,
+    );
+    return {
+      ...localEmpty,
+      searchMode: 'gemini',
+    };
+  }
+
   const endpoint = `${apiBase}/api/ai/guide-assistant`;
 
   const response = await fetch(endpoint, {
@@ -81,6 +110,8 @@ export async function askAiGuideAssistant(params: {
     signal: params.signal,
     body: JSON.stringify({
       query: params.query,
+      queryMode: parsedTerms.hasMultipleTerms ? 'any-spaced' : 'exact-phrase',
+      exactTerms: parsedTerms.rawTokens,
       siteTitle: params.siteTitle,
       history: params.history,
       catalog: candidates,
