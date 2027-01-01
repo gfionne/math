@@ -2224,6 +2224,331 @@ async function startServer() {
     },
   );
 
+  interface GuideCatalogCandidateInput {
+    id?: string;
+    kind?: string;
+    title?: string;
+    category?: string;
+    gradeBand?: string;
+    tags?: string;
+    summary?: string;
+    chapterMatches?: string;
+    isFeatured?: boolean;
+    hasDeck?: boolean;
+  }
+
+  interface GuideHistoryTurnInput {
+    role?: string;
+    text?: string;
+  }
+
+  interface GuideAssistantResponsePayload {
+    reply: string;
+    recommendations: Array<{
+      id: string;
+      reason: string;
+    }>;
+    followUpPrompts: string[];
+  }
+
+  const GUIDE_RATE_WINDOW_MS = 60_000;
+  const GUIDE_RATE_MAX_REQUESTS = 24;
+  const guideRateBuckets = new Map<string, number[]>();
+
+  const checkGuideRateLimit = (clientKey: string): boolean => {
+    const now = Date.now();
+    const cutoff = now - GUIDE_RATE_WINDOW_MS;
+    const prev = guideRateBuckets.get(clientKey) || [];
+    const recent = prev.filter((ts) => ts > cutoff);
+    if (recent.length >= GUIDE_RATE_MAX_REQUESTS) {
+      guideRateBuckets.set(clientKey, recent);
+      return false;
+    }
+    recent.push(now);
+    guideRateBuckets.set(clientKey, recent);
+    if (guideRateBuckets.size > 500) {
+      for (const [k, list] of guideRateBuckets.entries()) {
+        if (list.every((ts) => ts <= cutoff)) {
+          guideRateBuckets.delete(k);
+        }
+      }
+    }
+    return true;
+  };
+
+  app.post('/api/ai/guide-assistant', async (req: Request, res: Response) => {
+    const clientIp =
+      String(req.headers['x-forwarded-for'] || '')
+        .split(',')[0]
+        .trim() ||
+      req.ip ||
+      'unknown';
+    if (!checkGuideRateLimit(clientIp)) {
+      res.status(429).json({
+        error: '詢問次數較頻繁，請稍候約 30 秒後再向 AI 找課夥伴提問。',
+      });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(500).json({
+        error:
+          '尚未偵測到伺服器端 GEMINI_API_KEY，請於 Settings > Secrets 面板確認金鑰設定。',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      query?: string;
+      siteTitle?: string;
+      history?: GuideHistoryTurnInput[];
+      catalog?: GuideCatalogCandidateInput[];
+    };
+
+    const query = String(body.query ?? '').trim().slice(0, 300);
+    if (!query) {
+      res.status(400).json({error: '請先輸入想找的年級、單元或教學主題。'});
+      return;
+    }
+
+    const siteTitle =
+      String(body.siteTitle ?? '國小數學教學知識庫').trim().slice(0, 60) ||
+      '國小數學教學知識庫';
+
+    const rawCatalog = Array.isArray(body.catalog) ? body.catalog : [];
+    const allowedKinds = new Set([
+      'post',
+      'resource',
+      'assessment',
+      'interactive',
+      'deck',
+      'classboard',
+    ]);
+    const sanitizedCatalog = rawCatalog
+      .slice(0, 64)
+      .map((item) => {
+        const id = String(item?.id ?? '').trim().slice(0, 120);
+        const kind = String(item?.kind ?? '').trim();
+        const title = String(item?.title ?? '').trim().slice(0, 120);
+        if (!id || !title || !allowedKinds.has(kind)) return null;
+        return {
+          id,
+          kind,
+          title,
+          category: String(item?.category ?? '').trim().slice(0, 60),
+          gradeBand: String(item?.gradeBand ?? '').trim().slice(0, 40),
+          tags: String(item?.tags ?? '').trim().slice(0, 120),
+          summary: String(item?.summary ?? '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 180),
+          chapterMatches: String(item?.chapterMatches ?? '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 160),
+          isFeatured: Boolean(item?.isFeatured),
+          hasDeck: Boolean(item?.hasDeck),
+        };
+      })
+      .filter(
+        (item): item is NonNullable<typeof item> => item !== null,
+      );
+
+    if (sanitizedCatalog.length === 0) {
+      res.status(400).json({
+        error: '目前畫面上沒有可供搜尋的公開教學內容目錄。',
+      });
+      return;
+    }
+
+    const validIds = new Set(sanitizedCatalog.map((item) => item.id));
+    const historyTurns = (Array.isArray(body.history) ? body.history : [])
+      .slice(-6)
+      .map((turn) => {
+        const roleLabel = turn?.role === 'assistant' ? 'AI夥伴' : '使用者';
+        const text = String(turn?.text ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 260);
+        return text ? `${roleLabel}：${text}` : '';
+      })
+      .filter(Boolean);
+
+    const catalogLines = sanitizedCatalog.map((item) => {
+      const metaParts = [
+        item.kind,
+        item.gradeBand || '',
+        item.category || '',
+        item.isFeatured ? '精選' : '',
+        item.hasDeck ? '含簡報' : '',
+      ].filter(Boolean);
+      return [
+        `- ID: ${item.id} | [${metaParts.join(' · ')}] ${item.title}`,
+        item.tags ? `  標籤：${item.tags}` : '',
+        item.chapterMatches ? `  收錄章節：${item.chapterMatches}` : '',
+        item.summary ? `  摘要：${item.summary}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    });
+
+    const userPrompt = [
+      `目前網站名稱：${siteTitle}`,
+      historyTurns.length > 0
+        ? `【近期對話脈絡】\n${historyTurns.join('\n')}`
+        : '',
+      `【使用者本次詢問】\n${query}`,
+      '',
+      `【站內可前往的公開教學資源清單（僅限從下列 ID 挑選最符合的項目）】\n${catalogLines.join('\n')}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    try {
+      const interaction = await runTextModelWithFallback(
+        'guide-assistant',
+        ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
+          ai.interactions.create(
+            {
+              model,
+              input: userPrompt,
+              store: false,
+              system_instruction:
+                '你是台灣國小數學與跨領域 STEAM 教學網站的「AI 找課與導覽夥伴」。' +
+                '使用者（老師、家長或學生）會用自然語言詢問想找的教學內容，例如：「三年級」、「中年級」、「角度」、「面積」、「素養導向」、「評量」、「STEAM」、「Scratch」或特定單元疑問。' +
+                '你的任務是根據「站內可前往的公開教學資源清單」，精準挑出最相關的項目（1 至 6 筆），並用親切簡潔的繁體中文回覆，讓使用者直接點擊卡片跳轉開啟。' +
+                '\n重要台灣國小數學課綱與年段對應知識：\n' +
+                '1. 年段對應：「低年級」包含一年級、二年級 (1-2)；「中年級」包含三年級、四年級 (3-4)；「高年級」包含五年級、六年級 (5-6)；標註「跨年級通用／全部年段」的書籍或專題若含該年級章節（見收錄章節）也高度推薦。\n' +
+                '2. 主題對應：\n' +
+                '   - 「角度」：常見於三年級（角與直角）、四年級（量角器與角度計算）、幾何探索。\n' +
+                '   - 「面積」：常見於三年級（平方公分、認識面積）、四年級（長方形與正方形周長及面積）、五年級（平行四邊形、三角形、梯形面積）。\n' +
+                '   - 「素養導向 / 探究」：優先推薦素養題專區、數學領域素養導向評量示例彙編、建構反應題書籍、數學繪本或奠基活動，以及標記素養題／探究的文章。\n' +
+                '   - 「評量 / 題庫」：優先推薦 assessment（學力檢測題庫）、形成性評量篇與素養評量資源。\n' +
+                '   - 「STEAM / 跨領域 / 程式」：優先推薦 interactive（百年西門 Scratch 舞台秀等互動專題）及 STEAM、AIGC、XR 相關書籍與文章。\n' +
+                '\n回覆規範：\n' +
+                '- 只能使用清單中真實存在的 ID，絕對不可自行編造 ID 或網址。\n' +
+                '- reply：2 至 3 句親切精煉的繁體中文，直接告訴使用者為他找到哪些資源與建議切入順序（不要使用 Markdown 符號、不加條列編號，卡片區會直接呈現項目）。若無完全吻合項目，誠實說明並推薦最相近的跨年級資源或題庫。\n' +
+                '- recommendations：選出 1 至 6 個最相關的 ID（若清單完全無關則回傳空陣列或 1 至 2 筆最相近的總覽入口），每筆附 12 至 38 字具體推薦理由（reason），點出年級、單元亮點或適合課堂/複習的方式。\n' +
+                '- followUpPrompts：提供 2 至 3 個簡短自然的延伸提問按鈕文字（各 6 至 16 字），方便使用者繼續追問。',
+              ...(useThinkingMinimal
+                ? {
+                    generation_config: {
+                      thinking_level: 'minimal',
+                    },
+                  }
+                : useThinkingLow
+                  ? {
+                      generation_config: {
+                        thinking_level: 'low',
+                      },
+                    }
+                  : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: {
+                  type: 'object',
+                  properties: {
+                    reply: {
+                      type: 'string',
+                      description: '給使用者的親切簡潔繁體中文導覽說明（純文字，2至3句）',
+                    },
+                    recommendations: {
+                      type: 'array',
+                      description: '挑出的 1 至 6 筆站內資源 ID 與推薦理由',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: {
+                            type: 'string',
+                            description: '必須完全符合輸入清單中的 ID',
+                          },
+                          reason: {
+                            type: 'string',
+                            description: '12至38字說明為何適合本次查詢的具體理由',
+                          },
+                        },
+                        required: ['id', 'reason'],
+                      },
+                    },
+                    followUpPrompts: {
+                      type: 'array',
+                      items: {type: 'string'},
+                      description: '2 至 3 個簡短自然的延伸提問建議',
+                    },
+                  },
+                  required: ['reply', 'recommendations', 'followUpPrompts'],
+                },
+              },
+            },
+            {
+              timeout_ms: timeoutMs,
+              retries: {strategy: 'none'},
+              fetch_options: {signal},
+            },
+          ),
+      );
+
+      const rawJson = (interaction.output_text ?? '').trim();
+      const parsed = parseGeminiJsonPayload<Partial<GuideAssistantResponsePayload>>(
+        rawJson,
+      );
+
+      if (!parsed || typeof parsed.reply !== 'string' || !parsed.reply.trim()) {
+        res.status(502).json({
+          error: 'AI 導覽夥伴暫時未回傳完整建議，請再試一次。',
+        });
+        return;
+      }
+
+      const seenRecIds = new Set<string>();
+      const verifiedRecommendations = Array.isArray(parsed.recommendations)
+        ? parsed.recommendations
+            .map((rec) => {
+              const id = String(rec?.id ?? '').trim();
+              const reason = String(rec?.reason ?? '').trim().slice(0, 90);
+              if (!id || !validIds.has(id) || seenRecIds.has(id)) return null;
+              seenRecIds.add(id);
+              return {
+                id,
+                reason: reason || '符合您詢問的年段與教學主題，可直接點選前往。',
+              };
+            })
+            .filter(
+              (rec): rec is {id: string; reason: string} => rec !== null,
+            )
+            .slice(0, 6)
+        : [];
+
+      const followUpPrompts = Array.isArray(parsed.followUpPrompts)
+        ? parsed.followUpPrompts
+            .map((p) => String(p ?? '').trim().slice(0, 28))
+            .filter(Boolean)
+            .slice(0, 3)
+        : [];
+
+      res.status(200).json({
+        reply: parsed.reply.trim(),
+        recommendations: verifiedRecommendations,
+        followUpPrompts,
+      });
+    } catch (err: unknown) {
+      const formatted = formatFriendlyGeminiError(err, 'AI 找課導覽');
+      console.error('Gemini guide-assistant error:', err);
+      res.status(formatted.status).json({error: formatted.error});
+    }
+  });
+
   const DRIVE_PDF_CACHE_TTL_MS = 30 * 60 * 1000;
   const DRIVE_PDF_MAX_FILE_BYTES = 35 * 1024 * 1024;
   const DRIVE_PDF_MAX_CACHE_BYTES = 100 * 1024 * 1024;

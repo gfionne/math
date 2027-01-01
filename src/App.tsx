@@ -16,6 +16,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Compass,
   Copy,
   Download,
   Edit3,
@@ -146,6 +147,16 @@ const EbookViewerModal = lazy(() =>
     default: m.EbookViewerModal,
   })),
 );
+const AiGuideCompanionModal = lazy(() =>
+  import('./components/AiGuideCompanionModal').then((m) => ({
+    default: m.AiGuideCompanionModal,
+  })),
+);
+import {
+  buildGuideCatalog,
+  GuideTargetRef,
+} from './utils/aiGuideCatalog';
+import {buildResourceDeckPost} from './utils/publicDecks';
 import {
   enrichTeachingResourceMetadata,
   journalPostToEbookResource,
@@ -852,6 +863,7 @@ function MainKnowledgeBaseApp() {
     useState<string | null>(null);
   const [isPresentationModeOpen, setIsPresentationModeOpen] = useState(false);
   const [isDomainCommunityOpen, setIsDomainCommunityOpen] = useState(false);
+  const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
   const [viewingPostEbook, setViewingPostEbook] = useState<JournalPost | null>(
     null,
   );
@@ -943,6 +955,7 @@ function MainKnowledgeBaseApp() {
     setIsInteractiveTopicsHubOpen(false);
     setIsAssessmentBankOpen(false);
     setIsDomainCommunityOpen(false);
+    setIsAiGuideOpen(false);
     setInteractiveStage((prev) => ({...prev, isOpen: false}));
     setMeetingCheckinState({isOpen: false});
     setSiteQrMode('closed');
@@ -3257,6 +3270,92 @@ function MainKnowledgeBaseApp() {
       setIsAssessmentBankOpen(true);
     },
     [],
+  );
+
+  const aiGuideCatalog = useMemo(
+    () =>
+      buildGuideCatalog({
+        posts,
+        resources,
+        assessmentQuestions,
+        interactiveTopics,
+        classBoardItems,
+        savedDecksBySlug,
+        canManageCurrentSite,
+        isTeacherAdmin,
+        isPersonalSite,
+        showResourcesChannel:
+          !isPersonalSite || personalVisibleChannels?.includes('resources') === true,
+        showAssessmentChannel:
+          !isPersonalSite || personalVisibleChannels?.includes('assessment') === true,
+        showClassBoardChannel:
+          isPersonalSite && personalVisibleChannels?.includes('classboard') !== false,
+        checkPostLocked,
+        checkInteractiveTopicLocked,
+      }),
+    [
+      posts,
+      resources,
+      assessmentQuestions,
+      interactiveTopics,
+      classBoardItems,
+      savedDecksBySlug,
+      canManageCurrentSite,
+      isTeacherAdmin,
+      isPersonalSite,
+      personalVisibleChannels,
+      checkPostLocked,
+      checkInteractiveTopicLocked,
+    ],
+  );
+
+  const handleNavigateFromAiGuide = useCallback(
+    (target: GuideTargetRef, secondaryAction?: 'deck' | 'ebook') => {
+      setIsAiGuideOpen(false);
+      if (target.kind === 'post') {
+        if (secondaryAction === 'deck') {
+          handleOpenArticleStaticPresentation(target.post);
+        } else if (secondaryAction === 'ebook') {
+          handleOpenPostEbook(target.post);
+        } else {
+          setActivePost(target.post);
+        }
+        return;
+      }
+      if (target.kind === 'resource') {
+        if (secondaryAction === 'deck') {
+          handleOpenArticleStaticPresentation(
+            buildResourceDeckPost(target.resource),
+          );
+        } else {
+          handleOpenResourcesHub(target.resource);
+        }
+        return;
+      }
+      if (target.kind === 'assessment') {
+        handleOpenAssessmentBank(target.grade, target.questionId);
+        return;
+      }
+      if (target.kind === 'interactive') {
+        handleOpenInteractiveTopic(target.topic);
+        return;
+      }
+      if (target.kind === 'deck') {
+        handleOpenArticleStaticPresentation(target.targetPost);
+        return;
+      }
+      if (target.kind === 'classboard') {
+        handleOpenClassBoard(target.item.category);
+      }
+    },
+    [
+      handleOpenArticleStaticPresentation,
+      handleOpenPostEbook,
+      handleOpenResourcesHub,
+      handleOpenAssessmentBank,
+      handleOpenInteractiveTopic,
+      handleOpenClassBoard,
+    ],
   );
 
   const categoryCounts = useMemo(() => {
@@ -6296,8 +6395,23 @@ function MainKnowledgeBaseApp() {
               })}
             </nav>
 
-            {/* Zone 3: Consolidated Account Status + Primary Backend Drawer CTA + Sign Out */}
+            {/* Zone 3: AI Guide + Account Status + Primary Backend Drawer CTA + Sign Out */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAiGuideOpen(true)}
+                title="向 AI 找課夥伴詢問想找的年級、單元、評量或 STEAM 教學內容"
+                aria-label="開啟 AI 找課夥伴"
+                className={`inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 active:scale-[0.97] ${
+                  isAiGuideOpen
+                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
+                    : 'bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)]'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>AI 找課</span>
+              </button>
+
               {isMeetingsEnabled &&
                 !isStudentUser &&
                 (canShowTeacherMeetingEntry ||
@@ -8717,6 +8831,16 @@ function MainKnowledgeBaseApp() {
               setIsPresentationModeOpen(false);
               handleOpenInteractiveTopic(targetTopic);
             }}
+          />
+        )}
+
+        {isAiGuideOpen && (
+          <AiGuideCompanionModal
+            isOpen={true}
+            onClose={() => setIsAiGuideOpen(false)}
+            siteTitle={siteSettings.siteTitle}
+            entries={aiGuideCatalog.entries}
+            onNavigateTarget={handleNavigateFromAiGuide}
           />
         )}
       </Suspense>
