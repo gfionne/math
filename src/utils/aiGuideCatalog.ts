@@ -299,6 +299,73 @@ function expandQueryTerms(rawQuery: string): {
   };
 }
 
+export function extractGuideHighlightTerms(
+  rawQuery: string,
+  extraKeywords: string[] = [],
+  history: Array<{role: 'user' | 'assistant'; text: string}> = [],
+): string[] {
+  const cleanQuery = rawQuery.trim();
+  const prevUserQuery = [...history]
+    .reverse()
+    .find((h) => h.role === 'user' && h.text.trim())?.text;
+
+  const isShortFollowUp =
+    cleanQuery.length <= 14 || /^(?:那|還有|請問有|改找|換|想看)/.test(cleanQuery);
+  const queryHasGrade = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
+    cleanQuery,
+  );
+  const combinedQuery =
+    isShortFollowUp && prevUserQuery && !queryHasGrade
+      ? `${prevUserQuery} ${cleanQuery}`
+      : cleanQuery;
+  const lower = combinedQuery.toLowerCase();
+
+  const seenLower = new Set<string>();
+  const terms: string[] = [];
+  const pushTerm = (raw: string) => {
+    const clean = raw.trim();
+    if (clean.length < 2 || clean.length > 24) return;
+    const key = clean.toLowerCase();
+    if (QUERY_STOPWORDS.has(key) || QUERY_STOPWORDS.has(clean)) return;
+    if (seenLower.has(key)) return;
+    seenLower.add(key);
+    terms.push(clean);
+  };
+
+  for (const kw of extraKeywords) {
+    pushTerm(kw);
+  }
+
+  const baseTokens = cleanQuery
+    .split(/[\s,，、。？！?!／/·・()（）【】「」]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  for (const tok of baseTokens) {
+    pushTerm(tok);
+  }
+
+  for (const group of SYNONYM_GROUPS) {
+    const matched = group.triggers.some((trig) => lower.includes(trig));
+    if (matched) {
+      for (const trig of group.triggers) {
+        if (lower.includes(trig)) pushTerm(trig);
+      }
+      for (const exp of group.expansions) {
+        pushTerm(exp);
+      }
+    }
+  }
+
+  const cjkRuns = combinedQuery.match(/[\u4e00-\u9fff]{2,}/g) || [];
+  for (const run of cjkRuns) {
+    if (run.length <= 6) {
+      pushTerm(run);
+    }
+  }
+
+  return terms.sort((a, b) => b.length - a.length).slice(0, 32);
+}
+
 function isPdfUrlCheck(url?: string): boolean {
   const clean = (url || '').trim();
   if (!clean) return false;
@@ -816,6 +883,7 @@ export interface LocalStaticGuideResult {
   reply: string;
   recommendations: LocalStaticGuideRecommendation[];
   followUpPrompts: string[];
+  matchedKeywords: string[];
 }
 
 export function runLocalCurriculumGuideSearch(
@@ -974,6 +1042,10 @@ export function runLocalCurriculumGuideSearch(
         '素養導向與評量資源',
         '跨領域 STEAM 與互動專題',
       ],
+      matchedKeywords: extractGuideHighlightTerms(cleanQuery, [], history).slice(
+        0,
+        6,
+      ),
     };
   }
 
@@ -1014,10 +1086,38 @@ export function runLocalCurriculumGuideSearch(
     followUps.push('改看高年級探究與數學資源');
   }
 
+  const collectedKeywords: string[] = [];
+  const seenCollected = new Set<string>();
+  const addKeyword = (kw: string) => {
+    const clean = kw.trim();
+    if (clean.length < 2) return;
+    const key = clean.toLowerCase();
+    if (QUERY_STOPWORDS.has(key) || seenCollected.has(key)) return;
+    seenCollected.add(key);
+    collectedKeywords.push(clean);
+  };
+  for (const tok of exactTokens) addKeyword(tok);
+  for (const item of picked) {
+    for (const kw of item.matchedKeywords) addKeyword(kw);
+  }
+  const combinedTextForExpansions = picked
+    .map(
+      (p) =>
+        `${p.entry.title} ${p.entry.gradeBand} ${p.entry.category} ${p.entry.tags} ${p.matchedChapters.join(' ')}`,
+    )
+    .join(' ')
+    .toLowerCase();
+  for (const exp of expandedTokens) {
+    if (exp.length >= 2 && combinedTextForExpansions.includes(exp)) {
+      addKeyword(exp);
+    }
+  }
+
   return {
     reply,
     recommendations,
     followUpPrompts: followUps.slice(0, 3),
+    matchedKeywords: collectedKeywords.slice(0, 8),
   };
 }
 

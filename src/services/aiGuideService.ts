@@ -20,6 +20,7 @@ export interface AskGuideAssistantResult {
   reply: string;
   recommendations: GuideRecommendationItem[];
   followUpPrompts: string[];
+  matchedKeywords: string[];
   searchMode: GuideSearchMode;
 }
 
@@ -134,6 +135,9 @@ export async function askAiGuideAssistant(params: {
       : [],
     followUpPrompts: Array.isArray(payload.followUpPrompts)
       ? payload.followUpPrompts.map((p) => String(p ?? '').trim()).filter(Boolean)
+      : [],
+    matchedKeywords: Array.isArray(payload.matchedKeywords)
+      ? payload.matchedKeywords.map((k) => String(k ?? '').trim()).filter(Boolean)
       : [],
     searchMode: 'gemini',
   };

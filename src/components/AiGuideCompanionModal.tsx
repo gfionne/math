@@ -18,6 +18,7 @@ import {
   GuideSearchMode,
 } from '../services/aiGuideService';
 import {
+  extractGuideHighlightTerms,
   GuideCatalogEntry,
   GuideEntryKind,
   GuideTargetRef,
@@ -29,6 +30,8 @@ interface AiGuideMessage {
   role: 'user' | 'assistant';
   text: string;
   searchMode?: GuideSearchMode;
+  matchedKeywords?: string[];
+  highlightTerms?: string[];
   recommendations?: Array<{
     entry: GuideCatalogEntry;
     reason: string;
@@ -36,6 +39,47 @@ interface AiGuideMessage {
   followUpPrompts?: string[];
   errorText?: string;
 }
+
+const HIGHLIGHT_MARK_CLASS =
+  'px-1 py-[1px] mx-[0.5px] rounded-[4px] font-black text-[1.04em] tracking-[0.01em] bg-[var(--site-primary-soft-strong)] text-[var(--site-primary-text)] ring-1 ring-inset ring-[var(--site-primary-border)] underline decoration-[var(--site-primary)] decoration-2 underline-offset-[3px]';
+
+function escapeHighlightRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const HighlightedGuideText: React.FC<{
+  text: string;
+  terms?: string[];
+}> = ({text, terms}) => {
+  if (!text || !terms || terms.length === 0) {
+    return <>{text}</>;
+  }
+  const cleanTerms = [...terms]
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2)
+    .sort((a, b) => b.length - a.length);
+  if (cleanTerms.length === 0) {
+    return <>{text}</>;
+  }
+  const termSet = new Set(cleanTerms.map((t) => t.toLowerCase()));
+  const pattern = cleanTerms.map(escapeHighlightRegExp).join('|');
+  const splitRegex = new RegExp(`(${pattern})`, 'gi');
+  const parts = text.split(splitRegex);
+
+  return (
+    <>
+      {parts.map((part, idx) =>
+        part && termSet.has(part.toLowerCase()) ? (
+          <mark key={`${idx}-${part}`} className={HIGHLIGHT_MARK_CLASS}>
+            {part}
+          </mark>
+        ) : (
+          <React.Fragment key={`${idx}-${part}`}>{part}</React.Fragment>
+        ),
+      )}
+    </>
+  );
+};
 
 interface AiGuideCompanionModalProps {
   isOpen: boolean;
@@ -180,6 +224,17 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
               item !== null,
           );
 
+        const highlightTerms = extractGuideHighlightTerms(
+          cleanQuery,
+          result.matchedKeywords,
+          historyPayload,
+        );
+        const displayKeywords = (
+          result.matchedKeywords.length > 0
+            ? result.matchedKeywords
+            : highlightTerms
+        ).slice(0, 6);
+
         setMessages((prev) => [
           ...prev,
           {
@@ -187,6 +242,8 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             role: 'assistant',
             text: result.reply,
             searchMode: result.searchMode,
+            matchedKeywords: displayKeywords,
+            highlightTerms,
             recommendations: resolvedRecs,
             followUpPrompts: result.followUpPrompts,
           },
@@ -290,7 +347,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             <div className="space-y-5 py-2">
               <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 sm:p-5 space-y-2">
                 <p className="text-sm sm:text-base font-medium text-[var(--site-ink)] leading-relaxed">
-                  您好！我是站內的找課小幫手。無論想找特定年級、角度或面積等單元教案、素養評量還是 STEAM 互動專題，都可以直接問我，我會立刻整理直達卡片給您。
+                  您好！我是站內的 AI 教學導覽夥伴。無論想找特定年級、角度或面積等單元教案、素養評量還是 STEAM 互動專題，都可以直接問我，我會立刻整理直達卡片給您。
                 </p>
                 <p className="text-xs text-[var(--site-ink-muted)]">
                   可搜尋站內公開教學內容 · 共 {entries.length} 筆資源索引（支援線上與靜態網頁模式）
@@ -346,9 +403,32 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                             : 'Gemini 語意導覽 · 即時分析推薦'}
                         </div>
                       )}
-                      <p className="text-sm text-[var(--site-ink)] leading-[1.7]">
-                        {msg.text}
+                      <p className="text-sm text-[var(--site-ink)] leading-[1.75]">
+                        <HighlightedGuideText
+                          text={msg.text}
+                          terms={msg.highlightTerms}
+                        />
                       </p>
+                      {msg.matchedKeywords && msg.matchedKeywords.length > 0 && (
+                        <div className="pt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs text-[var(--site-ink-secondary)]">
+                          <span className="font-semibold text-[var(--site-ink-muted)] shrink-0">
+                            命中關鍵字：
+                          </span>
+                          {msg.matchedKeywords.map((kw, kwIdx) => (
+                            <React.Fragment key={kw}>
+                              {kwIdx > 0 && (
+                                <span
+                                  aria-hidden="true"
+                                  className="text-[var(--site-ink-muted)]"
+                                >
+                                  ·
+                                </span>
+                              )}
+                              <mark className={HIGHLIGHT_MARK_CLASS}>{kw}</mark>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {msg.recommendations && msg.recommendations.length > 0 && (
@@ -377,7 +457,10 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                                   <>
                                     <span aria-hidden="true">·</span>
                                     <span className="truncate">
-                                      {entry.gradeBand}
+                                      <HighlightedGuideText
+                                        text={entry.gradeBand}
+                                        terms={msg.highlightTerms}
+                                      />
                                     </span>
                                   </>
                                 )}
@@ -385,7 +468,10 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                                   <>
                                     <span aria-hidden="true">·</span>
                                     <span className="truncate hidden sm:inline">
-                                      {entry.category}
+                                      <HighlightedGuideText
+                                        text={entry.category}
+                                        terms={msg.highlightTerms}
+                                      />
                                     </span>
                                   </>
                                 )}
@@ -393,16 +479,25 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                             </div>
 
                             <div className="font-editorial text-sm sm:text-base font-bold text-[var(--site-ink)] group-hover:text-[var(--site-primary-text)] leading-snug transition-colors">
-                              {entry.title}
+                              <HighlightedGuideText
+                                text={entry.title}
+                                terms={msg.highlightTerms}
+                              />
                             </div>
 
                             <p className="text-xs sm:text-[13px] text-[var(--site-ink-secondary)] leading-relaxed">
-                              {reason}
+                              <HighlightedGuideText
+                                text={reason}
+                                terms={msg.highlightTerms}
+                              />
                             </p>
 
                             <div className="pt-1.5 border-t border-[var(--site-divider)] flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[11px] text-[var(--site-ink-muted)] truncate max-w-[55%]">
-                                {entry.tags || entry.summary}
+                                <HighlightedGuideText
+                                  text={entry.tags || entry.summary}
+                                  terms={msg.highlightTerms}
+                                />
                               </span>
 
                               <div className="flex items-center gap-1.5 shrink-0">

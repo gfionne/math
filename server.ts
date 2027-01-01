@@ -2249,6 +2249,7 @@ async function startServer() {
       reason: string;
     }>;
     followUpPrompts: string[];
+    matchedKeywords: string[];
   }
 
   const GUIDE_RATE_WINDOW_MS = 60_000;
@@ -2451,7 +2452,8 @@ async function startServer() {
                 '- 只能使用清單中真實存在的 ID，絕對不可自行編造 ID 或網址。\n' +
                 '- reply：2 至 3 句親切精煉的繁體中文，直接告訴使用者為他找到哪些資源與建議切入順序（不要使用 Markdown 符號、不加條列編號，卡片區會直接呈現項目）。若無完全吻合項目，誠實說明並推薦最相近的跨年級資源或題庫。\n' +
                 '- recommendations：選出 1 至 6 個最相關的 ID（若清單完全無關則回傳空陣列或 1 至 2 筆最相近的總覽入口），每筆附 12 至 38 字具體推薦理由（reason），點出年級、單元亮點或適合課堂/複習的方式。\n' +
-                '- followUpPrompts：提供 2 至 3 個簡短自然的延伸提問按鈕文字（各 6 至 16 字），方便使用者繼續追問。',
+                '- followUpPrompts：提供 2 至 3 個簡短自然的延伸提問按鈕文字（各 6 至 16 字），方便使用者繼續追問。\n' +
+                '- matchedKeywords：列出 2 至 6 個本次實際對應並命中的核心關鍵詞（例如「三年級」「中年級」「面積」「平方公分」「素養導向」「評量」「STEAM」），每個詞 2 至 10 字，供前端以醒目字體標示在回覆與推薦卡片中。',
               ...(useThinkingMinimal
                 ? {
                     generation_config: {
@@ -2498,8 +2500,18 @@ async function startServer() {
                       items: {type: 'string'},
                       description: '2 至 3 個簡短自然的延伸提問建議',
                     },
+                    matchedKeywords: {
+                      type: 'array',
+                      items: {type: 'string'},
+                      description: '2 至 6 個本次實際對應命中的核心關鍵詞（供醒目標示）',
+                    },
                   },
-                  required: ['reply', 'recommendations', 'followUpPrompts'],
+                  required: [
+                    'reply',
+                    'recommendations',
+                    'followUpPrompts',
+                    'matchedKeywords',
+                  ],
                 },
               },
             },
@@ -2549,10 +2561,25 @@ async function startServer() {
             .slice(0, 3)
         : [];
 
+      const seenKwLower = new Set<string>();
+      const matchedKeywords = Array.isArray(parsed.matchedKeywords)
+        ? parsed.matchedKeywords
+            .map((kw) => String(kw ?? '').trim().slice(0, 20))
+            .filter((kw) => {
+              if (kw.length < 2) return false;
+              const lower = kw.toLowerCase();
+              if (seenKwLower.has(lower)) return false;
+              seenKwLower.add(lower);
+              return true;
+            })
+            .slice(0, 8)
+        : [];
+
       res.status(200).json({
         reply: parsed.reply.trim(),
         recommendations: verifiedRecommendations,
         followUpPrompts,
+        matchedKeywords,
       });
     } catch (err: unknown) {
       const formatted = formatFriendlyGeminiError(err, 'AI 教學導覽');
