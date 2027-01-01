@@ -2276,7 +2276,19 @@ async function startServer() {
     return true;
   };
 
+  const applyGuideCorsHeaders = (res: Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  };
+
+  app.options('/api/ai/guide-assistant', (_req: Request, res: Response) => {
+    applyGuideCorsHeaders(res);
+    res.status(204).end();
+  });
+
   app.post('/api/ai/guide-assistant', async (req: Request, res: Response) => {
+    applyGuideCorsHeaders(res);
     const clientIp =
       String(req.headers['x-forwarded-for'] || '')
         .split(',')[0]

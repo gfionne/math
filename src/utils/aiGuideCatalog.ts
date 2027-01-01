@@ -806,3 +806,218 @@ export function selectGuideCatalogCandidates(
     hasDeck: entry.hasDeck,
   }));
 }
+
+export interface LocalStaticGuideRecommendation {
+  id: string;
+  reason: string;
+}
+
+export interface LocalStaticGuideResult {
+  reply: string;
+  recommendations: LocalStaticGuideRecommendation[];
+  followUpPrompts: string[];
+}
+
+export function runLocalCurriculumGuideSearch(
+  rawQuery: string,
+  entries: GuideCatalogEntry[],
+  history: Array<{role: 'user' | 'assistant'; text: string}> = [],
+): LocalStaticGuideResult {
+  const cleanQuery = rawQuery.trim();
+  const prevUserQuery = [...history]
+    .reverse()
+    .find((h) => h.role === 'user' && h.text.trim())?.text;
+
+  // Carry over prior grade or topic context for short follow-ups ("那評量呢", "四年級有嗎", "電子書呢")
+  const isShortFollowUp =
+    cleanQuery.length <= 14 || /^(?:那|還有|請問有|改找|換|想看)/.test(cleanQuery);
+  const queryHasGrade = /[一二三四五六1-6]年級|低年級|中年級|高年級/.test(
+    cleanQuery,
+  );
+  const combinedQuery =
+    isShortFollowUp && prevUserQuery && !queryHasGrade
+      ? `${prevUserQuery} ${cleanQuery}`
+      : cleanQuery;
+
+  const {exactTokens, expandedTokens, wantsGradeSpecific} =
+    expandQueryTerms(combinedQuery);
+
+  let targetBand: '低年級 (1-2)' | '中年級 (3-4)' | '高年級 (5-6)' | null = null;
+  if (/低年級|一年級|二年級|1-2/.test(combinedQuery)) targetBand = '低年級 (1-2)';
+  else if (/中年級|三年級|四年級|3-4/.test(combinedQuery)) targetBand = '中年級 (3-4)';
+  else if (/高年級|五年級|六年級|5-6/.test(combinedQuery)) targetBand = '高年級 (5-6)';
+
+  const wantsAssessment = /評量|題庫|測驗|檢測|考題|練習/.test(combinedQuery);
+  const wantsLiteracy = /素養|生活情境|建構反應|探究/.test(combinedQuery);
+  const wantsSteam = /steam|跨領域|跨域|scratch|程式|xr|aigc/i.test(
+    combinedQuery,
+  );
+  const wantsEbook = /電子書|繪本|彙編|手冊|pdf/i.test(combinedQuery);
+  const wantsDeck = /簡報|演講|投影片/.test(combinedQuery);
+
+  const scored = entries.map((entry) => {
+    let score = entry.isFeatured ? 2 : 0;
+    const titleLower = entry.title.toLowerCase();
+    const catLower = `${entry.category} ${entry.gradeBand} ${entry.tags}`.toLowerCase();
+    const matchedKeywords: string[] = [];
+
+    for (const tok of exactTokens) {
+      if (titleLower.includes(tok)) {
+        score += 20;
+        matchedKeywords.push(tok);
+      } else if (catLower.includes(tok)) {
+        score += 14;
+        matchedKeywords.push(tok);
+      } else if (entry.searchText.includes(tok)) {
+        score += 8;
+        matchedKeywords.push(tok);
+      }
+    }
+
+    for (const tok of expandedTokens) {
+      if (titleLower.includes(tok)) score += 7;
+      else if (catLower.includes(tok)) score += 5;
+      else if (entry.searchText.includes(tok)) score += 3;
+    }
+
+    const matchedChapters: string[] = [];
+    if (entry.chapterTexts.length > 0) {
+      for (const ch of entry.chapterTexts) {
+        const chLower = ch.toLowerCase();
+        const exactHit = exactTokens.some((tok) => chLower.includes(tok));
+        const bandHit =
+          targetBand !== null && doesChapterGradeMatchBand(ch, targetBand);
+        if (exactHit || (wantsGradeSpecific && bandHit)) {
+          matchedChapters.push(ch);
+        }
+      }
+      if (matchedChapters.length > 0) {
+        score += Math.min(24, matchedChapters.length * 7);
+      }
+    }
+
+    if (wantsAssessment && entry.kind === 'assessment') score += 12;
+    if (wantsLiteracy && /素養|建構反應|探究|繪本/.test(entry.searchText)) {
+      score += 10;
+    }
+    if (wantsSteam && (entry.kind === 'interactive' || /steam|scratch/i.test(entry.searchText))) {
+      score += 14;
+    }
+    if (wantsEbook && entry.target.kind === 'resource' && entry.target.isEbook) {
+      score += 10;
+    }
+    if (wantsDeck && (entry.kind === 'deck' || entry.hasDeck)) {
+      score += 12;
+    }
+
+    if (entry.kind === 'assessment' && entry.target.kind === 'assessment') {
+      if (entry.target.mode === 'question') {
+        // Only boost individual questions when they actually match topic tokens beyond just generic grade
+        const topicHit = matchedKeywords.some(
+          (k) => !/年級|評量|題庫|測驗|數學/.test(k),
+        );
+        score = topicHit ? score + 6 : Math.max(0, score - 6);
+      } else {
+        score += 5;
+      }
+    }
+
+    return {
+      entry,
+      score,
+      matchedChapters,
+      matchedKeywords: Array.from(new Set(matchedKeywords)).slice(0, 3),
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const picked: typeof scored = [];
+  let rawQuestionCount = 0;
+  for (const item of scored) {
+    if (picked.length >= 6) break;
+    if (item.score <= 4 && picked.length >= 2) break;
+    if (
+      item.entry.kind === 'assessment' &&
+      item.entry.target.kind === 'assessment' &&
+      item.entry.target.mode === 'question'
+    ) {
+      if (rawQuestionCount >= 2) continue;
+      rawQuestionCount++;
+    }
+    if (item.score > 2) {
+      picked.push(item);
+    }
+  }
+
+  // Fallback anchors if zero items scored above threshold
+  if (picked.length === 0) {
+    const anchors = entries
+      .filter((e) => e.isFeatured || e.kind === 'interactive' || e.id.startsWith('assess-hub:'))
+      .slice(0, 4);
+    for (const anchor of anchors) {
+      picked.push({
+        entry: anchor,
+        score: 1,
+        matchedChapters: [],
+        matchedKeywords: [],
+      });
+    }
+    return {
+      reply: `目前站內尚未找到完全符合「${cleanQuery}」的單一項目，先為您列出幾個最核心的教學資源與評量總覽入口，歡迎直接點選或換個年級與單元關鍵字再找找看！`,
+      recommendations: picked.map((p) => ({
+        id: p.entry.id,
+        reason: `${p.entry.gradeBand} · ${p.entry.summary.slice(0, 34)}`,
+      })),
+      followUpPrompts: [
+        '三年級數學教學內容',
+        '素養導向與評量資源',
+        '跨領域 STEAM 與互動專題',
+      ],
+    };
+  }
+
+  const recommendations: LocalStaticGuideRecommendation[] = picked.map((item) => {
+    const {entry, matchedChapters, matchedKeywords} = item;
+    let reason = '';
+    if (matchedChapters.length > 0) {
+      const sampleChapter = matchedChapters[0].slice(0, 28);
+      reason = `內含對應章節「${sampleChapter}${matchedChapters.length > 1 ? '」等' : '」'}，點擊即可開啟閱讀。`;
+    } else if (entry.kind === 'assessment') {
+      reason = `收錄${entry.gradeBand}檢測題型，含解析與迷思診斷可立即練習。`;
+    } else if (entry.kind === 'interactive') {
+      reason = `${entry.category}互動學習專題，適合課堂操作與跨域實作。`;
+    } else if (matchedKeywords.length > 0) {
+      reason = `涵蓋「${matchedKeywords.join('、')}」相關內容，${entry.gradeBand || '全站精選'}適用。`;
+    } else {
+      reason = `${entry.gradeBand} · ${entry.category}，可直接開啟瀏覽完整內容。`;
+    }
+    return {id: entry.id, reason};
+  });
+
+  const displayKeywords = exactTokens.slice(0, 3).join('、') || cleanQuery;
+  const reply = `已為您從站內知識庫比對「${displayKeywords}」相關課綱與章節，整理出 ${recommendations.length} 筆最吻合的教學內容，點擊下方任一卡片即可直接前往開啟！`;
+
+  const followUps: string[] = [];
+  if (!wantsAssessment) {
+    followUps.push(
+      targetBand === '中年級 (3-4)' ? '三年級或四年級評量題庫' : '有相關的評量與素養題嗎',
+    );
+  }
+  if (!wantsSteam) {
+    followUps.push('想看 STEAM 與互動學習專題');
+  }
+  if (!wantsEbook) {
+    followUps.push('推薦可閱讀的教學電子書');
+  }
+  if (followUps.length < 3) {
+    followUps.push('改看高年級探究與數學資源');
+  }
+
+  return {
+    reply,
+    recommendations,
+    followUpPrompts: followUps.slice(0, 3),
+  };
+}
+

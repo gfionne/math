@@ -16,7 +16,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Compass,
   Copy,
   Download,
   Edit3,
@@ -162,6 +161,7 @@ import {
   journalPostToEbookResource,
 } from './utils/ebookToc';
 import {updateDynamicFavicon} from './utils/dynamicFavicon';
+import {AiRobotAvatarIcon} from './components/AiRobotAvatarIcon';
 import {PesMathBrandMark} from './components/PesMathBrandMark';
 import {RichInlineText, stripRichInlineText} from './utils/richInlineText';
 import {
@@ -6395,23 +6395,8 @@ function MainKnowledgeBaseApp() {
               })}
             </nav>
 
-            {/* Zone 3: AI Guide + Account Status + Primary Backend Drawer CTA + Sign Out */}
+            {/* Zone 3: Consolidated Account Status + Primary Backend Drawer CTA + Sign Out */}
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsAiGuideOpen(true)}
-                title="向 AI 找課夥伴詢問想找的年級、單元、評量或 STEAM 教學內容"
-                aria-label="開啟 AI 找課夥伴"
-                className={`inline-flex px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg border items-center gap-1.5 transition-all whitespace-nowrap shrink-0 active:scale-[0.97] ${
-                  isAiGuideOpen
-                    ? 'bg-[var(--site-primary)] text-[var(--site-primary-contrast)] border-[var(--site-primary)] shadow-xs'
-                    : 'bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] border-[var(--site-primary-border)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)]'
-                }`}
-              >
-                <Compass className="w-3.5 h-3.5 shrink-0" />
-                <span>AI 找課</span>
-              </button>
-
               {isMeetingsEnabled &&
                 !isStudentUser &&
                 (canShowTeacherMeetingEntry ||
@@ -9202,6 +9187,30 @@ function MainKnowledgeBaseApp() {
           </p>
         </aside>
       )}
+
+      {/* Floating Bottom-Right AI Robot Companion Dock */}
+      {!isAiGuideOpen &&
+        siteQrMode !== 'pinned' &&
+        !isDrawerOpen &&
+        !isPresentationModeOpen &&
+        !deckModalState &&
+        !interactiveStage.isOpen &&
+        !viewingPostEbook && (
+          <button
+            type="button"
+            onClick={() => setIsAiGuideOpen(true)}
+            title="開啟 AI 找課機器人：幫您快速尋找年級、單元、評量與 STEAM 教學內容"
+            aria-label="開啟 AI 找課機器人"
+            className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 sm:bottom-6 sm:right-6 z-[35] print:hidden h-11 sm:h-12 pl-3 pr-3.5 sm:pl-3.5 sm:pr-4 rounded-2xl bg-[var(--site-surface)] text-[var(--site-primary-text)] border-2 border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] inline-flex items-center gap-2 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap"
+          >
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] inline-flex items-center justify-center shrink-0">
+              <AiRobotAvatarIcon className="w-5 h-5" />
+            </span>
+            <span className="text-xs sm:text-sm font-bold tracking-tight">
+              AI 找課
+            </span>
+          </button>
+        )}
 
     </div>
   );

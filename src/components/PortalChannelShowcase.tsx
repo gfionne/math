@@ -2656,7 +2656,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
             : 'opacity-0 translate-y-3'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-end">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-start">
           {activeFloatingAction ? (
             <div
               className={`${

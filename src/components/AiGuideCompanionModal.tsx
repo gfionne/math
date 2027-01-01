@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   BookOpen,
   ClipboardCheck,
-  Compass,
   FolderOpen,
   Loader2,
   MonitorPlay,
@@ -16,18 +15,20 @@ import {
 import {
   askAiGuideAssistant,
   GuideConversationTurnInput,
+  GuideSearchMode,
 } from '../services/aiGuideService';
 import {
   GuideCatalogEntry,
   GuideEntryKind,
   GuideTargetRef,
-  selectGuideCatalogCandidates,
 } from '../utils/aiGuideCatalog';
+import {AiRobotAvatarIcon} from './AiRobotAvatarIcon';
 
 interface AiGuideMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  searchMode?: GuideSearchMode;
   recommendations?: Array<{
     entry: GuideCatalogEntry;
     reason: string;
@@ -160,12 +161,11 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
       const timeoutId = window.setTimeout(() => controller.abort(), 30000);
 
       try {
-        const candidates = selectGuideCatalogCandidates(entries, cleanQuery, 56);
         const result = await askAiGuideAssistant({
           query: cleanQuery,
           siteTitle,
           history: historyPayload,
-          catalog: candidates,
+          entries,
           signal: controller.signal,
         });
 
@@ -186,6 +186,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             id: `a-${Date.now()}`,
             role: 'assistant',
             text: result.reply,
+            searchMode: result.searchMode,
             recommendations: resolvedRecs,
             followUpPrompts: result.followUpPrompts,
           },
@@ -245,17 +246,17 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
         <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-[var(--site-surface)] border-b border-[var(--site-border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-9 h-9 rounded-xl bg-[var(--site-primary)] text-[var(--site-primary-contrast)] flex items-center justify-center shrink-0">
-              <Compass className="w-4 h-4" />
+              <AiRobotAvatarIcon className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <h2
                 id="ai-guide-modal-title"
                 className="font-editorial text-base sm:text-lg font-bold text-[var(--site-ink)] truncate"
               >
-                AI 找課與教學導覽夥伴
+                AI 找課機器人
               </h2>
               <p className="text-xs text-[var(--site-ink-muted)] truncate">
-                輸入年級、數學單元或教學方向，立即帶您直達站內教材與題庫
+                輸入年級、單元或教學需求，直接帶您前往站內教材與題庫
               </p>
             </div>
           </div>
@@ -275,7 +276,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="關閉 AI 找課夥伴"
+              aria-label="關閉 AI 找課機器人"
               className="p-2 rounded-lg text-[var(--site-ink-muted)] hover:text-[var(--site-ink)] hover:bg-[var(--site-surface-alt)] transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
@@ -289,10 +290,10 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             <div className="space-y-5 py-2">
               <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 sm:p-5 space-y-2">
                 <p className="text-sm sm:text-base font-medium text-[var(--site-ink)] leading-relaxed">
-                  您好！請告訴我您想找哪個年段、數學概念或教學主題，我會從站內的電子書、教案文章、學力檢測題庫與互動專題中，直接幫您整理最適合的入口。
+                  您好！我是站內的找課小幫手。無論想找特定年級、角度或面積等單元教案、素養評量還是 STEAM 互動專題，都可以直接問我，我會立刻整理直達卡片給您。
                 </p>
                 <p className="text-xs text-[var(--site-ink-muted)]">
-                  目前可搜尋站內公開教學資源 · 共 {entries.length} 筆內容索引
+                  可搜尋站內公開教學內容 · 共 {entries.length} 筆資源索引（支援線上與靜態網頁模式）
                 </p>
               </div>
 
@@ -337,8 +338,17 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-3.5">
-                    <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 text-sm text-[var(--site-ink)] leading-[1.7]">
-                      {msg.text}
+                    <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 space-y-2">
+                      {msg.searchMode && (
+                        <div className="text-[11px] text-[var(--site-ink-muted)] font-medium">
+                          {msg.searchMode === 'static-curriculum'
+                            ? '靜態課綱智慧檢索 · 離線／靜態網頁直接查找'
+                            : 'Gemini 語意導覽 · 即時分析推薦'}
+                        </div>
+                      )}
+                      <p className="text-sm text-[var(--site-ink)] leading-[1.7]">
+                        {msg.text}
+                      </p>
                     </div>
 
                     {msg.recommendations && msg.recommendations.length > 0 && (
@@ -473,7 +483,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
           {isLoading && (
             <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 inline-flex items-center gap-2.5 text-xs sm:text-sm text-[var(--site-ink-secondary)]">
               <Loader2 className="w-4 h-4 animate-spin text-[var(--site-primary-text)] shrink-0" />
-              <span>AI 夥伴正在搜尋站內教案、電子書與評量題庫...</span>
+              <span>AI 找課機器人正在比對站內教案、電子書與評量題庫...</span>
             </div>
           )}
 
