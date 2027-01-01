@@ -10,6 +10,7 @@ import {
   Edit3,
   ExternalLink,
   FolderOpen,
+  Globe,
   GraduationCap,
   Lock,
   Map as MapIcon,
@@ -61,6 +62,10 @@ import {
   sortAssessmentGradeGroups,
   XimenTabId,
 } from '../utils/swipeDeckBuilder';
+import {
+  buildResourceDeckPost,
+  listPublicOpenDecks,
+} from '../utils/publicDecks';
 import {ArticleCard} from './ArticleCard';
 import {
   CoverImageFrame,
@@ -319,6 +324,11 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
     }));
   }, [spotlightItems, featuredPosts]);
 
+  const publicOpenDecks = useMemo(
+    () => listPublicOpenDecks(savedDecksBySlug, posts, resources),
+    [savedDecksBySlug, posts, resources],
+  );
+
   const effectiveChannelTabs = useMemo(() => {
     const allowedSet = visibleChannels
       ? new Set<PortalMajorChannel>(visibleChannels)
@@ -332,13 +342,24 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         ]);
     return PORTAL_MAJOR_CHANNELS.filter((c) => {
       if (!allowedSet.has(c.id)) return false;
-      if (c.id === 'all' && resolvedSpotlightItems.length === 0) return false;
+      if (
+        c.id === 'all' &&
+        resolvedSpotlightItems.length === 0 &&
+        publicOpenDecks.length === 0
+      ) {
+        return false;
+      }
       return true;
     }).map((c) => ({
       id: c.id,
       label: channelLabelOverrides?.[c.id] || c.label,
     }));
-  }, [visibleChannels, channelLabelOverrides, resolvedSpotlightItems.length]);
+  }, [
+    visibleChannels,
+    channelLabelOverrides,
+    resolvedSpotlightItems.length,
+    publicOpenDecks.length,
+  ]);
 
   const safeActiveChannel: PortalMajorChannel = useMemo(() => {
     if (effectiveChannelTabs.some((c) => c.id === activeChannel)) {
@@ -969,23 +990,47 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 <span>修改</span>
               </button>
             )}
-            {isTeacherAdmin &&
-              res.resourceType === '專題講座' &&
-              res.isPublic &&
-              onOpenDeckForResource && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenDeckForResource(res);
-                  }}
-                  title="利用 AI 整理此場專題講座重點生成投影簡報"
-                  className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] border border-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Presentation className="w-3.5 h-3.5 shrink-0" />
-                  <span>AI 簡報</span>
-                </button>
-              )}
+            {(() => {
+              const savedResourceDeck = savedDecksBySlug?.[`resource-${res.id}`];
+              const hasPublicResourceDeck = Boolean(savedResourceDeck?.isPublic);
+              return (
+                <>
+                  {hasPublicResourceDeck && onOpenArticleStaticPresentation && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenArticleStaticPresentation(
+                          buildResourceDeckPost(res),
+                        );
+                      }}
+                      title="本場講座簡報已開放前台演講（免登入即可單獨投影）"
+                      className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] hover:bg-[#2F574A] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                    >
+                      <Presentation className="w-3.5 h-3.5 shrink-0" />
+                      <span>簡報演講</span>
+                    </button>
+                  )}
+                  {isTeacherAdmin &&
+                    res.resourceType === '專題講座' &&
+                    res.isPublic &&
+                    onOpenDeckForResource && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenDeckForResource(res);
+                        }}
+                        title="利用 AI 整理此場專題講座重點生成投影簡報"
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] border border-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Presentation className="w-3.5 h-3.5 shrink-0" />
+                        <span>AI 簡報</span>
+                      </button>
+                    )}
+                </>
+              );
+            })()}
             <span
               className={`font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-all ${
                 spotlightMode
@@ -1564,14 +1609,15 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
 
         <div key={`channel-view-${safeActiveChannel}`} className={channelSlideAnim}>
         {/* 01: 全部精選 */}
-        {safeActiveChannel === 'all' && resolvedSpotlightItems.length > 0 && (
+        {safeActiveChannel === 'all' &&
+          (resolvedSpotlightItems.length > 0 || publicOpenDecks.length > 0) && (
           <UnifiedSectionFrame
             id="sec-all"
             headerRef={sectionHeaderRef}
             sectionIndex={getSectionIndexNumber('all')}
             title="全部精選"
             headerAction={
-              onOpenPresentationMode ? (
+              onOpenPresentationMode && resolvedSpotlightItems.length > 0 ? (
                 <button
                   type="button"
                   onClick={onOpenPresentationMode}
@@ -1583,7 +1629,81 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               ) : undefined
             }
           >
-            {resolvedSpotlightItems.length === 1 ? (
+            {publicOpenDecks.length > 0 && onOpenArticleStaticPresentation && (
+              <div
+                style={{borderRadius: 'var(--site-card-radius)'}}
+                className="mb-4 bg-[var(--site-surface)] border-2 border-[#3E6B5C]/35 p-4 sm:p-5 space-y-3 shadow-2xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#3E6B5C] text-white inline-flex items-center justify-center shrink-0">
+                      <Presentation className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-[var(--site-ink)] truncate">
+                        開放前台演講簡報
+                      </h3>
+                      <p className="text-xs text-[var(--site-ink-secondary)]">
+                        管理者已開放前台免登入投影，點擊即可直接進入全螢幕演講簡報
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-md bg-[#EBF3EF] text-[#264A3E] border border-[#C6DDD2] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                    <span>{publicOpenDecks.length} 份開放中</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {publicOpenDecks.map(({deck, targetPost}) => (
+                    <div
+                      key={deck.id}
+                      onClick={() => onOpenArticleStaticPresentation(targetPost)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onOpenArticleStaticPresentation(targetPost);
+                        }
+                      }}
+                      className="group cursor-pointer rounded-xl bg-[var(--site-surface-alt)] border border-[var(--site-border)] hover:border-[#3E6B5C] p-3.5 flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#3E6B5C] font-semibold">
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <Globe className="w-3 h-3 shrink-0" />
+                            <span>免登入投影</span>
+                          </span>
+                          <span className="shrink-0">{deck.slides.length} 頁</span>
+                        </div>
+                        <div className="font-editorial text-base font-bold text-[var(--site-ink)] leading-snug line-clamp-2 group-hover:text-[#3E6B5C] transition-colors">
+                          {deck.deckTitle || deck.postTitle || targetPost.title}
+                        </div>
+                        {deck.postTitle &&
+                          deck.deckTitle &&
+                          deck.postTitle !== deck.deckTitle && (
+                            <div className="text-xs text-[var(--site-ink-muted)] truncate">
+                              文章：{deck.postTitle}
+                            </div>
+                          )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--site-divider)]">
+                        <span className="text-[11px] text-[var(--site-ink-muted)] truncate">
+                          {deck.audienceStyle === 'co-prep' ? '社群共備版本' : '現場演講版本'}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#3E6B5C] text-white group-hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors">
+                          <Presentation className="w-3.5 h-3.5 shrink-0" />
+                          <span>開啟簡報演講</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {resolvedSpotlightItems.length === 0 ? null : resolvedSpotlightItems.length === 1 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {renderSpotlightEntryCard(resolvedSpotlightItems[0], 0)}
               </div>
@@ -1812,60 +1932,130 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                     )
                   }
                 >
-                  <div
-                    style={{borderRadius: 'var(--site-card-radius)'}}
-                    className="bg-[var(--site-surface-alt)] border border-[var(--site-border)] px-5 py-8 text-center space-y-4"
-                  >
-                    <div className="w-12 h-12 rounded-xl bg-[var(--site-surface)] border border-amber-400/50 flex items-center justify-center mx-auto text-amber-600 shadow-2xs">
-                      <Lock className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1.5 max-w-xl mx-auto">
-                      <h3 className="font-editorial text-lg sm:text-xl font-bold text-[var(--site-ink)]">
-                        西門國小「{journalTitle}」僅限校內教師登入瀏覽
-                      </h3>
-                      <p className="text-xs sm:text-sm text-[var(--site-ink-secondary)] leading-relaxed">
-                        本專區收錄數學社群共備議程、公開觀議課教案紀錄與會議資料。請使用西門國小教師 Google 帳號（
-                        <span className="font-mono-tabular font-semibold text-[var(--site-ink)]">
-                          @hmes.tp.edu.tw
-                        </span>
-                        ）登入或切換帳號後解鎖觀看。
-                      </p>
-                      {currentUserEmail && (
-                        <p className="text-xs text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg px-3 py-2 inline-block">
-                          目前登入帳號（
-                          <span className="font-mono-tabular font-semibold text-[var(--site-ink)]">
-                            {currentUserEmail}
+                  <div className="space-y-4">
+                    {publicOpenDecks.length > 0 && onOpenArticleStaticPresentation && (
+                      <div
+                        style={{borderRadius: 'var(--site-card-radius)'}}
+                        className="bg-[var(--site-surface)] border-2 border-[#3E6B5C]/35 p-4 sm:p-5 space-y-3 shadow-2xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-7 h-7 rounded-lg bg-[#3E6B5C] text-white inline-flex items-center justify-center shrink-0">
+                              <Presentation className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="text-sm sm:text-base font-bold text-[var(--site-ink)] truncate">
+                                目前開放前台演講簡報
+                              </h3>
+                              <p className="text-xs text-[var(--site-ink-secondary)]">
+                                雖然「{journalTitle}」全文限校內教師登入觀看，但以下簡報已開放免登入直接投影演講
+                              </p>
+                            </div>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-md bg-[#EBF3EF] text-[#264A3E] border border-[#C6DDD2] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                            <span>{publicOpenDecks.length} 份開放中</span>
                           </span>
-                          ）非 @hmes.tp.edu.tw 西門教師信箱。
-                        </p>
-                      )}
-                    </div>
+                        </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                      {onRequestXimenSignIn && (
-                        <button
-                          type="button"
-                          onClick={onRequestXimenSignIn}
-                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        >
-                          <Lock className="w-4 h-4 shrink-0" />
-                          <span>
-                            {currentUserEmail
-                              ? '切換為西門教師帳號'
-                              : '登入西門教師帳號'}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {publicOpenDecks.map(({deck, targetPost}) => (
+                            <div
+                              key={deck.id}
+                              onClick={() =>
+                                onOpenArticleStaticPresentation(targetPost)
+                              }
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onOpenArticleStaticPresentation(targetPost);
+                                }
+                              }}
+                              className="group cursor-pointer rounded-xl bg-[var(--site-surface-alt)] border border-[var(--site-border)] hover:border-[#3E6B5C] p-3.5 flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5"
+                            >
+                              <div className="space-y-1.5 min-w-0">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#3E6B5C] font-semibold">
+                                  <span className="inline-flex items-center gap-1 truncate">
+                                    <Globe className="w-3 h-3 shrink-0" />
+                                    <span>免登入投影</span>
+                                  </span>
+                                  <span className="shrink-0">
+                                    {deck.slides.length} 頁
+                                  </span>
+                                </div>
+                                <div className="font-editorial text-base font-bold text-[var(--site-ink)] leading-snug line-clamp-2 group-hover:text-[#3E6B5C] transition-colors">
+                                  {deck.deckTitle || deck.postTitle || targetPost.title}
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end pt-2 border-t border-[var(--site-divider)]">
+                                <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#3E6B5C] text-white group-hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors">
+                                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                                  <span>開啟簡報演講</span>
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div
+                      style={{borderRadius: 'var(--site-card-radius)'}}
+                      className="bg-[var(--site-surface-alt)] border border-[var(--site-border)] px-5 py-8 text-center space-y-4"
+                    >
+                      <div className="w-12 h-12 rounded-xl bg-[var(--site-surface)] border border-amber-400/50 flex items-center justify-center mx-auto text-amber-600 shadow-2xs">
+                        <Lock className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1.5 max-w-xl mx-auto">
+                        <h3 className="font-editorial text-lg sm:text-xl font-bold text-[var(--site-ink)]">
+                          西門國小「{journalTitle}」僅限校內教師登入瀏覽
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[var(--site-ink-secondary)] leading-relaxed">
+                          本專區收錄數學社群共備議程、公開觀議課教案紀錄與會議資料。請使用西門國小教師 Google 帳號（
+                          <span className="font-mono-tabular font-semibold text-[var(--site-ink)]">
+                            @hmes.tp.edu.tw
                           </span>
-                        </button>
-                      )}
-                      {onOpenDomainCommunity && (
-                        <button
-                          type="button"
-                          onClick={onOpenDomainCommunity}
-                          className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-ink)] bg-[var(--site-surface)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        >
-                          <BookOpen className="w-4 h-4 shrink-0" />
-                          <span>開啟{journalTitle}專區</span>
-                        </button>
-                      )}
+                          ）登入或切換帳號後解鎖觀看。
+                        </p>
+                        {currentUserEmail && (
+                          <p className="text-xs text-[var(--site-ink-secondary)] bg-[var(--site-surface)] border border-[var(--site-border)] rounded-lg px-3 py-2 inline-block">
+                            目前登入帳號（
+                            <span className="font-mono-tabular font-semibold text-[var(--site-ink)]">
+                              {currentUserEmail}
+                            </span>
+                            ）非 @hmes.tp.edu.tw 西門教師信箱。
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                        {onRequestXimenSignIn && (
+                          <button
+                            type="button"
+                            onClick={onRequestXimenSignIn}
+                            className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-primary-contrast)] bg-[var(--site-primary)] hover:bg-[var(--site-primary-hover)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <Lock className="w-4 h-4 shrink-0" />
+                            <span>
+                              {currentUserEmail
+                                ? '切換為西門教師帳號'
+                                : '登入西門教師帳號'}
+                            </span>
+                          </button>
+                        )}
+                        {onOpenDomainCommunity && (
+                          <button
+                            type="button"
+                            onClick={onOpenDomainCommunity}
+                            className="min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--site-ink)] bg-[var(--site-surface)] border border-[var(--site-border)] hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary-text)] rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <BookOpen className="w-4 h-4 shrink-0" />
+                            <span>開啟{journalTitle}專區</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </UnifiedSectionFrame>

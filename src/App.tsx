@@ -6220,7 +6220,8 @@ function MainKnowledgeBaseApp() {
                   setSelectedCategory('全部分類');
                   setViewMode('cards');
                   const fallbackChannel: PortalMajorChannel =
-                    featuredSpotlightItems.length > 0
+                    featuredSpotlightItems.length > 0 ||
+                    Object.values(savedDecksBySlug).some((d) => d.isPublic)
                       ? 'all'
                       : personalVisibleChannels?.includes('journal') !== false
                         ? 'journal'
@@ -6247,7 +6248,11 @@ function MainKnowledgeBaseApp() {
                 } else if (ch.id === 'classboard') {
                   return false;
                 }
-                if (ch.id === 'all' && featuredSpotlightItems.length === 0) {
+                if (
+                  ch.id === 'all' &&
+                  featuredSpotlightItems.length === 0 &&
+                  !Object.values(savedDecksBySlug).some((d) => d.isPublic)
+                ) {
                   return false;
                 }
                 return true;
@@ -8420,6 +8425,8 @@ function MainKnowledgeBaseApp() {
                     })
                 : undefined
             }
+            savedDecksBySlug={savedDecksBySlug}
+            onOpenArticleStaticPresentation={handleOpenArticleStaticPresentation}
             customTopicTags={siteSettings.customTopicTags}
             onSaveCustomTopicTags={(nextTags) =>
               handleSaveSiteSettings({

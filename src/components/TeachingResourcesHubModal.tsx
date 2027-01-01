@@ -53,6 +53,7 @@ import {
   ResourceGradeBand,
   ResourceSourceOrigin,
   ResourceType,
+  SavedArticleDeck,
   TeachingResource,
 } from '../types/journal';
 import {
@@ -95,6 +96,7 @@ import {
   InlinePdfEmbed,
 } from './InlinePdfEmbed';
 import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
+import {buildResourceDeckPost} from '../utils/publicDecks';
 
 interface TeachingResourcesHubModalProps {
   isOpen: boolean;
@@ -137,6 +139,8 @@ interface TeachingResourcesHubModalProps {
   onConsumeInitialEditResource?: () => void;
   onOpenAudioOrganizer?: () => void;
   onOpenDeckForResource?: (resource: TeachingResource) => void;
+  savedDecksBySlug?: Record<string, SavedArticleDeck>;
+  onOpenArticleStaticPresentation?: (post: JournalPost) => void;
   externalAudioDraft?: {
     nonce: number;
     title: string;
@@ -696,6 +700,8 @@ export const TeachingResourcesHubModal: React.FC<
   onConsumeInitialEditResource,
   onOpenAudioOrganizer,
   onOpenDeckForResource,
+  savedDecksBySlug,
+  onOpenArticleStaticPresentation,
   externalAudioDraft = null,
   customTopicTags,
   onSaveCustomTopicTags,
@@ -1949,6 +1955,21 @@ export const TeachingResourcesHubModal: React.FC<
               </button>
             )}
 
+            {Boolean(savedDecksBySlug?.[`resource-${res.id}`]?.isPublic) &&
+              onOpenArticleStaticPresentation && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenArticleStaticPresentation(buildResourceDeckPost(res))
+                  }
+                  title="本場講座簡報已開放前台演講（免登入即可單獨投影）"
+                  className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                >
+                  <Presentation className="w-3.5 h-3.5 shrink-0" />
+                  <span>簡報演講</span>
+                </button>
+              )}
+
             {isTeacherAdmin &&
               res.resourceType === '專題講座' &&
               res.isPublic &&
@@ -2092,6 +2113,18 @@ export const TeachingResourcesHubModal: React.FC<
           className="flex flex-wrap items-center gap-1.5 shrink-0"
           onClick={(e) => e.stopPropagation()}
         >
+          {Boolean(savedDecksBySlug?.[post.slug]?.isPublic) &&
+            onOpenArticleStaticPresentation && (
+              <button
+                type="button"
+                onClick={() => onOpenArticleStaticPresentation(post)}
+                title="本篇簡報已開放前台演講（不需登入即可單獨投影報告）"
+                className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <Presentation className="w-3.5 h-3.5 shrink-0" />
+                <span>簡報演講</span>
+              </button>
+            )}
           <button
             type="button"
             onClick={() => onOpenPost(post)}
@@ -2406,6 +2439,21 @@ export const TeachingResourcesHubModal: React.FC<
                 <QrCode className="w-3.5 h-3.5" />
               </button>
 
+              {Boolean(savedDecksBySlug?.[`resource-${res.id}`]?.isPublic) &&
+                onOpenArticleStaticPresentation && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenArticleStaticPresentation(buildResourceDeckPost(res))
+                    }
+                    title="本場講座簡報已開放前台演講（免登入即可單獨投影）"
+                    className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-2xs shrink-0"
+                  >
+                    <Presentation className="w-3.5 h-3.5 shrink-0" />
+                    <span>簡報演講</span>
+                  </button>
+                )}
+
               {isTeacherAdmin && (
                 <div className="ml-auto flex flex-wrap items-center gap-1.5 shrink-0">
                   {res.resourceType === '專題講座' &&
@@ -2587,6 +2635,18 @@ export const TeachingResourcesHubModal: React.FC<
             className="flex flex-wrap items-center gap-2"
             onClick={(e) => e.stopPropagation()}
           >
+            {Boolean(savedDecksBySlug?.[post.slug]?.isPublic) &&
+              onOpenArticleStaticPresentation && (
+                <button
+                  type="button"
+                  onClick={() => onOpenArticleStaticPresentation(post)}
+                  title="本篇簡報已開放前台演講（不需登入即可單獨投影報告）"
+                  className="min-h-[42px] sm:min-h-[38px] px-3.5 sm:px-3 py-2 sm:py-1.5 text-[13px] sm:text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                >
+                  <Presentation className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>簡報演講</span>
+                </button>
+              )}
             <button
               type="button"
               onClick={() => onOpenPost(post)}
@@ -3489,6 +3549,23 @@ export const TeachingResourcesHubModal: React.FC<
                   <span>QR 分享</span>
                 </button>
               </div>
+
+              {Boolean(savedDecksBySlug?.[`resource-${readingResource.id}`]?.isPublic) &&
+                onOpenArticleStaticPresentation && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenArticleStaticPresentation(
+                        buildResourceDeckPost(readingResource),
+                      )
+                    }
+                    title="本場講座簡報已開放前台演講（免登入即可單獨投影）"
+                    className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#3E6B5C] border border-[#3E6B5C] rounded-lg hover:bg-[#2F574A] inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                  >
+                    <Presentation className="w-4 h-4 shrink-0" />
+                    <span>簡報演講</span>
+                  </button>
+                )}
 
               {isTeacherAdmin && (
                 <div className="flex flex-wrap items-center gap-2">

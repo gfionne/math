@@ -55,6 +55,7 @@ import {
 } from './HighlightedText';
 import {InAppBrowserBanner} from './InAppBrowserBanner';
 import {VerticalCardStream} from './VerticalCardStream';
+import {listPublicOpenDecks} from '../utils/publicDecks';
 
 interface DomainCommunityModalProps {
   isOpen: boolean;
@@ -205,6 +206,11 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   });
 
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+
+  const publicOpenDecks = useMemo(
+    () => listPublicOpenDecks(savedDecksBySlug, posts),
+    [savedDecksBySlug, posts],
+  );
 
   // Scope posts by year, draft toggle, and search query
   const scopedPosts = useMemo(() => {
@@ -550,10 +556,69 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
 
       {/* Main Content Area: Strictly Gated for Ximen Teachers when Locked */}
       {isLocked ? (
-        <div className="flex-1 overflow-y-auto flex items-center justify-center p-4 sm:p-8">
+        <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center p-4 sm:p-8 gap-5">
+          {publicOpenDecks.length > 0 && onOpenArticleStaticPresentation && (
+            <section
+              aria-label="目前開放前台演講簡報"
+              className="max-w-2xl w-full bg-white border-2 border-[#3E6B5C]/35 rounded-2xl shadow-sm p-5 sm:p-6 space-y-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[#3E6B5C] text-white inline-flex items-center justify-center shrink-0">
+                    <Presentation className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-stone-950 truncate">
+                      目前開放前台演講簡報（免登入投影）
+                    </h2>
+                    <p className="text-xs text-stone-600">
+                      管理者已開放以下簡報於前台演講，不需登入即可直接進入投影模式
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-[#EBF3EF] text-[#264A3E] border border-[#C6DDD2] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span>{publicOpenDecks.length} 份開放中</span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {publicOpenDecks.map(({deck, targetPost}) => (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    onClick={() => onOpenArticleStaticPresentation(targetPost)}
+                    className="text-left group rounded-xl bg-[#FBF9F5] border border-stone-200 hover:border-[#3E6B5C] p-3.5 flex flex-col justify-between gap-2.5 transition-all hover:-translate-y-0.5"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#3E6B5C] font-semibold">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Globe className="w-3 h-3 shrink-0" />
+                          <span>免登入投影</span>
+                        </span>
+                        <span className="shrink-0">{deck.slides.length} 頁</span>
+                      </div>
+                      <div className="font-editorial text-base font-bold text-stone-950 leading-snug line-clamp-2 group-hover:text-[#3E6B5C]">
+                        {deck.deckTitle || deck.postTitle || targetPost.title}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end pt-2 border-t border-stone-200/80">
+                      <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#3E6B5C] text-white group-hover:bg-[#2F574A] inline-flex items-center gap-1 whitespace-nowrap transition-colors">
+                        <Presentation className="w-3.5 h-3.5 shrink-0" />
+                        <span>開啟簡報演講</span>
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section
             aria-label="領域社群西門教師驗證閘門"
-            className="max-w-lg w-full bg-white border border-stone-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-5"
+            className={`${
+              publicOpenDecks.length > 0 ? 'max-w-2xl' : 'max-w-lg'
+            } w-full bg-white border border-stone-200 rounded-2xl shadow-sm p-6 sm:p-8 space-y-5`}
           >
             <div className="flex items-start gap-3.5">
               <div className="w-12 h-12 rounded-xl bg-[#F7F4EE] border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
