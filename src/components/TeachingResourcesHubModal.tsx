@@ -2232,8 +2232,8 @@ export const TeachingResourcesHubModal: React.FC<
                 theme: coverTheme,
               }}
             />
-            <div className="px-4 pt-3.5 pb-0 sm:p-5 sm:pb-0 space-y-2 sm:space-y-2.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] sm:text-xs font-medium text-stone-500">
+            <div className="px-3.5 pt-2.5 pb-0 sm:p-5 sm:pb-0 space-y-1.5 sm:space-y-2.5">
+              <div className="flex flex-wrap max-md:flex-nowrap max-md:overflow-x-auto max-md:no-scrollbar max-md:whitespace-nowrap items-center gap-x-2 gap-y-1 text-[12px] sm:text-xs font-medium text-stone-500">
                 <span className="text-[#1E3A8A] font-semibold">
                   {formatResourceGradeBand(res.gradeBand)}
                 </span>
@@ -2372,8 +2372,8 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div className="px-4 pb-3.5 pt-2.5 mt-2.5 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-2 sm:space-y-3">
-            <div className="flex items-center justify-between gap-2 text-[13px] sm:text-xs text-stone-500">
+          <div className="px-3.5 pb-3 pt-2 mt-2 sm:px-5 sm:pb-5 sm:pt-3 sm:mt-4 border-t border-stone-100 space-y-1.5 sm:space-y-3">
+            <div className="flex items-center justify-between gap-2 text-[12px] sm:text-xs text-stone-500">
               <span className="truncate">
                 <HighlightedText text={res.author} query={searchQuery} />
               </span>
@@ -2729,21 +2729,21 @@ export const TeachingResourcesHubModal: React.FC<
         aria-labelledby="resources-hub-title"
       >
       {/* Top Bar */}
-      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 sm:py-3 shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <header className="bg-white border-b border-stone-200 px-3 sm:px-6 py-2 sm:py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors shrink-0"
+              className="min-h-[36px] px-2 sm:px-3 py-1 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1 transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>返回</span>
+              <span className="hidden sm:inline">返回</span>
             </button>
             <div className="min-w-0">
               <h1
                 id="resources-hub-title"
-                className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate"
+                className="font-editorial text-[15px] sm:text-xl font-bold text-stone-950 truncate"
               >
                 國小數學教學資源平台
               </h1>
@@ -2753,13 +2753,13 @@ export const TeachingResourcesHubModal: React.FC<
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() =>
                 onOpenShareQr(hubShareUrl, '國小數學教學資源平台')
               }
-              className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[36px] min-w-[36px] px-2 sm:px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               title="產生本平台專屬 QR Code 供老師掃碼使用"
             >
               <QrCode className="w-4 h-4 shrink-0" />
@@ -2771,10 +2771,11 @@ export const TeachingResourcesHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => handleOpenCreateModal()}
-                  className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1 sm:gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
-                  <span>新增 / 傳 PDF</span>
+                  <span className="sm:hidden">新增</span>
+                  <span className="hidden sm:inline">新增 / 傳 PDF</span>
                 </button>
               </>
             )}
@@ -3091,7 +3092,7 @@ export const TeachingResourcesHubModal: React.FC<
         ref={scrollAreaRef}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
           viewMode === 'cards' && !hasSubModalOpen
-            ? 'snap-y snap-proximity'
+            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
             : ''
         }`}
       >
