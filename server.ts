@@ -2297,7 +2297,7 @@ async function startServer() {
       'unknown';
     if (!checkGuideRateLimit(clientIp)) {
       res.status(429).json({
-        error: '詢問次數較頻繁，請稍候約 30 秒後再向 AI 找課夥伴提問。',
+        error: '詢問次數較頻繁，請稍候約 30 秒後再向 AI 教學導覽夥伴提問。',
       });
       return;
     }
@@ -2436,7 +2436,7 @@ async function startServer() {
               input: userPrompt,
               store: false,
               system_instruction:
-                '你是台灣國小數學與跨領域 STEAM 教學網站的「AI 找課與導覽夥伴」。' +
+                '你是台灣國小數學與跨領域 STEAM 教學網站的「AI 教學導覽夥伴」。' +
                 '使用者（老師、家長或學生）會用自然語言詢問想找的教學內容，例如：「三年級」、「中年級」、「角度」、「面積」、「素養導向」、「評量」、「STEAM」、「Scratch」或特定單元疑問。' +
                 '你的任務是根據「站內可前往的公開教學資源清單」，精準挑出最相關的項目（1 至 6 筆），並用親切簡潔的繁體中文回覆，讓使用者直接點擊卡片跳轉開啟。' +
                 '\n重要台灣國小數學課綱與年段對應知識：\n' +
@@ -2555,7 +2555,7 @@ async function startServer() {
         followUpPrompts,
       });
     } catch (err: unknown) {
-      const formatted = formatFriendlyGeminiError(err, 'AI 找課導覽');
+      const formatted = formatFriendlyGeminiError(err, 'AI 教學導覽');
       console.error('Gemini guide-assistant error:', err);
       res.status(formatted.status).json({error: formatted.error});
     }

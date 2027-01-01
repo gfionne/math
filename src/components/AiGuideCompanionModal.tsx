@@ -253,7 +253,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
                 id="ai-guide-modal-title"
                 className="font-editorial text-base sm:text-lg font-bold text-[var(--site-ink)] truncate"
               >
-                AI 找課機器人
+                AI 教學導覽夥伴
               </h2>
               <p className="text-xs text-[var(--site-ink-muted)] truncate">
                 輸入年級、單元或教學需求，直接帶您前往站內教材與題庫
@@ -276,7 +276,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="關閉 AI 找課機器人"
+              aria-label="關閉 AI 教學導覽夥伴"
               className="p-2 rounded-lg text-[var(--site-ink-muted)] hover:text-[var(--site-ink)] hover:bg-[var(--site-surface-alt)] transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
@@ -483,7 +483,7 @@ export const AiGuideCompanionModal: React.FC<AiGuideCompanionModalProps> = ({
           {isLoading && (
             <div className="bg-[var(--site-surface)] border border-[var(--site-border)] rounded-xl p-4 inline-flex items-center gap-2.5 text-xs sm:text-sm text-[var(--site-ink-secondary)]">
               <Loader2 className="w-4 h-4 animate-spin text-[var(--site-primary-text)] shrink-0" />
-              <span>AI 找課機器人正在比對站內教案、電子書與評量題庫...</span>
+              <span>AI 夥伴正在比對站內教案、電子書與評量題庫...</span>
             </div>
           )}
 
