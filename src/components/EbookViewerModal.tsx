@@ -45,6 +45,7 @@ import {
   parseTocEntriesFromContent,
   recordObservedPdfMetrics,
   resolveBookTocMeta,
+  stripGeneratedEbookTocSection,
 } from '../utils/ebookToc';
 import {
   EbookReadingTheme,
@@ -4377,21 +4378,26 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                         </button>
                       )}
 
-                      {resource.content && activeMode !== 'notes-only' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowNotesDrawer((v) => !v);
-                            setShowToolsMenu(false);
-                          }}
-                          className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
-                        >
-                          <StickyNote className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">
-                            {showNotesDrawer ? '關閉導讀' : '教學導讀'}
-                          </span>
-                        </button>
-                      )}
+                      {Boolean(
+                        effectiveResource?.content?.trim() ||
+                          effectiveResource?.summary?.trim() ||
+                          bookTocMeta.entries.length > 0,
+                      ) &&
+                        activeMode !== 'notes-only' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNotesDrawer((v) => !v);
+                              setShowToolsMenu(false);
+                            }}
+                            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium hover:bg-black/5 flex items-center gap-1.5 ${subtlePanelClass}`}
+                          >
+                            <StickyNote className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              {showNotesDrawer ? '關閉導讀' : '教學導讀'}
+                            </span>
+                          </button>
+                        )}
 
                       {shareLinkUrl && (
                         <button
@@ -6346,46 +6352,182 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         )}
 
         {/* Right Drawer: Optional Teaching Notes Side Panel */}
-        {showNotesDrawer && resource.content && activeMode !== 'notes-only' && (
-          <aside
-            aria-label="電子書教學導讀"
-            className={`w-80 sm:w-96 max-w-full shrink-0 border-l flex flex-col overflow-hidden ${chromeBgClass}`}
-          >
-            <div
-              className={`px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0 ${
-                isDark ? 'border-zinc-800' : 'border-stone-200'
-              }`}
+        {showNotesDrawer &&
+          Boolean(
+            effectiveResource?.content?.trim() ||
+              effectiveResource?.summary?.trim() ||
+              bookTocMeta.entries.length > 0,
+          ) &&
+          activeMode !== 'notes-only' && (
+            <aside
+              aria-label="電子書教學導讀"
+              className={`w-80 sm:w-96 max-w-full shrink-0 border-l flex flex-col overflow-hidden ${chromeBgClass}`}
             >
-              <span className="font-editorial text-sm font-bold">
-                教學導讀與使用說明
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowNotesDrawer(false)}
-                className="p-1 opacity-70 hover:opacity-100 rounded-md"
-                aria-label="收起教學導讀"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
               <div
-                className={`p-3 border rounded-xl text-xs leading-relaxed whitespace-pre-line ${subtlePanelClass}`}
+                className={`px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0 ${
+                  isDark ? 'border-zinc-800' : 'border-stone-200'
+                }`}
               >
-                {resource.summary}
+                <span className="font-editorial text-sm font-bold">
+                  教學導讀與使用說明
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowNotesDrawer(false)}
+                  className="p-1 opacity-70 hover:opacity-100 rounded-md"
+                  aria-label="收起教學導讀"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              {renderNotes ? (
-                renderNotes(resource.content)
-              ) : (
-                <MarkdownBookView
-                  content={resource.content}
-                  fontSizePx={14}
-                  theme={readingTheme}
-                />
-              )}
-            </div>
-          </aside>
-        )}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
+                {(() => {
+                  const rawGuideResource = effectiveResource ?? resource;
+                  const cleanGuideBody = stripGeneratedEbookTocSection(
+                    rawGuideResource.content || '',
+                  );
+                  const tocTitles = bookTocMeta.entries
+                    .map((e) => e.title.replace(/\*\*/g, '').trim())
+                    .filter(
+                      (t) =>
+                        t &&
+                        t !== '封面與內容提要' &&
+                        t !== '電子書章節目錄',
+                    );
+                  const autoSummaryFallback =
+                    tocTitles.length > 0
+                      ? `收錄「${tocTitles.slice(0, 3).join('」、「')}」${
+                          tocTitles.length > 3
+                            ? `等 ${tocTitles.length} 個章節／頁面`
+                            : ''
+                        }${numPages > 0 ? `（全 ${numPages} 頁）` : ''}，可點選下方章節直接跳頁閱讀。`
+                      : '';
+                  const displaySummary =
+                    (rawGuideResource.summary || '').trim() ||
+                    autoSummaryFallback;
+
+                  return (
+                    <>
+                      {displaySummary && (
+                        <div
+                          className={`p-3 border rounded-xl text-xs leading-relaxed whitespace-pre-line ${subtlePanelClass}`}
+                        >
+                          {displaySummary}
+                        </div>
+                      )}
+
+                      {bookTocMeta.entries.length > 0 && (
+                        <div
+                          className={`rounded-xl border overflow-hidden ${
+                            isDark
+                              ? 'border-zinc-800 bg-zinc-900/50'
+                              : 'border-stone-200 bg-white'
+                          }`}
+                        >
+                          <div
+                            className={`px-3 py-2 border-b text-[11px] font-semibold flex items-center justify-between gap-2 ${
+                              isDark
+                                ? 'border-zinc-800 bg-zinc-900 text-stone-200'
+                                : 'border-stone-200 bg-[#FBF9F5] text-stone-700'
+                            }`}
+                          >
+                            <span>{bookTocMeta.sourceLabel}</span>
+                            <span className="font-mono-tabular opacity-70">
+                              {bookTocMeta.entries.length} 項
+                            </span>
+                          </div>
+                          <div className="divide-y divide-stone-200/60 dark:divide-zinc-800/80 max-h-64 overflow-y-auto">
+                            {bookTocMeta.entries.map((entry) => {
+                              const isActive = activeTocEntry?.id === entry.id;
+                              const pageLabel = entry.pageNote
+                                ? `P.${entry.pageNote}`
+                                : entry.startPage > 0
+                                  ? `P.${entry.startPage}`
+                                  : '';
+                              return (
+                                <button
+                                  key={`guide-toc-${entry.id}`}
+                                  type="button"
+                                  onClick={() => handleSelectTocEntry(entry)}
+                                  className={`w-full px-3 py-2 text-left text-xs flex items-start justify-between gap-2 transition-colors ${
+                                    isActive
+                                      ? isDark
+                                        ? 'bg-blue-500/20 text-blue-200 font-semibold'
+                                        : 'bg-[#1E3A8A]/10 text-[#1E3A8A] font-semibold'
+                                      : isDark
+                                        ? 'text-stone-200 hover:bg-zinc-800'
+                                        : 'text-stone-800 hover:bg-[#F7F4EE]'
+                                  }`}
+                                >
+                                  <span className="min-w-0 flex-1 leading-snug">
+                                    {entry.order && (
+                                      <span className="font-mono-tabular opacity-60 mr-1.5">
+                                        {entry.order}
+                                      </span>
+                                    )}
+                                    {entry.title}
+                                  </span>
+                                  {pageLabel && (
+                                    <span className="font-mono-tabular text-[11px] opacity-65 shrink-0">
+                                      {pageLabel}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {cleanGuideBody &&
+                        (bookTocMeta.entries.length > 0 ? (
+                          <details
+                            className={`rounded-xl border overflow-hidden ${
+                              isDark
+                                ? 'border-zinc-800 bg-zinc-900/40'
+                                : 'border-stone-200 bg-white'
+                            }`}
+                          >
+                            <summary
+                              className={`px-3 py-2 text-[11px] font-semibold cursor-pointer select-none ${
+                                isDark
+                                  ? 'bg-zinc-900 text-stone-300 hover:bg-zinc-800'
+                                  : 'bg-[#FBF9F5] text-stone-700 hover:bg-stone-100'
+                              }`}
+                            >
+                              展開詳細導讀與原始筆記
+                            </summary>
+                            <div
+                              className={`p-3 border-t ${
+                                isDark ? 'border-zinc-800' : 'border-stone-200'
+                              }`}
+                            >
+                              {renderNotes ? (
+                                renderNotes(cleanGuideBody)
+                              ) : (
+                                <MarkdownBookView
+                                  content={cleanGuideBody}
+                                  fontSizePx={14}
+                                  theme={readingTheme}
+                                />
+                              )}
+                            </div>
+                          </details>
+                        ) : renderNotes ? (
+                          renderNotes(cleanGuideBody)
+                        ) : (
+                          <MarkdownBookView
+                            content={cleanGuideBody}
+                            fontSizePx={14}
+                            theme={readingTheme}
+                          />
+                        ))}
+                    </>
+                  );
+                })()}
+              </div>
+            </aside>
+          )}
       </div>
     </div>
   );

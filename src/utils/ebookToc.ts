@@ -2743,7 +2743,7 @@ export function buildResourceDirectoryOverview(
     return pageMeta;
   }
 
-  const rawContent = (resource.content || '').trim();
+  const rawContent = stripGeneratedEbookTocSection(resource.content || '');
   if (!rawContent) {
     return {
       sourceLabel: '資源導覽',
@@ -2753,10 +2753,17 @@ export function buildResourceDirectoryOverview(
 
   const lines = rawContent.split(/\r?\n/);
   const headingEntries: EbookTocEntry[] = [];
+  const chineseSectionEntries: EbookTocEntry[] = [];
   const bulletEntries: EbookTocEntry[] = [];
   let inCodeFence = false;
   let sectionOrder = 0;
+  let zhOrder = 0;
   let bulletOrder = 0;
+
+  const isStubHeading = (title: string): boolean => {
+    const t = title.trim();
+    return !t || t === '電子書章節目錄' || t === '封面與內容提要';
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
@@ -2773,7 +2780,7 @@ export function buildResourceDirectoryOverview(
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
         .replace(/\*\*|__|\*|_|`/g, '')
         .trim();
-      if (!cleanTitle) continue;
+      if (isStubHeading(cleanTitle)) continue;
       if (level === 1) {
         sectionOrder += 1;
       }
@@ -2788,6 +2795,44 @@ export function buildResourceDirectoryOverview(
       continue;
     }
 
+    const zhMatch = trimmed.match(
+      /^[（(]?([一二三四五六七八九十]+)[)）]?[、.．]\s*(.{2,42})$/,
+    );
+    if (zhMatch && !/[。！？]$/.test(trimmed)) {
+      const cleanTitle = zhMatch[2]
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\*\*|__|\*|_|`/g, '')
+        .trim();
+      if (!isStubHeading(cleanTitle)) {
+        zhOrder += 1;
+        chineseSectionEntries.push({
+          id: `dir-zh-${i}`,
+          order: String(zhOrder).padStart(2, '0'),
+          title: cleanTitle,
+          startPage: 0,
+          level: 1,
+        });
+        continue;
+      }
+    }
+
+    const standaloneBoldMatch = trimmed.match(/^\*\*([^*]{2,36})\*\*$/);
+    if (
+      standaloneBoldMatch &&
+      !/[：:。！？]$/.test(standaloneBoldMatch[1].trim())
+    ) {
+      const cleanTitle = standaloneBoldMatch[1].trim();
+      if (!isStubHeading(cleanTitle)) {
+        headingEntries.push({
+          id: `dir-bold-${i}`,
+          title: cleanTitle,
+          startPage: 0,
+          level: 2,
+        });
+        continue;
+      }
+    }
+
     const listMatch = trimmed.match(
       /^(?:\d+[.)、]\s*|[-*•]\s+)(?:\*\*([^*\n]+)\*\*|([^：:\n]{2,36}))/,
     );
@@ -2798,7 +2843,7 @@ export function buildResourceDirectoryOverview(
         .replace(/^\d+[.)、]\s*/, '')
         .replace(/[：:]\s*$/, '')
         .trim();
-      if (!label) continue;
+      if (isStubHeading(label)) continue;
       bulletOrder += 1;
       bulletEntries.push({
         id: `dir-b-${i}`,
@@ -2817,6 +2862,13 @@ export function buildResourceDirectoryOverview(
     };
   }
 
+  if (chineseSectionEntries.length >= 2) {
+    return {
+      sourceLabel: `內容目錄（共 ${chineseSectionEntries.length} 節）`,
+      entries: chineseSectionEntries,
+    };
+  }
+
   if (bulletEntries.length >= 2) {
     return {
       sourceLabel: `重點目錄（共 ${bulletEntries.length} 項）`,
@@ -2828,34 +2880,6 @@ export function buildResourceDirectoryOverview(
     return {
       sourceLabel: '內容目錄（共 1 節）',
       entries: headingEntries,
-    };
-  }
-
-  // Fallback for plain Chinese numbered headings (e.g. "一、...", "二、...") without Markdown "#"
-  const chineseSectionEntries: EbookTocEntry[] = [];
-  let zhOrder = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    const zhMatch = trimmed.match(/^[（(]?([一二三四五六七八九十]+)[)）]?[、.．]\s*(.{2,42})$/);
-    if (!zhMatch) continue;
-    const cleanTitle = zhMatch[2]
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/\*\*|__|\*|_|`/g, '')
-      .trim();
-    if (!cleanTitle) continue;
-    zhOrder += 1;
-    chineseSectionEntries.push({
-      id: `dir-zh-${i}`,
-      order: String(zhOrder).padStart(2, '0'),
-      title: cleanTitle,
-      startPage: 0,
-      level: 1,
-    });
-  }
-  if (chineseSectionEntries.length >= 2) {
-    return {
-      sourceLabel: `內容目錄（共 ${chineseSectionEntries.length} 節）`,
-      entries: chineseSectionEntries,
     };
   }
 

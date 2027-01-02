@@ -1873,14 +1873,23 @@ export const TeachingResourcesHubModal: React.FC<
         ? upsertGeneratedEbookTocSection(rawBody, generated.tocEntries)
         : draft.content || '';
       const chapterTitles = generated.tocEntries
-        .filter((e) => e.level === 1 && e.id !== 'ebook-cover')
-        .map((e) => e.title.replace(/\*\*/g, '').trim())
-        .filter(Boolean);
+        .filter((e) => {
+          const t = e.title.replace(/\*\*/g, '').trim();
+          return (
+            e.id !== 'ebook-cover' &&
+            t.length > 0 &&
+            t !== '封面與內容提要' &&
+            t !== '電子書章節目錄'
+          );
+        })
+        .map((e) => e.title.replace(/\*\*/g, '').trim());
       const nextSummary = draft.summary.trim()
         ? draft.summary
         : chapterTitles.length > 0
           ? `收錄「${chapterTitles.slice(0, 3).join('」、「')}」${
-              chapterTitles.length > 3 ? `等 ${chapterTitles.length} 個章節` : ''
+              chapterTitles.length > 3
+                ? `等 ${chapterTitles.length} 個章節／頁面`
+                : ''
             }（共 ${generated.pageCount} 頁），支援站內電子書分頁閱讀與章節跳頁。`
           : `已由內文排版轉換為 PDF 電子書（共 ${generated.pageCount} 頁），支援站內分頁閱讀。`;
 
@@ -3492,22 +3501,52 @@ export const TeachingResourcesHubModal: React.FC<
                 }}
               />
 
-              <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed whitespace-pre-line">
-                <HighlightedText
-                  text={cleanMarkdownPlainText(readingResource.summary)}
-                  query={searchQuery}
-                />
-              </div>
+              {(() => {
+                const directoryMeta =
+                  buildResourceDirectoryOverview(readingResource);
+                const autoOverviewFallback =
+                  directoryMeta.entries.length > 0
+                    ? `收錄「${directoryMeta.entries
+                        .slice(0, 3)
+                        .map((e) => e.title.replace(/\*\*/g, '').trim())
+                        .filter(Boolean)
+                        .join('」、「')}」${
+                        directoryMeta.entries.length > 3
+                          ? `等 ${directoryMeta.entries.length} 個章節／頁面`
+                          : ''
+                      }，點選下方章節或「閱讀電子書」即可瀏覽完整內容。`
+                    : '';
+                const displaySummary =
+                  cleanMarkdownPlainText(readingResource.summary) ||
+                  autoOverviewFallback;
+                const cleanNotesBody = stripGeneratedEbookTocSection(
+                  readingResource.content || '',
+                );
+                return (
+                  <div className="p-4 bg-[#F7F4EE] border border-stone-200 rounded-xl text-sm text-stone-800 leading-relaxed whitespace-pre-line">
+                    <HighlightedText
+                      text={
+                        displaySummary ||
+                        cleanMarkdownPlainText(cleanNotesBody).slice(0, 220)
+                      }
+                      query={searchQuery}
+                    />
+                  </div>
+                );
+              })()}
 
               {(() => {
                 const directoryMeta =
                   buildResourceDirectoryOverview(readingResource);
                 const isBuiltInBook = hasBuiltInStaticToc(readingResource);
                 const canOpenEbook = isResourceEbookReadable(readingResource);
+                const cleanNotesBody = stripGeneratedEbookTocSection(
+                  readingResource.content || '',
+                );
                 if (directoryMeta.entries.length === 0) {
                   return (
                     <div className="space-y-3">
-                      {readingResource.content?.trim() ? (
+                      {cleanNotesBody ? (
                         canOpenEbook ? (
                           <details className="rounded-xl border border-stone-200 bg-white overflow-hidden">
                             <summary className="px-4 py-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] cursor-pointer hover:bg-stone-100 transition-colors select-none">
@@ -3515,7 +3554,7 @@ export const TeachingResourcesHubModal: React.FC<
                             </summary>
                             <div className="p-4 border-t border-stone-200">
                               <SafeMarkdownNotes
-                                content={readingResource.content}
+                                content={cleanNotesBody}
                                 highlightQuery={searchQuery}
                                 onOpenLinkedPdf={(url, title) =>
                                   handleOpenLinkedNotesPdf(url, title, readingResource)
@@ -3526,7 +3565,7 @@ export const TeachingResourcesHubModal: React.FC<
                         ) : (
                           <div className="p-4 rounded-xl border border-stone-200 bg-white">
                             <SafeMarkdownNotes
-                              content={readingResource.content}
+                              content={cleanNotesBody}
                               highlightQuery={searchQuery}
                               onOpenLinkedPdf={(url, title) =>
                                 handleOpenLinkedNotesPdf(url, title, readingResource)
@@ -3762,7 +3801,7 @@ export const TeachingResourcesHubModal: React.FC<
                       })}
                     </div>
                   </div>
-                  {readingResource.content?.trim() ? (
+                  {cleanNotesBody ? (
                     isBuiltInBook || canOpenEbook ? (
                       <details className="rounded-xl border border-stone-200 bg-white overflow-hidden">
                         <summary className="px-4 py-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] cursor-pointer hover:bg-stone-100 transition-colors select-none">
@@ -3772,7 +3811,7 @@ export const TeachingResourcesHubModal: React.FC<
                         </summary>
                         <div className="p-4 border-t border-stone-200">
                           <SafeMarkdownNotes
-                            content={readingResource.content}
+                            content={cleanNotesBody}
                             highlightQuery={searchQuery}
                             onOpenLinkedPdf={(url, title) =>
                               handleOpenLinkedNotesPdf(url, title, readingResource)
@@ -3790,7 +3829,7 @@ export const TeachingResourcesHubModal: React.FC<
                         </div>
                         <div className="p-4">
                           <SafeMarkdownNotes
-                            content={readingResource.content}
+                            content={cleanNotesBody}
                             highlightQuery={searchQuery}
                             onOpenLinkedPdf={(url, title) =>
                               handleOpenLinkedNotesPdf(url, title, readingResource)
