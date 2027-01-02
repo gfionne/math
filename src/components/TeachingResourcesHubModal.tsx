@@ -4130,32 +4130,7 @@ export const TeachingResourcesHubModal: React.FC<
                           取消選檔
                         </button>
                       )}
-                      {!stagedFile &&
-                        Boolean(editorState.draft.content?.trim()) && (
-                          <button
-                            type="button"
-                            disabled={
-                              isGeneratingDraftPdf ||
-                              isUploadingFile ||
-                              isSavingDraft
-                            }
-                            onClick={() =>
-                              void handleGeneratePdfFromDraftNotes()
-                            }
-                            className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[#0F766E] bg-white border border-[#0F766E]/35 rounded-lg hover:bg-[#0F766E]/8 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
-                          >
-                            {isGeneratingDraftPdf ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                            ) : (
-                              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>
-                              {isGeneratingDraftPdf
-                                ? '排版生成中...'
-                                : '筆記轉為 PDF 閱讀檔'}
-                            </span>
-                          </button>
-                        )}
+
                       <button
                         type="button"
                         onClick={() => resourceFileInputRef.current?.click()}
