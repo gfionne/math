@@ -47,6 +47,7 @@ interface FlipBookBoundsRect {
 interface FlipBookControllerInternal {
   isPointOnCorners?: (pt: {x: number; y: number}) => boolean;
   flipPrev?: (corner?: 'top' | 'bottom') => void;
+  flipNext?: (corner?: 'top' | 'bottom') => void;
   flip?: (pt: {x: number; y: number}) => void;
   __pesPatchedLeftFlip?: boolean;
 }
@@ -55,6 +56,7 @@ interface FlipBookRenderInternal {
   getRect: () => FlipBookBoundsRect;
   getOrientation: () => 'portrait' | 'landscape';
   convertToBook: (pt: {x: number; y: number}) => {x: number; y: number};
+  finishAnimation?: () => void;
   update?: () => void;
 }
 
@@ -677,7 +679,18 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       const targetX = isPortrait
         ? bounds.left + bounds.pageWidth + 10
         : bounds.left + 10;
-      const targetY = corner === 'top' ? 1 : Math.max(1, bounds.height - 2);
+      const targetY =
+        bounds.top +
+        (corner === 'top' ? 2 : Math.max(2, bounds.height - 2));
+      controller.flip?.({x: targetX, y: targetY});
+    };
+
+    controller.flipNext = (corner: 'top' | 'bottom' = 'top') => {
+      const bounds = render.getRect();
+      const targetX = bounds.left + 2 * bounds.pageWidth - 10;
+      const targetY =
+        bounds.top +
+        (corner === 'top' ? 2 : Math.max(2, bounds.height - 2));
       controller.flip?.({x: targetX, y: targetY});
     };
   }, []);
@@ -701,8 +714,10 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
   const syncPageState = useCallback(
     (idx: number) => {
       if (isTornDownRef.current) return;
+      currentFlipIdxRef.current = idx;
       setCurrentFlipIdx(idx);
       const pdfPage = idx <= 0 ? 1 : idx > numPages ? numPages : idx;
+      syncedInitialPageRef.current = pdfPage;
       onPageChangeRef.current(pdfPage, idx, totalBookPages);
     },
     [numPages, totalBookPages],
@@ -782,9 +797,16 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
       const clamped = Math.max(0, Math.min(totalBookPages - 1, targetIdx));
       const pf = flipBookRef.current?.pageFlip();
       if (!pf) return;
+      try {
+        pf.getRender?.()?.finishAnimation?.();
+      } catch {
+        // ignore if no active animation
+      }
       const current = pf.getCurrentPageIndex();
       if (instant || Math.abs(clamped - current) > 12) {
         pf.turnToPage(clamped);
+        syncPageState(clamped);
+      } else if (clamped === current) {
         syncPageState(clamped);
       } else {
         pf.flip(clamped, 'bottom');
@@ -810,10 +832,12 @@ export const PdfFlipBookStage: React.FC<PdfFlipBookStageProps> = ({
     handleRef.current = {
       flipToPdfPage: (pageNumber: number) => {
         const clamped = Math.max(1, Math.min(numPages, Math.floor(pageNumber)));
-        flipToIndex(clamped);
+        // Use deterministic turnToPage so TOC/thumbnail/page-input jumps always land on the exact page
+        // even on portrait mobile screens where PageFlip's flip(page) spread-1 offset can stall on the previous page.
+        flipToIndex(clamped, true);
       },
-      flipToCover: () => flipToIndex(0),
-      flipToBackCover: () => flipToIndex(totalBookPages - 1),
+      flipToCover: () => flipToIndex(0, true),
+      flipToBackCover: () => flipToIndex(totalBookPages - 1, true),
       flipNext,
       flipPrev,
     };
