@@ -836,7 +836,25 @@ export const TeachingResourcesHubModal: React.FC<
     null,
   );
   const [stagedFile, setStagedFile] = useState<File | null>(null);
+  const [stagedPreviewUrl, setStagedPreviewUrl] = useState<string | null>(null);
   const [isDraggingModalDrop, setIsDraggingModalDrop] = useState(false);
+
+  useEffect(() => {
+    if (!stagedFile) {
+      setStagedPreviewUrl(null);
+      return;
+    }
+    const extMatch = stagedFile.name.match(/\.(pdf|epub|md|markdown)$/i);
+    if (!extMatch?.[1]) {
+      setStagedPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(stagedFile);
+    setStagedPreviewUrl(`${objectUrl}#.${extMatch[1].toLowerCase()}`);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [stagedFile]);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -4103,19 +4121,29 @@ export const TeachingResourcesHubModal: React.FC<
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto max-w-full">
-                      {!stagedFile &&
-                        isEmbeddedReaderDocumentUrl(
-                          editorState.draft.resourceUrl,
-                        ) && (
+                      {((stagedFile && stagedPreviewUrl) ||
+                        (!stagedFile &&
+                          isEmbeddedReaderDocumentUrl(
+                            editorState.draft.resourceUrl,
+                          ))) && (
                           <button
                             type="button"
                             onClick={() => {
-                              setViewingEbook({...editorState.draft});
+                              setViewingEbook(
+                                stagedFile && stagedPreviewUrl
+                                  ? {
+                                      ...editorState.draft,
+                                      resourceUrl: stagedPreviewUrl,
+                                    }
+                                  : {...editorState.draft},
+                              );
                             }}
                             className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#1E3A8A]/30 rounded-lg hover:bg-[#1E3A8A]/5 inline-flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                            <span>閱讀電子書</span>
+                            <span>
+                              {stagedFile ? '預覽新電子書' : '閱讀電子書'}
+                            </span>
                           </button>
                         )}
                       {stagedFile && (
@@ -5169,6 +5197,14 @@ export const TeachingResourcesHubModal: React.FC<
                   await onSaveResource(enriched, false);
                   setReadingResource((prev) =>
                     prev && prev.id === enriched.id ? enriched : prev,
+                  );
+                  setViewingEbook((prev) =>
+                    prev && prev.id === enriched.id ? enriched : prev,
+                  );
+                  setEditorState((prev) =>
+                    prev.isOpen && prev.draft.id === enriched.id
+                      ? {...prev, draft: enriched}
+                      : prev,
                   );
                 }
               : undefined

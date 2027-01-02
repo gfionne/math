@@ -3,7 +3,6 @@ import {User} from 'firebase/auth';
 import {
   ArrowLeft,
   Code2,
-  Download,
   ExternalLink,
   GraduationCap,
   MonitorPlay,
@@ -176,20 +175,6 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
     () => (hasHtmlCode ? prepareInteractiveHtmlSrcDoc(htmlCode || '') : ''),
     [hasHtmlCode, htmlCode],
   );
-  const [htmlDownloadUrl, setHtmlDownloadUrl] = useState<string>('');
-
-  useEffect(() => {
-    if (!isOpen || !hasHtmlCode || !htmlCode) {
-      setHtmlDownloadUrl('');
-      return;
-    }
-    const blob = new Blob([htmlCode], {type: 'text/html;charset=utf-8'});
-    const objectUrl = URL.createObjectURL(blob);
-    setHtmlDownloadUrl(objectUrl);
-    return () => {
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [isOpen, hasHtmlCode, htmlCode]);
 
   const [activeTab, setActiveTab] = useState<XimenScratchTab>(
     isXimenTab(initialTab) ? initialTab : 'map',
@@ -497,10 +482,6 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
 
   if (!isOpen || (!url && !hasHtmlCode && !hasScratchWall)) return null;
 
-  const safeDownloadFilename = `${
-    title.replace(/[\\/:*?"<>|]/g, '_').trim() || 'interactive-topic'
-  }.html`;
-
   return (
     <div
       className="fixed inset-0 z-[55] bg-[#FBF9F5] flex flex-col overflow-hidden"
@@ -573,30 +554,19 @@ export const InteractiveEmbedModal: React.FC<InteractiveEmbedModalProps> = ({
                   <span className="hidden md:inline">網頁 QR</span>
                 </button>
               )}
-            {hasScratchWall || isSingleScratchStage ? null : hasHtmlCode ? (
-              htmlDownloadUrl && (
-                <a
-                  href={htmlDownloadUrl}
-                  download={safeDownloadFilename}
-                  className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>下載 HTML</span>
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                </a>
-              )
-            ) : (
-              (!isXimenSite || activeTab !== 'gallery') && (
-                <a
-                  href={standaloneHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>獨立分頁開啟</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
-              )
-            )}
+            {hasScratchWall || isSingleScratchStage || hasHtmlCode
+              ? null
+              : (!isXimenSite || activeTab !== 'gallery') && (
+                  <a
+                    href={standaloneHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>獨立分頁開啟</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                )}
             <button
               type="button"
               onClick={onClose}

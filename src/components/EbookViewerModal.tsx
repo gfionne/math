@@ -183,6 +183,7 @@ interface ResolvedEbookSource {
   downloadExt?: string;
   driveFileId?: string;
   fallbackPreviewUrl?: string;
+  fallbackMirrorUrl?: string;
   isGeneratedFromNotes?: boolean;
 }
 
@@ -346,22 +347,23 @@ function resolveEbookSource(
         }
         const normalizedTitle = (resourceTitle || '').replace(/\s+/g, '');
         const titleMirrorUrl = resolveLocalMirrorPdfByTitle(resourceTitle);
-        const mirroredLocalUrl =
+        const exactDriveMirrorUrl =
           fileId === '1QGX7XWqy3ZmtElQZQ9JCyCl2EYelTufv'
             ? normalizedTitle.includes('建構反應題融入數學領域素養教學活動設計')
               ? LOCAL_DRIVE_PDF_MIRRORS[fileId]
-              : titleMirrorUrl
-            : LOCAL_DRIVE_PDF_MIRRORS[fileId] || titleMirrorUrl;
+              : undefined
+            : LOCAL_DRIVE_PDF_MIRRORS[fileId];
         const directDownloadUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
         return {
           mode: 'pdf',
-          embedUrl: mirroredLocalUrl || directDownloadUrl,
+          embedUrl: exactDriveMirrorUrl || directDownloadUrl,
           rawUrl: trimmed,
           formatLabel: '雲端 PDF 電子書',
-          downloadUrl: mirroredLocalUrl || directDownloadUrl,
+          downloadUrl: exactDriveMirrorUrl || directDownloadUrl,
           downloadExt: 'pdf',
           driveFileId: fileId,
           fallbackPreviewUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+          fallbackMirrorUrl: exactDriveMirrorUrl ? undefined : titleMirrorUrl,
         };
       }
     }
@@ -398,7 +400,10 @@ function resolveEbookSource(
         ? `${parsed.pathname}${parsed.search}${parsed.hash}`
         : trimmed;
 
-    if (/\.pdf$/i.test(parsed.pathname)) {
+    if (
+      /\.pdf$/i.test(parsed.pathname) ||
+      (parsed.protocol === 'blob:' && /\.pdf$/i.test(parsed.hash))
+    ) {
       return {
         mode: 'pdf',
         embedUrl: sameOriginUrl,
@@ -409,7 +414,10 @@ function resolveEbookSource(
       };
     }
 
-    if (/\.epub$/i.test(parsed.pathname)) {
+    if (
+      /\.epub$/i.test(parsed.pathname) ||
+      (parsed.protocol === 'blob:' && /\.epub$/i.test(parsed.hash))
+    ) {
       return {
         mode: 'epub',
         embedUrl: sameOriginUrl,
@@ -420,7 +428,10 @@ function resolveEbookSource(
       };
     }
 
-    if (/\.(md|markdown)$/i.test(parsed.pathname)) {
+    if (
+      /\.(md|markdown)$/i.test(parsed.pathname) ||
+      (parsed.protocol === 'blob:' && /\.(md|markdown)$/i.test(parsed.hash))
+    ) {
       return {
         mode: 'markdown',
         embedUrl: sameOriginUrl,
@@ -2325,8 +2336,27 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         });
       }
 
+      // 4. Title-based pre-bundled mirror fallback (used on static hosts for anonymous visitors when remote Drive fetch isn't available, unless converted via 一鍵轉電子書)
+      const isNotesGeneratedEbook = /^#{2,3}\s*電子書章節目錄/m.test(
+        (resource.content || '').trim(),
+      );
+      if (source.fallbackMirrorUrl && !isNotesGeneratedEbook) {
+        const titleMirrorResolved = resolveSafeUrl(source.fallbackMirrorUrl);
+        candidates.push({
+          kind: 'pdfjs-url',
+          url: titleMirrorResolved,
+          label: 'title-mirror-stream',
+        });
+        candidates.push({
+          kind: 'fetch-bytes',
+          url: titleMirrorResolved,
+          label: 'title-mirror',
+          isLocalMirror: true,
+        });
+      }
+
       // Note: drive.usercontent.google.com blocks anonymous browser CORS, so on static hosts without /api/drive-pdf
-      // we fall back directly to the Google Drive /preview iframe if neither local-mirror nor drive-oauth succeeds.
+      // we fall back directly to notes-generated PDF or Google Drive /preview iframe if neither remote Drive nor local mirror succeeds.
     } else {
       const directResolvedUrl = resolveSafeUrl(source.embedUrl);
       candidates.push({
@@ -2665,13 +2695,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         // (not just a page-indexed TOC or brief summary note for a separate uploaded PDF), render our interactive E-book reader directly from notes.
         const trimmedContent = (resource.content || '').trim();
         const headingCount = (trimmedContent.match(/^#{1,3}\s+/gm) || []).length;
+        const hasGeneratedNotesToc = /^#{2,3}\s*電子書章節目錄/m.test(trimmedContent);
         const hasIndexedToc =
           parseTocEntriesFromContent(trimmedContent).length > 0 ||
           resolveBookTocMeta(resource, []).entries.length > 0;
         const hasFullNotesBody =
-          trimmedContent.length >= 450 &&
-          headingCount >= 2 &&
-          !hasIndexedToc;
+          hasGeneratedNotesToc ||
+          (trimmedContent.length >= 450 &&
+            headingCount >= 2 &&
+            !hasIndexedToc);
         if (hasFullNotesBody) {
           try {
             const generated = await generateResourceEbookPdf(resource);
