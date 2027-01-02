@@ -2473,8 +2473,6 @@ export function enrichTeachingResourceMetadata(
 
   if (isXimenScratchLectureResource(baseResource)) {
     const rawResourceUrl = (baseResource.resourceUrl || '').trim();
-    const shouldUseLocalMirror =
-      !rawResourceUrl || /drive\.google\.com/i.test(rawResourceUrl);
     const rawSummary = (baseResource.summary || '').trim();
     const rawContent = (baseResource.content || '').trim();
     const existingTags = (baseResource.topicTags || '')
@@ -2492,9 +2490,7 @@ export function enrichTeachingResourceMetadata(
       ...baseResource,
       summary: rawSummary || XIMEN_SCRATCH_LECTURE_CANONICAL_SUMMARY,
       content: rawContent || XIMEN_SCRATCH_LECTURE_CANONICAL_CONTENT,
-      resourceUrl: shouldUseLocalMirror
-        ? XIMEN_SCRATCH_LECTURE_PDF_URL
-        : rawResourceUrl,
+      resourceUrl: rawResourceUrl || XIMEN_SCRATCH_LECTURE_PDF_URL,
       topicTags: mergedTags,
     };
   }
