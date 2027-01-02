@@ -19,11 +19,13 @@ import {
   List,
   Loader2,
   Lock,
+  MoreHorizontal,
   Plus,
   Presentation,
   QrCode,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Upload,
   X,
 } from 'lucide-react';
@@ -206,6 +208,34 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
   });
 
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsMobileMenuOpen(false);
+      setIsMobileFiltersOpen(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (
+        mobileMenuRef.current &&
+        !mobileMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
+  }, [isMobileMenuOpen]);
 
   const publicOpenDecks = useMemo(
     () => listPublicOpenDecks(savedDecksBySlug, posts),
@@ -440,7 +470,13 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
     selectedYear !== '全部年度' ||
     selectedCategory !== '全部分類';
 
+  const activeMobileFilterCount =
+    (selectedCategory !== '全部分類' ? 1 : 0) +
+    (selectedYear !== '全部年度' ? 1 : 0) +
+    (canShowDraftsToggle && includeDrafts ? 1 : 0);
+
   const hasSubModalOpen = Boolean(isQuickPdfModalOpen && canEdit);
+  const hasMoreMenuItems = !isLocked;
 
   return (
     <>
@@ -453,17 +489,18 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
         aria-hidden={hasSubModalOpen}
         aria-label={channelLabel}
       >
-      {/* Unified Top Bar */}
-      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2.5 sm:py-3 shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      {/* Unified Single-Row Top Bar */}
+      <header className="bg-white border-b border-stone-200 px-3 sm:px-6 py-2 sm:py-3 shrink-0 relative z-30">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              aria-label="返回"
+              className="min-h-[36px] min-w-[36px] sm:min-w-0 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>返回</span>
+              <span className="hidden sm:inline">返回</span>
             </button>
             <div className="min-w-0">
               <h1 className="font-editorial text-base sm:text-xl font-bold text-stone-950 truncate">
@@ -487,14 +524,15 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isLocked && (
               <>
+                {/* Desktop Inline Action Buttons */}
                 {onOpenMeetingCheckin && (
                   <button
                     type="button"
                     onClick={onOpenMeetingCheckin}
-                    className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>會議簽到</span>
@@ -511,7 +549,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   }
                   title="顯示領域社群專區 QR Code"
                   aria-label="顯示領域社群專區 QR Code"
-                  className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[var(--site-primary-border)] hover:text-[var(--site-primary)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                 >
                   <QrCode className="w-4 h-4 shrink-0" />
                   <span className="hidden md:inline">專區 QR</span>
@@ -521,7 +559,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenQuickPdfModal}
-                    className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
+                    className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[var(--site-primary)] rounded-lg hover:bg-[var(--site-primary-hover)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
                   >
                     <Upload className="w-3.5 h-3.5 shrink-0" />
                     <span>上傳 PDF</span>
@@ -532,12 +570,74 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenEditor}
-                    className="inline-flex min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex min-h-[36px] px-2.5 sm:px-3 py-1 text-xs font-semibold text-[var(--site-primary)] bg-white border border-[var(--site-primary-border)] rounded-lg hover:bg-[var(--site-primary-soft)] items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span className="sm:hidden">新增</span>
-                    <span className="hidden sm:inline">新增文章</span>
+                    <span>新增文章</span>
                   </button>
+                )}
+
+                {/* Mobile Compact More Menu (houses secondary actions without wrapping) */}
+                {hasMoreMenuItems && (
+                  <div className="relative sm:hidden" ref={mobileMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                      aria-label="更多功能選單"
+                      aria-expanded={isMobileMenuOpen}
+                      className={`min-h-[36px] min-w-[36px] p-1.5 rounded-lg border inline-flex items-center justify-center transition-colors ${
+                        isMobileMenuOpen
+                          ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)]'
+                          : 'bg-white border-stone-300 text-stone-700 hover:bg-stone-50'
+                      }`}
+                    >
+                      <MoreHorizontal className="w-4 h-4 shrink-0" />
+                    </button>
+                    {isMobileMenuOpen && (
+                      <div className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-stone-200 rounded-xl shadow-lg py-1.5 z-50">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsMobileMenuOpen(false);
+                              onOpenEditor();
+                            }}
+                            className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[var(--site-primary)] hover:bg-[var(--site-primary-soft)] flex items-center gap-2.5"
+                          >
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>新增文章</span>
+                          </button>
+                        )}
+                        {onOpenMeetingCheckin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsMobileMenuOpen(false);
+                              onOpenMeetingCheckin();
+                            }}
+                            className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center gap-2.5"
+                          >
+                            <CalendarCheck className="w-4 h-4 shrink-0 text-stone-500" />
+                            <span>會議簽到</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMobileMenuOpen(false);
+                            onOpenShareQr(
+                              communityShareUrl,
+                              `${siteTitle} · ${channelLabel}`,
+                            );
+                          }}
+                          className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-stone-50 flex items-center gap-2.5"
+                        >
+                          <QrCode className="w-4 h-4 shrink-0 text-stone-500" />
+                          <span>專區 QR Code</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -546,7 +646,7 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={`關閉${channelLabel}`}
-              className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors shrink-0"
+              className="hidden sm:inline-flex min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg items-center justify-center transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -720,19 +820,19 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
-          <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+          {/* Ultra-Compact Filter Bar (Strictly 1 row on both mobile and desktop; filters expand cleanly on mobile tap) */}
+          <div className="shrink-0 bg-white border-b border-stone-200 px-3 sm:px-6 py-2 z-20">
             <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center gap-2">
-              <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
                 <div className="relative flex-1 min-w-0">
                   <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchQueryChange(e.target.value)}
-                    placeholder={`搜尋 ${posts.length} 篇文章或作者...`}
+                    placeholder={`搜尋 ${posts.length} 篇文章...`}
                     aria-label="搜尋領域社群文章"
-                    className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
+                    className="w-full min-w-0 h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                   />
                   {searchQuery && (
                     <button
@@ -746,93 +846,119 @@ export const DomainCommunityModal: React.FC<DomainCommunityModalProps> = ({
                   )}
                 </div>
 
-                <div
-                  className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
-                  role="group"
-                  aria-label="切換瀏覽檢視模式"
+                {/* Mobile Filter Toggle Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsMobileFiltersOpen((prev) => !prev)}
+                  aria-expanded={isMobileFiltersOpen}
+                  aria-label="展開或收合分類與年度篩選"
+                  className={`md:hidden h-9 px-2.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    isMobileFiltersOpen || activeMobileFilterCount > 0
+                      ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)]'
+                      : 'bg-[#FBF9F5] border-stone-300 text-stone-700 hover:bg-stone-100'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleChangeViewMode('directory')}
-                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                      viewMode === 'directory'
-                        ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                        : 'text-stone-600 hover:text-stone-950'
-                    }`}
-                  >
-                    <List className="w-3.5 h-3.5 shrink-0" />
-                    <span>目錄</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleChangeViewMode('cards')}
-                    className={`h-8 px-2.5 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                      viewMode === 'cards'
-                        ? 'bg-white text-[var(--site-primary)] shadow-2xs'
-                        : 'text-stone-600 hover:text-stone-950'
-                    }`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                    <span>卡片</span>
-                  </button>
-                </div>
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {activeMobileFilterCount > 0
+                      ? `篩選 ${activeMobileFilterCount}`
+                      : '篩選'}
+                  </span>
+                </button>
+
+                {/* Mobile Single-Button View Toggle */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleChangeViewMode(
+                      viewMode === 'cards' ? 'directory' : 'cards',
+                    )
+                  }
+                  aria-label={
+                    viewMode === 'cards' ? '切換為目錄列表檢視' : '切換為卡片檢視'
+                  }
+                  title={viewMode === 'cards' ? '切換為目錄' : '切換為卡片'}
+                  className="md:hidden h-9 w-9 rounded-lg bg-[#F7F4EE] border border-stone-200 text-stone-700 hover:text-[var(--site-primary)] inline-flex items-center justify-center transition-colors shrink-0"
+                >
+                  {viewMode === 'cards' ? (
+                    <List className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <LayoutGrid className="w-4 h-4 shrink-0" />
+                  )}
+                </button>
               </div>
 
-              <div className="flex items-center gap-1.5 min-w-0">
-                <select
-                  aria-label="篩選領域社群分類"
-                  value={selectedCategory}
-                  onChange={(e) => {
-                    onSelectCategory(e.target.value);
-                    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-                  }}
-                  className="flex-1 md:flex-initial md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-                >
-                  <option value="全部分類">
-                    全部分類 ({scopedPosts.length})
-                  </option>
-                  {allTopicSections.map((grp) => (
-                    <option key={grp.topic} value={grp.topic}>
-                      {grp.topic} ({grp.posts.length})
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="篩選領域社群學年度"
-                  value={selectedYear}
-                  onChange={(e) => onSelectYear(e.target.value)}
-                  className="flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
-                >
-                  {availableYears.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr === '全部年度'
-                        ? '全部年度'
-                        : `${yr} (${yearCounts.get(yr) ?? 0})`}
-                    </option>
-                  ))}
-                </select>
-
-                {canShowDraftsToggle && (
-                  <label className="hidden sm:inline-flex px-2.5 h-9 items-center gap-1.5 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={includeDrafts}
-                      onChange={(e) => onToggleIncludeDrafts(e.target.checked)}
-                      className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
-                    />
-                    <span>草稿</span>
-                  </label>
-                )}
-
-                {hasAnyFilter && (
-                  <button
-                    type="button"
-                    onClick={onResetFilters}
-                    className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+              {/* Filters: always inline on desktop (md+), collapsible drawer on mobile */}
+              <div
+                className={`${
+                  isMobileFiltersOpen ? 'flex flex-col gap-2 pt-0.5' : 'hidden'
+                } md:flex md:flex-row md:items-center md:gap-1.5 md:pt-0 min-w-0`}
+              >
+                <div className="grid grid-cols-2 md:flex md:items-center gap-1.5 min-w-0 w-full md:w-auto">
+                  <select
+                    aria-label="篩選領域社群分類"
+                    value={selectedCategory}
+                    onChange={(e) => {
+                      onSelectCategory(e.target.value);
+                      scrollAreaRef.current?.scrollTo({
+                        top: 0,
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className="w-full md:w-44 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
                   >
-                    重設
-                  </button>
+                    <option value="全部分類">
+                      全部分類 ({scopedPosts.length})
+                    </option>
+                    {allTopicSections.map((grp) => (
+                      <option key={grp.topic} value={grp.topic}>
+                        {grp.topic} ({grp.posts.length})
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="篩選領域社群學年度"
+                    value={selectedYear}
+                    onChange={(e) => onSelectYear(e.target.value)}
+                    className="w-full md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium text-stone-800 bg-[#FBF9F5] border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate"
+                  >
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr === '全部年度'
+                          ? '全部年度'
+                          : `${yr} (${yearCounts.get(yr) ?? 0})`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(canShowDraftsToggle || hasAnyFilter) && (
+                  <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
+                    {canShowDraftsToggle && (
+                      <label className="inline-flex px-2.5 h-8 md:h-9 items-center gap-1.5 text-xs font-medium text-stone-700 bg-[#FBF9F5] border border-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={includeDrafts}
+                          onChange={(e) =>
+                            onToggleIncludeDrafts(e.target.checked)
+                          }
+                          className="rounded border-stone-300 text-[var(--site-primary)] focus:ring-[var(--site-primary)]"
+                        />
+                        <span>草稿</span>
+                      </label>
+                    )}
+
+                    {hasAnyFilter && (
+                      <button
+                        type="button"
+                        onClick={onResetFilters}
+                        className="h-8 md:h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0 ml-auto md:ml-0"
+                      >
+                        重設
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 <div
