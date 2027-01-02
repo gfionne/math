@@ -145,6 +145,14 @@ function resolveLocalMirrorPdfByTitle(resourceTitle?: string): string | undefine
   ) {
     return './assets/ebooks/steam-science-programming-2026.pdf';
   }
+  if (
+    normalizedTitleLower.includes('百年西門') &&
+    (normalizedTitleLower.includes('校訂') ||
+      normalizedTitleLower.includes('課程成果')) &&
+    !normalizedTitleLower.includes('互動學習網')
+  ) {
+    return './assets/aistudio/resource_1798866229957______Scratch____________________2eaad4ba.pdf';
+  }
   return undefined;
 }
 
@@ -5920,7 +5928,29 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                   );
                 })()
               ) : (
-                <div className="flex-1 min-h-0 relative overflow-auto">
+                <div className="flex-1 min-h-0 relative overflow-auto flex flex-col">
+                  {source.mode === 'pdf' &&
+                    pdfCorsFallback &&
+                    source.driveFileId && (
+                      <div className="px-3 py-2 bg-amber-50 border-b border-amber-200 text-[11px] sm:text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <span>
+                          目前以雲端預覽框開啟；登入 Google 帳號後即可切換為「電子書翻頁」與章節目錄模式。
+                        </span>
+                        {onRequestSchoolSignIn && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRequestSchoolSignIn();
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] rounded-md hover:bg-[#172554] inline-flex items-center gap-1 shrink-0"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>登入切換翻頁電子書</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  <div className="flex-1 min-h-0 relative">
                   {iframeLoading && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-md flex items-center gap-2 text-xs font-medium text-stone-700 pointer-events-none">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E3A8A]" />
@@ -5943,6 +5973,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     }
                     className="w-full h-full border-0 bg-white block"
                   />
+                  </div>
                 </div>
               )}
             </div>

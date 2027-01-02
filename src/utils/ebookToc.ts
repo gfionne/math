@@ -145,6 +145,24 @@ export function isNtueLecture1131128Resource(
   return normalizedTitle.includes('國小高年級數學探究教學實作設計');
 }
 
+export function isXimenScratchLectureResource(
+  resource?: Pick<TeachingResource, 'id' | 'title' | 'resourceType'> | null,
+): boolean {
+  if (!resource) return false;
+  if (resource.id === 'res-ximen-scratch-lecture-115') return true;
+  const normalizedTitle = (resource.title || '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+  return (
+    normalizedTitle.includes('百年西門') &&
+    (normalizedTitle.includes('校訂') ||
+      normalizedTitle.includes('課程成果') ||
+      (resource.resourceType === '專題講座' &&
+        normalizedTitle.includes('scratch'))) &&
+    !normalizedTitle.includes('互動學習網')
+  );
+}
+
 export const CONSTRUCTED_RESPONSE_BOOK_META: EbookTocBookMeta = {
   sourceLabel: '篇章結構目錄（20 篇）',
   categoryDescriptions: {
@@ -2200,6 +2218,45 @@ export const NTUE_LECTURE_1131128_CANONICAL_CONTENT = `## 專題講座資訊
 * 開場影片：[2018 年 Prince ea 對教育制度的控訴](https://m.youtube.com/watch?v=dqTTojTija8)
 * 108 課綱延伸影片：[YouTube 參考連結](https://youtu.be/V6zDk5hNJWY?feature=shared)`;
 
+export const XIMEN_SCRATCH_LECTURE_PDF_URL =
+  './assets/aistudio/resource_1798866229957______Scratch____________________2eaad4ba.pdf';
+
+export const XIMEN_SCRATCH_LECTURE_CANONICAL_TAGS =
+  '數位工具, 校本課程, 素養導向, 探究教學篇, 跨領域 STEAM';
+
+export const XIMEN_SCRATCH_LECTURE_CANONICAL_SUMMARY =
+  '中年級 (3-4)｜從實體劇場、西門町踏查到程式舞台的五階段學習歷程（全 10 頁）。結合文山劇場觀演體驗、西門町街區實地踏查、酷AI智慧夥伴查證與修辭協作、雙人說唱劇本創作及 Scratch 舞台程式展演，呈現四年級跨領域校訂課程之完整實作成果與教學反思。';
+
+export const XIMEN_SCRATCH_LECTURE_CANONICAL_CONTENT = `## 專題講座資訊
+
+* **講題**：百年西門 Scratch 舞台秀：四年級跨領域校訂課程成果
+* **年段**：中年級 (3-4)｜校訂跨領域課程
+* **設計與編撰**：pes建置 / 115四年級教師群設計
+* **課程主軸**：看懂舞台 → 走進現場 → 提問查證 → 編寫節奏 → 程式重現
+
+---
+
+## 簡報章節目錄導覽（全 10 頁）
+
+1. **第 1 頁**：封面與內容提要：百年西門 Scratch 舞台秀跨領域校訂課程成果
+2. **第 2 頁**：摘要與一、緒論：課程緣起與設計邏輯（五階段螺旋式設計）
+3. **第 3 頁**：二、課程五階段實踐歷程詳述（五階段螺旋圖與第一階段：劇場初體驗）
+4. **第 4 頁**：行前探索示意圖與酷AI單元「探索－劇場初體驗」
+5. **第 5 頁**：酷AI子單元架構與劇場種類及空間配置（觀眾席、舞臺區、燈光、音效）
+6. **第 6 頁**：《小氣財神》文本導覽、第二階段「來去文山劇場」與第三階段「西門町街道探險」
+7. **第 7 頁**：西門町街道探險紀錄單（找一找、看一看、查一查、想一想）與酷AI智慧夥伴
+8. **第 8 頁**：第四階段：西門町雙人說唱劇本創作 × Scratch 舞台秀（酷AI課程模組）
+9. **第 9 頁**：雙人說唱劇本填寫表、第五階段「程式製作與跨媒材轉譯」暨三、課程亮點與教學反思
+10. **第 10 頁**：後續優化建議與四、結語
+
+---
+
+## 核心教學重點摘要
+
+* **五階段螺旋式進程**：以劇場入門與《小氣財神》衝突文本奠定敘事文法，再藉文山劇場觀演與西門町街區踏查累積真實素材。
+* **人機協作與查證**：結合「酷AI智慧夥伴」進行街道線索查證及雙人說唱押韻修辭協作，強調工具使用與現場核對的判斷力。
+* **跨媒材轉譯展演**：引導學生將街道視覺意象與說唱對話節奏，轉譯為 Scratch 背景、廣播事件與多角色同步舞台。`;
+
 export function enrichTeachingResourceMetadata(
   resource: TeachingResource,
 ): TeachingResource {
@@ -2410,6 +2467,34 @@ export function enrichTeachingResourceMetadata(
       coverImageUrl: isKnownStaleCoverUrl
         ? NTUE_LECTURE_1131128_COVER_URL
         : rawCoverUrl,
+      topicTags: mergedTags,
+    };
+  }
+
+  if (isXimenScratchLectureResource(baseResource)) {
+    const rawResourceUrl = (baseResource.resourceUrl || '').trim();
+    const shouldUseLocalMirror =
+      !rawResourceUrl || /drive\.google\.com/i.test(rawResourceUrl);
+    const rawSummary = (baseResource.summary || '').trim();
+    const rawContent = (baseResource.content || '').trim();
+    const existingTags = (baseResource.topicTags || '')
+      .split(/[,，、;；|/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const canonicalTags = XIMEN_SCRATCH_LECTURE_CANONICAL_TAGS.split(',').map(
+      (t) => t.trim(),
+    );
+    const mergedTags = Array.from(
+      new Set([...existingTags, ...canonicalTags]),
+    ).join(', ');
+
+    return {
+      ...baseResource,
+      summary: rawSummary || XIMEN_SCRATCH_LECTURE_CANONICAL_SUMMARY,
+      content: rawContent || XIMEN_SCRATCH_LECTURE_CANONICAL_CONTENT,
+      resourceUrl: shouldUseLocalMirror
+        ? XIMEN_SCRATCH_LECTURE_PDF_URL
+        : rawResourceUrl,
       topicTags: mergedTags,
     };
   }
@@ -3148,6 +3233,16 @@ const KNOWN_PDF_METRICS_BY_KEY: Record<string, PdfReadMetricEntry> = {
   'id:res-ntue-lecture-1131128': {pages: 18, chars: 2595, minutes: 36},
   'file:_________4__6772eea7.pdf': {pages: 8, chars: 0, minutes: 16},
   'id:res-steam-math-ebook': {pages: 8, chars: 0, minutes: 16},
+  'file:resource_1798866229957______scratch____________________2eaad4ba.pdf': {
+    pages: 10,
+    chars: 4200,
+    minutes: 12,
+  },
+  'id:res-ximen-scratch-lecture-115': {
+    pages: 10,
+    chars: 4200,
+    minutes: 12,
+  },
 };
 
 function extractDriveIdForMetrics(rawUrl?: string): string | null {
@@ -3238,6 +3333,13 @@ function matchKnownPdfMetrics(
   }
   if (normTitle.includes('打破學科界線')) {
     return KNOWN_PDF_METRICS_BY_KEY['file:steam-education-guide.pdf'];
+  }
+  if (
+    normTitle.includes('百年西門') &&
+    (normTitle.includes('校訂') || normTitle.includes('課程成果')) &&
+    !normTitle.includes('互動學習網')
+  ) {
+    return KNOWN_PDF_METRICS_BY_KEY['id:res-ximen-scratch-lecture-115'];
   }
   return null;
 }
