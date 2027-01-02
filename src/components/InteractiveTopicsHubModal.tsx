@@ -2318,7 +2318,7 @@ export const InteractiveTopicsHubModal: React.FC<
               aria-label="回到頁面頂端"
               className={`${
                 showHubBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/95 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/35 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] transition-all whitespace-nowrap active:scale-[0.97]`}
+              } h-11 sm:h-12 px-3.5 sm:px-4 text-xs sm:text-sm font-semibold tracking-tight text-[var(--site-primary-text)] bg-[var(--site-surface)]/95 backdrop-blur-md hover:bg-[var(--site-primary-tint)] border border-[var(--site-primary-border)] hover:border-[var(--site-primary)] rounded-2xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap`}
             >
               <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>回頂端</span>

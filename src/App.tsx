@@ -9257,12 +9257,12 @@ function MainKnowledgeBaseApp() {
             onClick={() => setIsAiGuideOpen(true)}
             title="開啟 AI 教學導覽夥伴：幫您快速尋找年級、單元、評量與 STEAM 教學內容"
             aria-label="開啟 AI 教學導覽夥伴"
-            className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 sm:bottom-6 sm:right-6 z-[35] print:hidden h-11 sm:h-12 pl-3 pr-3.5 sm:pl-3.5 sm:pr-4 rounded-2xl bg-[var(--site-surface)] text-[var(--site-primary-text)] border-2 border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary)] hover:text-[var(--site-primary-contrast)] shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] inline-flex items-center gap-2 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap"
+            className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 sm:bottom-6 sm:right-6 z-[35] print:hidden h-11 sm:h-12 pl-2.5 pr-3.5 sm:pl-3 sm:pr-4 rounded-2xl bg-[var(--site-surface)]/95 backdrop-blur-md text-[var(--site-primary-text)] border border-[var(--site-primary-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-tint)] shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18)] inline-flex items-center gap-2 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap"
           >
             <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[var(--site-primary-soft)] text-[var(--site-primary-text)] inline-flex items-center justify-center shrink-0">
               <AiRobotAvatarIcon className="w-5 h-5" />
             </span>
-            <span className="text-xs sm:text-sm font-bold tracking-tight">
+            <span className="text-xs sm:text-sm font-semibold tracking-tight">
               AI 夥伴
             </span>
           </button>

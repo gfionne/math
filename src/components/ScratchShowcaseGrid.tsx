@@ -946,15 +946,15 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
             <div
               className={`${
                 showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300/90 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)]`}
+              } inline-flex items-center gap-2`}
             >
               <button
                 type="button"
                 tabIndex={showBackToTop ? 0 : -1}
                 onClick={() => setActiveTileOrder([])}
-                className="min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-[#EFF4FA]/95 hover:bg-[#E2EBF8] border border-[#1E3A8A]/25 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap active:scale-[0.98]"
+                className="h-11 sm:h-12 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold tracking-tight text-[var(--site-primary-text)] bg-[var(--site-surface)]/95 backdrop-blur-md hover:bg-[var(--site-primary-tint)] border border-[var(--site-primary-border)] hover:border-[var(--site-primary)] rounded-2xl inline-flex items-center gap-1.5 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap"
               >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>重設舞台 ({activeTileOrder.length})</span>
               </button>
               <button
@@ -963,9 +963,9 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
                 onClick={handleScrollToTop}
                 title="回到作品牆頂端"
                 aria-label="回到作品牆頂端"
-                className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-700 bg-stone-100/90 hover:bg-stone-200/90 border border-stone-300/80 rounded-xl inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap active:scale-[0.98]"
+                className="h-11 sm:h-12 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold tracking-tight text-[var(--site-primary-text)] bg-[var(--site-surface)]/95 backdrop-blur-md hover:bg-[var(--site-primary-tint)] border border-[var(--site-primary-border)] hover:border-[var(--site-primary)] rounded-2xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap"
               >
-                <ArrowUp className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+                <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                 <span>頂端</span>
               </button>
             </div>
@@ -978,7 +978,7 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               aria-label="回到作品牆頂端"
               className={`${
                 showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/95 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/35 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] transition-all whitespace-nowrap active:scale-[0.97]`}
+              } h-11 sm:h-12 px-3.5 sm:px-4 text-xs sm:text-sm font-semibold tracking-tight text-[var(--site-primary-text)] bg-[var(--site-surface)]/95 backdrop-blur-md hover:bg-[var(--site-primary-tint)] border border-[var(--site-primary-border)] hover:border-[var(--site-primary)] rounded-2xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] whitespace-nowrap`}
             >
               <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>回頂端</span>
