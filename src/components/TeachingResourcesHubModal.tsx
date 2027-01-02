@@ -100,6 +100,7 @@ import {
   InlinePdfEmbed,
 } from './InlinePdfEmbed';
 import {generateResourceEbookPdf} from '../utils/resourcePdfEbook';
+import {analyzePdfAndBuildResourceGuide} from '../utils/pdfGuideGenerator';
 import {buildResourceDeckPost} from '../utils/publicDecks';
 
 interface TeachingResourcesHubModalProps {
@@ -863,6 +864,10 @@ export const TeachingResourcesHubModal: React.FC<
     string | null
   >(null);
   const [isGeneratingDraftPdf, setIsGeneratingDraftPdf] = useState(false);
+  const [isGeneratingAiPdfGuide, setIsGeneratingAiPdfGuide] = useState(false);
+  const [aiPdfGuideProgress, setAiPdfGuideProgress] = useState('');
+  const [aiPdfGuideError, setAiPdfGuideError] = useState<string | null>(null);
+  const [aiPdfGuideNotice, setAiPdfGuideNotice] = useState<string | null>(null);
   const [notesInsertMode, setNotesInsertMode] = useState<null | 'image' | 'pdf'>(
     null,
   );
@@ -1903,6 +1908,95 @@ export const TeachingResourcesHubModal: React.FC<
       setFormError(err?.message || '生成 PDF 電子書失敗，請稍後再試。');
     } finally {
       setIsGeneratingDraftPdf(false);
+    }
+  };
+
+  const handleGenerateAiGuideInEditor = async () => {
+    const rawUrl = (editorState.draft.resourceUrl || '').trim();
+    if (!stagedFile && !isPdfOrDriveFileUrl(rawUrl)) {
+      setNotesMediaError('請先選取 PDF 檔案或填入有效的 PDF／Google Drive 連結。');
+      return;
+    }
+    setIsGeneratingAiPdfGuide(true);
+    setAiPdfGuideError(null);
+    setAiPdfGuideNotice(null);
+    setNotesMediaError(null);
+    setNotesMediaNotice(null);
+    setAiPdfGuideProgress('準備讀取 PDF 並以 AI 分析...');
+    try {
+      const result = await analyzePdfAndBuildResourceGuide({
+        resource: {
+          title: editorState.draft.title || stagedFile?.name || '未命名資源',
+          resourceType: editorState.draft.resourceType,
+          gradeBand: editorState.draft.gradeBand,
+          author: editorState.draft.author || defaultAuthorName || '',
+          publishedAt: editorState.draft.publishedAt,
+          summary: editorState.draft.summary,
+        },
+        pdfFile: stagedFile,
+        pdfUrl: stagedFile ? null : rawUrl,
+        onProgress: (msg) => setAiPdfGuideProgress(msg),
+      });
+      setEditorState((prev) => ({
+        ...prev,
+        draft: {
+          ...prev.draft,
+          summary: result.summary || prev.draft.summary,
+          content: result.contentMarkdown || prev.draft.content,
+          topicTags:
+            (prev.draft.topicTags || '').trim() || result.suggestedTags,
+        },
+      }));
+      setShowNotesPreview(false);
+      setNotesMediaNotice(
+        `已由 AI 辨識共 ${result.totalPages} 頁並整理好「摘要、基本資訊、逐頁目錄導覽（${result.pageEntries.length} 頁）與重點摘要」，確認後即可儲存！`,
+      );
+    } catch (err: unknown) {
+      setNotesMediaError(
+        err instanceof Error ? err.message : 'AI 讀取 PDF 建立目錄失敗，請稍後再試。',
+      );
+    } finally {
+      setIsGeneratingAiPdfGuide(false);
+      setAiPdfGuideProgress('');
+    }
+  };
+
+  const handleGenerateAiGuideForReadingResource = async (
+    target: TeachingResource,
+  ) => {
+    const rawUrl = (target.resourceUrl || '').trim();
+    if (!isPdfOrDriveFileUrl(rawUrl)) {
+      setAiPdfGuideError('此資源目前沒有可直接分析的 PDF 檔案連結。');
+      return;
+    }
+    setIsGeneratingAiPdfGuide(true);
+    setAiPdfGuideError(null);
+    setAiPdfGuideNotice(null);
+    setAiPdfGuideProgress('準備讀取 PDF 並以 AI 分析...');
+    try {
+      const result = await analyzePdfAndBuildResourceGuide({
+        resource: target,
+        pdfUrl: rawUrl,
+        onProgress: (msg) => setAiPdfGuideProgress(msg),
+      });
+      const updated: TeachingResource = enrichTeachingResourceMetadata({
+        ...target,
+        summary: result.summary || target.summary,
+        content: result.contentMarkdown || target.content,
+        topicTags: (target.topicTags || '').trim() || result.suggestedTags,
+      });
+      await onSaveResource(updated, false);
+      setReadingResource(updated);
+      setAiPdfGuideNotice(
+        `已自動建立 ${result.pageEntries.length} 頁導讀目錄、摘要與重點說明！`,
+      );
+    } catch (err: unknown) {
+      setAiPdfGuideError(
+        err instanceof Error ? err.message : 'AI 整理說明與目錄失敗，請稍後再試。',
+      );
+    } finally {
+      setIsGeneratingAiPdfGuide(false);
+      setAiPdfGuideProgress('');
     }
   };
 
@@ -3441,14 +3535,50 @@ export const TeachingResourcesHubModal: React.FC<
                           </div>
                         )
                       ) : null}
-                      <div className="px-4 py-3 rounded-xl border border-stone-200 bg-[#FBF9F5] text-xs text-stone-600 flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
-                        <span>
-                          {canOpenEbook
-                            ? '完整全書章節與詳細內容請點擊下方「閱讀電子書」瀏覽。'
-                            : '完整內容請點擊下方主要連結開啟瀏覽。'}
-                        </span>
+                      <div className="px-4 py-3 rounded-xl border border-stone-200 bg-[#FBF9F5] text-xs text-stone-600 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                          <span>
+                            {canOpenEbook
+                              ? '完整全書章節與詳細內容請點擊下方「閱讀電子書」瀏覽。'
+                              : '完整內容請點擊下方主要連結開啟瀏覽。'}
+                          </span>
+                        </div>
+                        {isTeacherAdmin &&
+                          isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
+                            <button
+                              type="button"
+                              disabled={isGeneratingAiPdfGuide}
+                              onClick={() =>
+                                void handleGenerateAiGuideForReadingResource(
+                                  readingResource,
+                                )
+                              }
+                              className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-[#0F766E]/35 bg-[#0F766E]/8 text-[#0F766E] hover:bg-[#0F766E]/15 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors shrink-0"
+                            >
+                              {isGeneratingAiPdfGuide ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isGeneratingAiPdfGuide
+                                  ? aiPdfGuideProgress || 'AI 分析中...'
+                                  : 'AI 整理說明與逐頁目錄'}
+                              </span>
+                            </button>
+                          )}
                       </div>
+                      {aiPdfGuideError && (
+                        <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700">
+                          {aiPdfGuideError}
+                        </div>
+                      )}
+                      {aiPdfGuideNotice && (
+                        <div className="px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
+                          {aiPdfGuideNotice}
+                        </div>
+                      )}
                     </div>
                   );
                 }
@@ -3465,12 +3595,49 @@ export const TeachingResourcesHubModal: React.FC<
                           · {directoryMeta.sourceLabel}
                         </span>
                       </div>
-                      <span className="text-[11px] font-medium text-[#1E3A8A]">
-                        {canOpenEbook
-                          ? '詳細內文請點選章節或下方「閱讀電子書」'
-                          : '完整內容請見下方主資源連結'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isTeacherAdmin &&
+                          !isBuiltInBook &&
+                          isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
+                            <button
+                              type="button"
+                              disabled={isGeneratingAiPdfGuide}
+                              onClick={() =>
+                                void handleGenerateAiGuideForReadingResource(
+                                  readingResource,
+                                )
+                              }
+                              className="px-2 py-1 text-[11px] font-semibold rounded-md border border-[#0F766E]/35 bg-[#0F766E]/8 text-[#0F766E] hover:bg-[#0F766E]/15 disabled:opacity-60 inline-flex items-center gap-1 transition-colors"
+                            >
+                              {isGeneratingAiPdfGuide ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3 h-3" />
+                              )}
+                              <span>
+                                {isGeneratingAiPdfGuide
+                                  ? aiPdfGuideProgress || 'AI 分析中...'
+                                  : 'AI 重整說明與目錄'}
+                              </span>
+                            </button>
+                          )}
+                        <span className="text-[11px] font-medium text-[#1E3A8A]">
+                          {canOpenEbook
+                            ? '詳細內文請點選章節或下方「閱讀電子書」'
+                            : '完整內容請見下方主資源連結'}
+                        </span>
+                      </div>
                     </div>
+                    {aiPdfGuideError && (
+                      <div className="px-4 py-2 border-b border-rose-200 bg-rose-50 text-xs text-rose-700">
+                        {aiPdfGuideError}
+                      </div>
+                    )}
+                    {aiPdfGuideNotice && (
+                      <div className="px-4 py-2 border-b border-emerald-200 bg-emerald-50 text-xs text-emerald-700">
+                        {aiPdfGuideNotice}
+                      </div>
+                    )}
 
                     <div className="divide-y divide-stone-100">
                       {directoryMeta.entries.map((entry) => {
@@ -4629,11 +4796,42 @@ export const TeachingResourcesHubModal: React.FC<
                             <ListPlus className="w-3.5 h-3.5" />
                             <span>套用範本</span>
                           </button>
+                          {Boolean(
+                            stagedFile ||
+                              isPdfOrDriveFileUrl(editorState.draft.resourceUrl),
+                          ) && (
+                            <button
+                              type="button"
+                              disabled={
+                                isGeneratingAiPdfGuide ||
+                                isGeneratingDraftPdf ||
+                                isUploadingFile ||
+                                isSavingDraft
+                              }
+                              onClick={() =>
+                                void handleGenerateAiGuideInEditor()
+                              }
+                              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-amber-700/35 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-50 inline-flex items-center gap-1 transition-colors"
+                              title="以 AI 閱讀 PDF 各頁畫面（含純圖片簡報），自動生成摘要、資訊、逐頁目錄導覽與重點"
+                            >
+                              {isGeneratingAiPdfGuide ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isGeneratingAiPdfGuide
+                                  ? aiPdfGuideProgress || 'AI 辨識中...'
+                                  : 'AI 讀 PDF 建目錄'}
+                              </span>
+                            </button>
+                          )}
                           {Boolean(editorState.draft.content?.trim()) && (
                             <button
                               type="button"
                               disabled={
                                 isGeneratingDraftPdf ||
+                                isGeneratingAiPdfGuide ||
                                 isUploadingFile ||
                                 isSavingDraft
                               }
@@ -4937,6 +5135,18 @@ export const TeachingResourcesHubModal: React.FC<
           resource={viewingEbook}
           initialPage={viewingEbookInitialPage}
           initialTocTitle={viewingEbookInitialTocTitle}
+          isTeacherAdmin={isTeacherAdmin}
+          onSaveResourceGuide={
+            isTeacherAdmin
+              ? async (updated) => {
+                  const enriched = enrichTeachingResourceMetadata(updated);
+                  await onSaveResource(enriched, false);
+                  setReadingResource((prev) =>
+                    prev && prev.id === enriched.id ? enriched : prev,
+                  );
+                }
+              : undefined
+          }
           onClose={() => {
             setViewingEbook(null);
             setViewingEbookInitialPage(null);

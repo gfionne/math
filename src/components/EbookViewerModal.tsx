@@ -28,6 +28,7 @@ import {
   ScrollText,
   Search,
   ShieldCheck,
+  Sparkles,
   StickyNote,
   Sun,
   Type,
@@ -60,6 +61,7 @@ import {
   GeneratedEbookInlinePdfOverlay,
   generateResourceEbookPdf,
 } from '../utils/resourcePdfEbook';
+import {analyzePdfAndBuildResourceGuide} from '../utils/pdfGuideGenerator';
 import {
   handleJournalImageError,
   normalizeDriveImageUrl,
@@ -149,6 +151,8 @@ interface EbookViewerModalProps {
   resource: TeachingResource | null;
   initialPage?: number | null;
   initialTocTitle?: string | null;
+  isTeacherAdmin?: boolean;
+  onSaveResourceGuide?: (updated: TeachingResource) => Promise<void>;
   onClose: () => void;
   onOpenShareQr?: (url: string, title: string) => void;
   hubShareUrl?: string;
@@ -1576,6 +1580,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   resource,
   initialPage = null,
   initialTocTitle = null,
+  isTeacherAdmin = false,
+  onSaveResourceGuide,
   onClose,
   onOpenShareQr,
   hubShareUrl = '',
@@ -1651,6 +1657,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     [],
   );
   const [isAutoTocScanning, setIsAutoTocScanning] = useState(false);
+  const [isGeneratingAiGuide, setIsGeneratingAiGuide] = useState(false);
+  const [aiGuideProgress, setAiGuideProgress] = useState('');
+  const [aiGuideError, setAiGuideError] = useState<string | null>(null);
+  const [aiGuideNotice, setAiGuideNotice] = useState<string | null>(null);
+  const [guideOverride, setGuideOverride] = useState<{
+    resourceId: string;
+    summary: string;
+    content: string;
+    topicTags: string;
+  } | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [pdfPageAspect, setPdfPageAspect] = useState(0.72);
   const [flipBookPosition, setFlipBookPosition] = useState({idx: 0, total: 2});
@@ -1782,6 +1798,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     [activeMode, mdText],
   );
 
+  const effectiveResource = useMemo(() => {
+    if (!resource) return null;
+    if (guideOverride && guideOverride.resourceId === resource.id) {
+      return {
+        ...resource,
+        summary: guideOverride.summary,
+        content: guideOverride.content,
+        topicTags: guideOverride.topicTags,
+      };
+    }
+    return resource;
+  }, [resource, guideOverride]);
+
   const bookTocMeta = useMemo(() => {
     if (
       generatedPdfInfo &&
@@ -1793,7 +1822,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         entries: generatedPdfInfo.tocEntries,
       };
     }
-    const resolved = resolveBookTocMeta(resource ?? null, pdfOutline);
+    const resolved = resolveBookTocMeta(effectiveResource ?? null, pdfOutline);
     if (resolved.entries.length > 0) {
       return resolved;
     }
@@ -1804,7 +1833,7 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       };
     }
     return resolved;
-  }, [resource, pdfOutline, generatedPdfInfo, autoPdfTocEntries]);
+  }, [resource?.id, effectiveResource, pdfOutline, generatedPdfInfo, autoPdfTocEntries]);
 
   const hasRichChapterMetadata = useMemo(
     () => bookTocMeta.entries.some((entry) => Boolean(entry.grade || entry.category)),
@@ -1971,6 +2000,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setPdfOutline([]);
     setAutoPdfTocEntries([]);
     setIsAutoTocScanning(false);
+    setAiGuideProgress('');
+    setAiGuideError(null);
+    setAiGuideNotice(null);
+    setGuideOverride(null);
     setGeneratedPdfInfo(null);
     thumbsRef.current = {};
     setThumbs({});
@@ -4570,6 +4603,94 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                     </div>
                   )}
 
+                  {isTeacherAdmin &&
+                    Boolean(onSaveResourceGuide) &&
+                    activeMode === 'pdf' &&
+                    Boolean(pdfDoc) &&
+                    Boolean(resource) && (
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={isGeneratingAiGuide}
+                          onClick={() => {
+                            if (!resource || !pdfDoc || !onSaveResourceGuide) return;
+                            setIsGeneratingAiGuide(true);
+                            setAiGuideError(null);
+                            setAiGuideNotice(null);
+                            setAiGuideProgress('準備辨識 PDF 各頁內容...');
+                            void analyzePdfAndBuildResourceGuide({
+                              resource,
+                              pdfDoc,
+                              onProgress: (msg) => setAiGuideProgress(msg),
+                            })
+                              .then(async (result) => {
+                                const mergedTags =
+                                  (resource.topicTags || '').trim() ||
+                                  result.suggestedTags;
+                                const updated: TeachingResource = {
+                                  ...resource,
+                                  summary: result.summary || resource.summary,
+                                  content:
+                                    result.contentMarkdown || resource.content,
+                                  topicTags: mergedTags,
+                                };
+                                await onSaveResourceGuide(updated);
+                                setGuideOverride({
+                                  resourceId: updated.id,
+                                  summary: updated.summary,
+                                  content: updated.content || '',
+                                  topicTags: updated.topicTags,
+                                });
+                                setSidebarTab('toc');
+                                setAiGuideNotice(
+                                  `已建立 ${result.pageEntries.length} 頁導讀目錄與摘要`,
+                                );
+                              })
+                              .catch((err: unknown) => {
+                                setAiGuideError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'AI 整理逐頁目錄失敗，請稍後再試。',
+                                );
+                              })
+                              .finally(() => {
+                                setIsGeneratingAiGuide(false);
+                                setAiGuideProgress('');
+                              });
+                          }}
+                          className={`w-full px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 ${
+                            isDark
+                              ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-200 hover:bg-emerald-900/60'
+                              : 'bg-[#0F766E]/8 border-[#0F766E]/35 text-[#0F766E] hover:bg-[#0F766E]/15'
+                          }`}
+                        >
+                          {isGeneratingAiGuide ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {isGeneratingAiGuide
+                              ? aiGuideProgress || 'AI 分析中...'
+                              : hasStructuredToc &&
+                                  bookTocMeta.sourceLabel === '導讀章節目錄'
+                                ? 'AI 重新整理逐頁目錄與說明'
+                                : 'AI 整理逐頁目錄與說明'}
+                          </span>
+                        </button>
+                        {aiGuideError && (
+                          <p className="text-[11px] text-rose-600 dark:text-rose-300 leading-snug px-0.5">
+                            {aiGuideError}
+                          </p>
+                        )}
+                        {aiGuideNotice && (
+                          <p className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-snug px-0.5">
+                            {aiGuideNotice}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                   {hasRichChapterMetadata && (
                     <div
                       className={`grid grid-cols-3 gap-0.5 p-0.5 border rounded-lg ${subtlePanelClass}`}
@@ -4805,13 +4926,15 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                       </div>
                     ) : (
                       <div className="py-4 px-2 space-y-3">
-                        <div className="px-1 text-center space-y-1.5">
+                        <div className="px-1 text-center space-y-2">
                           <p
                             className={`text-xs leading-relaxed ${
                               isDark ? 'text-stone-400' : 'text-stone-500'
                             }`}
                           >
-                            此 PDF 為純圖檔或未內建文字書籤大綱，可直接點選下方頁碼快速跳轉，或切換至頁面縮圖瀏覽。
+                            {isTeacherAdmin && onSaveResourceGuide && activeMode === 'pdf'
+                              ? '此 PDF 尚未建立導讀章節目錄。點擊上方「AI 整理逐頁目錄與說明」即可自動辨識每頁簡報畫面（包含純圖檔），產生如專題講座範例般的資訊、摘要與跳頁目錄。'
+                              : '此 PDF 為純圖檔或未內建文字書籤大綱，可直接點選下方頁碼快速跳轉，或切換至頁面縮圖瀏覽。'}
                           </p>
                           {activeMode === 'pdf' && (
                             <button

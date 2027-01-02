@@ -1722,6 +1722,459 @@ async function startServer() {
     },
   );
 
+  app.post(
+    '/api/ai/analyze-resource-pdf',
+    express.json({limit: '12mb'}),
+    async (req: Request, res: Response) => {
+      const authCheck = await verifyAdminRequest(req);
+      if (!authCheck.ok) {
+        res.status(authCheck.status).json({error: authCheck.error});
+        return;
+      }
+
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(500).json({
+          error:
+            '尚未偵測到伺服器端 GEMINI_API_KEY，請於 AI Studio 的 Settings > Secrets 面板確認金鑰設定。',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        mode?: 'single-pass' | 'extract-pages' | 'synthesize';
+        title?: string;
+        resourceType?: string;
+        gradeBand?: string;
+        author?: string;
+        publishedAt?: string;
+        totalPages?: number;
+        existingSummary?: string;
+        pages?: Array<{
+          pageNumber?: number;
+          textSnippet?: string;
+          imageBase64?: string;
+          mimeType?: string;
+        }>;
+        extractedPages?: Array<{
+          pageNumber?: number;
+          title?: string;
+          brief?: string;
+        }>;
+        metadataNotes?: string[];
+      };
+
+      const mode =
+        body.mode === 'extract-pages' || body.mode === 'synthesize'
+          ? body.mode
+          : 'single-pass';
+      const title = String(body.title ?? '').trim().slice(0, 200);
+      const resourceType = String(body.resourceType ?? '專題講座')
+        .trim()
+        .slice(0, 40);
+      const gradeBand = String(body.gradeBand ?? '').trim().slice(0, 40);
+      const author = String(body.author ?? '').trim().slice(0, 80);
+      const publishedAt = String(body.publishedAt ?? '').trim().slice(0, 40);
+      const totalPages = Math.max(
+        1,
+        Math.min(500, Math.round(Number(body.totalPages) || 0)),
+      );
+      const existingSummary = String(body.existingSummary ?? '')
+        .trim()
+        .slice(0, 800);
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const sanitizeBase64Image = (raw?: string): string => {
+        const s = String(raw ?? '').trim();
+        if (!s) return '';
+        const commaIdx = s.indexOf(',');
+        const cleaned = commaIdx >= 0 && s.startsWith('data:')
+          ? s.slice(commaIdx + 1)
+          : s;
+        return /^[A-Za-z0-9+/=\s]+$/.test(cleaned)
+          ? cleaned.replace(/\s+/g, '')
+          : '';
+      };
+
+      const buildMultimodalInputs = (
+        pagesInput: NonNullable<typeof body.pages>,
+        headerText: string,
+      ) => {
+        const parts: Array<
+          | {type: 'text'; text: string}
+          | {type: 'image'; mime_type: string; data: string}
+        > = [{type: 'text', text: headerText}];
+
+        let validImageCount = 0;
+        let validTextCount = 0;
+
+        for (const p of pagesInput.slice(0, 12)) {
+          const pageNum = Math.max(1, Math.round(Number(p.pageNumber) || 1));
+          const snippet = String(p.textSnippet ?? '').trim().slice(0, 900);
+          const imageData = sanitizeBase64Image(p.imageBase64);
+          const mimeType =
+            p.mimeType === 'image/png' || p.mimeType === 'image/webp'
+              ? p.mimeType
+              : 'image/jpeg';
+
+          parts.push({
+            type: 'text',
+            text: snippet
+              ? `【第 ${pageNum} 頁】文字層摘要：\n${snippet}`
+              : `【第 ${pageNum} 頁】（純圖片／簡報頁面，請直接閱讀圖片內容）`,
+          });
+          if (snippet) validTextCount += 1;
+          if (imageData && imageData.length < 1_500_000) {
+            parts.push({
+              type: 'image',
+              mime_type: mimeType,
+              data: imageData,
+            });
+            validImageCount += 1;
+          }
+        }
+
+        return {parts, validImageCount, validTextCount};
+      };
+
+      try {
+        if (mode === 'extract-pages') {
+          const rawPages = Array.isArray(body.pages) ? body.pages : [];
+          if (rawPages.length === 0) {
+            res.status(400).json({error: '未收到可供辨識的 PDF 頁面資料。'});
+            return;
+          }
+          const headerText = [
+            `請閱讀以下教學簡報／文件（${resourceType}：${title || '未命名資源'}，全 ${totalPages} 頁）的部份頁面，為「每一頁」萃取出清楚、精準的繁體中文目錄標題與簡短重點。`,
+            '規則：',
+            '1. 必須保留每一頁原本的 pageNumber，不可跳漏任何一頁。',
+            '2. title 請用台灣教育現場習慣的繁體中文精簡表述（約 10～36 字），例如「封面：...」、「講座大綱：...」、「01 自我介紹：...」、「實作步驟：...」。',
+            '3. brief 用 1 句簡短說明該頁重點（供後續彙整摘要使用）。',
+            '4. 若本批頁面出現明確的講題、日期、對象、講者、地點、單位、講師經歷、主辦/網站等實際資訊，請列在 metadataNotes 中（嚴禁猜測或捏造沒看到的資訊）。',
+          ].join('\n');
+
+          const {parts, validImageCount, validTextCount} = buildMultimodalInputs(
+            rawPages,
+            headerText,
+          );
+          if (validImageCount === 0 && validTextCount === 0) {
+            res.status(400).json({error: '此批頁面沒有可用的圖片或文字內容。'});
+            return;
+          }
+
+          const interaction = await runTextModelWithFallback(
+            'analyze-pdf-pages',
+            ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
+              ai.interactions.create(
+                {
+                  model,
+                  input: parts,
+                  store: false,
+                  system_instruction:
+                    '你是一位擅長整理台灣國小教育專題講座簡報與電子書的課程編輯。請嚴格依據看到的頁面文字與畫面內容萃取出每一頁的標題與重點，使用繁體中文，絕對不可憑空編造人名、日期、校名或頁碼。',
+                  ...(useThinkingMinimal
+                    ? {generation_config: {thinking_level: 'minimal'}}
+                    : useThinkingLow
+                      ? {generation_config: {thinking_level: 'low'}}
+                      : {}),
+                  response_format: {
+                    type: 'text',
+                    mime_type: 'application/json',
+                    schema: {
+                      type: 'object',
+                      properties: {
+                        pageEntries: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              pageNumber: {type: 'integer'},
+                              title: {type: 'string'},
+                              brief: {type: 'string'},
+                            },
+                            required: ['pageNumber', 'title', 'brief'],
+                          },
+                        },
+                        metadataNotes: {
+                          type: 'array',
+                          items: {type: 'string'},
+                        },
+                      },
+                      required: ['pageEntries', 'metadataNotes'],
+                    },
+                  },
+                },
+                {
+                  timeout_ms: timeoutMs,
+                  retries: {strategy: 'none'},
+                  fetch_options: {signal},
+                },
+              ),
+          );
+
+          const parsed = parseGeminiJsonPayload<{
+            pageEntries?: Array<{
+              pageNumber?: number;
+              title?: string;
+              brief?: string;
+            }>;
+            metadataNotes?: string[];
+          }>((interaction.output_text ?? '').trim());
+
+          const pageEntries = Array.isArray(parsed?.pageEntries)
+            ? parsed.pageEntries
+                .map((e) => ({
+                  pageNumber: Math.max(1, Math.round(Number(e.pageNumber) || 0)),
+                  title: String(e.title ?? '').trim().slice(0, 80),
+                  brief: String(e.brief ?? '').trim().slice(0, 180),
+                }))
+                .filter((e) => e.pageNumber >= 1 && e.title.length > 0)
+            : [];
+          const metadataNotes = Array.isArray(parsed?.metadataNotes)
+            ? parsed.metadataNotes
+                .map((n) => String(n ?? '').trim().slice(0, 160))
+                .filter(Boolean)
+            : [];
+
+          if (pageEntries.length === 0) {
+            res.status(502).json({
+              error: 'AI 未能順利辨識此批 PDF 頁面的標題，請稍後再試一次。',
+            });
+            return;
+          }
+
+          res.status(200).json({pageEntries, metadataNotes});
+          return;
+        }
+
+        // 'single-pass' or 'synthesize'
+        const isSinglePass = mode === 'single-pass';
+        const contextLines = [
+          `資源標題：${title || '未命名資源'}`,
+          `資源分類：${resourceType}`,
+          gradeBand ? `適用年段：${gradeBand}` : '',
+          author ? `作者／講者欄位：${author}` : '',
+          publishedAt ? `發布日期欄位：${publishedAt}` : '',
+          `PDF 總頁數：全 ${totalPages} 頁`,
+          existingSummary ? `原有摘要參考：${existingSummary}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        let promptParts: Array<
+          | {type: 'text'; text: string}
+          | {type: 'image'; mime_type: string; data: string}
+        >;
+
+        if (isSinglePass) {
+          const rawPages = Array.isArray(body.pages) ? body.pages : [];
+          if (rawPages.length === 0) {
+            res.status(400).json({error: '未收到可供分析的 PDF 頁面資料。'});
+            return;
+          }
+          const headerText = [
+            '請參考以下教學資源 PDF 的每一頁畫面與文字內容，整理成與專業專題講座導讀完全一致的結構化資料：',
+            contextLines,
+            '',
+            '輸出欄位規範：',
+            '1. summary：一段精煉、有條理的繁體中文總覽摘要（約 120～240 字），說明主題背景、頁數（全 N 頁）、主講／作者（僅限畫面或欄位明確出現者）與涵蓋的核心重點。不要使用 Markdown 符號。',
+            '2. infoBullets：陣列（3～8 項），每項含 label 與 value（例如 label="講題" / "日期" / "對象" / "講者" / "單位" / "適用年段" / "核心工具" 等），僅填寫有明確依據的資訊，絕不捏造。',
+            '3. pageEntries：陣列，必須為每一頁產生一筆精準目錄（pageNumber 對應原頁碼，title 約 10～36 字，例如「封面：...」、「01 單元介紹：...」、「實作流程：...」）。',
+            '4. keyTakeaways：陣列（3～5 項），每項含 heading（2～10 字主題）與 description（1～2 句精煉說明）。',
+            '5. suggestedTags：逗號分隔的 4～6 個繁體中文標籤（例如：跨領域, Scratch, 素養導向）。',
+          ].join('\n');
+
+          const built = buildMultimodalInputs(rawPages, headerText);
+          if (built.validImageCount === 0 && built.validTextCount === 0) {
+            res.status(400).json({error: 'PDF 沒有可用的圖片或文字內容可供分析。'});
+            return;
+          }
+          promptParts = built.parts;
+        } else {
+          const extractedPages = Array.isArray(body.extractedPages)
+            ? body.extractedPages
+            : [];
+          const metadataNotes = Array.isArray(body.metadataNotes)
+            ? body.metadataNotes
+            : [];
+          if (extractedPages.length === 0) {
+            res.status(400).json({error: '缺少逐頁辨識資料，無法彙整導讀。'});
+            return;
+          }
+          const pageLines = extractedPages
+            .map(
+              (p) =>
+                `- 第 ${Math.max(1, Math.round(Number(p.pageNumber) || 1))} 頁：${String(p.title ?? '').trim()}${p.brief ? `（${String(p.brief).trim()}）` : ''}`,
+            )
+            .join('\n');
+          const metaLines = metadataNotes
+            .map((m) => `- ${String(m ?? '').trim()}`)
+            .filter((m) => m.length > 2)
+            .join('\n');
+
+          promptParts = [
+            {
+              type: 'text',
+              text: [
+                '請依據下列逐頁辨識結果，彙整成專業的繁體中文專題講座／教學資源導讀資料：',
+                contextLines,
+                metaLines ? `\n【畫面萃取出之基本資訊線索】\n${metaLines}` : '',
+                `\n【逐頁辨識結果】\n${pageLines}`,
+                '',
+                '輸出欄位規範：',
+                '1. summary：一段精煉、流暢的繁體中文總覽摘要（約 120～240 字），說明主題脈絡、頁數（全 N 頁）、主講／對象（僅限線索或欄位明確出現者）與涵蓋的核心章節重點。不要使用 Markdown 符號。',
+                '2. infoBullets：陣列（3～8 項），每項含 label 與 value（例如「講題」「日期」「對象」「講者」「單位」「適用年段」「重點工具」），嚴格依據已知線索撰寫，絕不可臆測或捏造。',
+                '3. pageEntries：保留並微調全部頁碼（pageNumber 與 title），讓每一頁標題語氣統一、精簡有重點（約 10～36 字），呈現如正式簡報目錄導覽般的質感。',
+                '4. keyTakeaways：陣列（3～5 項），每項含 heading 與 description，提煉整份簡報／電子書的核心教學重點。',
+                '5. suggestedTags：逗號分隔的 4～6 個繁體中文標籤。',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            },
+          ];
+        }
+
+        const interaction = await runTextModelWithFallback(
+          'synthesize-pdf-guide',
+          ({model, useThinkingLow, useThinkingMinimal, signal, timeoutMs}) =>
+            ai.interactions.create(
+              {
+                model,
+                input: promptParts,
+                store: false,
+                system_instruction:
+                  '你是一位任職於台灣國小的資深課程編輯，擅長將專題講座簡報與教學電子書整理成結構清晰、可直接作為網站導讀與跳頁目錄的高品質繁體中文指南。絕對不可憑空編造資料中沒有的人名、年份、校名、網址或數據。',
+                ...(useThinkingMinimal
+                  ? {generation_config: {thinking_level: 'minimal'}}
+                  : useThinkingLow
+                    ? {generation_config: {thinking_level: 'low'}}
+                    : {}),
+                response_format: {
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      summary: {type: 'string'},
+                      infoBullets: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            label: {type: 'string'},
+                            value: {type: 'string'},
+                          },
+                          required: ['label', 'value'],
+                        },
+                      },
+                      pageEntries: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            pageNumber: {type: 'integer'},
+                            title: {type: 'string'},
+                          },
+                          required: ['pageNumber', 'title'],
+                        },
+                      },
+                      keyTakeaways: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            heading: {type: 'string'},
+                            description: {type: 'string'},
+                          },
+                          required: ['heading', 'description'],
+                        },
+                      },
+                      suggestedTags: {type: 'string'},
+                    },
+                    required: [
+                      'summary',
+                      'infoBullets',
+                      'pageEntries',
+                      'keyTakeaways',
+                      'suggestedTags',
+                    ],
+                  },
+                },
+              },
+              {
+                timeout_ms: timeoutMs,
+                retries: {strategy: 'none'},
+                fetch_options: {signal},
+              },
+            ),
+        );
+
+        const parsed = parseGeminiJsonPayload<{
+          summary?: string;
+          infoBullets?: Array<{label?: string; value?: string}>;
+          pageEntries?: Array<{pageNumber?: number; title?: string}>;
+          keyTakeaways?: Array<{heading?: string; description?: string}>;
+          suggestedTags?: string;
+        }>((interaction.output_text ?? '').trim());
+
+        const summary = String(parsed?.summary ?? '').trim();
+        const infoBullets = Array.isArray(parsed?.infoBullets)
+          ? parsed.infoBullets
+              .map((b) => ({
+                label: String(b.label ?? '').trim().slice(0, 24),
+                value: String(b.value ?? '').trim().slice(0, 180),
+              }))
+              .filter((b) => b.label && b.value)
+          : [];
+        const pageEntries = Array.isArray(parsed?.pageEntries)
+          ? parsed.pageEntries
+              .map((e) => ({
+                pageNumber: Math.max(1, Math.round(Number(e.pageNumber) || 0)),
+                title: String(e.title ?? '').trim().slice(0, 90),
+              }))
+              .filter((e) => e.pageNumber >= 1 && e.title)
+              .sort((a, b) => a.pageNumber - b.pageNumber)
+          : [];
+        const keyTakeaways = Array.isArray(parsed?.keyTakeaways)
+          ? parsed.keyTakeaways
+              .map((k) => ({
+                heading: String(k.heading ?? '').trim().slice(0, 32),
+                description: String(k.description ?? '').trim().slice(0, 240),
+              }))
+              .filter((k) => k.heading && k.description)
+          : [];
+        const suggestedTags = String(parsed?.suggestedTags ?? '').trim();
+
+        if (!summary && pageEntries.length === 0) {
+          res.status(502).json({
+            error: 'AI 整理未產生有效摘要與目錄，請再試一次。',
+          });
+          return;
+        }
+
+        res.status(200).json({
+          summary,
+          infoBullets,
+          pageEntries,
+          keyTakeaways,
+          suggestedTags,
+        });
+      } catch (err: unknown) {
+        const formatted = formatFriendlyGeminiError(err, 'AI PDF 導讀目錄分析');
+        console.error('Gemini analyze-resource-pdf error:', err);
+        res.status(formatted.status).json({error: formatted.error});
+      }
+    },
+  );
+
   app.use(express.json({limit: '1mb'}));
 
   app.post('/api/ai/generate-slides', async (req: Request, res: Response) => {
