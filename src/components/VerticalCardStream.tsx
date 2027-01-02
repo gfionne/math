@@ -76,6 +76,20 @@ export function VerticalCardStream<T>({
       ? scrollParent.clientHeight
       : window.innerHeight;
     const viewportBottom = viewportTop + viewportHeight;
+    const scrollStyle = scrollParent
+      ? window.getComputedStyle(scrollParent)
+      : null;
+    const parsePaddingPx = (value?: string) => {
+      const n = value ? Number.parseFloat(value) : 0;
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const safeTop = parsePaddingPx(scrollStyle?.scrollPaddingTop);
+    const safeBottom = parsePaddingPx(scrollStyle?.scrollPaddingBottom);
+    const safeViewportTop = viewportTop + safeTop;
+    const safeViewportBottom = Math.max(
+      safeViewportTop + 1,
+      viewportBottom - safeBottom,
+    );
     const containerRect = container.getBoundingClientRect();
 
     // Build visual rows from actual rendered DOM coordinates so 1-col phones and 2/3-col tablets both work cleanly.
@@ -96,7 +110,8 @@ export function VerticalCardStream<T>({
       const rect = child.getBoundingClientRect();
       const visibleH = Math.max(
         0,
-        Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop),
+        Math.min(rect.bottom, safeViewportBottom) -
+          Math.max(rect.top, safeViewportTop),
       );
       const lastRow = rows[rows.length - 1];
       if (!lastRow || Math.abs(rect.top - lastRow.top) > 14) {
@@ -143,7 +158,8 @@ export function VerticalCardStream<T>({
       return;
     }
 
-    const focalY = viewportTop + viewportHeight * 0.43;
+    const focalY =
+      safeViewportTop + (safeViewportBottom - safeViewportTop) / 2;
 
     let bestRow: VisualRow | null = null;
     let bestVisible = 0;
@@ -238,7 +254,11 @@ export function VerticalCardStream<T>({
                 ? 'max-md:min-h-[44dvh] md:min-h-[42dvh] origin-center max-md:[&_h3]:text-[19px] max-md:[&_h3]:leading-[1.35] max-md:[&_p]:text-[14px] max-md:[&_p]:leading-[1.5]'
                 : 'min-h-0'
             } ${
-              shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
+              shouldSnap
+                ? isCardSlideViewport
+                  ? 'snap-center snap-always scroll-my-3 sm:scroll-my-4'
+                  : 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4'
+                : ''
             } transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               showFocusDepth && !isFocused
                 ? 'max-md:scale-[0.935] max-md:opacity-70 md:scale-[0.955] md:opacity-75'

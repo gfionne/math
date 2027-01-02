@@ -1598,7 +1598,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         onScroll={updateFloatingCtaVisibility}
         className={`flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain ${
           safeActiveChannel !== 'all'
-            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
+            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity scroll-pt-3 scroll-pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:scroll-pb-24'
             : ''
         }`}
       >
@@ -2635,13 +2635,13 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
         </div>
 
         {bottomFooterSlot ? (
-          <div className="pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:pb-24 snap-end">
+          <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pb-28 snap-end">
             {bottomFooterSlot}
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="h-[calc(5.75rem+env(safe-area-inset-bottom))] sm:h-24 snap-end"
+            className="h-[calc(6.5rem+env(safe-area-inset-bottom))] sm:h-28 snap-end"
           />
         )}
         </div>
@@ -2650,27 +2650,27 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
       {/* Floating Quick-Access Bar (Appears once the section header scrolls above the fold) */}
       <div
         aria-hidden={!showFloatingSectionCta}
-        className={`pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6 z-30 transition-all duration-200 ease-out ${
+        className={`pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6 z-[34] transition-all duration-200 ease-out ${
           showFloatingSectionCta
             ? 'opacity-100 translate-y-0'
             : 'opacity-0 translate-y-3'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex justify-start">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 flex justify-start">
           {activeFloatingAction ? (
             <div
               className={`${
                 showFloatingSectionCta ? 'pointer-events-auto' : 'pointer-events-none'
-              } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/82 backdrop-blur-md border border-stone-300/80 shadow-[0_8px_24px_-8px_rgba(28,25,23,0.18)]`}
+              } max-w-[calc(100vw-9.75rem)] sm:max-w-none min-w-0 inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300/90 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)]`}
             >
               <button
                 type="button"
                 tabIndex={showFloatingSectionCta ? 0 : -1}
                 onClick={activeFloatingAction.onClick}
-                className="min-h-[38px] px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-[#EFF4FA]/95 hover:bg-[#E2EBF8] border border-[#1E3A8A]/25 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap active:scale-[0.98]"
+                className="min-w-0 min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-[#EFF4FA]/95 hover:bg-[#E2EBF8] border border-[#1E3A8A]/25 rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap active:scale-[0.98]"
               >
                 {activeFloatingAction.icon}
-                <span>{activeFloatingAction.label}</span>
+                <span className="truncate">{activeFloatingAction.label}</span>
                 {safeActiveChannel !== 'all' && (
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                 )}
@@ -2683,7 +2683,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
                 }
                 title="回到頁面頂端"
                 aria-label="回到頁面頂端"
-                className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-700 bg-stone-100/90 hover:bg-stone-200/90 border border-stone-300/80 rounded-xl inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap active:scale-[0.98]"
+                className="shrink-0 min-h-[38px] px-2.5 py-1.5 text-xs font-semibold text-stone-700 bg-stone-100/95 hover:bg-stone-200/95 border border-stone-300/90 rounded-xl inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap active:scale-[0.98]"
               >
                 <ArrowUp className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                 <span>頂端</span>
@@ -2700,7 +2700,7 @@ export const PortalChannelShowcase: React.FC<PortalChannelShowcaseProps> = ({
               aria-label="回到頁面頂端"
               className={`${
                 showFloatingSectionCta ? 'pointer-events-auto' : 'pointer-events-none'
-              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/85 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/30 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_-6px_rgba(30,58,138,0.18)] transition-all whitespace-nowrap active:scale-[0.97]`}
+              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/95 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/35 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] transition-all whitespace-nowrap active:scale-[0.97]`}
             >
               <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>回頂端</span>

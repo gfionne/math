@@ -1772,7 +1772,7 @@ export const InteractiveTopicsHubModal: React.FC<
         }}
         className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain ${
           (viewMode === 'cards' || viewMode === 'scratch-wall') && !hasSubModalOpen
-            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity'
+            ? 'snap-y max-lg:snap-mandatory [@media(pointer:coarse)]:snap-mandatory lg:[@media(pointer:fine)]:snap-proximity scroll-pt-3 scroll-pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:scroll-pb-24'
             : ''
         }`}
       >
@@ -2318,7 +2318,7 @@ export const InteractiveTopicsHubModal: React.FC<
               aria-label="回到頁面頂端"
               className={`${
                 showHubBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/85 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/30 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_-6px_rgba(30,58,138,0.18)] transition-all whitespace-nowrap active:scale-[0.97]`}
+              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/95 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/35 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] transition-all whitespace-nowrap active:scale-[0.97]`}
             >
               <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>回頂端</span>

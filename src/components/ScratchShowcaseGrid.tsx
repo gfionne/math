@@ -331,6 +331,20 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
       ? scrollParent.clientHeight
       : window.innerHeight;
     const viewportBottom = viewportTop + viewportHeight;
+    const scrollStyle = scrollParent
+      ? window.getComputedStyle(scrollParent)
+      : null;
+    const parsePaddingPx = (value?: string) => {
+      const n = value ? Number.parseFloat(value) : 0;
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const safeTop = parsePaddingPx(scrollStyle?.scrollPaddingTop);
+    const safeBottom = parsePaddingPx(scrollStyle?.scrollPaddingBottom);
+    const safeViewportTop = viewportTop + safeTop;
+    const safeViewportBottom = Math.max(
+      safeViewportTop + 1,
+      viewportBottom - safeBottom,
+    );
     const gridRect = grid.getBoundingClientRect();
 
     interface VisualRow {
@@ -349,7 +363,8 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
       const rect = child.getBoundingClientRect();
       const visibleH = Math.max(
         0,
-        Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop),
+        Math.min(rect.bottom, safeViewportBottom) -
+          Math.max(rect.top, safeViewportTop),
       );
       const lastRow = rows[rows.length - 1];
       if (!lastRow || Math.abs(rect.top - lastRow.top) > 14) {
@@ -389,7 +404,8 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
       return;
     }
 
-    const focalY = viewportTop + viewportHeight * 0.44;
+    const focalY =
+      safeViewportTop + (safeViewportBottom - safeViewportTop) / 2;
     let bestRow: VisualRow | null = null;
     let bestVisible = 0;
     let bestDist = Infinity;
@@ -759,7 +775,11 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               <article
                 key={tileKey}
                 className={`rounded-2xl bg-white border-2 border-stone-300/85 overflow-hidden shadow-2xs hover:border-[#1E3A8A]/45 flex flex-col origin-center transition-[transform,opacity,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                  shouldSnap ? 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4' : ''
+                  shouldSnap
+                    ? isCardSlideViewport
+                      ? 'snap-center snap-always scroll-my-3 sm:scroll-my-4'
+                      : 'snap-start snap-always scroll-mt-3 sm:scroll-mt-4'
+                    : ''
                 } ${
                   showFocusDepth && !isFocused
                     ? 'max-md:scale-[0.94] max-md:opacity-75 md:scale-[0.955] md:opacity-80'
@@ -926,7 +946,7 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
             <div
               className={`${
                 showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border border-stone-300/80 shadow-[0_8px_24px_-8px_rgba(28,25,23,0.18)]`}
+              } inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300/90 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)]`}
             >
               <button
                 type="button"
@@ -958,7 +978,7 @@ export const ScratchShowcaseGrid: React.FC<ScratchShowcaseGridProps> = ({
               aria-label="回到作品牆頂端"
               className={`${
                 showBackToTop ? 'pointer-events-auto' : 'pointer-events-none'
-              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/85 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/30 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_8px_22px_-6px_rgba(30,58,138,0.18)] transition-all whitespace-nowrap active:scale-[0.97]`}
+              } min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1E3A8A] bg-white/95 backdrop-blur-md hover:bg-white border border-[#1E3A8A]/35 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] transition-all whitespace-nowrap active:scale-[0.97]`}
             >
               <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>回頂端</span>
