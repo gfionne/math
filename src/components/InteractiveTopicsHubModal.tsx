@@ -21,10 +21,12 @@ import {
   Loader2,
   Lock,
   MonitorPlay,
+  MoreHorizontal,
   Plus,
   QrCode,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   Trash2,
@@ -544,14 +546,42 @@ export const InteractiveTopicsHubModal: React.FC<
     null,
   );
   const [showHubBackToTop, setShowHubBackToTop] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setShowHubBackToTop(false);
   }, [viewMode, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsMobileMenuOpen(false);
+      setIsMobileFiltersOpen(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (
+        mobileMenuRef.current &&
+        !mobileMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
+  }, [isMobileMenuOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1254,6 +1284,31 @@ export const InteractiveTopicsHubModal: React.FC<
     return hubShareUrl;
   };
 
+  const activeMobileFilterCount =
+    (selectedCategory !== '全部分類' ? 1 : 0) +
+    (selectedTag !== '全部標籤' ? 1 : 0) +
+    (gradeFilter !== '全部年段' ? 1 : 0) +
+    (quickTagFilter ? 1 : 0);
+
+  const cycleViewMode = () => {
+    setViewMode((prev) =>
+      prev === 'directory'
+        ? 'cards'
+        : prev === 'cards'
+          ? 'scratch-wall'
+          : 'directory',
+    );
+  };
+
+  const viewModeMeta: Record<
+    'directory' | 'cards' | 'scratch-wall',
+    {label: string; nextLabel: string}
+  > = {
+    directory: {label: '目錄檢視', nextLabel: '卡片檢視'},
+    cards: {label: '卡片檢視', nextLabel: 'Scratch 作品牆'},
+    'scratch-wall': {label: 'Scratch 作品牆', nextLabel: '目錄檢視'},
+  };
+
   const hasSubModalOpen = Boolean(
     readingTopic || (editorState.isOpen && isTeacherAdmin),
   );
@@ -1270,16 +1325,17 @@ export const InteractiveTopicsHubModal: React.FC<
         aria-labelledby="interactive-topics-hub-title"
       >
       {/* Top Bar */}
-      <header className="bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 sm:py-3 shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <header className="bg-white border-b border-stone-200 px-3 sm:px-6 py-2 sm:py-3 shrink-0 z-30">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center gap-1.5 transition-colors shrink-0"
+              aria-label="返回"
+              className="min-h-[38px] min-w-[38px] sm:min-w-0 px-0 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 hover:text-stone-950 inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>返回</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">返回</span>
             </button>
             <div className="min-w-0">
               <h1
@@ -1294,11 +1350,11 @@ export const InteractiveTopicsHubModal: React.FC<
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onOpenShareQr(hubShareUrl, '互動專題專區')}
-              className="min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 text-xs font-medium text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] items-center gap-1.5 transition-colors whitespace-nowrap"
               title="產生互動專題專區 QR Code"
             >
               <QrCode className="w-4 h-4 shrink-0" />
@@ -1313,17 +1369,62 @@ export const InteractiveTopicsHubModal: React.FC<
                     viewMode === 'scratch-wall' ? 'scratch-wall' : 'url',
                   )
                 }
-                className="min-h-[36px] px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap"
+                className="min-h-[36px] px-2.5 sm:px-3 py-1 text-xs sm:text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] inline-flex items-center gap-1 sm:gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4 shrink-0" />
-                <span>新增互動專題</span>
+                <span className="sm:hidden">新增</span>
+                <span className="hidden sm:inline">新增互動專題</span>
+              </button>
+            )}
+
+            {isTeacherAdmin ? (
+              <div ref={mobileMenuRef} className="relative sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                  aria-label="更多操作"
+                  aria-expanded={isMobileMenuOpen}
+                  aria-haspopup="menu"
+                  className="min-h-[36px] min-w-[36px] p-1.5 text-stone-700 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 inline-flex items-center justify-center transition-colors shrink-0"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+                {isMobileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-stone-200 rounded-xl shadow-lg py-1 z-40"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        onOpenShareQr(hubShareUrl, '互動專題專區');
+                      }}
+                      className="w-full px-3 py-2.5 text-left text-xs font-medium text-stone-800 hover:bg-[#F7F4EE] inline-flex items-center gap-2 transition-colors"
+                    >
+                      <QrCode className="w-4 h-4 text-stone-500 shrink-0" />
+                      <span>專區 QR Code</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenShareQr(hubShareUrl, '互動專題專區')}
+                className="sm:hidden min-h-[36px] min-w-[36px] p-1.5 text-stone-700 bg-white border border-stone-300 rounded-lg hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] inline-flex items-center justify-center transition-colors shrink-0"
+                title="產生互動專題專區 QR Code"
+                aria-label="產生互動專題專區 QR Code"
+              >
+                <QrCode className="w-4 h-4" />
               </button>
             )}
 
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg inline-flex items-center justify-center transition-colors"
+              className="hidden sm:inline-flex min-h-[36px] min-w-[36px] p-1.5 text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-lg items-center justify-center transition-colors shrink-0"
               aria-label="關閉互動專題專區"
             >
               <X className="w-5 h-5" />
@@ -1332,18 +1433,18 @@ export const InteractiveTopicsHubModal: React.FC<
         </div>
       </header>
 
-      {/* Compact Filter Bar (Single-row on desktop, clean 2-row on mobile without clipped pills) */}
-      <div className="shrink-0 bg-white border-b border-stone-200 px-3.5 sm:px-6 py-2 z-20">
+      {/* Compact Filter Bar (2 clean rows on mobile with collapsible drawer; full inline on desktop) */}
+      <div className="shrink-0 bg-white border-b border-stone-200 px-3 sm:px-6 py-2 z-20">
         <div className="max-w-7xl mx-auto space-y-2">
           <div className="flex flex-col md:flex-row md:items-center gap-2">
-            <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
               <div className="relative flex-1 min-w-0">
                 <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`搜尋 ${visibleTopics.length} 個互動專題或作者...`}
+                  placeholder={`搜尋 ${visibleTopics.length} 個專題...`}
                   aria-label="搜尋互動專題"
                   className="w-full h-9 pl-8 pr-7 text-xs sm:text-sm bg-[#FBF9F5] border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)]"
                 />
@@ -1359,15 +1460,59 @@ export const InteractiveTopicsHubModal: React.FC<
                 )}
               </div>
 
+              <button
+                type="button"
+                onClick={() => setIsMobileFiltersOpen((prev) => !prev)}
+                aria-expanded={isMobileFiltersOpen}
+                aria-label="展開或收合篩選條件"
+                className={`md:hidden h-9 px-2.5 text-xs font-semibold rounded-lg border inline-flex items-center gap-1 transition-colors shrink-0 whitespace-nowrap ${
+                  isMobileFiltersOpen || activeMobileFilterCount > 0
+                    ? 'bg-[var(--site-primary-soft)] border-[var(--site-primary-border)] text-[var(--site-primary)]'
+                    : 'bg-[#FBF9F5] border-stone-300 text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>篩選</span>
+                {activeMobileFilterCount > 0 && (
+                  <span className="font-mono-tabular text-[11px] min-w-[16px] h-4 px-1 rounded-full bg-[var(--site-primary)] text-white inline-flex items-center justify-center leading-none">
+                    {activeMobileFilterCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={cycleViewMode}
+                title={`目前：${viewModeMeta[viewMode].label}（點一下切換至${viewModeMeta[viewMode].nextLabel}）`}
+                aria-label={`目前${viewModeMeta[viewMode].label}，切換至${viewModeMeta[viewMode].nextLabel}`}
+                className="md:hidden h-9 w-9 text-stone-700 bg-[#F7F4EE] border border-stone-200 rounded-lg hover:bg-stone-200/70 inline-flex items-center justify-center transition-colors shrink-0"
+              >
+                {viewMode === 'directory' ? (
+                  <List className="w-4 h-4" />
+                ) : viewMode === 'cards' ? (
+                  <LayoutGrid className="w-4 h-4" />
+                ) : (
+                  <MonitorPlay className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+
+            <div
+              className={`${
+                isMobileFiltersOpen
+                  ? 'flex flex-col gap-2 pt-1.5 border-t border-stone-100'
+                  : 'hidden'
+              } md:flex md:flex-row md:items-center md:gap-1.5 md:pt-0 md:border-t-0 min-w-0`}
+            >
               <div
-                className="md:hidden inline-flex bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 shrink-0"
+                className="md:hidden grid grid-cols-3 bg-[#F7F4EE] border border-stone-200 rounded-lg p-0.5 w-full"
                 role="group"
                 aria-label="切換瀏覽檢視模式"
               >
                 <button
                   type="button"
                   onClick={() => setViewMode('directory')}
-                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                     viewMode === 'directory'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1379,7 +1524,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('cards')}
-                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                     viewMode === 'cards'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1391,7 +1536,7 @@ export const InteractiveTopicsHubModal: React.FC<
                 <button
                   type="button"
                   onClick={() => setViewMode('scratch-wall')}
-                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`h-8 px-2 text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                     viewMode === 'scratch-wall'
                       ? 'bg-white text-[var(--site-primary)] shadow-2xs'
                       : 'text-stone-600 hover:text-stone-950'
@@ -1401,85 +1546,98 @@ export const InteractiveTopicsHubModal: React.FC<
                   <span>作品牆</span>
                 </button>
               </div>
-            </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0">
-              <select
-                aria-label="篩選互動專題分類"
-                value={selectedCategory}
-                onChange={(e) => {
-                  setSelectedCategory(e.target.value);
-                  scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-                }}
-                className={`flex-1 md:flex-initial md:w-40 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
-                  selectedCategory !== '全部分類'
-                    ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
-                    : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
-                }`}
-              >
-                <option value="全部分類">
-                  全部分類 ({topicsBeforeCategory.length})
-                </option>
-                {categoryOptions.map(({name, count}) => (
-                  <option key={name} value={name}>
-                    {name} ({count})
-                  </option>
-                ))}
-              </select>
-
-              {tagOptions.length > 0 && (
+              <div className="grid grid-cols-2 gap-1.5 w-full md:flex md:w-auto md:items-center min-w-0">
                 <select
-                  aria-label="篩選專題標籤"
-                  value={selectedTag}
+                  aria-label="篩選互動專題分類"
+                  value={selectedCategory}
                   onChange={(e) => {
-                    setSelectedTag(e.target.value);
-                    scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
+                    setSelectedCategory(e.target.value);
+                    scrollAreaRef.current?.scrollTo({
+                      top: 0,
+                      behavior: 'smooth',
+                    });
                   }}
-                  className={`flex-1 md:flex-initial md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
-                    selectedTag !== '全部標籤'
+                  className={`${
+                    tagOptions.length > 0 ? 'col-span-2 md:col-span-1' : ''
+                  } w-full md:w-40 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                    selectedCategory !== '全部分類'
                       ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
                       : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
                   }`}
                 >
-                  <option value="全部標籤">全部標籤</option>
-                  {tagOptions.map(({name, count}) => (
+                  <option value="全部分類">
+                    全部分類 ({topicsBeforeCategory.length})
+                  </option>
+                  {categoryOptions.map(({name, count}) => (
                     <option key={name} value={name}>
-                      #{name} ({count})
+                      {name} ({count})
                     </option>
                   ))}
                 </select>
-              )}
 
-              <select
-                aria-label="篩選年段"
-                value={gradeFilter}
-                onChange={(e) => {
-                  setGradeFilter(e.target.value as GradeFilter);
-                  scrollAreaRef.current?.scrollTo({top: 0, behavior: 'smooth'});
-                }}
-                className={`flex-1 md:flex-initial md:w-28 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
-                  gradeFilter !== '全部年段'
-                    ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
-                    : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
-                }`}
-              >
-                {(
-                  [
-                    '全部年段',
-                    ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
-                  ] as GradeFilter[]
-                ).map((grade) => (
-                  <option key={grade} value={grade}>
-                    {grade === '全部年段' ? '全部年段' : getShortGradeLabel(grade)}
-                  </option>
-                ))}
-              </select>
+                {tagOptions.length > 0 && (
+                  <select
+                    aria-label="篩選專題標籤"
+                    value={selectedTag}
+                    onChange={(e) => {
+                      setSelectedTag(e.target.value);
+                      scrollAreaRef.current?.scrollTo({
+                        top: 0,
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className={`w-full md:w-36 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                      selectedTag !== '全部標籤'
+                        ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                        : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+                    }`}
+                  >
+                    <option value="全部標籤">全部標籤</option>
+                    {tagOptions.map(({name, count}) => (
+                      <option key={name} value={name}>
+                        #{name} ({count})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <select
+                  aria-label="篩選年段"
+                  value={gradeFilter}
+                  onChange={(e) => {
+                    setGradeFilter(e.target.value as GradeFilter);
+                    scrollAreaRef.current?.scrollTo({
+                      top: 0,
+                      behavior: 'smooth',
+                    });
+                  }}
+                  className={`w-full md:w-28 min-w-0 h-9 px-2.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--site-primary)] cursor-pointer truncate border ${
+                    gradeFilter !== '全部年段'
+                      ? 'bg-[#EFF4FA] border-[#1E3A8A]/40 text-[#1E3A8A] font-semibold'
+                      : 'bg-[#FBF9F5] border-stone-200 text-stone-800'
+                  }`}
+                >
+                  {(
+                    [
+                      '全部年段',
+                      ...RESOURCE_GRADE_BANDS.filter((g) => g !== '跨年級通用'),
+                    ] as GradeFilter[]
+                  ).map((grade) => (
+                    <option key={grade} value={grade}>
+                      {grade === '全部年段'
+                        ? '全部年段'
+                        : getShortGradeLabel(grade)}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap shrink-0"
+                  className="hidden md:inline-flex h-9 px-2 text-xs font-semibold text-[var(--site-primary)] hover:underline items-center whitespace-nowrap shrink-0"
                 >
                   重設
                 </button>
@@ -1536,7 +1694,9 @@ export const InteractiveTopicsHubModal: React.FC<
           </div>
 
           <div
-            className="flex flex-wrap items-center justify-between gap-2 pt-0.5"
+            className={`${
+              isMobileFiltersOpen ? 'flex' : 'hidden'
+            } md:flex flex-wrap items-center justify-between gap-2 pt-0.5`}
             role="group"
             aria-label="快速篩選標籤"
           >
@@ -1586,9 +1746,18 @@ export const InteractiveTopicsHubModal: React.FC<
             </div>
 
             {hasActiveFilters && (
-              <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap">
-                顯示 {filteredTopics.length} / {visibleTopics.length} 個
-              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="md:hidden text-xs font-semibold text-[var(--site-primary)] hover:underline whitespace-nowrap"
+                >
+                  重設篩選
+                </button>
+                <span className="text-[11px] font-mono-tabular text-stone-500 whitespace-nowrap">
+                  顯示 {filteredTopics.length} / {visibleTopics.length} 個
+                </span>
+              </div>
             )}
           </div>
         </div>
