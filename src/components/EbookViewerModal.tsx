@@ -1453,6 +1453,125 @@ async function flattenPdfOutline(
   }
 }
 
+async function extractAutoPdfPageToc(
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  maxPages = 45,
+): Promise<EbookTocEntry[]> {
+  try {
+    const total = Math.min(pdfDoc.numPages, maxPages);
+    if (total <= 0) return [];
+
+    interface PageCandidate {
+      pageNum: number;
+      title: string;
+    }
+
+    const pageLinesByPage: Array<{
+      pageNum: number;
+      lines: Array<{text: string; size: number; y: number}>;
+    }> = [];
+    const textFreq = new Map<string, number>();
+
+    for (let pageNum = 1; pageNum <= total; pageNum += 1) {
+      const page = await pdfDoc.getPage(pageNum);
+      const tc = await page.getTextContent();
+      const rawItems = (
+        tc.items as Array<{
+          str?: string;
+          transform?: number[];
+          height?: number;
+        }>
+      ).filter((it) => (it.str || '').trim().length > 0);
+
+      if (rawItems.length === 0) continue;
+
+      // Group text spans sharing roughly the same baseline (y)
+      const groups: Array<{y: number; size: number; parts: string[]}> = [];
+      for (const it of rawItems) {
+        const text = (it.str || '').trim();
+        if (!text) continue;
+        const t = it.transform;
+        const size = t
+          ? Math.max(Math.hypot(t[0], t[1]), Math.abs(t[3]), it.height || 0)
+          : it.height || 0;
+        const y = t ? t[5] : 0;
+        const existing = groups.find(
+          (g) => Math.abs(g.y - y) <= Math.max(4, size * 0.45),
+        );
+        if (existing) {
+          existing.parts.push(text);
+          existing.size = Math.max(existing.size, size);
+        } else {
+          groups.push({y, size, parts: [text]});
+        }
+      }
+
+      const cleanedLines = groups
+        .map((g) => ({
+          text: g.parts.join(' ').replace(/\s+/g, ' ').trim(),
+          size: g.size,
+          y: g.y,
+        }))
+        .filter((l) => {
+          if (l.text.length < 2) return false;
+          if (/^(?:第\s*)?\d+(?:\s*[/／]\s*\d+)?(?:\s*頁)?$/i.test(l.text))
+            return false;
+          if (/^p\.?\s*\d+$/i.test(l.text)) return false;
+          if (/^https?:\/\//i.test(l.text)) return false;
+          return true;
+        });
+
+      const seenOnPage = new Set<string>();
+      for (const line of cleanedLines) {
+        const key = line.text.toLowerCase();
+        if (!seenOnPage.has(key)) {
+          seenOnPage.add(key);
+          textFreq.set(key, (textFreq.get(key) ?? 0) + 1);
+        }
+      }
+
+      pageLinesByPage.push({pageNum, lines: cleanedLines});
+    }
+
+    if (pageLinesByPage.length === 0) return [];
+
+    // Strip repeated running headers/footers appearing on >= 50% of pages (when total >= 4)
+    const repeatThreshold = total >= 4 ? Math.ceil(total * 0.5) : total + 1;
+    const candidates: PageCandidate[] = [];
+    for (const p of pageLinesByPage) {
+      const uniqueLines = p.lines.filter(
+        (l) => (textFreq.get(l.text.toLowerCase()) ?? 0) < repeatThreshold,
+      );
+      const pool = uniqueLines.length > 0 ? uniqueLines : p.lines;
+      if (pool.length === 0) continue;
+      // Pick the largest font heading; break ties by highest y (topmost on page)
+      const sorted = [...pool].sort(
+        (a, b) =>
+          (Math.abs(b.size - a.size) > 1.2 ? b.size - a.size : b.y - a.y),
+      );
+      const picked = sorted[0].text.replace(/\s+/g, ' ').trim();
+      const shortTitle =
+        picked.length > 34 ? `${picked.slice(0, 33)}…` : picked;
+      if (shortTitle.length >= 2) {
+        candidates.push({pageNum: p.pageNum, title: shortTitle});
+      }
+    }
+
+    if (candidates.length === 0) return [];
+
+    return candidates.map((c) => ({
+      id: `auto-pdf-page-${c.pageNum}`,
+      order: String(c.pageNum).padStart(2, '0'),
+      title: c.title,
+      startPage: c.pageNum,
+      pageNote: String(c.pageNum),
+      level: 1 as const,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   resource,
   initialPage = null,
@@ -1528,6 +1647,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
   // PDF states
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pdfOutline, setPdfOutline] = useState<PdfOutlineNode[]>([]);
+  const [autoPdfTocEntries, setAutoPdfTocEntries] = useState<EbookTocEntry[]>(
+    [],
+  );
+  const [isAutoTocScanning, setIsAutoTocScanning] = useState(false);
   const [numPages, setNumPages] = useState(0);
   const [pdfPageAspect, setPdfPageAspect] = useState(0.72);
   const [flipBookPosition, setFlipBookPosition] = useState({idx: 0, total: 2});
@@ -1670,8 +1793,18 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
         entries: generatedPdfInfo.tocEntries,
       };
     }
-    return resolveBookTocMeta(resource ?? null, pdfOutline);
-  }, [resource, pdfOutline, generatedPdfInfo]);
+    const resolved = resolveBookTocMeta(resource ?? null, pdfOutline);
+    if (resolved.entries.length > 0) {
+      return resolved;
+    }
+    if (autoPdfTocEntries.length > 0) {
+      return {
+        sourceLabel: '自動偵測頁面目錄',
+        entries: autoPdfTocEntries,
+      };
+    }
+    return resolved;
+  }, [resource, pdfOutline, generatedPdfInfo, autoPdfTocEntries]);
 
   const hasRichChapterMetadata = useMemo(
     () => bookTocMeta.entries.some((entry) => Boolean(entry.grade || entry.category)),
@@ -1836,6 +1969,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setIsPermissionLocked(false);
     setPdfError(null);
     setPdfOutline([]);
+    setAutoPdfTocEntries([]);
+    setIsAutoTocScanning(false);
     setGeneratedPdfInfo(null);
     thumbsRef.current = {};
     setThumbs({});
@@ -2009,6 +2144,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     if (!resource || source.mode !== 'pdf' || pdfCorsFallback) {
       setPdfDoc(null);
       setPdfOutline([]);
+      setAutoPdfTocEntries([]);
+      setIsAutoTocScanning(false);
       setNumPages(0);
       setPdfLoading(false);
       setPdfLoadProgress(null);
@@ -2028,6 +2165,8 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
     setPdfError(null);
     setPdfDoc(null);
     setPdfOutline([]);
+    setAutoPdfTocEntries([]);
+    setIsAutoTocScanning(false);
     setNumPages(0);
     pdfTextCacheRef.current.clear();
 
@@ -2641,7 +2780,30 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
             }
           }
         } else {
-          setSidebarTab('thumbs');
+          setIsAutoTocScanning(true);
+          void extractAutoPdfPageToc(loadedDoc)
+            .then((detected) => {
+              if (cancelled) return;
+              if (detected.length > 0) {
+                setAutoPdfTocEntries(detected);
+                setSidebarTab('toc');
+                if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                  setShowSidebar(true);
+                }
+              } else {
+                setSidebarTab('thumbs');
+              }
+            })
+            .catch(() => {
+              if (!cancelled) {
+                setSidebarTab('thumbs');
+              }
+            })
+            .finally(() => {
+              if (!cancelled) {
+                setIsAutoTocScanning(false);
+              }
+            });
         }
       }
     })();
@@ -4630,23 +4792,72 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
                           </button>
                         </div>
                       )
-                    ) : (
-                      <div className="py-6 px-3 text-center space-y-3">
+                    ) : isAutoTocScanning ? (
+                      <div className="py-8 px-3 text-center space-y-2.5">
+                        <Loader2 className="w-5 h-5 animate-spin text-[#1E3A8A] mx-auto" />
                         <p
                           className={`text-xs leading-relaxed ${
                             isDark ? 'text-stone-400' : 'text-stone-500'
                           }`}
                         >
-                          此 PDF 未內建書籤大綱，可直接瀏覽頁面縮圖或使用頁碼跳轉。
+                          正在自動偵測各頁標題，建立可跳頁目錄...
                         </p>
-                        {activeMode === 'pdf' && (
-                          <button
-                            type="button"
-                            onClick={() => setSidebarTab('thumbs')}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                      </div>
+                    ) : (
+                      <div className="py-4 px-2 space-y-3">
+                        <div className="px-1 text-center space-y-1.5">
+                          <p
+                            className={`text-xs leading-relaxed ${
+                              isDark ? 'text-stone-400' : 'text-stone-500'
+                            }`}
                           >
-                            切換至頁面縮圖
-                          </button>
+                            此 PDF 為純圖檔或未內建文字書籤大綱，可直接點選下方頁碼快速跳轉，或切換至頁面縮圖瀏覽。
+                          </p>
+                          {activeMode === 'pdf' && (
+                            <button
+                              type="button"
+                              onClick={() => setSidebarTab('thumbs')}
+                              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                            >
+                              切換至頁面縮圖
+                            </button>
+                          )}
+                        </div>
+                        {activeMode === 'pdf' && numPages > 0 && (
+                          <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-200/70">
+                            {Array.from(
+                              {length: numPages},
+                              (_, i) => i + 1,
+                            ).map((pageNum) => {
+                              const isCurrent =
+                                pageNum === currentPage ||
+                                (secondPage !== null && pageNum === secondPage);
+                              return (
+                                <button
+                                  key={`quick-pg-${pageNum}`}
+                                  type="button"
+                                  onClick={() => {
+                                    goToPage(pageNum);
+                                    if (
+                                      typeof window !== 'undefined' &&
+                                      window.innerWidth < 1024
+                                    ) {
+                                      setShowSidebar(false);
+                                    }
+                                  }}
+                                  className={`py-2 px-1 text-xs font-mono-tabular font-semibold rounded-lg border transition-colors ${
+                                    isCurrent
+                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                      : isDark
+                                        ? 'bg-stone-800/80 text-stone-200 border-stone-700 hover:border-blue-400'
+                                        : 'bg-[#FBF9F5] text-stone-700 border-stone-200 hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
+                                  }`}
+                                >
+                                  第 {pageNum} 頁
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     )}
