@@ -2611,6 +2611,19 @@ export function parseTocEntriesFromContent(content?: string): EbookTocEntry[] {
   return entries.sort((a, b) => a.startPage - b.startPage);
 }
 
+export function hasBuiltInStaticToc(
+  resource: TeachingResource | null,
+): boolean {
+  if (!resource) return false;
+  return (
+    isConstructedResponseBookResource(resource) ||
+    isCompetencyAssessmentBookResource(resource) ||
+    isMathPictureBookResource(resource) ||
+    isFoundationalMathBookResource(resource) ||
+    isTake10MathBookResource(resource)
+  );
+}
+
 export function resolveBookTocMeta(
   resource: TeachingResource | null,
   pdfOutline: PdfOutlineLike[],

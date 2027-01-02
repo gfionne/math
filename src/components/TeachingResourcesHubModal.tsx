@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   Link2,
   List,
+  ListPlus,
   Loader2,
   Lock,
   Mic,
@@ -72,6 +73,7 @@ import {
   enrichTeachingResourceMetadata,
   formatPostReadTimeLabel,
   formatResourceReadTimeLabel,
+  hasBuiltInStaticToc,
   isEmbeddedReaderDocumentUrl,
   isPdfOrDriveFileUrl,
   isResourceEbookReadable,
@@ -662,6 +664,83 @@ const CATEGORY_META: Array<{
   {id: '公開好站精選', shortLabel: '公開好站', fullLabel: '公開好站精選'},
   {id: '期刊教學資源', shortLabel: '領域社群', fullLabel: '領域社群教學資源'},
 ];
+
+function getResourceContentTemplate(resourceType: ResourceType): string {
+  switch (resourceType) {
+    case '專題講座':
+      return `## 專題講座資訊
+* **講題**：
+* **日期**：
+* **對象**：
+* **講者**：
+
+## 簡報章節目錄導覽
+1. **第 1 頁**：封面與講座引言
+2. **第 2 頁**：講座大綱與核心議題
+3. **第 3 頁**：教學策略／實作案例
+
+## 核心教學重點摘要
+* **重點一**：
+* **重點二**：
+
+### 參考影片與互動資源
+* 相關連結：[資源名稱](https://...)`;
+    case '研習心得筆記':
+      return `## 研習整理說明
+* **研習日期**：
+* **主講／單位**：
+* **核心主題**：
+
+## 核心收穫與工具重點
+* **重點一**：
+* **重點二**：
+
+## 課堂應用發想
+* **適用單元與做法**：
+
+### 延伸參考連結
+* 參考資源：[資源名稱](https://...)`;
+    case '電子書':
+      return `## 電子書導讀建議
+簡述本書適合年段、章節亮點與課堂搭配方式。
+
+## 章節目錄
+1. **第 1 頁**：導言與編排說明
+2. **第 2 頁**：核心單元一
+3. **第 3 頁**：核心單元二
+
+## 教學使用提示
+* **使用建議**：`;
+    case '數位互動工具':
+    case '公開好站精選':
+      return `## 工具特色與適用單元
+簡述此互動工具／網站的核心功能與適合搭配的數學單元。
+
+## 課堂操作建議
+* **大屏／平板引導**：
+* **學生實作重點**：
+
+### 延伸教學資源
+* 補充連結：[資源名稱](https://...)`;
+    case '自製教案 / 學習單':
+    default:
+      return `## 設計理念
+簡述本教案／學習單想解決的學生迷思或教學核心概念。
+
+## 教學目標與課堂流程
+### 一、引起動機與情境導入
+* **情境任務**：說明課堂開場提問或生活情境。
+
+### 二、核心探究與實作活動
+* **操作步驟**：記錄學生分組討論、畫圖表徵或學習單任務。
+
+### 三、總結發表與評量檢核
+* **檢核重點**：列出課堂收斂提問與檢核標準。
+
+### 參考影片與附件資源
+* 補充連結：[資源名稱](https://...)`;
+  }
+}
 
 function getShortGradeLabel(grade: ResourceGradeBand): string {
   if (grade === '低年級 (1-2)') return '低年級';
@@ -3303,8 +3382,7 @@ export const TeachingResourcesHubModal: React.FC<
               {(() => {
                 const directoryMeta =
                   buildResourceDirectoryOverview(readingResource);
-                const hasStructuredBookToc =
-                  resolveBookTocMeta(readingResource, []).entries.length > 0;
+                const isBuiltInBook = hasBuiltInStaticToc(readingResource);
                 const canOpenEbook = isResourceEbookReadable(readingResource);
                 if (directoryMeta.entries.length === 0) {
                   return (
@@ -3466,16 +3544,41 @@ export const TeachingResourcesHubModal: React.FC<
                       })}
                     </div>
                   </div>
-                  {!hasStructuredBookToc && readingResource.content?.trim() ? (
-                    <div className="p-4 rounded-xl border border-stone-200 bg-white">
-                      <SafeMarkdownNotes
-                        content={readingResource.content}
-                        highlightQuery={searchQuery}
-                        onOpenLinkedPdf={(url, title) =>
-                          handleOpenLinkedNotesPdf(url, title, readingResource)
-                        }
-                      />
-                    </div>
+                  {readingResource.content?.trim() ? (
+                    isBuiltInBook ? (
+                      <details className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                        <summary className="px-4 py-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] cursor-pointer hover:bg-stone-100 transition-colors select-none">
+                          檢視原始導讀與備註
+                        </summary>
+                        <div className="p-4 border-t border-stone-200">
+                          <SafeMarkdownNotes
+                            content={readingResource.content}
+                            highlightQuery={searchQuery}
+                            onOpenLinkedPdf={(url, title) =>
+                              handleOpenLinkedNotesPdf(url, title, readingResource)
+                            }
+                          />
+                        </div>
+                      </details>
+                    ) : (
+                      <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                        <div className="px-4 py-2.5 bg-[#FBF9F5] border-b border-stone-200 flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                          <span className="text-sm font-bold text-stone-900">
+                            詳細內容與說明
+                          </span>
+                        </div>
+                        <div className="p-4">
+                          <SafeMarkdownNotes
+                            content={readingResource.content}
+                            highlightQuery={searchQuery}
+                            onOpenLinkedPdf={(url, title) =>
+                              handleOpenLinkedNotesPdf(url, title, readingResource)
+                            }
+                          />
+                        </div>
+                      </div>
+                    )
                   ) : null}
                   </div>
                 );
@@ -4149,7 +4252,7 @@ export const TeachingResourcesHubModal: React.FC<
                   ) : (
                     <ChevronDown className="w-4 h-4" />
                   )}
-                  <span>更多進階設定（主題標籤、詳細筆記、來源屬性）</span>
+                  <span>更多進階設定（主題標籤、大綱範本與詳細說明、來源屬性）</span>
                 </button>
 
                 {showAdvancedFields && (
@@ -4450,6 +4553,37 @@ export const TeachingResourcesHubModal: React.FC<
                           詳細教學說明／筆記（支援簡易 Markdown、內嵌 PDF 與圖片）
                         </label>
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const template = getResourceContentTemplate(
+                                editorState.draft.resourceType,
+                              );
+                              setEditorState((prev) => {
+                                const existing = (
+                                  prev.draft.content || ''
+                                ).trim();
+                                return {
+                                  ...prev,
+                                  draft: {
+                                    ...prev.draft,
+                                    content: existing
+                                      ? `${existing}\n\n---\n\n${template}`
+                                      : template,
+                                  },
+                                };
+                              });
+                              setShowNotesPreview(false);
+                              setNotesMediaError(null);
+                              setNotesMediaNotice(
+                                `已套用「${editorState.draft.resourceType}」大綱範本，可直接修改文字與頁碼。`,
+                              );
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#1E3A8A]/30 bg-[#EFF4FA] text-[#1E3A8A] hover:bg-[#E2EBF8] inline-flex items-center gap-1 transition-colors"
+                          >
+                            <ListPlus className="w-3.5 h-3.5" />
+                            <span>套用範本</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
