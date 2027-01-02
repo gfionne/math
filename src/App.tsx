@@ -3203,8 +3203,64 @@ function MainKnowledgeBaseApp() {
         });
     }
 
+    const parseDateTimestamp = (raw?: string): number => {
+      if (!raw) return 0;
+      const text = raw.trim();
+      if (!text) return 0;
+
+      // Full date: YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD or ROC YYY/MM/DD
+      const fullMatch = text.match(/(\d{3,4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+      if (fullMatch) {
+        const yRaw = Number(fullMatch[1]);
+        const year = yRaw < 1911 ? yRaw + 1911 : yRaw;
+        const month = Number(fullMatch[2]);
+        const day = Number(fullMatch[3]);
+        const ts = Date.UTC(year, Math.max(0, month - 1), Math.max(1, day));
+        return Number.isFinite(ts) ? ts : 0;
+      }
+
+      // Academic year or standalone year: e.g. "114", "114學年度", "114上", "114下", "2026"
+      const yearMatch = text.match(/(\d{3,4})/);
+      if (yearMatch) {
+        const yRaw = Number(yearMatch[1]);
+        if (yRaw < 1911) {
+          const baseYear = yRaw + 1911;
+          const isSecondTerm = text.includes('下') || text.includes('春季');
+          return isSecondTerm
+            ? Date.UTC(baseYear + 1, 1, 1)
+            : Date.UTC(baseYear, 8, 1);
+        }
+        return Date.UTC(yRaw, 0, 1);
+      }
+
+      const fallback = Date.parse(text);
+      return Number.isFinite(fallback) ? fallback : 0;
+    };
+
+    const getSpotlightSortTime = (entry: SpotlightEntry): number => {
+      switch (entry.kind) {
+        case 'post':
+          return parseDateTimestamp(entry.post.publishedAt);
+        case 'resource':
+          return parseDateTimestamp(entry.resource.publishedAt);
+        case 'interactive':
+          return parseDateTimestamp(entry.topic.publishedAt);
+        case 'classboard':
+          return parseDateTimestamp(entry.item.date || entry.item.updatedAt);
+        case 'assessment':
+          return parseDateTimestamp(entry.question.academicYear);
+      }
+    };
+
     if (entries.length > 0) {
-      return entries;
+      return entries
+        .map((entry, idx) => ({
+          entry,
+          idx,
+          sortTime: getSpotlightSortTime(entry),
+        }))
+        .sort((a, b) => b.sortTime - a.sortTime || a.idx - b.idx)
+        .map((item) => item.entry);
     }
 
     if (showJournal) {
