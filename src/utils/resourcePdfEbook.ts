@@ -10,7 +10,7 @@ import {resolveResourceCoverTheme} from '../components/CoverImageFrame';
 import {formatResourceGradeBand} from '../data/seedResources';
 import {getAccessToken} from '../services/googleAuth';
 import {TeachingResource} from '../types/journal';
-import {EbookTocEntry} from './ebookToc';
+import {EbookTocEntry, stripGeneratedEbookTocSection} from './ebookToc';
 import {
   InThreadPdfWorkerHandle,
   loadPdfDocumentWithFallback,
@@ -680,6 +680,27 @@ function parseMarkdownBlocks(
       continue;
     }
 
+    // Recognize Chinese major section headings (e.g. 一、背景說明) & standalone short bold lines as headings
+    const zhSectionMatch = trimmed.match(/^([一二三四五六七八九十]{1,3}、.{2,38})$/);
+    if (zhSectionMatch && !/[。！？]$/.test(trimmed)) {
+      flushParagraph();
+      blocks.push({
+        kind: 'h2',
+        text: zhSectionMatch[1].replace(/\*\*/g, '').trim(),
+      });
+      continue;
+    }
+
+    const standaloneBoldMatch = trimmed.match(/^\*\*([^*]{2,36})\*\*$/);
+    if (standaloneBoldMatch && !/[：:。！？]$/.test(standaloneBoldMatch[1].trim())) {
+      flushParagraph();
+      blocks.push({
+        kind: 'h3',
+        text: standaloneBoldMatch[1].trim(),
+      });
+      continue;
+    }
+
     const orderedMatch = rawLine.match(/^(\s*)(\d+)\.\s+(.*)$/);
     if (orderedMatch) {
       flushParagraph();
@@ -875,6 +896,7 @@ export interface GeneratedResourcePdfResult {
 interface RasterizedAttachmentPdf {
   totalPdfPages: number;
   renderedCanvases: HTMLCanvasElement[];
+  pageHeadings: string[];
 }
 
 const MAX_ATTACHMENT_PDF_BYTES = 20 * 1024 * 1024;
@@ -966,6 +988,7 @@ async function fetchAndRasterizeAttachmentPdf(
     null;
   let workerHandle: InThreadPdfWorkerHandle | null = null;
   const renderedCanvases: HTMLCanvasElement[] = [];
+  const pageHeadings: string[] = [];
 
   try {
     const res = await loadPdfDocumentWithFallback({
@@ -986,6 +1009,65 @@ async function fetchAndRasterizeAttachmentPdf(
       const page = await pdfDoc.getPage(p);
       const vp1 = page.getViewport({scale: 1});
       if (vp1.width <= 0 || vp1.height <= 0) continue;
+
+      let detectedHeading = '';
+      try {
+        const tc = await page.getTextContent();
+        const items = (
+          tc.items as Array<{str?: string; transform?: number[]; height?: number}>
+        ).filter((it) => (it.str || '').trim().length > 0);
+        const groups: Array<{y: number; size: number; parts: string[]}> = [];
+        for (const it of items) {
+          const text = (it.str || '').trim();
+          const t = it.transform;
+          const size = t
+            ? Math.max(Math.hypot(t[0], t[1]), Math.abs(t[3]), it.height || 0)
+            : it.height || 0;
+          const yPos = t ? t[5] : 0;
+          const existing = groups.find(
+            (g) => Math.abs(g.y - yPos) <= Math.max(4, size * 0.45),
+          );
+          if (existing) {
+            existing.parts.push(text);
+            existing.size = Math.max(existing.size, size);
+          } else {
+            groups.push({y: yPos, size, parts: [text]});
+          }
+        }
+        const candidateLines = groups
+          .map((g) => ({
+            text: g.parts
+              .reduce((acc, part) => {
+                if (!acc) return part;
+                const prevChar = acc[acc.length - 1];
+                const nextChar = part[0];
+                const bothCjk =
+                  /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(prevChar) &&
+                  /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(nextChar);
+                return bothCjk ? `${acc}${part}` : `${acc} ${part}`;
+              }, '')
+              .replace(/\s+/g, ' ')
+              .trim(),
+            size: g.size,
+            y: g.y,
+          }))
+          .filter(
+            (l) =>
+              l.text.length >= 2 &&
+              !/^(?:第\s*)?\d+(?:\s*[/／]\s*\d+)?(?:\s*頁)?$/i.test(l.text) &&
+              !/^https?:\/\//i.test(l.text),
+          )
+          .sort((a, b) =>
+            Math.abs(b.size - a.size) > 1.2 ? b.size - a.size : b.y - a.y,
+          );
+        if (candidateLines[0]) {
+          const picked = candidateLines[0].text;
+          detectedHeading =
+            picked.length > 34 ? `${picked.slice(0, 33)}…` : picked;
+        }
+      } catch {
+        detectedHeading = '';
+      }
 
       const targetW = Math.min(maxDrawW, maxDrawH * (vp1.width / vp1.height));
       const scale = Math.max(1.2, (targetW / vp1.width) * 1.45);
@@ -1008,10 +1090,11 @@ async function fetchAndRasterizeAttachmentPdf(
       }).promise;
 
       renderedCanvases.push(pageCanvas);
+      pageHeadings.push(detectedHeading);
     }
 
     if (renderedCanvases.length === 0) return null;
-    return {totalPdfPages, renderedCanvases};
+    return {totalPdfPages, renderedCanvases, pageHeadings};
   } catch {
     renderedCanvases.forEach((c) => {
       c.width = 0;
@@ -1226,8 +1309,9 @@ export async function generateResourceEbookPdf(
   // ==========================================
   // PAGES 2..N: Paginated Content Pages
   // ==========================================
+  const strippedContent = stripGeneratedEbookTocSection(resource.content || '');
   const rawBody =
-    (resource.content || '').trim() ||
+    strippedContent ||
     (resource.summary || '').trim() ||
     '此教學資源尚未填寫詳細內文筆記。';
 
@@ -1492,14 +1576,30 @@ export async function generateResourceEbookPdf(
 
           ensureSpace(frameH + 14);
 
-          if (attIdx === 0) {
-            const bookPageNo = currentPdfPageNumber();
+          const bookPageNo = currentPdfPageNumber();
+          const slideHeading = (rasterized.pageHeadings[attIdx] || '').trim();
+          const hasMultipleAttPages = rasterized.renderedCanvases.length > 1;
+          if (attIdx === 0 && !hasMultipleAttPages) {
             tocEntries.push({
               id: `pdf-att-${bIdx}-${bookPageNo}`,
-              title: `📄 ${block.label}`,
+              title: slideHeading || block.label,
               startPage: bookPageNo,
               pageNote: String(bookPageNo),
               level: 2,
+            });
+          } else if (hasMultipleAttPages) {
+            const pageLabelTitle = slideHeading
+              ? attIdx === 0
+                ? `封面：${slideHeading}`
+                : slideHeading
+              : `${block.label}（第 ${attPageNo} 頁）`;
+            tocEntries.push({
+              id: `pdf-att-${bIdx}-p${attPageNo}-${bookPageNo}`,
+              order: String(attPageNo).padStart(2, '0'),
+              title: pageLabelTitle,
+              startPage: bookPageNo,
+              pageNote: String(bookPageNo),
+              level: attIdx === 0 ? 1 : 2,
             });
           }
 

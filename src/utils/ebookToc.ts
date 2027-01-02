@@ -2608,7 +2608,17 @@ export function parseTocEntriesFromContent(content?: string): EbookTocEntry[] {
     }
   }
 
-  return entries.sort((a, b) => a.startPage - b.startPage);
+  const cleanedEntries = entries.filter((e) => {
+    const t = e.title.replace(/\*\*/g, '').trim();
+    return t.length > 0 && t !== '電子書章節目錄';
+  });
+  const hasRealNonStubEntry = cleanedEntries.some((e) => {
+    const t = e.title.replace(/\*\*/g, '').trim();
+    return t !== '封面與內容提要';
+  });
+  if (!hasRealNonStubEntry) return [];
+
+  return cleanedEntries.sort((a, b) => a.startPage - b.startPage);
 }
 
 const GENERATED_EBOOK_TOC_HEADING = '## 電子書章節目錄';
@@ -2616,9 +2626,9 @@ const GENERATED_EBOOK_TOC_HEADING = '## 電子書章節目錄';
 export function stripGeneratedEbookTocSection(content: string): string {
   const raw = (content || '').trim();
   if (!raw) return '';
-  // Remove a previously generated "## 電子書章節目錄 ... (---)?" block cleanly.
+  // Remove any previously generated "## / ### 電子書章節目錄 ... (---)?" block cleanly.
   const pattern =
-    /(?:^|\n)##\s*電子書章節目錄\s*\n+(?:(?:\d+[.)、]\s*|[-*•]\s*).+\n?)*(?:\n*---\s*\n*)?/g;
+    /(?:^|\n)#{2,3}\s*電子書章節目錄(?:導覽)?[^\n]*\n+(?:(?:\d+[.)、]\s*|[-*•]\s*).+\n?)*(?:\n*---\s*\n*)?/g;
   return raw
     .replace(pattern, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -2631,11 +2641,10 @@ export function upsertGeneratedEbookTocSection(
   tocEntries: EbookTocEntry[],
 ): string {
   const body = stripGeneratedEbookTocSection(content);
-  const meaningful = tocEntries.filter((e) => e.startPage > 0 && e.title.trim());
-  const effectiveEntries =
-    meaningful.length > 1
-      ? meaningful
-      : tocEntries.filter((e) => e.startPage > 0 && e.title.trim());
+  const effectiveEntries = tocEntries.filter((e) => {
+    const t = e.title.replace(/\*\*/g, '').trim();
+    return e.startPage > 0 && t.length > 0 && t !== '電子書章節目錄';
+  });
   if (effectiveEntries.length === 0) return body;
 
   const lines = effectiveEntries.map((entry, idx) => {

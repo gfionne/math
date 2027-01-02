@@ -1512,7 +1512,18 @@ async function extractAutoPdfPageToc(
 
       const cleanedLines = groups
         .map((g) => ({
-          text: g.parts.join(' ').replace(/\s+/g, ' ').trim(),
+          text: g.parts
+            .reduce((acc, part) => {
+              if (!acc) return part;
+              const prevChar = acc[acc.length - 1];
+              const nextChar = part[0];
+              const bothCjk =
+                /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(prevChar) &&
+                /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(nextChar);
+              return bothCjk ? `${acc}${part}` : `${acc} ${part}`;
+            }, '')
+            .replace(/\s+/g, ' ')
+            .trim(),
           size: g.size,
           y: g.y,
         }))
@@ -1522,6 +1533,7 @@ async function extractAutoPdfPageToc(
             return false;
           if (/^p\.?\s*\d+$/i.test(l.text)) return false;
           if (/^https?:\/\//i.test(l.text)) return false;
+          if (/^內嵌\s*PDF$/i.test(l.text)) return false;
           return true;
         });
 
@@ -1557,7 +1569,13 @@ async function extractAutoPdfPageToc(
       const shortTitle =
         picked.length > 34 ? `${picked.slice(0, 33)}…` : picked;
       if (shortTitle.length >= 2) {
-        candidates.push({pageNum: p.pageNum, title: shortTitle});
+        candidates.push({
+          pageNum: p.pageNum,
+          title:
+            p.pageNum === 1 && !shortTitle.startsWith('封面')
+              ? `封面：${shortTitle}`
+              : shortTitle,
+        });
       }
     }
 
@@ -1817,10 +1835,19 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       generatedPdfInfo.resourceId === resource?.id &&
       generatedPdfInfo.tocEntries.length > 0
     ) {
-      return {
-        sourceLabel: '自動排版章節目錄',
-        entries: generatedPdfInfo.tocEntries,
-      };
+      const cleanedGen = generatedPdfInfo.tocEntries.filter((e) => {
+        const t = e.title.replace(/\*\*/g, '').trim();
+        return t.length > 0 && t !== '電子書章節目錄';
+      });
+      const hasRealGenChapter = cleanedGen.some(
+        (e) => e.title.replace(/\*\*/g, '').trim() !== '封面與內容提要',
+      );
+      if (hasRealGenChapter) {
+        return {
+          sourceLabel: '自動排版章節目錄',
+          entries: cleanedGen,
+        };
+      }
     }
     const resolved = resolveBookTocMeta(effectiveResource ?? null, pdfOutline);
     if (resolved.entries.length > 0) {
@@ -2760,10 +2787,16 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
       const outline = await flattenPdfOutline(loadedDoc);
       if (!cancelled) {
         setPdfOutline(outline);
-        const mergedToc =
-          generatedTocForEffect.length > 0
-            ? {sourceLabel: '自動排版章節目錄', entries: generatedTocForEffect}
-            : resolveBookTocMeta(resource, outline);
+        const cleanedGeneratedToc = generatedTocForEffect.filter((e) => {
+          const t = e.title.replace(/\*\*/g, '').trim();
+          return t.length > 0 && t !== '電子書章節目錄';
+        });
+        const hasRealGeneratedToc = cleanedGeneratedToc.some(
+          (e) => e.title.replace(/\*\*/g, '').trim() !== '封面與內容提要',
+        );
+        const mergedToc = hasRealGeneratedToc
+          ? {sourceLabel: '自動排版章節目錄', entries: cleanedGeneratedToc}
+          : resolveBookTocMeta(resource, outline);
         if (mergedToc.entries.length > 0) {
           setSidebarTab('toc');
           if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
@@ -4566,16 +4599,30 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
             {/* Quick Chapter Filter & Grouping Controls for Structured / PDF TOC */}
             {sidebarTab === 'toc' &&
-              (hasStructuredToc || activeMode === 'pdf') &&
               (activeMode === 'pdf' ||
                 activeMode === 'iframe' ||
-                activeMode === 'notes-only') && (
+                activeMode === 'notes-only') &&
+              ((hasStructuredToc && bookTocMeta.entries.length > 5) ||
+                hasRichChapterMetadata ||
+                Boolean(
+                  bookTocMeta.crossTopicStrands &&
+                    bookTocMeta.crossTopicStrands.length > 0,
+                ) ||
+                (isTeacherAdmin &&
+                  Boolean(onSaveResourceGuide) &&
+                  !(
+                    typeof window !== 'undefined' &&
+                    window.location.hostname.endsWith('.github.io')
+                  ) &&
+                  activeMode === 'pdf' &&
+                  Boolean(pdfDoc) &&
+                  Boolean(resource))) && (
                 <div
                   className={`p-2.5 border-b space-y-2 shrink-0 ${
                     isDark ? 'border-zinc-800' : 'border-stone-200'
                   }`}
                 >
-                  {hasStructuredToc && (
+                  {hasStructuredToc && bookTocMeta.entries.length > 5 && (
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
                       <input
@@ -4605,6 +4652,10 @@ export const EbookViewerModal: React.FC<EbookViewerModalProps> = ({
 
                   {isTeacherAdmin &&
                     Boolean(onSaveResourceGuide) &&
+                    !(
+                      typeof window !== 'undefined' &&
+                      window.location.hostname.endsWith('.github.io')
+                    ) &&
                     activeMode === 'pdf' &&
                     Boolean(pdfDoc) &&
                     Boolean(resource) && (

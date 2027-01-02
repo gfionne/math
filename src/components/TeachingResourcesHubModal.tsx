@@ -3545,6 +3545,10 @@ export const TeachingResourcesHubModal: React.FC<
                           </span>
                         </div>
                         {isTeacherAdmin &&
+                          !(
+                            typeof window !== 'undefined' &&
+                            window.location.hostname.endsWith('.github.io')
+                          ) &&
                           isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
                             <button
                               type="button"
@@ -3598,6 +3602,10 @@ export const TeachingResourcesHubModal: React.FC<
                       <div className="flex flex-wrap items-center gap-2">
                         {isTeacherAdmin &&
                           !isBuiltInBook &&
+                          !(
+                            typeof window !== 'undefined' &&
+                            window.location.hostname.endsWith('.github.io')
+                          ) &&
                           isPdfOrDriveFileUrl(readingResource.resourceUrl) && (
                             <button
                               type="button"
@@ -4796,10 +4804,14 @@ export const TeachingResourcesHubModal: React.FC<
                             <ListPlus className="w-3.5 h-3.5" />
                             <span>套用範本</span>
                           </button>
-                          {Boolean(
-                            stagedFile ||
-                              isPdfOrDriveFileUrl(editorState.draft.resourceUrl),
-                          ) && (
+                          {!(
+                            typeof window !== 'undefined' &&
+                            window.location.hostname.endsWith('.github.io')
+                          ) &&
+                            Boolean(
+                              stagedFile ||
+                                isPdfOrDriveFileUrl(editorState.draft.resourceUrl),
+                            ) && (
                             <button
                               type="button"
                               disabled={
