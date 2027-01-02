@@ -79,6 +79,8 @@ import {
   isResourceEbookReadable,
   PDF_READ_METRICS_UPDATED_EVENT,
   resolveBookTocMeta,
+  stripGeneratedEbookTocSection,
+  upsertGeneratedEbookTocSection,
 } from '../utils/ebookToc';
 import {
   buildPostFallbackCover,
@@ -1845,31 +1847,55 @@ export const TeachingResourcesHubModal: React.FC<
 
   const handleGeneratePdfFromDraftNotes = async () => {
     const draft = editorState.draft;
-    if (!draft.content?.trim() && !draft.summary?.trim()) {
+    const rawBody = stripGeneratedEbookTocSection(draft.content || '');
+    if (!rawBody && !draft.summary?.trim()) {
       setFormError('請先填寫詳細教學說明或筆記內容，再生成 PDF 電子書。');
       return;
     }
     setFormError(null);
+    setNotesMediaError(null);
     setIsGeneratingDraftPdf(true);
     try {
       const preparedDraft: TeachingResource = {
         ...draft,
         title: draft.title.trim() || '教學資源電子書',
-        author: draft.author.trim() || defaultAuthorName || 'PesMath 數學領域社群',
+        author:
+          draft.author.trim() || defaultAuthorName || 'PesMath 數學領域社群',
+        content: rawBody,
       };
       const generated = await generateResourceEbookPdf(preparedDraft);
+      const nextContentWithToc = rawBody
+        ? upsertGeneratedEbookTocSection(rawBody, generated.tocEntries)
+        : draft.content || '';
+      const chapterTitles = generated.tocEntries
+        .filter((e) => e.level === 1 && e.id !== 'ebook-cover')
+        .map((e) => e.title.replace(/\*\*/g, '').trim())
+        .filter(Boolean);
+      const nextSummary = draft.summary.trim()
+        ? draft.summary
+        : chapterTitles.length > 0
+          ? `收錄「${chapterTitles.slice(0, 3).join('」、「')}」${
+              chapterTitles.length > 3 ? `等 ${chapterTitles.length} 個章節` : ''
+            }（共 ${generated.pageCount} 頁），支援站內電子書分頁閱讀與章節跳頁。`
+          : `已由內文排版轉換為 PDF 電子書（共 ${generated.pageCount} 頁），支援站內分頁閱讀。`;
+
       setStagedFile(generated.file);
-      setUploadNotice(
-        `已依筆記自動排版生成 PDF 電子書（共 ${generated.pageCount} 頁 · ${(
-          generated.file.size /
-          (1024 * 1024)
-        ).toFixed(2)} MB），按下方「一鍵上傳並發布」即可上架！`,
-      );
+      const tocCount = generated.tocEntries.filter((e) => e.startPage > 0).length;
+      const doneMsg = `已排版為 PDF 電子書（共 ${generated.pageCount} 頁 · ${(
+        generated.file.size /
+        (1024 * 1024)
+      ).toFixed(2)} MB），並自動整理 ${tocCount} 筆章節目錄${
+        !draft.summary.trim() ? '與簡介' : ''
+      }！按下方「一鍵上傳並發布」即可上架。`;
+      setUploadNotice(doneMsg);
+      setNotesMediaNotice(doneMsg);
       setEditorState((prev) => ({
         ...prev,
         draft: {
           ...prev.draft,
           title: preparedDraft.title,
+          summary: nextSummary,
+          content: nextContentWithToc,
           resourceType: prev.draft.resourceType || '電子書',
         },
       }));
@@ -3388,15 +3414,32 @@ export const TeachingResourcesHubModal: React.FC<
                   return (
                     <div className="space-y-3">
                       {readingResource.content?.trim() ? (
-                        <div className="p-4 rounded-xl border border-stone-200 bg-white">
-                          <SafeMarkdownNotes
-                            content={readingResource.content}
-                            highlightQuery={searchQuery}
-                            onOpenLinkedPdf={(url, title) =>
-                              handleOpenLinkedNotesPdf(url, title, readingResource)
-                            }
-                          />
-                        </div>
+                        canOpenEbook ? (
+                          <details className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                            <summary className="px-4 py-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] cursor-pointer hover:bg-stone-100 transition-colors select-none">
+                              檢視原始導讀與備註（已可於電子書完整閱覽）
+                            </summary>
+                            <div className="p-4 border-t border-stone-200">
+                              <SafeMarkdownNotes
+                                content={readingResource.content}
+                                highlightQuery={searchQuery}
+                                onOpenLinkedPdf={(url, title) =>
+                                  handleOpenLinkedNotesPdf(url, title, readingResource)
+                                }
+                              />
+                            </div>
+                          </details>
+                        ) : (
+                          <div className="p-4 rounded-xl border border-stone-200 bg-white">
+                            <SafeMarkdownNotes
+                              content={readingResource.content}
+                              highlightQuery={searchQuery}
+                              onOpenLinkedPdf={(url, title) =>
+                                handleOpenLinkedNotesPdf(url, title, readingResource)
+                              }
+                            />
+                          </div>
+                        )
                       ) : null}
                       <div className="px-4 py-3 rounded-xl border border-stone-200 bg-[#FBF9F5] text-xs text-stone-600 flex items-center gap-2">
                         <BookOpen className="w-4 h-4 text-[#1E3A8A] shrink-0" />
@@ -3545,10 +3588,12 @@ export const TeachingResourcesHubModal: React.FC<
                     </div>
                   </div>
                   {readingResource.content?.trim() ? (
-                    isBuiltInBook ? (
+                    isBuiltInBook || canOpenEbook ? (
                       <details className="rounded-xl border border-stone-200 bg-white overflow-hidden">
                         <summary className="px-4 py-2.5 text-xs font-semibold text-stone-700 bg-[#FBF9F5] cursor-pointer hover:bg-stone-100 transition-colors select-none">
-                          檢視原始導讀與備註
+                          {isBuiltInBook
+                            ? '檢視原始導讀與備註'
+                            : '檢視原始內文與備註（已可於電子書完整閱覽）'}
                         </summary>
                         <div className="p-4 border-t border-stone-200">
                           <SafeMarkdownNotes
@@ -4584,6 +4629,32 @@ export const TeachingResourcesHubModal: React.FC<
                             <ListPlus className="w-3.5 h-3.5" />
                             <span>套用範本</span>
                           </button>
+                          {Boolean(editorState.draft.content?.trim()) && (
+                            <button
+                              type="button"
+                              disabled={
+                                isGeneratingDraftPdf ||
+                                isUploadingFile ||
+                                isSavingDraft
+                              }
+                              onClick={() =>
+                                void handleGeneratePdfFromDraftNotes()
+                              }
+                              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#0F766E]/35 bg-[#0F766E]/8 text-[#0F766E] hover:bg-[#0F766E]/15 disabled:opacity-50 inline-flex items-center gap-1 transition-colors"
+                              title="將目前內文自動排版為 PDF 電子書，並同步產生含真實頁碼的章節目錄與摘要"
+                            >
+                              {isGeneratingDraftPdf ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isGeneratingDraftPdf
+                                  ? '排版生成中...'
+                                  : '一鍵轉電子書'}
+                              </span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
